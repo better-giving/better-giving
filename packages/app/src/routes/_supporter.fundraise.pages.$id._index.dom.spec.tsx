@@ -17,6 +17,7 @@ const LOADED = {
 		hidden: false,
 		hiddenNote: null,
 		goalMinor: 500_000,
+		goalSmart: false,
 		raisedMinor: 0,
 		gifts: 0,
 		currency: 'USD',

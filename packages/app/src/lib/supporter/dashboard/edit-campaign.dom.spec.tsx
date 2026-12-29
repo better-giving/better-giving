@@ -57,6 +57,7 @@ const BASE: EditCampaignProps = {
 	page: {
 		title: 'Keep the pantry trucks running this winter',
 		goalMinor: 500_000,
+		goalSmart: false,
 		story: STORY,
 		photoId: 'img-1',
 		status: 'live',
@@ -118,6 +119,9 @@ describe('editing a page', () => {
 		expect(names.sort()).toEqual([
 			'end_date',
 			'goal',
+			'goal_mode',
+			'goal_mode',
+			'goal_mode',
 			'intent',
 			'photo_id',
 			'story',
@@ -125,6 +129,49 @@ describe('editing a page', () => {
 			'title'
 		]);
 	});
+
+	it('seeds goal mode from No goal and Smart goal, and resets mode on Reset changes', async () => {
+		const none = edit({}, { goalMinor: null, goalSmart: false });
+		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
+			true
+		);
+		expect(
+			none.root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')
+		).toBe('');
+		act(() => {
+			one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="fixed"]').click();
+		});
+		expect(boxLabelled(none.root, 'Amount to raise')).toBeTruthy();
+		await act(async () => {
+			button(none.root, 'Reset changes').click();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
+			true
+		);
+		expect(
+			none.root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')
+		).toBe('');
+
+		const smart = edit({}, { goalMinor: null, goalSmart: true });
+		expect(
+			one<HTMLInputElement>(smart.root, 'input[name="goal_mode"][value="smart"]').checked
+		).toBe(true);
+	});
+
+	it.each(['none', 'smart'] as const)(
+		'posts goal_mode %s with an empty goal when switching from a fixed goal',
+		async (mode) => {
+			const { root, posted } = edit();
+			act(() => {
+				one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click();
+			});
+			await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+			expect(posted).toHaveLength(1);
+			expect(posted[0]?.get('goal_mode')).toBe(mode);
+			expect(posted[0]?.get('goal')).toBe('');
+		}
+	);
 
 	it('seeds End date from the campaign and posts it on save', async () => {
 		const { root, posted } = edit({}, { endDate: '2027-03-01' });
@@ -640,5 +687,32 @@ describe('an ended campaign', () => {
 		expect(root.querySelectorAll('button')).toHaveLength(0);
 		expect(one(root, '.ds-page-actions a').getAttribute('href')).toBe(BASE.page.address);
 		expect(one(root, '.adm-ownended').textContent).toContain('$3,240 raised of $5,000 goal');
+	});
+
+	it('shows only the raised figure and gift count when an ended campaign had no goal', () => {
+		const { root } = edit(
+			{},
+			{ status: 'ended', endedOn: '2027-03-01', goalMinor: null, goalSmart: false }
+		);
+		expect(one(root, '.adm-ownended').textContent).toContain('$3,240 raised');
+		expect(one(root, '.adm-ownended').textContent).not.toContain('goal');
+		expect(root.querySelector('[role="progressbar"]')).toBeNull();
+		expect(one(root, '.adm-ownended').textContent).not.toContain('Goal reached');
+	});
+
+	it('never shows Goal reached on an ended smart-goal campaign', () => {
+		const { root } = edit(
+			{},
+			{
+				status: 'ended',
+				endedOn: '2027-03-01',
+				goalMinor: 400_000,
+				raisedMinor: 450_000,
+				goalSmart: true
+			}
+		);
+		expect(one(root, '.adm-ownended').textContent).toContain('$4,500 raised of $4,000 goal');
+		expect(one(root, '.adm-ownended').textContent).not.toContain('Goal reached');
+		expect(root.querySelector('[role="progressbar"]')?.hasAttribute('data-state')).toBe(false);
 	});
 });

@@ -65,6 +65,7 @@ describe('starting a fundraiser', () => {
 			title: 'Run for the shelter',
 			story: 'I am running 10k.',
 			goalMinor: 50_000,
+			goalSmart: false,
 			currency: 'USD',
 			status: 'pending',
 			publishedAt: null,
@@ -79,6 +80,29 @@ describe('starting a fundraiser', () => {
 				arm: { kind: 'first' }
 			}
 		]);
+	});
+
+	it('stores no goal or a smart goal with goalMinor left null', async () => {
+		const { deps, settled } = startDeps(db);
+		const noGoal = await startFundraiser(
+			deps,
+			startInput({ goal_mode: 'none', goal: '', title: 'No goal run' })
+		);
+		if (!noGoal.ok) throw new Error(noGoal.reason);
+		const smart = await startFundraiser(
+			deps,
+			startInput({
+				email: 'sam@example.org',
+				goal_mode: 'smart',
+				goal: '',
+				title: 'Smart goal run'
+			})
+		);
+		if (!smart.ok) throw new Error(smart.reason);
+		await settled();
+
+		expect(await pageRow(noGoal.pageId)).toMatchObject({ goalMinor: null, goalSmart: false });
+		expect(await pageRow(smart.pageId)).toMatchObject({ goalMinor: null, goalSmart: true });
 	});
 
 	it('takes the page live once its confirm link is opened', async () => {

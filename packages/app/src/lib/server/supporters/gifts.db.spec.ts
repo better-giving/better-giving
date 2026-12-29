@@ -190,14 +190,18 @@ describe('what a fundraiser has raised', () => {
 		await gift(db, formId, 2_500, false);
 		await refund(db, refunded, 4_000);
 
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 10_000, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: 10_000,
+			gifts: 1,
+			donors: 1
+		});
 		const byForm = await readRaisedByFormWithin(db, { from: null, before: null });
 		expect(byForm.reduce((sum, row) => sum + row.raisedMinor, 0)).toBe(10_000);
 	});
 
 	it('is nothing for a page with no gifts', async () => {
 		const { pageId } = await fundraiser('live');
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 0, gifts: 0 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 0, gifts: 0, donors: 0 });
 	});
 
 	it('keeps counting a gift after the page has ended', async () => {
@@ -207,6 +211,10 @@ describe('what a fundraiser has raised', () => {
 			.update(supporterPage)
 			.set({ status: 'ended', endedAt: LIVE_AT })
 			.where(eq(supporterPage.id, pageId));
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 10_000, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: 10_000,
+			gifts: 1,
+			donors: 1
+		});
 	});
 });

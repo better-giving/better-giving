@@ -10,12 +10,14 @@ import {
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
-import { type Raised, raisedByPage } from './pages';
+import { smartGoal } from '../pages/goal';
+import { fundraiserRaised, type Raised, raisedByPage } from './pages';
 
-// staff's side of supporter fundraisers: every page, and hiding one or showing it again. each is
-// behind the staff gate, and the routes that call these gate on it; the organisation setting is
-// `supporterFundraisersEnabled` and `setSupporterFundraisersEnabled` in ../org/queries.ts, gated
-// on `STAFF_USER_ID` like the deployer's other settings.
+// staff's side of supporter fundraisers: every page, hiding one or showing it again, and ending a
+// live campaign (`endFundraiserByStaff`). each is behind the staff gate, and the routes that call
+// these gate on it; the organisation setting is `supporterFundraisersEnabled` and
+// `setSupporterFundraisersEnabled` in ../org/queries.ts, gated on `STAFF_USER_ID` like the
+// deployer's other settings.
 
 /** one fundraiser as staff's list shows it. */
 export type FundraiserListing = Raised & {
@@ -25,7 +27,7 @@ export type FundraiserListing = Raised & {
 	readonly title: string;
 	readonly slug: string;
 	readonly photoId: string | null;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
 	readonly currency: string;
 	readonly status: SupporterPageStatus;
 	readonly hidden: boolean;
@@ -90,6 +92,7 @@ export async function listAllFundraisers(
 				slug: supporterPage.slug,
 				photoId: supporterPage.photoId,
 				goalMinor: supporterPage.goalMinor,
+				goalSmart: supporterPage.goalSmart,
 				currency: supporterPage.currency,
 				status: supporterPage.status,
 				hiddenAt: supporterPage.hiddenAt,
@@ -119,11 +122,13 @@ export async function listAllFundraisers(
 	);
 	const nowMs = now.getTime();
 	return {
-		pages: batch.map(({ hiddenAt, publishedAt, ...row }) => {
+		pages: batch.map(({ hiddenAt, publishedAt, goalSmart, ...row }) => {
 			const ended = isFundraiserEnded(row, nowMs);
+			const raisedForRow = raised(row.id);
 			return {
 				...row,
-				...raised(row.id),
+				...raisedForRow,
+				goalMinor: goalSmart ? smartGoal(raisedForRow.raisedMinor) : row.goalMinor,
 				status: effectiveStatus(row, nowMs),
 				hidden: hiddenAt !== null,
 				published: publishedAt !== null,
@@ -194,4 +199,79 @@ export async function showFundraiser(db: Db, pageId: string): Promise<'shown' | 
 		.where(eq(supporterPage.id, pageId))
 		.returning({ id: supporterPage.id });
 	return written.length > 0 ? 'shown' : 'not_found';
+}
+
+export type StaffEndResult =
+	| {
+			readonly kind: 'ended';
+			readonly email: string;
+			readonly supporterName: string;
+			readonly title: string;
+			readonly slug: string;
+			readonly currency: string;
+			readonly hidden: boolean;
+			readonly raisedMinor: number;
+			readonly donors: number;
+			readonly endedAt: Date;
+			readonly endsZone: string | null;
+	  }
+	| { readonly kind: 'already_ended' }
+	| { readonly kind: 'not_live' }
+	| { readonly kind: 'not_found' };
+
+/**
+ * ends a live fundraiser by hand atomically. only the single writer whose update flips `live` to
+ * `ended` reads the supporter address and totals so concurrent presses cannot send two emails.
+ */
+export async function endFundraiserByStaff(
+	db: Db,
+	pageId: string,
+	now: Date
+): Promise<StaffEndResult> {
+	const notExpired = or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
+	const written = await db
+		.update(supporterPage)
+		.set({ status: 'ended', endedAt: now, updatedAt: now })
+		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
+		.returning({
+			id: supporterPage.id,
+			supporterId: supporterPage.supporterId,
+			title: supporterPage.title,
+			slug: supporterPage.slug,
+			currency: supporterPage.currency,
+			hiddenAt: supporterPage.hiddenAt,
+			endsZone: supporterPage.endsZone
+		});
+	const [row] = written;
+	if (!row) {
+		const [existing] = await db
+			.select({ status: supporterPage.status, endsAt: supporterPage.endsAt })
+			.from(supporterPage)
+			.where(eq(supporterPage.id, pageId));
+		if (!existing) return { kind: 'not_found' };
+		return effectiveStatus(existing, now.getTime()) === 'ended'
+			? { kind: 'already_ended' }
+			: { kind: 'not_live' };
+	}
+	const [[owner], raised] = await Promise.all([
+		db
+			.select({ email: supporter.email, name: supporter.name })
+			.from(supporter)
+			.where(eq(supporter.id, row.supporterId)),
+		fundraiserRaised(db, pageId)
+	]);
+	if (!owner) throw new Error(`supporter ${row.supporterId} missing for page ${pageId}`);
+	return {
+		kind: 'ended',
+		email: owner.email,
+		supporterName: owner.name,
+		title: row.title,
+		slug: row.slug,
+		currency: row.currency,
+		hidden: row.hiddenAt !== null,
+		raisedMinor: raised.raisedMinor,
+		donors: raised.donors,
+		endedAt: now,
+		endsZone: row.endsZone
+	};
 }

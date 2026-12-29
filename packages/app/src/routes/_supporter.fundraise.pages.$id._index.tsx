@@ -67,7 +67,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				orgName: org.name,
 				page: {
 					title: page.title,
-					goalMinor: page.goalMinor,
+					goalMinor: page.targetMinor,
+					goalSmart: page.goalSmart,
 					story: page.story,
 					photoId: page.photoId,
 					status: 'ended' as const,
@@ -97,6 +98,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			page: {
 				title: page.title,
 				goalMinor: page.goalMinor,
+				goalSmart: page.goalSmart,
 				story: page.story,
 				photoId: page.photoId,
 				status: page.status,

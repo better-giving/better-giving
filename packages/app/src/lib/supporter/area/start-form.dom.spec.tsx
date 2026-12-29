@@ -73,14 +73,20 @@ const FILLED = {
 	name: 'Maya Reyes',
 	email: 'maya@example.org',
 	title: 'Keep the pantry trucks running this winter',
+	goal_mode: 'fixed',
 	goal: '5,000',
 	story: 'I drive the Thursday route.'
 };
 
+const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
+	act(() => {
+		one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click();
+	});
+
 describe('the start form, empty', () => {
-	it('draws the boxes in order, each label above its box', () => {
+	it('draws the boxes in order, defaulting Goal to No goal without the amount box', () => {
 		const { root } = start();
-		const labels = [...root.querySelectorAll('form .ds-label')].map((label) =>
+		const labels = [...root.querySelectorAll('form .ds-label, form .sa-goal-legend')].map((label) =>
 			label.textContent?.trim()
 		);
 		expect(labels).toEqual([
@@ -89,13 +95,33 @@ describe('the start form, empty', () => {
 			'Campaign name',
 			'Story',
 			'Photo',
-			'Amount to raise',
+			'Goal',
 			'End date'
 		]);
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
+		expect(root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')).toBe('');
 		// the optional boxes say so (field-css).
 		expect(
 			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
 		).toEqual(['Photo', 'End date']);
+	});
+
+	it('reveals the Smart goal note only when Smart goal is selected, and Amount to raise only for Fixed amount', () => {
+		const { root } = start();
+		const smartRadio = one<HTMLInputElement>(root, 'input[name="goal_mode"][value="smart"]');
+		const noteId = smartRadio.getAttribute('aria-describedby') ?? '';
+		expect(one(root, `#${noteId}`).hidden).toBe(true);
+
+		chooseGoalMode(root, 'smart');
+		expect(one(root, `#${noteId}`).hidden).toBe(false);
+		expect(one(root, `#${noteId}`).textContent).toBe(
+			'A smart goal starts at $100 and doubles each time gifts reach it.'
+		);
+		expect(root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')).toBe('');
+
+		chooseGoalMode(root, 'fixed');
+		expect(one(root, `#${noteId}`).hidden).toBe(true);
+		expect(boxLabelled(root, 'Amount to raise')).toBeTruthy();
 	});
 
 	it('sets End date min to tomorrow in the browser time zone and records the hidden time_zone', () => {
@@ -122,10 +148,16 @@ describe('the start form, empty', () => {
 		}
 	});
 
-	it('takes the goal after a $ and as a decimal, and counts the story', () => {
+	it('takes the goal after a $ and as a decimal when Fixed amount is picked, and counts the story', () => {
 		const { root } = start();
+		chooseGoalMode(root, 'fixed');
 		const goal = boxLabelled(root, 'Amount to raise');
 		expect(goal.inputMode).toBe('decimal');
+		act(() => {
+			goal.value = '50000';
+			goal.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(goal.value).toBe('50,000');
 		const sign = one(root, '.ds-field-input-container > .ds-field-affix.ds-field-prefix');
 		expect(sign.textContent).toBe('$');
 		expect(sign.getAttribute('aria-hidden')).toBe('true');
@@ -157,13 +189,16 @@ describe('a start', () => {
 	it('posts every box with the intent', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
+		chooseGoalMode(root, 'fixed');
 		for (const [name, value] of Object.entries(FILLED)) {
+			if (name === 'goal_mode') continue;
 			const box = form.elements.namedItem(name);
 			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
 		}
 		await submit(form);
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('start');
+		expect(posted[0]?.get('goal_mode')).toBe('fixed');
 		expect(posted[0]?.get('goal')).toBe('5,000');
 		expect(posted[0]?.get('email')).toBe('maya@example.org');
 	});
@@ -171,7 +206,9 @@ describe('a start', () => {
 	it('posts once on a double press, before the router says the first is out', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
+		chooseGoalMode(root, 'fixed');
 		for (const [name, value] of Object.entries(FILLED)) {
+			if (name === 'goal_mode') continue;
 			const box = form.elements.namedItem(name);
 			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
 		}
@@ -184,7 +221,9 @@ describe('a start', () => {
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		await submit(form);
 		expect(posted).toHaveLength(0);
+		chooseGoalMode(root, 'fixed');
 		for (const [name, value] of Object.entries(FILLED)) {
+			if (name === 'goal_mode') continue;
 			const box = form.elements.namedItem(name);
 			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
 		}
@@ -202,8 +241,7 @@ describe('a refused start', () => {
 		const expected: [string, string][] = [
 			['Your name', 'required'],
 			['Email', 'use an address like maya@example.org'],
-			['Story', 'required'],
-			['Amount to raise', 'at least $50']
+			['Story', 'required']
 		];
 		for (const [label, sentence] of expected) {
 			const box = boxLabelled(root, label);
@@ -212,6 +250,59 @@ describe('a refused start', () => {
 			expect(one(root, `#${box.id}-err`).textContent).toBe(sentence);
 		}
 		expect(document.activeElement).toBe(boxLabelled(root, 'Your name'));
+	});
+
+	it('refuses a blank Amount to raise when Fixed amount is picked and other fields are filled', async () => {
+		const { root, posted } = start();
+		chooseGoalMode(root, 'fixed');
+		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
+		for (const [name, value] of Object.entries(FILLED)) {
+			if (name === 'goal_mode' || name === 'goal') continue;
+			const box = form.elements.namedItem(name);
+			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
+		}
+		await submit(form);
+		expect(posted).toHaveLength(0);
+		const goal = boxLabelled(root, 'Amount to raise');
+		expect(goal.getAttribute('aria-invalid')).toBe('true');
+		expect(goal.getAttribute('aria-describedby')?.split(' ')).toContain(`${goal.id}-err`);
+		expect(one(root, `#${goal.id}-err`).textContent).toBe('at least $50');
+		expect(document.activeElement).toBe(goal);
+	});
+
+	it('reports sibling field errors and goal error together when Fixed amount is blank on an empty submit', async () => {
+		const { root, posted } = start();
+		chooseGoalMode(root, 'fixed');
+		await submit(one<HTMLFormElement>(root, `form#${START_FORM.id}`));
+		expect(posted).toHaveLength(0);
+		for (const [label, sentence] of [
+			['Your name', 'required'],
+			['Email', 'use an address like maya@example.org'],
+			['Campaign name', 'required'],
+			['Story', 'required'],
+			['Amount to raise', 'at least $50']
+		] as const) {
+			const box = boxLabelled(root, label);
+			expect(box.getAttribute('aria-invalid')).toBe('true');
+			expect(one(root, `#${box.id}-err`).textContent).toBe(sentence);
+		}
+	});
+
+	it('shows a goal_mode server refusal on the Goal fieldset', () => {
+		const body = new FormData();
+		for (const [key, value] of Object.entries(FILLED)) body.set(key, value);
+		const refused = parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
+			fieldErrors: { goal_mode: ['required'] }
+		});
+		const { root } = start({ lastResult: refused });
+		const group = one(root, 'fieldset.sa-goal-group');
+		const error = one(group, 'p.ds-field-err');
+		expect(error.textContent).toBe('required');
+		expect(group.getAttribute('aria-invalid')).toBe('true');
+		expect(group.getAttribute('aria-describedby')).toBe(error.id);
+		expect(one(root, 'input[name="goal_mode"][value="fixed"]').hasAttribute('aria-invalid')).toBe(
+			false
+		);
 	});
 
 	it('refuses a campaign name over its cap whole, and says the cap', async () => {
@@ -356,6 +447,7 @@ describe('a photo posted with the start', () => {
 
 	function fill(form: HTMLFormElement) {
 		for (const [name, value] of Object.entries(FILLED)) {
+			if (name === 'goal_mode') continue;
 			const box = form.elements.namedItem(name);
 			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
 		}
@@ -370,6 +462,7 @@ describe('a photo posted with the start', () => {
 			/^blob:/
 		);
 		expect(button(root, 'Replace photo')).toBeTruthy();
+		chooseGoalMode(root, 'fixed');
 		fill(form);
 		await submit(form);
 		expect(posted).toHaveLength(1);
@@ -397,6 +490,7 @@ describe('a photo posted with the start', () => {
 		);
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		await addPhoto(root);
+		chooseGoalMode(root, 'fixed');
 		fill(form);
 		boxLabelled(root, 'Amount to raise').value = '20';
 		await submit(form);

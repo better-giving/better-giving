@@ -141,6 +141,13 @@
       "when": 1798548958990,
       "tag": "0019_supporter_end_date",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798557556458,
+      "tag": "0020_supporter_goal_modes",
+      "breakpoints": true
     }
   ]
 }

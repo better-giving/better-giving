@@ -4,7 +4,7 @@ import { MAX_FORM_NAME } from '../../forms/input-schema';
 import { freeSlug, SUPPORTER_RESERVED_SEGMENTS } from '../../page/slug';
 import { PHOTO_FILE_FIELD } from '../../supporter/area/forms';
 import { resolveSupporterEndDate } from '../../supporters/end-date';
-import type { SupporterStart } from '../../supporters/input';
+import { resolveSupporterGoal, type SupporterStart } from '../../supporters/input';
 import type { ChallengeResult } from '../api/challenge';
 import type { Db } from '../db/client';
 import { page, supporter, supporterPage } from '../db/schema';
@@ -191,6 +191,7 @@ async function insertFundraiser(
 		]);
 		const slug = freeSlug(input.title, held);
 		const pageId = uuidv7();
+		const goal = resolveSupporterGoal(input);
 		const owned = ownedFormInsert(db, settings);
 		const link = linkInsert(db, { supporterId, purpose: 'confirm', pageId }, now);
 		try {
@@ -207,7 +208,8 @@ async function insertFundraiser(
 					slug,
 					title: input.title,
 					story: input.story,
-					goalMinor: input.goal,
+					goalMinor: goal.goalMinor,
+					goalSmart: goal.goalSmart,
 					currency,
 					photoId: photo?.id ?? null,
 					formId: owned.id,

@@ -16,9 +16,11 @@ import {
 	startRefusal
 } from '../area/copy';
 import { INTENT, INTENTS, NEXT_START_FORM, PHOTO_FILE_FIELD } from '../area/forms';
+import { useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { usePhotoRefusals } from '../area/use-photo-refusals';
+import { DashboardGoalField } from './goal-field';
 
 // Create campaign for a supporter already signed in: the public start's boxes
 // (../area/start-form.tsx) without a name and an email, which are the session's. it is answered as
@@ -47,7 +49,10 @@ export function NextCampaign({
 	/** the spam check the route mounts, drawn just above the press. */
 	readonly challenge: ReactNode;
 }) {
-	const [form, fields] = useAdminForm(START, answered(START, lastResult));
+	const [form, fields] = useAdminForm(START, answered(START, lastResult), {
+		defaultValue: { goal_mode: 'none', goal: '' }
+	});
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none', lastResult);
 	const post = useFormPost(sending, lastResult ?? refused);
 	const photoRefusals = usePhotoRefusals(refused === 'photo_missing', lastResult);
 	const refusal = startRefusal(refused, form.errors);
@@ -84,7 +89,16 @@ export function NextCampaign({
 							onProgress: post.onProgress
 						}}
 						photoKey={photoRefusals}
-						goal={boxOf(fields.goal)}
+						goalField={
+							<DashboardGoalField
+								id={fields.goal_mode.id}
+								name={fields.goal_mode.name}
+								mode={goalMode}
+								onModeChange={setGoalMode}
+								goal={boxOf(fields.goal)}
+								error={boxOf(fields.goal_mode).error}
+							/>
+						}
 						endDate={boxOf(fields.end_date)}
 						timeZoneName={fields.time_zone.name}
 					/>

@@ -17,6 +17,8 @@ import { pngHeader } from '$lib/server/images/headers.testing';
 import { UPLOAD_MAX } from '$lib/server/images/intake';
 import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { gift, noteGift } from '$lib/server/pages/settled-gifts.testing';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
+import { APP_NAME } from '$lib/app-name';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { SPEC_RATE_LIMITS } from '$lib/server/runtime/rate-limiter.testing';
 import { hideFundraiser } from '$lib/server/supporters/admin';
@@ -68,12 +70,17 @@ import * as signOut from './fundraise.sign-out';
 type Message = { to: string; subject: string; html: string; text: string };
 
 const mailed = vi.hoisted(() => [] as Message[]);
+const mailResult = vi.hoisted(() => ({
+	current: { ok: true as const } as
+		| { ok: true }
+		| { ok: false; reason: 'connect_failed'; detail: string; indeterminate: boolean }
+}));
 
 vi.mock('$lib/server/email/factory', () => ({
 	createEmailProvider: () => ({
 		async send(message: Message) {
 			mailed.push(message);
-			return { ok: true as const };
+			return mailResult.current;
 		}
 	})
 }));
@@ -85,6 +92,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	mailed.length = 0;
+	mailResult.current = { ok: true };
 	for (const table of ['auth_session', 'auth_user']) await run(stmt(`delete from ${table}`));
 	await freshSupporterDeployment();
 });
@@ -119,7 +127,126 @@ describe('a supporter’s session at /admin', () => {
 			formBody({ [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
 		);
 		expect(pressed.status).toBe(303);
+		const ended = await adminScreen.post(
+			'/admin/campaigns',
+			cookie,
+			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: 'No' })
+		);
+		expect(ended.status).toBe(303);
 		expect((await visitFundraiser(slug)).status).toBe(200);
+	});
+
+	it('refuses staff ending a pending campaign and mails nobody', async () => {
+		await postStart(cookieJar());
+		mailed.length = 0;
+		const [pending] = await db.select({ id: supporterPage.id }).from(supporterPage);
+		if (!pending) throw new Error('the start wrote no page');
+		const member = await signInAsMember(db);
+		const refused = await adminScreen.post(
+			'/admin/campaigns',
+			member,
+			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pending.id, message: 'Closing' })
+		);
+		expect(refused.status).toBe(400);
+		expect(await refused.json()).toMatchObject({
+			form: {
+				id: 'supporter-page-end',
+				result: { error: { '': ['Only a live campaign can be ended.'] } }
+			}
+		});
+		expect(mailed).toEqual([]);
+	});
+
+	it('returns pageId on 400 validation error and 404 for unknown page_id when ending', async () => {
+		const { pageId } = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		const member = await signInAsMember(db);
+
+		const tooLong = await adminScreen.post(
+			'/admin/campaigns',
+			member,
+			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: 'x'.repeat(501) })
+		);
+		expect(tooLong.status).toBe(400);
+		expect(await tooLong.json()).toMatchObject({
+			pageId,
+			form: {
+				id: 'supporter-page-end',
+				result: { error: { message: ['must be at most 500 characters'] } }
+			}
+		});
+
+		const missing = await adminScreen.post(
+			'/admin/campaigns',
+			member,
+			formBody({
+				[WHICH_FORM]: 'supporter-page-end',
+				page_id: '019fb600-0000-7000-8000-00000000dead',
+				message: ''
+			})
+		);
+		expect(missing.status).toBe(404);
+		expect(await missing.json()).toMatchObject({
+			pageId: '019fb600-0000-7000-8000-00000000dead',
+			form: { id: 'supporter-page-end' }
+		});
+		expect(mailed).toEqual([]);
+	});
+
+	it('falls back to APP_NAME, omits pageUrl and logs when BETTER_AUTH_URL is unset, and logs mail refusals', async () => {
+		const adminEndpoint = mountRoutes([
+			{ path: undefined, module: await import('./_app') },
+			{ path: 'admin/campaigns', module: admin }
+		]);
+		const endWith = async (cookie: string, pageId: string, env: Env) => {
+			const deferred = createDeferredWork();
+			const res = await adminEndpoint(
+				new Request(`${ORIGIN}/admin/campaigns`, {
+					method: 'POST',
+					headers: { cookie, origin: ORIGIN },
+					body: formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: '' })
+				}),
+				{ env, deferred }
+			);
+			await deferred.settled();
+			return res;
+		};
+
+		const first = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		const member = await signInAsMember(db);
+		await run(stmt('delete from org_profile'));
+		const { BETTER_AUTH_URL: _removed, ...unpinned } = supporterEnv();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+
+		const unpinnedRes = await endWith(member, first.pageId, unpinned);
+		expect(unpinnedRes.status).toBe(200);
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0]?.text).toContain(`${APP_NAME} ended your campaign`);
+		expect(mailed[0]?.text).not.toContain('View your page');
+		expect(logged.mock.calls.flat().join(' ')).toContain(
+			'supporter campaign ended email link omitted:'
+		);
+
+		const second = await liveFundraiser(db, mailed, {
+			...STARTED,
+			email: 'ben@example.org',
+			title: 'Second run'
+		});
+		mailed.length = 0;
+		logged.mockClear();
+		mailResult.current = {
+			ok: false,
+			reason: 'connect_failed',
+			detail: 'SMTP_HOST could not be reached.',
+			indeterminate: false
+		};
+
+		const refusedMailRes = await endWith(member, second.pageId, supporterEnv());
+		expect(refusedMailRes.status).toBe(200);
+		expect(await refusedMailRes.json()).toMatchObject({ landed: 'ended', pageId: second.pageId });
+		expect(logged.mock.calls.flat().join(' ')).toContain('connect_failed');
 	});
 });
 
@@ -290,6 +417,7 @@ describe('a staff session under /fundraise', () => {
 /** the edit form's boxes, filled in anew. */
 const EDITED = {
 	title: 'Run for the new shelter',
+	goal_mode: 'fixed',
 	goal: '750',
 	story: 'Now running 21k.',
 	photo_id: '',
@@ -317,6 +445,7 @@ describe('another supporter’s page', () => {
 				body: form({
 					intent: 'save',
 					title: 'Taken over',
+					goal_mode: 'fixed',
 					goal: '500',
 					story: 'Not mine.',
 					photo_id: '',
@@ -1325,6 +1454,7 @@ describe('a photo id posted with an edit', () => {
 				body: form({
 					intent: 'save',
 					title: 'Run for the shelter',
+					goal_mode: 'fixed',
 					goal: '500',
 					story: 'I am running 10k for the shelter.',
 					photo_id: id,

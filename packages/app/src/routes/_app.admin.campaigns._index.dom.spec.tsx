@@ -97,6 +97,7 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 /** what the action does with the next post: save, refuse, redirect, or never settle. */
 type Answer =
 	| { readonly refuse: unknown; readonly status: number }
+	| { readonly answer: unknown; readonly status?: number }
 	| {
 			readonly redirect: string;
 			readonly thenHoldLoads?: boolean;
@@ -158,6 +159,18 @@ async function answer({ request }: { request: Request }) {
 	if ('redirect' in next) {
 		holdLoads = next.thenHoldLoads ?? false;
 		return redirect(next.redirect);
+	}
+	if ('answer' in next) {
+		const payload = next.answer as { readonly landed?: string; readonly pageId?: string };
+		if (payload.landed === 'ended' && typeof payload.pageId === 'string') {
+			supporters = {
+				...supporters,
+				pages: supporters.pages.map((p) =>
+					p.id === payload.pageId ? { ...p, status: 'ended' as const } : p
+				)
+			};
+		}
+		return Response.json(next.answer, { status: next.status ?? 200 });
 	}
 	return Response.json(next.refuse, { status: next.status });
 }
@@ -482,6 +495,101 @@ describe('the tabs', () => {
 
 		await press(control('Supporter campaigns', root));
 		expect(chosen(root)).toBe('Supporter campaigns');
+	});
+
+	it('posts supporter-page-end with page_id and message through SupporterTab and marks the row ended', async () => {
+		supporters = {
+			...SUPPORTERS,
+			pages: [
+				{
+					id: 'page-maya',
+					supporterName: 'Maya Reyes',
+					supporterEmail: 'maya@example.org',
+					title: 'Keep the pantry trucks running',
+					photo: null,
+					viewHref: '/f/keep-the-pantry-trucks-7k2p',
+					goalMinor: 500_000,
+					raisedMinor: 324_000,
+					currency: 'USD',
+					status: 'live',
+					hidden: false,
+					endedAt: null,
+					endsOn: null,
+					endedOn: null
+				}
+			],
+			total: 1
+		};
+		answers = [{ answer: { landed: 'ended', pageId: 'page-maya' } }];
+		const root = await screen(`${SCREEN}?tab=supporters`);
+		const maya = record(root, 'Keep the pantry trucks running');
+
+		await press(control('End', maya));
+		const confirm = shown('End this campaign?');
+		typeInto(box(confirm, 'message'), 'Thanks for running this drive.');
+		await press(control('End campaign', confirm));
+
+		expect(posted).toEqual([
+			{
+				[WHICH_FORM]: 'supporter-page-end',
+				page_id: 'page-maya',
+				message: 'Thanks for running this drive.'
+			}
+		]);
+		expect(card('End this campaign?')).toBeNull();
+		expect(
+			record(root, 'Keep the pantry trucks running').querySelector('.ds-badge')?.textContent
+		).toBe('Ended');
+	});
+
+	it('displays a 400 field refusal returned by supporter-page-end inside EndConfirm', async () => {
+		supporters = {
+			...SUPPORTERS,
+			pages: [
+				{
+					id: 'page-maya',
+					supporterName: 'Maya Reyes',
+					supporterEmail: 'maya@example.org',
+					title: 'Keep the pantry trucks running',
+					photo: null,
+					viewHref: '/f/keep-the-pantry-trucks-7k2p',
+					goalMinor: 500_000,
+					raisedMinor: 324_000,
+					currency: 'USD',
+					status: 'live',
+					hidden: false,
+					endedAt: null,
+					endsOn: null,
+					endedOn: null
+				}
+			],
+			total: 1
+		};
+		answers = [
+			{
+				status: 400,
+				refuse: {
+					pageId: 'page-maya',
+					form: {
+						id: 'supporter-page-end',
+						result: {
+							status: 'error',
+							error: { message: ['must be at most 500 characters'] }
+						}
+					}
+				}
+			}
+		];
+		const root = await screen(`${SCREEN}?tab=supporters`);
+		const maya = record(root, 'Keep the pantry trucks running');
+
+		await press(control('End', maya));
+		const confirm = shown('End this campaign?');
+		await press(control('End campaign', confirm));
+
+		expect(confirm.querySelector('[role="alert"]')?.textContent).toBe(
+			'must be at most 500 characters'
+		);
 	});
 });
 

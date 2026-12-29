@@ -4,7 +4,8 @@ import { freeImageStatements } from '../images/free';
 import { deleteAbandonedSupporters } from '../supporters/sweep';
 import { POSTING_ACCOUNTS } from './accounts';
 import { createDb } from './client';
-import { all, client, run, stmt } from './database.testing';
+import { all, client, first, MIGRATIONS, openUnmigrated, run, stmt } from './database.testing';
+import { applyMigrations } from './migrate';
 import { rejectionCode } from './rejection.testing';
 
 // supporter fundraisers: `supporter`, `supporter_page`, `supporter_link`, `supporter_session`,
@@ -136,11 +137,151 @@ describe('a supporter page', () => {
 		});
 	});
 
-	it('refuses a goal of nothing', async () => {
+	it('refuses a goal of nothing or less', async () => {
 		await refusedPage(SQLITE_CONSTRAINT_CHECK, 'supporter_page_goal_minor_positive_check', {
 			...LIVE,
 			goal: 0
 		});
+		await refusedPage(SQLITE_CONSTRAINT_CHECK, 'supporter_page_goal_minor_positive_check', {
+			...LIVE,
+			goal: -1
+		});
+	});
+
+	const withGoal = async (id: string, goalMinor: number | null, goalSmart: number) =>
+		stmt(
+			`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency, form_id,
+			                             status, published_at, ended_at, created_at, updated_at, goal_smart)
+			 values (?, ?, ?, 'Run for the shelter', 'I am running 10k.', ?, 'USD', ?, 'live', 1, null, 0, 0, ?)`,
+			id,
+			supporterId,
+			slug(),
+			goalMinor,
+			await settingsRow(),
+			goalSmart
+		);
+
+	it('refuses a non-boolean goal_smart', async () => {
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_goal_smart_bool_check',
+			await withGoal(fresh(), null, 2)
+		);
+	});
+
+	it('refuses a fixed goal combined with smart goal', async () => {
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_goal_exclusive_check',
+			await withGoal(fresh(), 500000, 1)
+		);
+	});
+
+	it('accepts no goal, a fixed goal, and a smart goal', async () => {
+		const cases = [
+			{ goal_minor: null, goal_smart: 0 },
+			{ goal_minor: 500000, goal_smart: 0 },
+			{ goal_minor: null, goal_smart: 1 }
+		];
+		for (const expected of cases) {
+			const id = fresh();
+			expect(
+				(await run(await withGoal(id, expected.goal_minor, expected.goal_smart))).rowsAffected
+			).toBe(1);
+			const row = await first(
+				stmt('select goal_minor, goal_smart from supporter_page where id = ?', id)
+			);
+			expect(row).toEqual(expected);
+		}
+		const fixedId = fresh();
+		await run(await withGoal(fixedId, 500000, 0));
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_goal_exclusive_check',
+			stmt('update supporter_page set goal_smart = 1 where id = ?', fixedId)
+		);
+	});
+
+	it('preserves existing rows with goal_smart = 0 across 0020_supporter_goal_modes.sql', async () => {
+		const idx = MIGRATIONS.findIndex((m) => m.name === '0020_supporter_goal_modes.sql');
+		expect(idx).toBeGreaterThan(0);
+		const before = MIGRATIONS.slice(0, idx);
+		const after = MIGRATIONS.slice(idx);
+		const scratch = await openUnmigrated();
+		await applyMigrations(scratch, before);
+
+		const ownerId = '019fb500-0000-7000-8000-900000000001';
+		const formId = 'frm_migrate000001';
+		const pageId = '019fb500-0000-7000-8000-900000000002';
+		const donorId = '019fb500-0000-7000-8000-900000000003';
+		const giftId = '019fb500-0000-7000-8000-900000000004';
+		await scratch.batch(
+			[
+				stmt(
+					`insert into supporter (id, email, name, created_at) values (?, 'pre-0020@example.org', 'Pre', 0)`,
+					ownerId
+				),
+				stmt(
+					`insert into form (id, name, revenue_account_id, currency, created_at, updated_at)
+					 values (?, 'pre settings', ?, 'USD', 0, 0)`,
+					formId,
+					POSTING_ACCOUNTS.donationsDeductible.id
+				),
+				stmt(
+					`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency, form_id,
+					                             status, published_at, ended_at, created_at, updated_at, ends_at, ends_zone)
+					 values (?, ?, 'kept-slug', 'Kept', 'Still here.', 250000, 'USD', ?, 'live', 1, null, 0, 0, 1800000000000, 'America/New_York')`,
+					pageId,
+					ownerId,
+					formId
+				),
+				stmt(
+					`insert into contact (id, kind, display_name, created_at, updated_at) values (?, 'individual', 'Donor', 0, 0)`,
+					donorId
+				),
+				stmt(
+					`insert into donation (id, contact_id, total_minor, currency, received_at, created_at, supporter_page_id)
+					 values (?, ?, 1000, 'USD', 0, 0, ?)`,
+					giftId,
+					donorId,
+					pageId
+				)
+			],
+			'write'
+		);
+
+		await applyMigrations(scratch, after);
+
+		const migrated = await scratch.execute(
+			stmt(
+				'select id, slug, goal_minor, goal_smart, ends_at, ends_zone from supporter_page where id = ?',
+				pageId
+			)
+		);
+		expect(migrated.rows).toEqual([
+			{
+				id: pageId,
+				slug: 'kept-slug',
+				goal_minor: 250000,
+				goal_smart: 0,
+				ends_at: 1_800_000_000_000,
+				ends_zone: 'America/New_York'
+			}
+		]);
+		const gift = await scratch.execute(
+			stmt('select supporter_page_id from donation where id = ?', giftId)
+		);
+		expect(gift.rows).toEqual([{ supporter_page_id: pageId }]);
+		const triggers = await scratch.execute(
+			`select name from sqlite_schema where type = 'trigger' and name in ('supporter_page_slug_insert_guard', 'supporter_page_slug_update_guard', 'page_slug_insert_guard', 'page_slug_update_guard') order by name`
+		);
+		expect(triggers.rows.map((r) => r.name)).toEqual([
+			'page_slug_insert_guard',
+			'page_slug_update_guard',
+			'supporter_page_slug_insert_guard',
+			'supporter_page_slug_update_guard'
+		]);
+		scratch.close();
 	});
 
 	it('refuses a live page never published, and a pending page that was', async () => {

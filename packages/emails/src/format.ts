@@ -92,22 +92,31 @@ export function formatFigure(minorUnits: number, currency: CurrencyUnit): string
 }
 
 /**
- * the business date of a gift, spelled out — `January 5, 2026`, never `01/05/2026`, which
- * reads as the 1st of May to most of the world. the month-first order is `LOCALE`'s, and the
- * specs assert it.
+ * a calendar day spelled out — `January 5, 2026`, never `01/05/2026`, which reads as the 1st of
+ * May to most of the world. the month-first order is `LOCALE`'s, and the specs assert it.
  *
- * `timeZone: 'UTC'` is not a default, it is the encoding. every time column in this schema is
- * Unix ms UTC (CLAUDE.md), and a formatter left to the runtime's zone would render a gift
- * received at 23:30 UTC on the 31st as the 1st of the next month — moving it into the wrong
- * tax year on the one document where the year is the point.
+ * defaults to `UTC`, because every time column in this schema is Unix ms UTC (AGENTS.md) and a
+ * formatter left to the runtime's zone would shift a gift received at 23:30 UTC on the 31st into
+ * the next tax year. callers pass an explicit IANA zone when showing a day chosen in one (such as
+ * a supporter campaign's `endsZone`), and an unusable zone falls back to `UTC` so a template
+ * never throws.
  */
-export function formatDate(at: Date): string {
-	return new Intl.DateTimeFormat(LOCALE, {
-		day: 'numeric',
-		month: 'long',
-		year: 'numeric',
-		timeZone: 'UTC'
-	}).format(at);
+export function formatDate(at: Date, timeZone = 'UTC'): string {
+	try {
+		return new Intl.DateTimeFormat(LOCALE, {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone
+		}).format(at);
+	} catch {
+		return new Intl.DateTimeFormat(LOCALE, {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'UTC'
+		}).format(at);
+	}
 }
 
 /**

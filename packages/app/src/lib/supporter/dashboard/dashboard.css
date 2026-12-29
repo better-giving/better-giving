@@ -49,6 +49,12 @@
 		max-inline-size: var(--admin-measure-panel);
 	}
 
+	/* keeps the conditional goal amount box closer to the Goal choices than to End date. */
+	.adm-owngoal {
+		display: grid;
+		gap: var(--admin-space-4);
+	}
+
 	.adm-ownaddress {
 		font-size: var(--admin-hint-size);
 		overflow-wrap: anywhere;

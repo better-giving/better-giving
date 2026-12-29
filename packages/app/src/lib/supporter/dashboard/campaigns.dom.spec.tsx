@@ -116,6 +116,11 @@ describe('My campaigns', () => {
 		expect(cell(live, 'Raised').textContent).toContain('$3,240 of $5,000');
 	});
 
+	it('shows only the raised amount for a live page with no goal', () => {
+		const row = rowOf(page({ id: 'p6', goalMinor: null }));
+		expect(cell(row, 'Raised').textContent).toBe('$3,240');
+	});
+
 	it('shows a planned end date in its own End date column for a live campaign', () => {
 		const planned = page({ id: 'p5', endDay: '2027-03-01' });
 		const row = rowOf(planned);
