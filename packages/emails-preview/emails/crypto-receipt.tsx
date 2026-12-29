@@ -1,8 +1,7 @@
 import { receipt } from '@better-giving/emails';
 
-// the receipt for a gift given in crypto: a token's coin, network and what arrived stand in the amount's place,
-// with the dollar figure named as its value when received. every other part of the receipt is
-// ./receipt.tsx's to show.
+// the receipt for a gift given in crypto: the coins that arrived and their network, over their
+// approximate dollar value. every other part of the receipt is ./receipt.tsx's to show.
 export default function CryptoReceipt() {
 	return receipt.template({
 		org: {
@@ -15,9 +14,12 @@ export default function CryptoReceipt() {
 			postalCode: '62701',
 			country: 'United States'
 		},
+		transactionId: '01a2b300-4c1e-7d52-9a36-5f0c81e2b7d4',
 		donorName: 'Ada Lovelace',
+		message: null,
 		contribution: {
 			totalMinor: 25_000,
+			coveredFeeMinor: 0,
 			nonDeductibleMinor: 0,
 			currency: 'USD',
 			receivedAt: new Date('2026-09-18T09:30:00Z')

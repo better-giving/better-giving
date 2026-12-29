@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import { sharesPhrase } from '../../donations/pledged';
+import { sharesText } from '../../donations/shares';
 import { projectTribute } from '../../donations/tributes';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { readContactSummaries } from '../contacts/queries';
@@ -207,10 +207,7 @@ function giftOf(row: Pledge, recorded: Recorded): Omit<ReceivedPledge, 'donorNam
 		program: null,
 		pledge:
 			row.method === 'stock' && row.ticker !== null && row.sharesMillionths !== null
-				? {
-						method: 'stock',
-						shares: sharesPhrase({ ticker: row.ticker, sharesMillionths: row.sharesMillionths })
-					}
+				? { method: 'stock', ticker: row.ticker, shares: sharesText(row.sharesMillionths) }
 				: { method: 'ira_qcd' },
 		tributeKind: row.tributeKind,
 		tributeHonoree: row.tributeHonoree,
@@ -261,11 +258,11 @@ function failed(error: unknown): ReceivePledgeResult {
 }
 
 /**
- * the donor's receipt for a received pledge — the shares on a stock gift and never the value staff
- * entered, the amount on an IRA (QCD) gift (`PledgeReceived` in the emails package's receipt) —
- * and then the notice to the person they asked us to tell, where they named one. both claim their
- * own stamp on the gift before they send and hand it back when the send fails, so a second call
- * sends only what the first did not; neither throws.
+ * the donor's receipt for a received pledge — the shares and the value staff entered on a stock
+ * gift, the amount on an IRA (QCD) gift (`PledgeReceived` in the emails package's receipt) — and
+ * then the notice to the person they asked us to tell, where they named one. both claim their own
+ * stamp on the gift before they send and hand it back when the send fails, so a second call sends
+ * only what the first did not; neither throws.
  */
 export async function sendReceivedPledgeMail(
 	deps: ReceiptDeps,

@@ -90,6 +90,8 @@ const SOCIAL = {
 
 type Drawn = {
 	readonly details?: Partial<typeof DETAILS> | undefined;
+	/** what the receipt message was saved as, empty where none is. */
+	readonly message?: string | undefined;
 	readonly social?: Partial<typeof SOCIAL> | undefined;
 	readonly logo?: { readonly id: string; readonly src: string } | null | undefined;
 	/** 0 while no organization is saved. */
@@ -133,7 +135,7 @@ type Reread = {
  * answers what it was drawn with until `reread` names what the next read answers in its place.
  */
 function screen(
-	{ details, social, logo, version = 1 }: Drawn,
+	{ details, message = '', social, logo, version = 1 }: Drawn,
 	answer: (request: Request) => Promise<unknown> = async () => ({ logo: null }),
 	{ search = UNANSWERED, lookup = UNANSWERED }: Nonprofits = {},
 	save: (body: FormData) => unknown = () => null
@@ -147,6 +149,7 @@ function screen(
 	const asked: Asked = { calls: [], saves: [] };
 	const drawn = {
 		details: { ...DETAILS, ...details },
+		message: { receipt_message: message },
 		social: { ...SOCIAL, ...social },
 		countries: countriesByName(),
 		logo: logo ?? null,
@@ -286,6 +289,7 @@ describe('the Organization page', () => {
 
 		expect([...root.querySelectorAll('section h2')].map((h2) => h2.textContent)).toEqual([
 			'Organization',
+			'Receipt message',
 			'Social Media'
 		]);
 	});
@@ -317,6 +321,7 @@ describe('the Organization page', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization'],
+		['Receipt message', 'receipt_message', 'Save receipt message'],
 		['Social Media', 'x', 'Save social media']
 	])('draws one Save in %s, closed until a box changes', (heading, name, said) => {
 		const block = card(screen({}).root, heading);
@@ -558,6 +563,32 @@ describe('the brand color', () => {
 	});
 });
 
+describe('the receipt message', () => {
+	it('shows the standard thank-you a donor reads while the box is empty', () => {
+		const block = card(screen({}).root, 'Receipt message');
+
+		expect(boxNamed(block, 'receipt_message').getAttribute('placeholder')).toBe(
+			'Thank you for your gift to Riverbank Trust. Your support is what makes our work possible.'
+		);
+	});
+
+	it('says how much to cut from one too long, sends nothing, and takes it once it fits', async () => {
+		const { root, asked } = screen({});
+		const block = card(root, 'Receipt message');
+		const words = boxNamed(block, 'receipt_message');
+
+		type(words, 'a'.repeat(501));
+		expect(block.textContent).toContain('Cut 1 character.');
+		await press(block, 'Save receipt message');
+		expect(asked.saves).toEqual([]);
+
+		type(words, 'a'.repeat(500));
+		expect(block.textContent).not.toContain('Cut');
+		await press(block, 'Save receipt message');
+		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
+	});
+});
+
 describe('the social media boxes', () => {
 	it('name each platform once, in the one order, over the site its address is on', () => {
 		const social = card(screen({}).root, 'Social Media');
@@ -614,6 +645,7 @@ describe('the blocks', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization', Object.keys(DETAILS)],
+		['Receipt message', 'receipt_message', 'Save receipt message', ['receipt_message']],
 		['Social Media', 'x', 'Save social media', Object.keys(SOCIAL)]
 	])('%s posts its own boxes and no other’s', async (heading, name, save, boxes) => {
 		const { root, asked } = screen({});
@@ -628,6 +660,7 @@ describe('the blocks', () => {
 
 	it.each([
 		['Organization', 'legal_name', 'Save organization', 'settings-details'],
+		['Receipt message', 'receipt_message', 'Save receipt message', 'settings-receipt-message'],
 		['Social Media', 'x', 'Save social media', 'settings-social']
 	])('%s says why its own save was refused, and no other does', async (heading, name, save, id) => {
 		const why = 'Someone else saved this while it was open.';
@@ -641,6 +674,19 @@ describe('the blocks', () => {
 
 		await vi.waitFor(() => expect(block.textContent).toContain(why));
 		expect(root.textContent?.split(why)).toHaveLength(2);
+	});
+
+	it('hold the receipt message, with no name in it, until the organization is saved', async () => {
+		const { root, asked } = screen({ version: 0, details: { legal_name: '' } });
+		const message = card(root, 'Receipt message');
+		const words = boxNamed(message, 'receipt_message');
+		expect(words.getAttribute('placeholder')).toBeNull();
+		expect(message.textContent).not.toContain('Warm regards');
+
+		type(words, 'Come in March.');
+		await press(message, 'Save receipt message');
+		expect(message.textContent).toContain('Save the Organization section first.');
+		expect(asked.saves).toEqual([]);
 	});
 
 	it('hold Save social media until the organization is saved, saying so over it', async () => {
@@ -697,6 +743,7 @@ describe('the blocks', () => {
 describe('a save that lands', () => {
 	it.each([
 		['Organization', 'Save organization', 'legal_name', 'details'],
+		['Receipt message', 'Save receipt message', 'receipt_message', 'message'],
 		['Social Media', 'Save social media', 'x', 'social']
 	])('leaves the page where %s was saved, and says so', async (heading, save, name, saved) => {
 		const { root, asked, reread } = screen({}, undefined, {}, () => {

@@ -2,9 +2,10 @@ import { count, eq, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
-import { recurringPlan, type RecurringPlan } from '../db/schema';
+import { donation, recurringPlan, type RecurringPlan } from '../db/schema';
 
-// what a commitment's own screen reads, the write it performs, and the dashboard's count.
+// what a commitment's own screen and a donor's gift page read, the write that stops one, and the
+// dashboard's count.
 //
 // the same boundary ../donations/queries.ts and ../forms/queries.ts draw: the `recurringPlan` table
 // object leaves this module in the named places below, so a screen takes rows and never a query builder,
@@ -18,7 +19,7 @@ import { recurringPlan, type RecurringPlan } from '../db/schema';
 // nothing here calls the payment provider. a read that asks a processor anything fails or hangs
 // whenever that processor does, and nothing on the screen is a fact about the processor's
 // account — what the commitment is, when it started and where it stands are all this deployment's
-// own rows. the one call there is is the cancel in ./stop.ts, which is a write an operator pressed.
+// own rows. the one call there is is the cancel in ./stop.ts, which is a write and never a read.
 
 /**
  * one commitment as its own screen reads it, and as the stop names it.
@@ -87,6 +88,20 @@ export async function readRecurringPlan(db: Db, id: string): Promise<RecurringPl
 		.select(RECORD_COLUMNS)
 		.from(recurringPlan)
 		.where(eq(recurringPlan.id, id))
+		.limit(1);
+	return row ?? null;
+}
+
+/** the commitment the gift `donationId` is a charge of, stopped or not; `null` on a one-time gift. */
+export async function readRecurringPlanOfGift(
+	db: Db,
+	donationId: string
+): Promise<RecurringPlanRecord | null> {
+	const [row] = await db
+		.select(RECORD_COLUMNS)
+		.from(donation)
+		.innerJoin(recurringPlan, eq(donation.recurringId, recurringPlan.id))
+		.where(eq(donation.id, donationId))
 		.limit(1);
 	return row ?? null;
 }

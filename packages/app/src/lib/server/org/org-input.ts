@@ -6,7 +6,10 @@ import {
 	type SocialLink,
 	type SocialPlatform
 } from '@better-giving/operator/console/org';
-import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
+import {
+	ORG_PROFILE_FIELD_RULES,
+	readReceiptMessage
+} from '@better-giving/operator/console/org-rules';
 import { readSocialBox, readSocialLinks } from '@better-giving/operator/console/social-links';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
 import { z } from 'zod';
@@ -88,8 +91,8 @@ export type OrgProfileFieldErrors = Partial<
  *
  * `deductibilityStatement` is not here and no screen posts one: `org_profile`'s column is a fork's
  * to write and ./deductibility.ts is what reads it, so a profile save leaves it exactly as it
- * found it (`saveOrgProfile` in ./queries.ts), and neither is `logoImageId`, which has writes of its
- * own there. the fields are otherwise `org_profile`'s writable columns
+ * found it (`saveOrgProfile` in ./queries.ts), and neither are `logoImageId` and `receiptMessage`,
+ * which have writes of their own there. the fields are otherwise `org_profile`'s writable columns
  * and no more — `id` is the singleton literal ./queries.ts writes, and `created_at`/`updated_at`
  * belong to the column defaults.
  *
@@ -342,6 +345,11 @@ type ParsedBlock<K extends keyof BaseOrgProfile> = Pick<BaseOrgProfile, K> & {
 
 export type ParsedOrgDetails = ParsedBlock<Exclude<keyof BaseOrgProfile, 'socialLinks'>>;
 export type ParsedOrgSocialLinks = ParsedBlock<'socialLinks'>;
+/** the message to donors, which no whole-profile save states. `null` for none. */
+export type ParsedOrgReceiptMessage = {
+	readonly receiptMessage: string | null;
+	readonly [PARSED_ORG_BLOCK]: unique symbol;
+};
 
 type BlockParse<T, E extends string> =
 	| { readonly ok: true; readonly value: T }
@@ -367,6 +375,17 @@ export function parseOrgDetails(
 			brandColour: read.data.brand_colour
 		} as ParsedOrgDetails
 	};
+}
+
+/** the message block's one box. */
+export function parseOrgReceiptMessage(
+	body: FormData
+): BlockParse<ParsedOrgReceiptMessage, 'receipt_message'> {
+	const typed = body.get('receipt_message');
+	const read = readReceiptMessage(typeof typed === 'string' ? typed : '');
+	return read.ok
+		? { ok: true, value: { receiptMessage: read.message } as ParsedOrgReceiptMessage }
+		: { ok: false, errors: { receipt_message: read.error } };
 }
 
 /** the social boxes, one named for each platform: every refusal under its own box, blanks left out. */

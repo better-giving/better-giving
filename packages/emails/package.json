@@ -6,7 +6,8 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./gift-amount": "./src/templates/gift-amount.ts",
-		"./render": "./src/render.ts"
+		"./render": "./src/render.ts",
+		"./standard-thanks": "./src/templates/standard-thanks.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit",

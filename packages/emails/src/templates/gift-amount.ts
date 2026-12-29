@@ -2,8 +2,8 @@ import type { RecordRow } from '../components/record';
 import { formatMoney } from '../format';
 
 // a gift's amount as the match pack, its reminder, the gift page and its copied details state it:
-// the amount to file for a match, and what was given, as the receipt states it, where refunds or a
-// lost dispute took part of the gift.
+// the amount to file for a match, and, where refunds or a lost dispute took part of the gift, what
+// was given, which is the figure on the receipt.
 
 /**
  * the amount as rows, the first of them the figure to file: the gift's amount alone, or, where part

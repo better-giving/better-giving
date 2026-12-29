@@ -1,4 +1,4 @@
-import { matchPack, matchReminder } from '@better-giving/emails';
+import { addressLine, matchPack, matchReminder } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import type { OrgProfile } from '../db/schema';
@@ -183,11 +183,5 @@ export function mailingAddress(org: OrgProfile | null): string | null {
 	if (org === null) return null;
 	const { addressLine1, city, country } = org;
 	if (!present(addressLine1) || !present(city) || !present(country)) return null;
-	const regionAndPostcode = [org.region, org.postalCode].filter(present).join(' ');
-	return [
-		addressLine1,
-		...(present(org.addressLine2) ? [org.addressLine2] : []),
-		regionAndPostcode === '' ? city : `${city}, ${regionAndPostcode}`,
-		country
-	].join(', ');
+	return addressLine({ ...org, addressLine1, city, country });
 }

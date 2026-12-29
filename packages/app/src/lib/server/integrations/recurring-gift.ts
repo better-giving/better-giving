@@ -17,9 +17,9 @@ import { type PageOf, type PageQuery, pageOf, storedTimesWalk } from './paging';
 // their name: a name changes on the donor, and the donors list is where that change is announced.
 //
 // **`status` is the dashboard's word, not the stored one** — `RECURRING_STATUS_LABELS` in
-// ../../recurring/statuses.ts: `stopped` where the organisation ended it, `payment_failed` where
-// the processor gave up after the donor's card kept failing. the second is not final: the
-// processor can start collecting again if the card goes through (`revives` in
+// ../../recurring/statuses.ts: `stopped` where it ended for good, whoever ended it,
+// `payment_failed` where the processor gave up after the donor's card kept failing. the second is
+// not final: the processor can start collecting again if the card goes through (`revives` in
 // ../donations/collect.ts), so a caller reads a `payment_failed` gift turning `active` as one more
 // change, and `stopped` is the only end that never comes back.
 //

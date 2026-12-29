@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	commitmentMetadata,
+	isRetryable,
 	type DeliveredAttempt,
 	type PaymentProvider,
 	type RecurringGiftRequest
@@ -3303,7 +3304,8 @@ describe('cancelRecurringGift', () => {
 			{
 				status: 422,
 				json: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'SUBSCRIPTION_STATUS_INVALID' }] }
-			}
+			},
+			{ status: 200, json: { id: 'I-BW452GLLEP1G', status: 'APPROVAL_PENDING' } }
 		]);
 
 		const result = await createPaypalProvider(CREDENTIALS).cancelRecurringGift('I-BW452GLLEP1G');
@@ -3312,12 +3314,48 @@ describe('cancelRecurringGift', () => {
 		expect(result.ok === false && result.detail).toContain('SUBSCRIPTION_STATUS_INVALID');
 	});
 
+	/** the first cancel landed and its answer was lost, or the donor cancelled at PayPal. */
+	it('answers a second cancel as the end PayPal recorded for the first', async () => {
+		recording([
+			{
+				status: 422,
+				json: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'SUBSCRIPTION_STATUS_INVALID' }] }
+			},
+			{
+				status: 200,
+				json: {
+					id: 'I-BW452GLLEP1G',
+					status: 'CANCELLED',
+					status_update_time: '2026-08-04T09:30:00Z'
+				}
+			}
+		]);
+
+		expect(await createPaypalProvider(CREDENTIALS).cancelRecurringGift('I-BW452GLLEP1G')).toEqual({
+			ok: true,
+			value: { providerGiftId: 'I-BW452GLLEP1G', endedAt: new Date('2026-08-04T09:30:00Z') }
+		});
+	});
+
+	/** the gift may have ended, so the press has to be worth making again. */
+	it('reports a second cancel it could not settle as one to try again', async () => {
+		recording([
+			{
+				status: 422,
+				json: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'SUBSCRIPTION_STATUS_INVALID' }] }
+			},
+			{ status: 503, json: { name: 'SERVICE_UNAVAILABLE' } }
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).cancelRecurringGift('I-BW452GLLEP1G');
+
+		expect(result.ok === false && isRetryable(result.reason)).toBe(true);
+	});
+
 	/**
-	 * a commitment PayPal does not hold is `not_found`, which is the one refusal the caller writes on.
-	 *
+	 * a commitment PayPal does not hold is `not_found`, which is the one refusal the caller writes on:
 	 * ../recurring/stop.ts reads it as "nothing is collecting under it" and stops the row all the
-	 * same, which is how a gift cancelled in PayPal's own dashboard first is correctable from this
-	 * deployment's at all.
+	 * same.
 	 */
 	it('reports a commitment PayPal does not hold as not_found', async () => {
 		recording([{ status: 404, json: { name: 'RESOURCE_NOT_FOUND' } }]);
