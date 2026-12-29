@@ -904,35 +904,54 @@ describe('the donor’s gift page', () => {
 		}
 	});
 
-	// the address is the capability, so no copy of it is kept and no referrer carries it onward —
-	// the policy's own `same-origin` would hand it to every request the page makes.
+	// the address is the capability, so no copy of it is kept and no other site's request carries it.
+	// `no-referrer` would do that too, and have a browser post the page's forms with `Origin: null`,
+	// which the posts below show refused.
 	it.each([
 		{ what: 'the page', token: TOKEN, status: 200 },
 		{ what: 'the 404', token: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz', status: 404 }
-	])('is kept by no cache and sends no referrer, on $what', async ({ token, status }) => {
-		const response = await send(`/gift/${token}`);
-		expect(response.status).toBe(status);
-		expect(response.headers.get('content-type')).toMatch(/^text\/html/);
-		expect(response.headers.get('cache-control')).toBe('no-store');
-		expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-	});
+	])(
+		'is kept by no cache and sends its referrer to no other site, on $what',
+		async ({ token, status }) => {
+			const response = await send(`/gift/${token}`);
+			expect(response.status).toBe(status);
+			expect(response.headers.get('content-type')).toMatch(/^text\/html/);
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(response.headers.get('referrer-policy')).toBe('same-origin');
+		}
+	);
 
 	// the page's forms post through react router's `.data` address once it has hydrated, an answer
 	// ./entry.server.tsx never draws, so the route's own `headers` is all that carries the pair.
 	it.each([
 		{ what: 'accepted', fields: { intent: 'filed' } },
 		{ what: 'refused', fields: { intent: 'employer', employer: ' ' } }
-	])('is kept by no cache and sends no referrer, on a post $what', async ({ fields }) => {
-		const body = new FormData();
-		for (const [name, value] of Object.entries(fields)) body.set(name, value);
-		const response = await send(`/gift/${TOKEN}.data`, {
-			method: 'POST',
-			headers: { origin: ORIGIN },
-			body
-		});
-		expect(response.headers.get('content-type')).toBe('text/x-script');
-		expect(response.headers.get('cache-control')).toBe('no-store');
-		expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+	])(
+		'is kept by no cache and sends its referrer to no other site, on a post $what',
+		async ({ fields }) => {
+			const body = new FormData();
+			for (const [name, value] of Object.entries(fields)) body.set(name, value);
+			const response = await send(`/gift/${TOKEN}.data`, {
+				method: 'POST',
+				headers: { origin: ORIGIN },
+				body
+			});
+			expect(response.headers.get('content-type')).toBe('text/x-script');
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(response.headers.get('referrer-policy')).toBe('same-origin');
+		}
+	);
+
+	// a browser without script posts to the page's own address and draws the document it answers.
+	it('takes a post made without script from its own origin alone', async () => {
+		const pressed = (origin: string) =>
+			send(`/gift/${TOKEN}`, {
+				method: 'POST',
+				headers: { origin },
+				body: new URLSearchParams({ intent: 'filed' })
+			});
+		expect((await pressed(ORIGIN)).status).toBe(200);
+		expect((await pressed('null')).status).toBe(400);
 	});
 });
 

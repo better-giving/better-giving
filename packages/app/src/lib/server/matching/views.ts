@@ -7,6 +7,7 @@ import { giftMinor } from '../donations/gift-amount';
 import { type MatchGift, readMatchGift } from '../donations/queries';
 import { mailingAddress } from '../email/match';
 import { readOrgProfile } from '../org/queries';
+import { type RecurringPlanRecord, readRecurringPlanOfGift } from '../recurring/queries';
 import { type MatchStatus, matchStatus } from '../../matching/status';
 import { DONOR, SYSTEM } from './match';
 import { reminderOwed } from './reminders';
@@ -114,6 +115,35 @@ export async function readGiftPage(
 		voidedAt: row.voidedAt,
 		refundedAt: gift.refundedAt
 	};
+}
+
+/**
+ * the repeating gift a gift page states and cancels. it carries no id of the commitment's: the
+ * cancel is posted under the page's own token, and `readGiftCommitment` finds the row again.
+ */
+export type GiftCommitmentView = Pick<
+	RecurringPlanRecord,
+	'status' | 'interval' | 'amountMinor' | 'currency' | 'nextChargeAt'
+> & {
+	/** this deployment lacks what a call to its processor takes, so no cancel here could reach it. */
+	readonly unreachable: boolean;
+};
+
+/**
+ * the commitment the gift under `token` is a charge of, `null` on a one-time gift or an unknown
+ * token. the row and not a view: it is what the cancel names, so a route hands a page
+ * `GiftCommitmentView`'s fields of it and nothing else.
+ */
+export async function readGiftCommitment(
+	db: Db,
+	token: string
+): Promise<RecurringPlanRecord | null> {
+	const [row] = await db
+		.select({ donationId: giftMatch.donationId })
+		.from(giftMatch)
+		.where(eq(giftMatch.token, token))
+		.limit(1);
+	return row === undefined ? null : readRecurringPlanOfGift(db, row.donationId);
 }
 
 async function filingOf(db: Db, gift: MatchGift): Promise<FilingDetails> {
