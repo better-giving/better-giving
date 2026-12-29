@@ -172,7 +172,7 @@ const FUNDRAISER_PREVIEW_PAGE = 'routes/admin.supporter-pages.$id.preview.tsx';
 const PREVIEW_PAGES: readonly string[] = [PREVIEW_PAGE, FUNDRAISER_PREVIEW_PAGE];
 
 /**
- * the screen that answers the central connector, one card on a page of its own: outside the layout
+ * the screen that answers the central connector, one question on a page of its own: outside the layout
  * so its frame is not drawn around it, and in the operator's sheets, which the previews never wear.
  */
 const ALLOW_SCREEN = 'routes/admin.connector.allow.tsx';
