@@ -1,7 +1,12 @@
 import { type KeysetCursor, parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import { DONATION_EXPORT_BATCH } from '$lib/server/donations/queries';
 import { readSupporterOrg, signedInSupporter } from '$lib/server/supporters/area';
-import { listOwnGifts, type OwnGift, readOwnGiftStatuses } from '$lib/server/supporters/own-gifts';
+import {
+	donorContactIds,
+	listOwnGifts,
+	type OwnGift,
+	readOwnGiftStatuses
+} from '$lib/server/supporters/own-gifts';
 import { ownGiftsFile } from '$lib/server/supporters/gifts-file';
 import { database } from '../context';
 import type { Route } from './+types/_supporter.fundraise.gifts.export';
@@ -14,17 +19,21 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const signedIn = await signedInSupporter(db, request);
 	const org = await readSupporterOrg(db);
 	const statuses = readOwnGiftStatuses(new URL(request.url).searchParams);
+	const contactIds = await donorContactIds(db, signedIn.email);
 	const gifts: OwnGift[] = [];
 	let after: KeysetCursor | null = null;
-	do {
-		const batch = await listOwnGifts(db, signedIn.email, org.name, {
-			statuses,
-			after,
-			limit: DONATION_EXPORT_BATCH
-		});
-		gifts.push(...batch.gifts);
-		after = batch.next === null ? null : parseKeysetCursor(batch.next);
-	} while (after !== null);
+	if (contactIds.length > 0) {
+		do {
+			const batch = await listOwnGifts(db, signedIn.email, org.name, {
+				statuses,
+				after,
+				limit: DONATION_EXPORT_BATCH,
+				contactIds
+			});
+			gifts.push(...batch.gifts);
+			after = batch.next === null ? null : parseKeysetCursor(batch.next);
+		} while (after !== null);
+	}
 
 	return new Response(ownGiftsFile(gifts), {
 		headers: {

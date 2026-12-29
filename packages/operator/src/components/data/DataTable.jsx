@@ -484,7 +484,7 @@ export function DataTable({
 								<tr>
 									<td colSpan={columns.length}>
 										{moreFailed && more.state === 'failed' ? (
-											<div className="adm-table__more-err" role="alert">
+											<div id={`${own}-more-err`} className="adm-table__more-err" role="alert">
 												<p className="ds-block-note ds-block-note-error">{moreFailed.wrong}</p>
 												{moreFailed.fix ? <p className="ds-field-help">{moreFailed.fix}</p> : null}
 											</div>
@@ -495,6 +495,9 @@ export function DataTable({
 											type="button"
 											aria-busy={more.state === 'loading' || undefined}
 											aria-disabled={more.state === 'loading' || undefined}
+											aria-describedby={
+												moreFailed && more.state === 'failed' ? `${own}-more-err` : undefined
+											}
 											onClick={load}
 										>
 											{more.state === 'failed' && !moreFailed

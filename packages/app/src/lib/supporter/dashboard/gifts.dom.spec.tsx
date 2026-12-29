@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { FilterDef } from '$lib/table-filters';
 import { one } from '../area/area.testing';
 import { type ListedOwnGift, MyGifts, type MyGiftsProps } from './gifts';
@@ -138,15 +138,15 @@ describe('My gifts', () => {
 		expect(exportLink.getAttribute('href')).toBe('/fundraise/gifts/export?status=completed');
 		expect(exportLink.textContent).toContain('Export CSV');
 
-		const rows = [...root.querySelectorAll('tbody tr')];
+		const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr')];
 		expect(rows).toHaveLength(4);
 		expect(rows[0]?.querySelector('th a')?.getAttribute('href')).toBe('/programs/p1');
-		expect(rows[0]?.querySelector('.ds-badge-neutral')?.textContent).toBe('Completed');
+		expect(rows[0]?.cells[1]?.textContent).toBe('Completed');
 		expect(rows[1]?.textContent).toContain('0.05 ETH');
 		expect(rows[2]?.querySelector('th a')).toBeNull();
 		expect(rows[2]?.textContent).toContain('$20.00 refunded');
-		expect(rows[2]?.querySelector('.ds-badge-outline')?.textContent).toBe('Partly refunded');
-		expect(rows[3]?.querySelector('.ds-badge-warning')?.textContent).toBe('Pending');
+		expect(rows[2]?.cells[1]?.textContent).toBe('Partly refunded');
+		expect(rows[3]?.cells[1]?.textContent).toBe('Pending');
 		expect(rows[3]?.querySelector('button')).toBeNull();
 	});
 
@@ -191,5 +191,47 @@ describe('My gifts', () => {
 		expect(limited.root.querySelector('[role="alert"]')?.textContent).toContain(
 			'Wait a few minutes, then try again.'
 		);
+	});
+
+	it('appends another batch on Load more and surfaces a retryable alert when loading fails', async () => {
+		const extraGift: ListedOwnGift = {
+			id: 'g-5',
+			receivedAt: '2026-10-01T12:00:00.000Z',
+			receivedOn: '2026-10-01',
+			status: 'completed',
+			supports: { name: 'Autumn coat drive', href: '/autumn' },
+			frequency: 'One-time',
+			method: 'Card',
+			coin: null,
+			amount: '$50.00',
+			refunded: null,
+			canEmailReceipt: true
+		};
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(new Response(JSON.stringify({ kind: 'refused' }), { status: 500 }))
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify({ kind: 'rows', rows: [extraGift], next: null }), {
+					status: 200,
+					headers: { 'content-type': 'application/json' }
+				})
+			);
+		onTestFinished(() => fetchSpy.mockRestore());
+
+		const { root } = mountGifts({ next: 'cursor-1' });
+		const loadMore = [...root.querySelectorAll<HTMLButtonElement>('tfoot button')].find(
+			(b) => b.textContent === 'Load more'
+		);
+		expect(loadMore).toBeDefined();
+
+		await act(async () => loadMore?.click());
+		const alert = root.querySelector('tfoot [role="alert"]');
+		expect(alert?.textContent).toContain('Couldn’t load more gifts.');
+		expect(loadMore?.getAttribute('aria-describedby')).toBe(alert?.id);
+
+		await act(async () => loadMore?.click());
+		expect(root.querySelectorAll('tbody tr')).toHaveLength(5);
+		expect(root.textContent).toContain('Autumn coat drive');
+		expect(root.querySelector('tfoot button')).toBeNull();
 	});
 });

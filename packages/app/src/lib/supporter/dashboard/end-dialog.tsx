@@ -49,6 +49,7 @@ export function EndDialog({
 			labelledBy={`${id}-title`}
 			describedBy={`${id}-body`}
 			onDismiss={onCancel}
+			held={sending}
 			initialFocus={cancel}
 			fallbackFocus={[fallbackFocus]}
 			className="ds-dialog-panel adm-owndialog"
@@ -77,12 +78,17 @@ export function EndDialog({
 					}}
 				>
 					<input type="hidden" name={INTENT} value={INTENTS.end} />
-					<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
+					<button
+						ref={cancel}
+						type="button"
+						className="ds-btn ds-btn-secondary adm-btn"
+						onClick={onCancel}
+					>
 						Cancel
 					</button>
 					<button
 						type="submit"
-						className="ds-btn ds-btn-destructive"
+						className="ds-btn ds-btn-destructive adm-btn"
 						aria-busy={sending || undefined}
 						aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
 					>

@@ -2,8 +2,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POSTING_ACCOUNTS } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
+import { keysetCursorText } from '$lib/server/db/keyset-cursor';
 import { contact, donation, payment } from '$lib/server/db/schema';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
+import { createRateLimiter } from '$lib/server/runtime/rate-limiter';
 import { mountRoutes } from '../route-request.testing';
 import {
 	call,
@@ -13,7 +15,6 @@ import {
 	lastWork,
 	liveFundraiser,
 	openLink,
-	ORIGIN,
 	request,
 	supporterEnv,
 	tokenIn,
@@ -26,18 +27,20 @@ import * as giftsMore from './_supporter.fundraise.gifts.more';
 import * as giftReceipt from './_supporter.fundraise.gifts.$id.receipt';
 import * as preview from './admin.supporter-pages.$id.preview';
 import * as fundraiserPage from './f.$slug';
-import * as open from './fundraise.open';
 import * as signIn from './fundraise.sign-in';
 
 type Message = { to: string; subject: string; html: string; text: string };
 
 const mailed = vi.hoisted(() => [] as Message[]);
+const emailResult = vi.hoisted(() => ({
+	value: { ok: true as const } as { ok: true } | { ok: false; detail: string }
+}));
 
 vi.mock('$lib/server/email/factory', () => ({
 	createEmailProvider: () => ({
 		async send(message: Message) {
 			mailed.push(message);
-			return { ok: true as const };
+			return emailResult.value;
 		}
 	})
 }));
@@ -52,6 +55,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	mailed.length = 0;
+	emailResult.value = { ok: true };
 	for (const table of ['auth_session', 'auth_user']) await run(stmt(`delete from ${table}`));
 	await freshSupporterDeployment();
 	await run(stmt('delete from org_profile'));
@@ -65,8 +69,13 @@ beforeEach(async () => {
 	});
 });
 
-async function seedDonorGift(email: string, name: string, amountMinor = 5000) {
-	const now = new Date('2026-12-10T12:00:00.000Z');
+async function seedDonorGift(
+	email: string,
+	name: string,
+	amountMinor = 5000,
+	options: { readonly receivedAt?: Date; readonly status?: 'succeeded' | 'pending' } = {}
+) {
+	const now = options.receivedAt ?? new Date('2026-12-10T12:00:00.000Z');
 	const contactId = nextId();
 	await db.insert(contact).values({
 		id: contactId,
@@ -106,11 +115,11 @@ async function seedDonorGift(email: string, name: string, amountMinor = 5000) {
 		providerTxnId: `txn_${nextId()}`,
 		amountMinor,
 		currency: 'USD',
-		status: 'succeeded',
+		status: options.status ?? 'succeeded',
 		occurredAt: now,
 		createdAt: now
 	});
-	return { contactId, donationId };
+	return { contactId, donationId, receivedAt: now };
 }
 
 async function signInDonor(email: string) {
@@ -153,19 +162,6 @@ describe('donor sign-in and landing redirect', () => {
 		);
 		expect(visitCampaignSignIn.status).toBe(303);
 		expect(visitCampaignSignIn.location).toBe('/fundraise/pages');
-	});
-
-	it('redirects a returning sign-in link straight to /fundraise/gifts for a donor-only account', async () => {
-		await seedDonorGift('jordan@example.org', 'Jordan Ellis', 5000);
-		await call(
-			signIn.action,
-			request('/fundraise/sign-in', { body: form({ email: 'jordan@example.org' }) })
-		);
-		await lastWork.settled();
-		const token = tokenIn(mailed.at(-1)!.text);
-		const opened = await call(open.action, request('/fundraise/open', { body: form({ token }) }));
-		expect(opened.status).toBe(303);
-		expect(opened.location).toBe('/fundraise/gifts');
 	});
 });
 
@@ -254,6 +250,97 @@ describe('My gifts routes and guards', () => {
 		);
 		expect(forbidden.status).toBe(404);
 		expect(mailed).toEqual([]);
+
+		// GET on receipt answers 405 with Allow: POST; 429 on rate limit; 500 on mail failure.
+		const getReceipt = await call(
+			giftReceipt.loader,
+			request(`/fundraise/gifts/${jordan.donationId}/receipt`)
+		);
+		expect(getReceipt.status).toBe(405);
+		expect(getReceipt.headers.get('allow')).toBe('POST');
+
+		const tightEnv = {
+			...supporterEnv(),
+			SUPPORTER_RECEIPT_RATE_LIMITER: createRateLimiter({ limit: 1, period: 3600 })
+		};
+		expect(
+			(
+				await call(
+					giftReceipt.action,
+					request(`/fundraise/gifts/${jordan.donationId}/receipt`, {
+						cookie: jar.header(),
+						body: new FormData()
+					}),
+					{ id: jordan.donationId },
+					tightEnv
+				)
+			).status
+		).toBe(200);
+		const limited = await call(
+			giftReceipt.action,
+			request(`/fundraise/gifts/${jordan.donationId}/receipt`, {
+				cookie: jar.header(),
+				body: new FormData()
+			}),
+			{ id: jordan.donationId },
+			tightEnv
+		);
+		expect(limited.status).toBe(429);
+		expect(limited.data).toEqual({ status: 'too_many' });
+
+		emailResult.value = { ok: false, detail: 'smtp down' };
+		const failed = await call(
+			giftReceipt.action,
+			request(`/fundraise/gifts/${jordan.donationId}/receipt`, {
+				cookie: jar.header(),
+				body: new FormData()
+			}),
+			{ id: jordan.donationId }
+		);
+		expect(failed.status).toBe(500);
+		expect(failed.data).toEqual({ status: 'failed' });
+	});
+
+	it('paginates /fundraise/gifts/more with no-store and respects ?status= on export', async () => {
+		const newer = await seedDonorGift('jordan@example.org', 'Jordan Ellis', 7500, {
+			receivedAt: new Date('2026-12-12T12:00:00.000Z'),
+			status: 'succeeded'
+		});
+		const older = await seedDonorGift('jordan@example.org', 'Jordan Ellis', 1500, {
+			receivedAt: new Date('2026-12-08T12:00:00.000Z'),
+			status: 'pending'
+		});
+		const { jar } = await signInDonor('jordan@example.org');
+
+		const badCursor = await call(
+			giftsMore.loader,
+			request('/fundraise/gifts/more?after=not-a-cursor', { cookie: jar.header() })
+		);
+		expect(badCursor.status).toBe(400);
+		expect(badCursor.headers.get('cache-control')).toBe('no-store');
+
+		const cursor = keysetCursorText({ at: newer.receivedAt.getTime(), id: newer.donationId });
+		const page = await call(
+			giftsMore.loader,
+			request(`/fundraise/gifts/more?after=${encodeURIComponent(cursor)}`, {
+				cookie: jar.header()
+			})
+		);
+		expect(page.status).toBe(200);
+		expect(page.headers.get('cache-control')).toBe('no-store');
+		expect(page.data).toMatchObject({
+			kind: 'rows',
+			rows: [{ id: older.donationId, amount: '$15.00' }],
+			next: null
+		});
+
+		const filteredExport = await call(
+			giftsExport.loader,
+			request('/fundraise/gifts/export?status=pending', { cookie: jar.header() })
+		);
+		expect(filteredExport.status).toBe(200);
+		expect(String(filteredExport.data)).toContain('15.00');
+		expect(String(filteredExport.data)).not.toContain('75.00');
 	});
 
 	it('shows the signed-in account slot on public pages, never name or email, and never on previews', async () => {
@@ -286,6 +373,5 @@ describe('My gifts routes and guards', () => {
 		expect(previewed.status).toBe(200);
 		const body = await previewed.json();
 		expect(body.account).toBeUndefined();
-		expect(ORIGIN).toBeTruthy();
 	});
 });

@@ -100,7 +100,7 @@ export function NextCampaign({
 					<div className="ds-form-section-actions">
 						<button
 							type="submit"
-							className="ds-btn ds-btn-primary"
+							className="ds-btn ds-btn-primary adm-btn"
 							aria-busy={sending || post.waiting !== null || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>

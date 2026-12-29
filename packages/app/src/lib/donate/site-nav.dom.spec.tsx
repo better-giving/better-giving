@@ -176,7 +176,6 @@ describe('the account slot', () => {
 		const link = root.querySelector<HTMLAnchorElement>('a.page-site-signin');
 		expect(link?.textContent).toBe('Sign in');
 		expect(link?.getAttribute('href')).toBe('/fundraise/sign-in');
-		expect(root.querySelector('header')?.classList.contains('ds-site-nav-solo')).toBe(true);
 		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
 	});
 

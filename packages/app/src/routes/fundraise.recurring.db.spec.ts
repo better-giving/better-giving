@@ -20,6 +20,14 @@ import * as signIn from './fundraise.sign-in';
 
 type Message = { to: string; subject: string; html: string; text: string };
 const mailed = vi.hoisted(() => [] as Message[]);
+const cancelResult = vi.hoisted(() => ({
+	value: {
+		ok: true as const,
+		value: { endedAt: new Date('2026-12-28T12:00:00.000Z') }
+	} as
+		| { ok: true; value: { endedAt: Date } }
+		| { ok: false; reason: 'unreachable' | 'invalid_request'; detail: string }
+}));
 
 vi.mock('$lib/server/email/factory', () => ({
 	createEmailProvider: () => ({
@@ -35,10 +43,7 @@ vi.mock('$lib/server/payments/factory', () => ({
 		configured: ['stripe'],
 		unset: () => [],
 		for: () => ({
-			cancelRecurringGift: async () => ({
-				ok: true as const,
-				value: { endedAt: new Date('2026-12-28T12:00:00.000Z') }
-			})
+			cancelRecurringGift: async () => cancelResult.value
 		})
 	})
 }));
@@ -53,6 +58,10 @@ beforeAll(() => {
 
 beforeEach(async () => {
 	mailed.length = 0;
+	cancelResult.value = {
+		ok: true,
+		value: { endedAt: new Date('2026-12-28T12:00:00.000Z') }
+	};
 	for (const table of ['auth_session', 'auth_user']) await run(stmt(`delete from ${table}`));
 	await freshSupporterDeployment();
 });
@@ -90,7 +99,7 @@ async function seedPlan(email: string, amountMinor = 2500) {
 		providerSubscriptionId: `sub_secret_${planId}`,
 		providerCustomerId: `cus_secret_${planId}`,
 		startedAt: now,
-		nextChargeAt: new Date('2027-01-15T12:00:00.000Z'),
+		nextChargeAt: new Date(Date.now() + 15 * 86_400_000),
 		createdAt: now,
 		updatedAt: now
 	});
@@ -152,12 +161,37 @@ describe('Recurring gifts routes and guards', () => {
 		expect(loaded.data).toMatchObject({
 			email: 'jordan@example.org',
 			tab: 'active',
-			plans: [{ id: jordan.planId, amount: '$25.00', status: 'active' }]
+			plans: [
+				{
+					id: jordan.planId,
+					amount: '$25.00',
+					status: 'active',
+					nextChargeAt: expect.any(String)
+				}
+			]
 		});
 		const wire = JSON.stringify(loaded.data);
 		expect(wire).not.toContain('sub_secret_');
 		expect(wire).not.toContain('cus_secret_');
 		expect(wire).not.toContain(jordan.contactId);
+
+		// Tab query params pass through to the route data.
+		expect(
+			(
+				await call(
+					recurringIndex.loader,
+					request('/fundraise/recurring?tab=cancelled', { cookie: jar.header() })
+				)
+			).data
+		).toMatchObject({ tab: 'cancelled' });
+		expect(
+			(
+				await call(
+					recurringIndex.loader,
+					request('/fundraise/recurring?tab=all', { cookie: jar.header() })
+				)
+			).data
+		).toMatchObject({ tab: 'all' });
 
 		const forbidden = await call(
 			recurringCancel.action,
@@ -169,6 +203,32 @@ describe('Recurring gifts routes and guards', () => {
 		);
 		expect(forbidden.status).toBe(404);
 
+		// Retryable outage answers 503; permanent refusal answers 422.
+		cancelResult.value = { ok: false, reason: 'unreachable', detail: 'timeout' };
+		const unreached = await call(
+			recurringCancel.action,
+			request(`/fundraise/recurring/${jordan.planId}/cancel`, {
+				cookie: jar.header(),
+				body: new FormData()
+			}),
+			{ id: jordan.planId }
+		);
+		expect(unreached.status).toBe(503);
+		expect(unreached.data).toEqual({ status: 'unreached' });
+
+		cancelResult.value = { ok: false, reason: 'invalid_request', detail: 'refused' };
+		const refused = await call(
+			recurringCancel.action,
+			request(`/fundraise/recurring/${jordan.planId}/cancel`, {
+				cookie: jar.header(),
+				body: new FormData()
+			}),
+			{ id: jordan.planId }
+		);
+		expect(refused.status).toBe(422);
+		expect(refused.data).toEqual({ status: 'refused' });
+
+		cancelResult.value = { ok: true, value: { endedAt: new Date() } };
 		const cancelled = await call(
 			recurringCancel.action,
 			request(`/fundraise/recurring/${jordan.planId}/cancel`, {
@@ -180,5 +240,17 @@ describe('Recurring gifts routes and guards', () => {
 		expect(cancelled.status).toBe(200);
 		expect(cancelled.data).toEqual({ status: 'cancelled' });
 		expect(cancelled.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('skips loader revalidation only after cancelling a recurring gift in place', () => {
+		const args = (formAction: string | undefined, defaultShouldRevalidate = true) =>
+			({ formAction, defaultShouldRevalidate }) as Parameters<
+				typeof recurringIndex.shouldRevalidate
+			>[0];
+		expect(recurringIndex.shouldRevalidate(args('/fundraise/recurring/plan-1/cancel', true))).toBe(
+			false
+		);
+		expect(recurringIndex.shouldRevalidate(args('/fundraise/profile', true))).toBe(true);
+		expect(recurringIndex.shouldRevalidate(args(undefined, false))).toBe(false);
 	});
 });

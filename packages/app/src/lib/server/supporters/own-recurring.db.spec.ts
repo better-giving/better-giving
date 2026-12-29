@@ -293,6 +293,48 @@ describe('listOwnRecurring', () => {
 			unreachable: false
 		});
 	});
+
+	it('prefers a plan’s own donation program over a form pinned later to another program', async () => {
+		const donor = await createContact('jordan@example.org');
+		const originalProg = nextId();
+		const laterFormProg = nextId();
+		await db.insert(program).values([
+			{ id: originalProg, name: 'Backpack meals', createdAt: STARTED_AT, updatedAt: STARTED_AT },
+			{ id: laterFormProg, name: 'Summer camp', createdAt: STARTED_AT, updatedAt: STARTED_AT }
+		]);
+		const pinnedForm = await createForm(laterFormProg);
+		const plan = await createPlan({
+			contactId: donor,
+			formId: pinnedForm,
+			amountMinor: 2500,
+			status: 'active'
+		});
+		await db.insert(donation).values({
+			id: nextId(),
+			contactId: donor,
+			formId: pinnedForm,
+			programId: originalProg,
+			recurringId: plan.id,
+			totalMinor: 2500,
+			feeMinor: 0,
+			nonDeductibleMinor: 0,
+			currency: 'USD',
+			receivedAt: STARTED_AT,
+			createdAt: STARTED_AT
+		});
+
+		const listed = await listOwnRecurring(
+			db,
+			fakeProcessors({ ok: true, value: { providerGiftId: 'sub_test', endedAt: NOW } }),
+			'jordan@example.org',
+			'Riverside Food Pantry',
+			NOW
+		);
+		expect(listed[0]?.supports).toEqual({
+			name: 'Backpack meals',
+			href: `/programs/${originalProg}`
+		});
+	});
 });
 
 describe('cancelOwnRecurring', () => {

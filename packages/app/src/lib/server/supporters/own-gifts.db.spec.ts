@@ -8,7 +8,9 @@ import {
 	contact,
 	donation,
 	payment,
+	pledge,
 	program,
+	recurringPlan,
 	supporter,
 	type PaymentMethod,
 	type PaymentStatus
@@ -204,6 +206,59 @@ describe('donor sign-in without a campaign', () => {
 		);
 		await deferred.settled();
 		expect(mailed).toHaveLength(0);
+	});
+
+	it('mails a sign-in link for a contact with only a recurring plan, and ignores archived contacts', async () => {
+		const subscriberId = await createContact('plan-only@example.org', 'Plan Only');
+		const archivedId = await createContact('archived-donor@example.org', 'Archived', STARTED_AT);
+		const formId = `frm_${String(++seq).padStart(16, '0')}`;
+		await run(
+			stmt(
+				`insert into form (id, name, revenue_account_id, currency, created_at, updated_at)
+				 values (?, 'Form', ?, 'USD', 0, 0)`,
+				formId,
+				POSTING_ACCOUNTS.donationsDeductible.id
+			)
+		);
+		await db.insert(recurringPlan).values({
+			id: nextId(),
+			contactId: subscriberId,
+			formId,
+			amountMinor: 2500,
+			currency: 'USD',
+			interval: 'monthly',
+			status: 'active',
+			provider: 'stripe',
+			providerSubscriptionId: `sub_${nextId()}`,
+			providerCustomerId: `cus_${nextId()}`,
+			startedAt: STARTED_AT,
+			createdAt: STARTED_AT,
+			updatedAt: STARTED_AT
+		});
+		await createGift({ contactId: archivedId, amountMinor: 5000, receivedAt: STARTED_AT });
+
+		const mailed: LinkMail[] = [];
+		const deferred = createDeferredWork();
+		const limiters = specRateLimiters();
+		const deps = {
+			db,
+			limiters: {
+				signInByCaller: limiters.SUPPORTER_SIGN_IN_CALLER_RATE_LIMITER,
+				signInByAddress: limiters.SUPPORTER_SIGN_IN_ADDRESS_RATE_LIMITER,
+				resendByCaller: limiters.SUPPORTER_RESEND_CALLER_RATE_LIMITER,
+				resendByPage: limiters.SUPPORTER_RESEND_RATE_LIMITER
+			},
+			defer: (work: Promise<unknown>) => deferred.waitUntil(work),
+			sendLink: async (mail: LinkMail) => {
+				mailed.push(mail);
+			},
+			now: STARTED_AT
+		};
+
+		await requestSignInLink(deps, fromCaller(), 'plan-only@example.org');
+		await requestSignInLink(deps, fromCaller(), 'archived-donor@example.org');
+		await deferred.settled();
+		expect(mailed.map((m) => m.to)).toEqual(['plan-only@example.org']);
 	});
 });
 
@@ -409,5 +464,82 @@ describe('Email receipt again', () => {
 
 		expect(await sendOwnGiftReceipt(deps, signedIn, gift)).toBe('sent');
 		expect(await sendOwnGiftReceipt(deps, signedIn, gift)).toBe('too_many');
+	});
+
+	it('sends crypto, stock, and IRA QCD receipt copies with their asset details', async () => {
+		const jordan = await createContact('jordan@example.org');
+		const cryptoGift = await createGift({
+			contactId: jordan,
+			amountMinor: 18240,
+			method: 'crypto',
+			coin: 'eth',
+			coinAmount: '0.05',
+			receivedAt: STARTED_AT
+		});
+		const stockGift = await createGift({
+			contactId: jordan,
+			amountMinor: 120000,
+			method: 'stock',
+			receivedAt: STARTED_AT
+		});
+		const [stockRow] = await db
+			.select({ formId: donation.formId })
+			.from(donation)
+			.where(eq(donation.id, stockGift));
+		if (!stockRow?.formId) throw new Error('missing stock formId');
+		await db.insert(pledge).values({
+			id: nextId(),
+			contactId: jordan,
+			formId: stockRow.formId,
+			donationId: stockGift,
+			currency: 'USD',
+			reference: 'HL-AAPL-1A2B',
+			method: 'stock',
+			ticker: 'AAPL',
+			sharesMillionths: 5_000_000,
+			createdAt: STARTED_AT
+		});
+		const iraGift = await createGift({
+			contactId: jordan,
+			amountMinor: 250000,
+			method: 'ira_qcd',
+			receivedAt: STARTED_AT
+		});
+		const [iraRow] = await db
+			.select({ formId: donation.formId })
+			.from(donation)
+			.where(eq(donation.id, iraGift));
+		if (!iraRow?.formId) throw new Error('missing ira formId');
+		await db.insert(pledge).values({
+			id: nextId(),
+			contactId: jordan,
+			formId: iraRow.formId,
+			donationId: iraGift,
+			currency: 'USD',
+			reference: 'HL-IRA-3C4D',
+			method: 'ira_qcd',
+			custodian: 'Fidelity',
+			amountMinor: 250000,
+			createdAt: STARTED_AT
+		});
+
+		const { sent, provider } = fakeEmail();
+		const deps = {
+			db,
+			email: provider,
+			receiptLimiter: createRateLimiter({ limit: 5, period: 3600 }),
+			payableCoins: async () => [
+				{ coin: 'eth', ticker: 'ETH', name: 'Ethereum', network: 'ETH', memoRequired: false }
+			]
+		};
+		const signedIn = { supporterId: 'sup-1', email: 'jordan@example.org' };
+
+		expect(await sendOwnGiftReceipt(deps, signedIn, cryptoGift)).toBe('sent');
+		expect(await sendOwnGiftReceipt(deps, signedIn, stockGift)).toBe('sent');
+		expect(await sendOwnGiftReceipt(deps, signedIn, iraGift)).toBe('sent');
+		expect(sent).toHaveLength(3);
+		expect(sent[0]?.text).toContain('Ethereum');
+		expect(sent[1]?.text).toContain('AAPL');
+		expect(sent[2]?.text).toContain('IRA');
 	});
 });

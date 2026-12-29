@@ -181,7 +181,7 @@ export function EditCampaign({
 				primary={
 					page.opens ? (
 						<a
-							className="ds-btn ds-btn-secondary"
+							className="ds-btn ds-btn-secondary adm-btn"
 							href={page.address}
 							target="_blank"
 							rel="noopener"
@@ -205,7 +205,7 @@ export function EditCampaign({
 					ref={liveNotice}
 					title="Your page is live"
 					className="ds-notice-card-inline"
-					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary" />}
+					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary adm-btn" />}
 				>
 					<span className="adm-ownaddress">{page.url}</span>
 				</NoticeCard>
@@ -275,7 +275,7 @@ export function EditCampaign({
 							type={publishable ? 'submit' : 'button'}
 							name={INTENT}
 							value={INTENTS.publish}
-							className="ds-btn ds-btn-primary"
+							className="ds-btn ds-btn-primary adm-btn"
 							aria-busy={out === INTENTS.publish || undefined}
 							aria-describedby={failed === undefined ? undefined : failedId}
 							{...(publishable ? {} : heldFor(whyId))}
@@ -289,7 +289,7 @@ export function EditCampaign({
 			<button
 				ref={endPress}
 				type="button"
-				className="ds-btn ds-btn-destructive-outline adm-ownend"
+				className="ds-btn ds-btn-destructive-outline adm-btn adm-ownend"
 				onClick={() => setAsking(true)}
 			>
 				End campaign

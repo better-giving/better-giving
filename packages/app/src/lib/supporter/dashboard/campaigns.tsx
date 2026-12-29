@@ -55,7 +55,7 @@ export type MyCampaignsProps = {
 export function MyCampaigns({ pages, startHref }: MyCampaignsProps) {
 	const start =
 		startHref === null ? undefined : (
-			<RouterLink className="ds-btn ds-btn-primary" href={startHref}>
+			<RouterLink className="ds-btn ds-btn-primary adm-btn" href={startHref}>
 				{CREATE_CAMPAIGN}
 			</RouterLink>
 		);

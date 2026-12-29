@@ -65,10 +65,15 @@ export function PhotoCropDialog({
 			<div ref={box} className="ds-image-cropper" />
 			<div className="ds-dialog-foot">
 				<div className="ds-dialog-actions">
-					<button ref={cancel} type="button" className="ds-btn ds-btn-secondary" onClick={onCancel}>
+					<button
+						ref={cancel}
+						type="button"
+						className="ds-btn ds-btn-secondary adm-btn"
+						onClick={onCancel}
+					>
 						Cancel
 					</button>
-					<button type="button" className="ds-btn ds-btn-primary" data-ds-apply="">
+					<button type="button" className="ds-btn ds-btn-primary adm-btn" data-ds-apply="">
 						Use this photo
 					</button>
 				</div>

@@ -101,9 +101,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
 			title:
-				loaderData.closed || loaderData.purpose === 'confirm'
-					? 'Publish your campaign'
-					: 'Open your campaign'
+				loaderData.closed || loaderData.purpose === 'confirm' ? 'Publish your campaign' : 'Sign in'
 		}
 	];
 }

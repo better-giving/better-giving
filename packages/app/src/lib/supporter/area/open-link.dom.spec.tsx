@@ -12,7 +12,7 @@ const open = (props: Partial<OpenLinkProps> = {}) =>
 describe('opening a mailed link', () => {
 	it('names a sign-in link’s press Continue', () => {
 		const { root } = open();
-		expect(one(root, 'h1').textContent).toBe('Open your campaign');
+		expect(one(root, 'h1').textContent).toBe('Sign in');
 		expect(button(root, 'Continue').type).toBe('submit');
 	});
 

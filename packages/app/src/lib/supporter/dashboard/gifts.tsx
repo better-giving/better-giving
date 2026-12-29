@@ -101,7 +101,7 @@ export function MyGifts({
 					title="No gifts yet"
 					body={`Gifts you give with ${email} show up here.`}
 					action={
-						<a className="ds-btn ds-btn-primary" href="/">
+						<a className="ds-btn ds-btn-primary adm-btn" href="/">
 							Donate
 						</a>
 					}
@@ -120,7 +120,7 @@ export function MyGifts({
 				title={GIFTS_TITLE}
 				primary={
 					count > 0 ? (
-						<a className="ds-btn ds-btn-secondary" href={exportHref}>
+						<a className="ds-btn ds-btn-secondary adm-btn" href={exportHref}>
 							<Mark name="arrow-down-to-line" />
 							Export CSV
 						</a>
@@ -227,51 +227,49 @@ function ReceiptCell({
 		wasSent.current = sent;
 	}, [sent]);
 
-	if (sent) {
-		return (
-			<div className="adm-owngift__receipt">
+	return (
+		<div className="adm-owngift__receipt">
+			{sent ? (
 				<p ref={sentRef} tabIndex={-1} className="adm-owngift__sent">
 					Sent to {email}
 				</p>
-				<span className="ds-sr-only" role="status">
-					Receipt sent to {email}.
-				</span>
-			</div>
-		);
-	}
-
-	return (
-		<div className="adm-owngift__receipt">
-			{refusal === null ? null : (
-				<div className="adm-owngift__err" id={errId} role="alert">
-					<p className="ds-block-note ds-block-note-error">{refusal.wrong}</p>
-					{refusal.fix === undefined ? null : <p className="ds-field-help">{refusal.fix}</p>}
-				</div>
+			) : (
+				<>
+					{refusal === null ? null : (
+						<div className="adm-owngift__err" id={errId} role="alert">
+							<p className="ds-block-note ds-block-note-error">{refusal.wrong}</p>
+							{refusal.fix === undefined ? null : <p className="ds-field-help">{refusal.fix}</p>}
+						</div>
+					)}
+					<button
+						type="button"
+						className="ds-text-btn ds-text-btn-sm adm-btn"
+						aria-label={`Email receipt, ${supportsName}, ${fullDay(receivedAt)}`}
+						aria-busy={sending || undefined}
+						aria-disabled={sending || undefined}
+						aria-describedby={refusal === null ? undefined : errId}
+						onClick={() => {
+							if (sending) return;
+							fetcher.submit(null, {
+								method: 'post',
+								action: `/fundraise/gifts/${encodeURIComponent(giftId)}/receipt`
+							});
+						}}
+					>
+						{sending ? (
+							<span className="adm-owngift__sending">
+								<span className="ds-spinner ds-spinner-sm" aria-hidden="true" />
+								Sending…
+							</span>
+						) : (
+							'Email receipt'
+						)}
+					</button>
+				</>
 			)}
-			<button
-				type="button"
-				className="ds-text-btn ds-text-btn-sm"
-				aria-label={`Email receipt, ${supportsName}, ${fullDay(receivedAt)}`}
-				aria-busy={sending || undefined}
-				aria-disabled={sending || undefined}
-				aria-describedby={refusal === null ? undefined : errId}
-				onClick={() => {
-					if (sending) return;
-					fetcher.submit(null, {
-						method: 'post',
-						action: `/fundraise/gifts/${encodeURIComponent(giftId)}/receipt`
-					});
-				}}
-			>
-				{sending ? (
-					<span className="adm-owngift__sending">
-						<span className="ds-spinner ds-spinner-sm" aria-hidden="true" />
-						Sending…
-					</span>
-				) : (
-					'Email receipt'
-				)}
-			</button>
+			<span className="ds-sr-only" role="status">
+				{sent ? `Receipt sent to ${email}.` : ''}
+			</span>
 		</div>
 	);
 }

@@ -73,10 +73,10 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 				<div className="sa-narrow">
 					<StateCard
 						heading="h1"
-						title={confirm ? 'Publish your campaign' : 'Open your campaign'}
+						title={confirm ? 'Publish your campaign' : 'Sign in'}
 						action={press}
 					>
-						{confirm ? PUBLISH_LEDE : 'Continue to sign in and manage your campaigns.'}
+						{confirm ? PUBLISH_LEDE : 'Continue to see your gifts and campaigns.'}
 					</StateCard>
 				</div>
 			)}

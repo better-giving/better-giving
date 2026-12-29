@@ -180,7 +180,7 @@ export function RecurringGifts({ email, orgName, tab, plans }: RecurringGiftsPro
 									else cancelRefs.current.delete(plan.id);
 								}}
 								type="button"
-								className="ds-text-btn ds-text-btn-sm"
+								className="ds-text-btn ds-text-btn-sm adm-btn"
 								aria-label={`Cancel, ${plan.supports.name}`}
 								onClick={() => setCancelling(plan)}
 							>
@@ -218,7 +218,7 @@ export function RecurringGifts({ email, orgName, tab, plans }: RecurringGiftsPro
 					title="No recurring gifts yet"
 					body={`Monthly and yearly gifts you give with ${email} show up here.`}
 					action={
-						<a className="ds-btn ds-btn-primary" href="/">
+						<a className="ds-btn ds-btn-primary adm-btn" href="/">
 							Donate
 						</a>
 					}
@@ -383,7 +383,7 @@ function CancelDialog({
 						<button
 							ref={keepRef}
 							type="button"
-							className="ds-btn ds-btn-secondary"
+							className="ds-btn ds-btn-secondary adm-btn"
 							aria-disabled={sending || undefined}
 							onClick={onClose}
 						>
@@ -391,7 +391,7 @@ function CancelDialog({
 						</button>
 						<button
 							type="button"
-							className="ds-btn ds-btn-destructive"
+							className="ds-btn ds-btn-destructive adm-btn"
 							aria-disabled={held || sending || undefined}
 							aria-busy={sending || undefined}
 							aria-describedby={beside === null ? undefined : `${id}-beside`}

@@ -4376,6 +4376,14 @@
 		font-size: var(--admin-caption-size);
 	}
 
+	/* why Load more failed, stacked above the retry press in the table's footer. */
+	.adm-table__more-err {
+		display: grid;
+		gap: var(--admin-space-1);
+		margin-block-end: var(--admin-space-3);
+		text-align: center;
+	}
+
 	/* a link that leads to a section leaves its heading, and the ring round it, clear of the window's
 	   edge. */
 	.adm-named > h2 {

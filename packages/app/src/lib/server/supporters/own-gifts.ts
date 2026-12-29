@@ -38,7 +38,7 @@ import {
 	projectStatus,
 	refundedMinorOf
 } from '../donations/queries';
-import { isDatedByDay, RAIL_LABELS } from '../donations/rails';
+import { RAIL_LABELS } from '../donations/rails';
 import { type ReceiptDeps, sendGrantReceivedCopy, sendReceiptCopy } from '../donations/receipt';
 import type { CryptoReceived, PledgeReceived } from '../email/receipt';
 import type { PayableCoin } from '../payments/provider';
@@ -56,8 +56,6 @@ import type { SignedInSupporter } from './session';
 export type OwnGift = {
 	readonly id: string;
 	readonly receivedAt: Date;
-	/** whether `receivedAt` is a UTC calendar day rather than an instant. */
-	readonly datedByDay: boolean;
 	readonly status: DonationStatus;
 	/** what the gift supported, linked while that page is still public. */
 	readonly supports: {
@@ -114,6 +112,7 @@ export async function listOwnGifts(
 		readonly after?: KeysetCursor | null;
 		readonly limit?: number;
 		readonly includeStatuses?: boolean;
+		readonly contactIds?: readonly string[];
 	} = {}
 ): Promise<OwnGiftBatch> {
 	const {
@@ -122,10 +121,10 @@ export async function listOwnGifts(
 		limit = DONATION_LIST_LIMIT,
 		includeStatuses = false
 	} = options;
-	const contactIds = await donorContactIds(db, email);
+	const contactIds = options.contactIds ?? (await donorContactIds(db, email));
 	if (contactIds.length === 0) return { gifts: [], next: null, availableStatuses: [] };
 
-	const byOwner = inArray(donation.contactId, contactIds);
+	const byOwner = inPage(donation.contactId, contactIds);
 	const statusExpr = giftStatus(db);
 
 	const [rows, statusRows] = await Promise.all([
@@ -199,7 +198,6 @@ export async function listOwnGifts(
 		return {
 			id: row.id,
 			receivedAt: row.receivedAt,
-			datedByDay: isDatedByDay(rail?.method),
 			status,
 			supports: supportsOf(row, orgName),
 			frequency: FREQUENCY_LABELS[row.interval ?? 'one_time'],
@@ -313,7 +311,7 @@ export async function sendOwnGiftReceipt(
 		.innerJoin(contact, eq(contact.id, donation.contactId))
 		.leftJoin(program, eq(program.id, donation.programId))
 		.leftJoin(pledge, eq(pledge.donationId, donation.id))
-		.where(and(eq(donation.id, donationId), inArray(donation.contactId, contactIds)))
+		.where(and(eq(donation.id, donationId), inPage(donation.contactId, contactIds)))
 		.limit(1);
 	if (!row) return 'not_found';
 

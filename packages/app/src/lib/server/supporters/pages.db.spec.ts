@@ -271,6 +271,13 @@ describe('publishing one’s own page', () => {
 		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('refused');
 		expect(await stands(pageId)).toEqual({ status: 'ended', publishedAt: null });
 	});
+
+	it('is refused while staff have hidden the pending page', async () => {
+		const { supporterId, pageId } = await unpublished();
+		await db.update(supporterPage).set({ hiddenAt: LATER }).where(eq(supporterPage.id, pageId));
+		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('refused');
+		expect(await stands(pageId)).toEqual({ status: 'pending', publishedAt: null });
+	});
 });
 
 describe('ending one’s own page', () => {

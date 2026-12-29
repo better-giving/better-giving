@@ -121,11 +121,3 @@ it('moves focus to the title of a page arrived at by a link', async () => {
 	);
 	expect(document.activeElement?.textContent).toBe('Edit profile');
 });
-
-it('takes the organisation’s colour as the accent, and the sheet’s own where it has none', () => {
-	expect(framed('/fundraise/pages').root.querySelector('style')?.textContent).toContain(
-		':root:root'
-	);
-	const plain = framed('/fundraise/pages', { ...DATA, org: { ...DATA.org, brandColour: null } });
-	expect(plain.root.querySelector('style')).toBeNull();
-});

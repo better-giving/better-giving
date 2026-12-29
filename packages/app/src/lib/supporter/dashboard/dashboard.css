@@ -243,13 +243,6 @@
 		gap: var(--admin-space-2);
 	}
 
-	.adm-table__more-err {
-		display: grid;
-		gap: var(--admin-space-1);
-		margin-block-end: var(--admin-space-3);
-		text-align: center;
-	}
-
 	/* ── Recurring gifts ── */
 
 	.adm-ownlist--recurring tbody :is(th, td) {
@@ -336,12 +329,10 @@
 		}
 	}
 
-	/* a name wraps where it would push the status out of a narrow list. */
-	@container (width < 63rem) {
-		.adm-owncampaign > :last-child {
-			white-space: normal;
-			max-inline-size: min(26rem, 100cqi - 8rem); /* raw-length-ok: 8rem holds the widest status. */
-		}
+	/* a long campaign name wraps so Status, End date, and Raised stay in view at every width. */
+	.adm-owncampaign > :last-child {
+		white-space: normal;
+		max-inline-size: min(26rem, 100cqi - 8rem); /* raw-length-ok: 8rem holds the widest status. */
 	}
 
 	@media (width < 48rem) {

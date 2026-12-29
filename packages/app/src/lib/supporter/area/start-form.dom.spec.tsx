@@ -118,7 +118,7 @@ describe('the start form, empty', () => {
 
 	it('links to sign in, and holds the start’s intent and no photo', () => {
 		const { root } = start();
-		expect(one<HTMLAnchorElement>(root, 'a[href="/fundraise/sign-in"]').textContent).toBe(
+		expect(one<HTMLAnchorElement>(root, 'main a[href="/fundraise/sign-in"]').textContent).toBe(
 			'Get a sign-in link'
 		);
 		expect(one(root, 'input[name="intent"]').getAttribute('value')).toBe('start');

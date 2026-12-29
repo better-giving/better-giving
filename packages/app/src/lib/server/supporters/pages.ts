@@ -223,6 +223,7 @@ export async function publishOwnFundraiser(
 			and(
 				owned(supporterId, pageId),
 				eq(supporterPage.status, 'pending'),
+				isNull(supporterPage.hiddenAt),
 				supporterFundraisersEnabledSql(db)
 			)
 		)

@@ -197,4 +197,40 @@ it('shows lapsed wording, retries on unreached, and holds on refused or unreacha
 		(b) => b.textContent === 'Cancel monthly gift'
 	);
 	expect(heldConfirm?.getAttribute('aria-disabled')).toBe('true');
+
+	// Refused answer shows the error alert and locks the confirm button with contact guidance.
+	const refusedScreen = renderScreen({
+		plans: [activePlan],
+		tab: 'active',
+		cancelAnswer: { status: 'refused' }
+	});
+	act(() =>
+		refusedScreen.root
+			.querySelector<HTMLButtonElement>('button[aria-label="Cancel, Backpack meals"]')
+			?.click()
+	);
+	const refusedDialog = refusedScreen.root.querySelector('dialog');
+	const refusedConfirm = [...(refusedDialog?.querySelectorAll('button') ?? [])].find(
+		(b) => b.textContent === 'Cancel monthly gift'
+	);
+	await act(async () => {
+		refusedConfirm?.click();
+	});
+	expect(refusedDialog?.querySelector('[role="alert"]')?.textContent).toContain(
+		'Couldn’t cancel your monthly gift.'
+	);
+	expect(refusedDialog?.textContent).toContain('Ask Riverside Food Pantry to cancel it.');
+	expect(refusedConfirm?.getAttribute('aria-disabled')).toBe('true');
+});
+
+it('shows all plans on the All tab with blank Next charge and Actions for cancelled rows', () => {
+	const { root } = renderScreen({ tab: 'all' });
+	const heads = [...root.querySelectorAll('thead th')].map((th) => th.textContent);
+	expect(heads).toEqual(['Supports', 'Status', 'Next charge', 'How often', 'Amount', 'Actions']);
+	const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+	expect(rows).toHaveLength(4);
+	const cancelledRow = rows[3];
+	expect(cancelledRow?.cells[1]?.textContent).toBe('Cancelled');
+	expect(cancelledRow?.cells[2]?.textContent).toBe('');
+	expect(cancelledRow?.cells[5]?.textContent).toBe('');
 });

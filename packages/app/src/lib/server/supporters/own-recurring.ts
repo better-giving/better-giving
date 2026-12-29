@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { href } from 'react-router';
 import { formatMinor } from '../../donations/money';
 import type { RecurringPlanStatus } from '../../recurring/statuses';
 import type { ListedOwnRecurring, RecurringTab } from '../../supporter/dashboard/recurring';
 import type { Db } from '../db/client';
+import { inPage } from '../db/id-set';
 import {
 	donation,
 	form,
@@ -97,17 +98,15 @@ export async function listOwnRecurring(
 		.leftJoin(page, eq(page.formId, recurringPlan.formId))
 		.leftJoin(form, eq(form.id, recurringPlan.formId))
 		.leftJoin(program, eq(program.id, form.programId))
-		.where(inArray(recurringPlan.contactId, contactIds));
+		.where(inPage(recurringPlan.contactId, contactIds));
 
 	if (rows.length === 0) return [];
 
-	// Plans on multi-program forms store the donor's chosen program on their donations, not on `form`.
+	// Read each plan's latest donation program for non-supporter, non-campaign plans so a later
+	// form re-pin does not rewrite what an existing recurring commitment supports.
 	const needsDonationProgram = rows
 		.filter(
-			(r) =>
-				r.supporterPageTitle === null &&
-				!(r.pageType === 'campaign' && r.pageName !== null) &&
-				r.formProgramId === null
+			(r) => r.supporterPageTitle === null && !(r.pageType === 'campaign' && r.pageName !== null)
 		)
 		.map((r) => r.id);
 
@@ -125,9 +124,7 @@ export async function listOwnRecurring(
 			})
 			.from(donation)
 			.innerJoin(program, eq(program.id, donation.programId))
-			.where(
-				and(inArray(donation.recurringId, needsDonationProgram), isNotNull(donation.programId))
-			)
+			.where(and(inPage(donation.recurringId, needsDonationProgram), isNotNull(donation.programId)))
 			.orderBy(desc(donation.receivedAt), desc(donation.id));
 		for (const row of progRows) {
 			if (row.recurringId !== null && !donationPrograms.has(row.recurringId)) {
@@ -208,13 +205,6 @@ function resolveSupports(
 				row.pagePublished && row.pageSlug !== null ? href('/:slug', { slug: row.pageSlug }) : null
 		};
 	}
-	if (row.formProgramId !== null && row.formProgramName !== null) {
-		return {
-			name: row.formProgramName,
-			href:
-				row.formProgramArchivedAt === null ? href('/programs/:id', { id: row.formProgramId }) : null
-		};
-	}
 	if (donationProgram !== null) {
 		return {
 			name: donationProgram.name,
@@ -222,6 +212,13 @@ function resolveSupports(
 				donationProgram.archivedAt === null
 					? href('/programs/:id', { id: donationProgram.id })
 					: null
+		};
+	}
+	if (row.formProgramId !== null && row.formProgramName !== null) {
+		return {
+			name: row.formProgramName,
+			href:
+				row.formProgramArchivedAt === null ? href('/programs/:id', { id: row.formProgramId }) : null
 		};
 	}
 	return { name: orgName, href: href('/') };
@@ -268,7 +265,7 @@ export async function cancelOwnRecurring(
 	const [owned] = await db
 		.select({ id: recurringPlan.id })
 		.from(recurringPlan)
-		.where(and(eq(recurringPlan.id, planId), inArray(recurringPlan.contactId, contactIds)))
+		.where(and(eq(recurringPlan.id, planId), inPage(recurringPlan.contactId, contactIds)))
 		.limit(1);
 	if (owned === undefined) return { ok: false, reason: 'not_found' };
 

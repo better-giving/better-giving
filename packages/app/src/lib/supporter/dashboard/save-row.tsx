@@ -63,7 +63,7 @@ export function SaveRow({
 				}
 			>
 				{saved ? null : (
-					<button ref={reset} type="reset" className="ds-btn ds-btn-secondary">
+					<button ref={reset} type="reset" className="ds-btn ds-btn-secondary adm-btn">
 						Reset changes
 					</button>
 				)}
@@ -72,7 +72,7 @@ export function SaveRow({
 					type="submit"
 					name={INTENT}
 					value={INTENTS.save}
-					className={`ds-btn ${main ? 'ds-btn-primary' : 'ds-btn-secondary'}`}
+					className={`ds-btn ${main ? 'ds-btn-primary' : 'ds-btn-secondary'} adm-btn`}
 					aria-busy={saving || undefined}
 					aria-describedby={refused === undefined ? undefined : refusedId}
 					data-done={saved}
