@@ -2595,6 +2595,13 @@
 		margin-block-start: var(--admin-gap-inside);
 	}
 
+	/* the line a taken chip opens under its row (`note` in
+	   packages/operator/src/components/forms/ChoiceChips.jsx) belongs to the chip, so it stands
+	   closer than the group's next item. */
+	.adm-fieldset > .adm-choicechips ~ .adm-hint {
+		margin-block-start: var(--admin-space-4);
+	}
+
 	/* what is wrong with a group's answer stands under the group's name, over its choices. */
 	.adm-fieldset > :is(.adm-fieldset__legend, .adm-hint) + .adm-field__error {
 		margin-block-start: var(--admin-space-2);
@@ -2651,10 +2658,9 @@
 	   margins and a margin states one length.
 
 	   it is drawn on whatever starts the boundary, on both sides, and never under the outer
-	   group's head: the inner group directly under the name of the one around it, or under an
-	   `.adm-hint` sentence — which in a group is the one set under its name — is bounded by the
-	   head, as a group opening a stack is by the panel. a hidden input after the inner group draws
-	   no box, so it takes none. */
+	   group's head: the inner group directly under the name of the one around it, or under the
+	   `.adm-hint` sentence set under that name, is bounded by the head, as a group opening a stack
+	   is by the panel. a hidden input after the inner group draws no box, so it takes none. */
 	.adm-fieldset > :not(legend):not(.adm-hint) + .adm-fieldset,
 	.adm-fieldset > .adm-fieldset + :not([type='hidden']) {
 		margin-block-start: var(--admin-gap-groups);
@@ -5408,6 +5414,11 @@
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
 	}
+	/* the box a picked choice opens stands closer to its group than the card's next field, at the
+	   step it takes in a form's stack. */
+	.adm-edit-card > .adm-stack > .adm-fieldset ~ .adm-chosen-box {
+		margin-block-start: calc(var(--admin-space-6) - var(--admin-space-8));
+	}
 	/* a group of its own over the card's fields, as it is over a form's. */
 	.adm-edit-card .adm-ways + * {
 		margin-block-start: calc(var(--admin-gap-groups) - var(--admin-space-8));
@@ -5485,6 +5496,10 @@
 		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
 			min-block-size: var(--admin-touch-min);
 			padding-inline: var(--admin-space-7);
+		}
+		/* and with nothing reaching past a chip, a row that wraps keeps its lines close. */
+		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) {
+			row-gap: var(--admin-space-4);
 		}
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;

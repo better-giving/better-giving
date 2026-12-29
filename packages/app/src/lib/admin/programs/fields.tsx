@@ -4,7 +4,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { currencySymbol } from '$lib/donations/money';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
-import { GOAL_CHOICES, SMART_GOAL_HINT } from '$lib/forms/goal-modes';
+import { GOAL_CHOICES } from '$lib/forms/goal-modes';
 import { PROGRAM_FIELD_LABELS } from '$lib/programs/fields';
 import { MAX_PROGRAM_DESCRIPTION } from '$lib/programs/input-schema';
 import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
@@ -91,7 +91,7 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 				id={boxes.goal_mode.id}
 				name={boxes.goal_mode.name}
 				legend={PROGRAM_FIELD_LABELS.goal_mode}
-				hint={SMART_GOAL_HINT}
+				taken={mode}
 				error={boxes.goal_mode.errors?.[0]}
 				options={GOAL_CHOICES.map((choice) => ({
 					...choice,
