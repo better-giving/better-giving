@@ -5,7 +5,7 @@ import type { Page } from '../../page/catalog';
 import { defaultCampaign } from '../../page/defaults';
 import { endOfDay } from '../../page/end-date';
 import { createDb, type Db } from '../db/client';
-import { page } from '../db/schema';
+import { page, program } from '../db/schema';
 import { encodeGivingChoice } from '../forms/form-json';
 import { insertPage } from './page-row.testing';
 import { readPage } from './queries';
@@ -89,9 +89,7 @@ describe('a campaign’s card seeds', () => {
 		expect(seeds.settings).toMatchObject({
 			boxes: {
 				program_mode: 'none',
-				program_id: '',
-				open_on_monthly: false,
-				dedication_on: false
+				program_id: ''
 			},
 			giving: { own: chosen(['paypal', 'card']) },
 			hasBenefit: true,
@@ -125,13 +123,12 @@ describe('a campaign’s card seeds', () => {
 describe('the Donation page’s card seeds', () => {
 	const BANNER = 'a1b2c3d4-0000-7000-8000-000000000001';
 
-	it('seeds its title, its About us, its giving settings and its switches from the page', async () => {
+	it('seeds its title, its About us and its giving settings from the page', async () => {
 		const pageId = await insertPage(db, 'donation_page', {
 			heading: 'Give today',
 			mission: 'Clean water.',
 			bannerImageId: BANNER,
-			shareMessage: 'Join me',
-			switches: { openOnMonthly: false, dedicationOn: true }
+			shareMessage: 'Join me'
 		});
 
 		const seeds = await readDonationPageEditSeeds(db, {}, await row(pageId), ORIGIN);
@@ -146,8 +143,52 @@ describe('the Donation page’s card seeds', () => {
 			currency: 'USD'
 		});
 		expect(seeds.settings).toMatchObject({
-			boxes: { open_on_monthly: false, dedication_on: true, program_mode: 'none', program_id: '' }
+			boxes: { program_mode: 'none', program_id: '' }
 		});
+	});
+});
+
+describe('the program a page gives to, on its settings card', () => {
+	const pinned = async (type: 'campaign' | 'donation_page', programId: string) =>
+		row(
+			await insertPage(db, type, defaultCampaign(), {
+				settings: { programMode: 'pinned', programId }
+			})
+		);
+
+	it('comes back on the Home page’s, offered among the programs', async () => {
+		const [coats] = await db.insert(program).values({ name: 'Winter coats' }).returning();
+		if (!coats) throw new Error('no program was written');
+
+		const { settings } = await readDonationPageEditSeeds(
+			db,
+			{},
+			await pinned('donation_page', coats.id),
+			ORIGIN
+		);
+
+		expect(settings.boxes).toEqual({ program_mode: 'pinned', program_id: coats.id });
+		expect(settings.programs).toContainEqual({ value: coats.id, label: 'Winter coats' });
+		expect(settings.retired).toBeNull();
+	});
+
+	it('comes back on a campaign’s once archived, held apart from the programs offered', async () => {
+		const [shelter] = await db
+			.insert(program)
+			.values({ name: 'Shelter', status: 'archived', archivedAt: new Date() })
+			.returning();
+		if (!shelter) throw new Error('no program was written');
+
+		const { settings } = await readCampaignEditSeeds(
+			db,
+			{},
+			await pinned('campaign', shelter.id),
+			ORIGIN
+		);
+
+		expect(settings.boxes).toEqual({ program_mode: 'pinned', program_id: shelter.id });
+		expect(settings.programs.map(({ value }) => value)).not.toContain(shelter.id);
+		expect(settings.retired).toMatchObject({ value: shelter.id });
 	});
 });
 

@@ -200,7 +200,7 @@ export async function updateContent(
 
 /** the answer to a key a campaign's content has no place for: how the page is laid out instead. */
 const NOT_CONTENT =
-	'the page picks its whole layout from its content: a short story with nothing else is a card; a longer story, or one to three tiers, questions and photos, is a letter; four or more is a feature. no layout, look, colour, block, order or share button is set, so send content keys only';
+	'the page picks its whole layout from its content: a short story with nothing else is a card; a longer story, or one to three tiers, questions, videos and photos, is a letter; four or more is a feature. no layout, look, colour, block, order or share button is set, and videos are added on the campaign in the dashboard, so send content keys only';
 
 /**
  * an update_content body — any of `CONTENT_KEYS_OF[type]`, each in the page rule's shape, null to

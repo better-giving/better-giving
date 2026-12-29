@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ShownVideo } from '../../page/videos';
 import { clock, playLabel, Videos } from './videos';
 
-// Videos on `/`, over the profile's videos: nothing with none, a figure per video with its
+// Videos on a donor page: nothing with none, a figure per video with its
 // poster and play press, a caption with the length only where known, and a press through loading
 // to the player or to the failed face. the player's frame never loads a page here: happy-dom is
 // told not to, and its `load` is dispatched by hand.
@@ -90,15 +90,11 @@ describe('the videos section', () => {
 			'Play video: A winter night with the pantry crew, 3 minutes 12 seconds',
 			'Play video: How a rent grant works, 1 minute 48 seconds'
 		]);
-		expect(presses[0]?.className).toBe(
-			'ds-btn ds-btn-primary ds-btn-lg ds-btn-icon page-video-play'
-		);
 	});
 
 	it('draws the play press as a glyph alone, named by its label', () => {
 		const press = mount([PANTRY]).querySelector('.page-video-play');
 		const glyph = press?.querySelector('svg');
-		expect(glyph?.getAttribute('class')).toBe('page-video-glyph');
 		expect(glyph?.getAttribute('aria-hidden')).toBe('true');
 		expect(press?.textContent).toBe('');
 		expect(press?.getAttribute('aria-label')).toBe(

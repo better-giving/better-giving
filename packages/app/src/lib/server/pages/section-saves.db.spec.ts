@@ -284,7 +284,7 @@ const SETTINGS_BOXES = (over: Record<string, string> = {}): [string, string][] =
 		...over
 	});
 
-/** what the donation box posts where staff gave the campaign ways of its own, of `offered`. */
+/** what Settings posts where staff gave the campaign ways of its own, of `offered`. */
 const OWN_WAYS = (ticked: GivingChoice, offered: GivingChoice): [string, string][] => [
 	...SETTINGS_BOXES({ giving_choice: 'own' }),
 	...boxesOf(ticked).map((way): [string, string] => ['ways_to_give', way]),
@@ -293,13 +293,8 @@ const OWN_WAYS = (ticked: GivingChoice, offered: GivingChoice): [string, string]
 ];
 
 describe('Settings', () => {
-	it('keeps monthly hidden by a benefit when the program changes, leaving amounts and end intact', async () => {
-		const pageId = await insertPage(
-			db,
-			'campaign',
-			withPage({ switches: { openOnMonthly: true, dedicationOn: false } }),
-			{ published: true }
-		);
+	it('saves the program, leaving the benefit, amounts and end intact', async () => {
+		const pageId = await insertPage(db, 'campaign', withPage({}), { published: true });
 		const coats = await aProgram('Winter coats');
 		expect(
 			await press(
@@ -330,7 +325,7 @@ describe('Settings', () => {
 		const answer = await press(
 			pageId,
 			EDIT_FORMS.campaignSettings,
-			SETTINGS_BOXES({ program_mode: 'pinned', program_id: coats, dedication_on: 'on' })
+			SETTINGS_BOXES({ program_mode: 'pinned', program_id: coats })
 		);
 		expect(answer).toEqual({ saved: 'campaign-settings' });
 		const { content, owned } = await stored(pageId);
@@ -343,16 +338,16 @@ describe('Settings', () => {
 			benefitDescription: 'two gala tickets',
 			benefitValueMinor: 1000
 		});
-		expect(content.switches).toEqual({ openOnMonthly: true, dedicationOn: true });
 		expect(content.endsZone).toBe('America/New_York');
 		expect(content.endsAt).toBeGreaterThan(Date.parse('2099-12-31T00:00:00Z'));
 		await press(pageId, EDIT_FORMS.campaignBenefit, [
 			['benefit_description', ''],
 			['benefit_value_minor', '']
 		]);
-		const after = await stored(pageId);
-		expect(after.owned).toMatchObject({ benefitDescription: null, benefitValueMinor: null });
-		expect(after.content.switches.openOnMonthly).toBe(true);
+		expect((await stored(pageId)).owned).toMatchObject({
+			benefitDescription: null,
+			benefitValueMinor: null
+		});
 	});
 
 	it('clears the end date without changing the share message', async () => {
@@ -429,7 +424,7 @@ describe('Settings', () => {
 		expect((await stored(pageId)).owned.givingChoice).toEqual(own);
 		// Payments has since turned all of them off, and a save that keeps the choice still goes through.
 		await saveGivingChoice(db, chosen(['daf']));
-		expect(await settings(SETTINGS_BOXES({ giving_choice: 'kept', dedication_on: 'on' }))).toEqual({
+		expect(await settings(SETTINGS_BOXES({ giving_choice: 'kept' }))).toEqual({
 			saved: 'campaign-settings'
 		});
 		expect((await stored(pageId)).owned.givingChoice).toEqual(own);
@@ -800,7 +795,6 @@ describe('General', () => {
 describe('the Donation page’s cards', () => {
 	const donationPage = (extra: Partial<Page> = {}): Page => ({
 		heading: '',
-		switches: { openOnMonthly: false, dedicationOn: false },
 		...extra
 	});
 
@@ -818,12 +812,8 @@ describe('the Donation page’s cards', () => {
 		expect((await stored(pageId)).content.heading).toBe('Give today');
 	});
 
-	it('writes the bounds and up to twelve suggested amounts to the settings row, switches kept', async () => {
-		const pageId = await insertPage(
-			db,
-			'donation_page',
-			donationPage({ switches: { openOnMonthly: true, dedicationOn: false } })
-		);
+	it('writes the bounds and up to twelve suggested amounts to the settings row', async () => {
+		const pageId = await insertPage(db, 'donation_page', donationPage());
 		const amounts = Array.from({ length: 12 }, (_, at) => String((at + 1) * 10));
 
 		const answer = await press(pageId, EDIT_FORMS.donationPageGiving, [
@@ -836,7 +826,6 @@ describe('the Donation page’s cards', () => {
 		const { content, owned } = await stored(pageId);
 		expect(owned).toMatchObject({ minMinor: 500, maxMinor: 100_000 });
 		expect(owned.suggestedAmounts).toHaveLength(12);
-		expect(content.switches).toEqual({ openOnMonthly: true, dedicationOn: false });
 		expect(content.amountLabels).toBeUndefined();
 	});
 
@@ -856,21 +845,19 @@ describe('the Donation page’s cards', () => {
 		});
 	});
 
-	it('saves the program and switches while keeping the share message', async () => {
+	it('saves the program while keeping the share message', async () => {
 		const pageId = await insertPage(db, 'donation_page', donationPage());
 
 		await press(pageId, EDIT_FORMS.donationPageGeneral, HOME(''));
 		const id = await aProgram('School books');
 		const answer = await press(pageId, EDIT_FORMS.donationPageSettings, [
 			['program_mode', 'pinned'],
-			['program_id', id],
-			['dedication_on', 'on']
+			['program_id', id]
 		]);
 		expect((await stored(pageId)).owned.programId).toBe(id);
 
 		expect(answer).toEqual({ saved: 'donation-page-settings' });
 		const { content } = await stored(pageId);
-		expect(content.switches).toEqual({ openOnMonthly: false, dedicationOn: true });
 		expect(content.shareMessage).toBe('Join me');
 	});
 

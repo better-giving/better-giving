@@ -14,7 +14,6 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
-import { giftFormReserve } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -149,23 +148,6 @@ describe('the preview of a page', () => {
 		const view = await open(page.id);
 		expect(view.page.heading).toBe('Coats before the first frost');
 		expect(view.preview).toBe(true);
-	});
-
-	it('opens the box as its switches say', async () => {
-		const page = await ensureDonationPage(db);
-		const content = {
-			...defaultDonationPage(),
-			switches: { openOnMonthly: true, dedicationOn: true }
-		};
-		await run(stmt('update page set content = ? where id = ?', JSON.stringify(content), page.id));
-
-		const view = await open(page.id);
-		expect(view.opening).toEqual({ monthly: true, dedication: true });
-		// the dedication stands open, so the box holds its opened body too
-		const at = (openTribute: boolean) =>
-			giftFormReserve(view.config, { openTribute, openMonthly: true });
-		expect(view.reserve).toEqual(at(true));
-		expect(view.reserve).not.toEqual(at(false));
 	});
 });
 

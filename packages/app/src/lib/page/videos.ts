@@ -1,4 +1,4 @@
-// the Donation page's videos as the dashboard and the donor page share them: which pasted link is a
+// a page's videos as the dashboard and the donor page share them: which pasted link is a
 // YouTube video and its id, the Videos card's three forms and their boxes, what each refusal says,
 // and a video as a page draws it. the stored entry is `video` in ./catalog.ts; the server half,
 // which asks YouTube and writes the page, is $lib/server/pages/videos.ts.
@@ -13,7 +13,7 @@ import { REQUIRED } from '../forms/input-schema';
 import type { Video } from './catalog';
 import { imageSrc } from './image-src';
 
-/** the videos the Donation page shows at most. */
+/** the videos a page shows at most. */
 export const VIDEOS_MAX = 6;
 
 /** a YouTube video id: 11 characters of the URL-safe base64 alphabet. */
@@ -62,9 +62,9 @@ export const youTubeEmbedUrl = (videoId: string) =>
 
 /** the Videos card's forms, each posting its id under `WHICH_FORM`. */
 export const VIDEO_FORMS = {
-	add: 'donation-page-video-add',
-	move: 'donation-page-video-move',
-	remove: 'donation-page-video-remove'
+	add: 'page-video-add',
+	move: 'page-video-move',
+	remove: 'page-video-remove'
 } as const;
 
 export const VIDEO_FORM_IDS = [VIDEO_FORMS.add, VIDEO_FORMS.move, VIDEO_FORMS.remove] as const;

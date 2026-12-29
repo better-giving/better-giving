@@ -3063,7 +3063,7 @@
 	}
 
 	/* the ways to give, on the Payments screen, in a donation form's settings and in a campaign's
-	   donation box (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own
+	   (packages/app/src/lib/admin/ways-to-give.tsx): a heading, then the registry's own
 	   list. on the Payments screen it stands under the cards, a step further off them than the page's
 	   own, and a line under its heading says what it holds. the button that puts a form or a
 	   campaign back on the site's stands beside its heading. */
@@ -4170,7 +4170,7 @@
 		color: var(--admin-ink-2);
 	}
 
-	/* the Donation page's videos in the order donors see them
+	/* a page's videos in the order donors see them
 	   (packages/app/src/lib/admin/page-edit/videos-card.tsx): a row is the stored poster, the title,
 	   which is the link out, over its length, and the row's presses. the list is edged on the card's own
 	   surface rather than filled, so the quiet meta line stands on step 1. a row of this shape is
@@ -5290,6 +5290,15 @@
 		--admin-field-height: calc(var(--admin-touch-min) + var(--admin-space-3));
 		min-inline-size: 0;
 	}
+	/* a section standing on the page with no card round it. its Save row is clipped as it opens, so
+	   the row reaches past the fields, which leaves a button's focus ring room. */
+	.adm-edit-card--bare > .adm-edit-footer {
+		margin-inline: calc(-1 * var(--admin-space-4));
+	}
+	.adm-edit-card--bare > .adm-edit-footer > .adm-actions {
+		padding-inline: var(--admin-space-4);
+		padding-block-end: var(--admin-space-4);
+	}
 	/* a refusal takes the line over the presses, at Save's end of it. */
 	.adm-edit-footer > .adm-actions {
 		flex-direction: column;
@@ -5335,6 +5344,9 @@
 	.adm-edit-card .adm-input,
 	.adm-edit-card .adm-affixed {
 		box-sizing: border-box;
+		min-block-size: var(--admin-field-height);
+	}
+	.adm-edit-card .adm-field > .adm-actions > .adm-btn {
 		min-block-size: var(--admin-field-height);
 	}
 	.adm-edit-card .adm-placed:has(.adm-placed__empty) > .adm-actions,
@@ -5415,9 +5427,15 @@
 	}
 	/* two cards, each alone or in the form that saves it, closer than the rest of the stack. */
 	.adm-stack
-		> :is(.adm-edit-card, :has(> .adm-edit-card))
-		+ :is(.adm-edit-card, :has(> .adm-edit-card)) {
+		> :is(.adm-edit-card, :has(> .adm-edit-card)):not(:has(> .adm-edit-card--bare))
+		+ :is(.adm-edit-card, :has(> .adm-edit-card)):not(:has(> .adm-edit-card--bare)) {
 		margin-block-start: calc(var(--admin-gap-cards) - var(--admin-space-8));
+	}
+	/* only space says which fields belong to a section with no card, so there is more round it than
+	   between its fields. */
+	.adm-stack > :has(> .adm-edit-card--bare) + *,
+	.adm-stack > * + :has(> .adm-edit-card--bare) {
+		margin-block-start: calc(var(--admin-space-10) - var(--admin-space-8));
 	}
 	.adm-edit-card > .adm-stack > .adm-fieldset,
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
@@ -5493,9 +5511,6 @@
 			min-inline-size: var(--admin-touch-min);
 			padding-block: max(var(--admin-space-1), (var(--admin-touch-min) - 1lh) / 2);
 		}
-		.adm-edit-card .adm-videoadd .adm-actions > .adm-btn {
-			min-block-size: var(--admin-touch-min);
-		}
 		.adm-edit-header {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr);
@@ -5537,7 +5552,7 @@
 			min-inline-size: var(--admin-touch-min);
 		}
 		.adm-edit-card .adm-cardtitle,
-		.adm-edit-card > .adm-stack {
+		.adm-edit-card:not(.adm-edit-card--bare) > .adm-stack {
 			padding-inline: var(--admin-space-6);
 		}
 		.adm-tabs {

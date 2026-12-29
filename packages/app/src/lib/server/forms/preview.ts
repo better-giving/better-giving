@@ -51,10 +51,7 @@ export async function readFormPreview(
 			return {
 				kind: 'form',
 				config,
-				reserve: giftFormReserve(config, {
-					openTribute: false,
-					openMonthly: false
-				})
+				reserve: giftFormReserve(config)
 			};
 		}
 		const { message, fix } = result.error;

@@ -13,7 +13,7 @@ import type { ChoiceSource, FormGiving } from '$lib/forms/giving-choice-input';
 import { drawnOf, type HeldBox, heldChoice, submittedBoxes, WaysToGiveList } from '../ways-to-give';
 
 // the payment methods and how often on one donation form, chosen from what the site offers. a group
-// of the form's settings or of its campaign's donation box, saved by their Save: a form left on the
+// of the form's settings or of its campaign's, saved by their Save: a form left on the
 // site's choice stores none of its own, so what changes under Payments reaches it.
 
 /** what the list's elements are named from. a screen draws one list. */
@@ -42,8 +42,6 @@ export type FormWaysToGiveProps = {
 	readonly answer: object | undefined;
 	/** told whether a save would store something else than what is saved. */
 	readonly onChanged: (changed: boolean) => void;
-	/** told whether a Monthly box is ticked, one a benefit holds included, and true as the list goes. */
-	readonly onMonthly?: ((taken: boolean) => void) | undefined;
 	/**
 	 * told whether a One-time box a benefit can go with is ticked, and true once the list is taken away.
 	 */
@@ -67,7 +65,6 @@ function Choice({
 	error,
 	answer,
 	onChanged,
-	onMonthly,
 	onTakesBenefit,
 	onAnswered
 }: FormWaysToGiveProps) {
@@ -107,11 +104,6 @@ function Choice({
 		onChanged(unsaved);
 		return () => onChanged(false);
 	}, [unsaved, onChanged]);
-	const monthly = drawnOf(held, offered).some(({ frequencies }) => frequencies.includes('monthly'));
-	useEffect(() => {
-		onMonthly?.(monthly);
-		return () => onMonthly?.(true);
-	}, [monthly, onMonthly]);
 	const takesBenefit = !leavesNoGift(drawnOf(held, offered), true);
 	useEffect(() => {
 		onTakesBenefit?.(takesBenefit);

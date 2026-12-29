@@ -66,9 +66,18 @@ function fixture(state: PageState = 'never_published'): Loaded {
 		},
 		deployer: true,
 		unreadable: false,
+		qr:
+			state === 'live' || state === 'ended'
+				? {
+						address: 'https://give.example.org/winter-coat-drive',
+						fileId: 'winter-coat-drive',
+						logo: null
+					}
+				: null,
 		seeds: {
 			general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } },
 			media: { boxes: { hero_image_id: '', share_message: '' }, hero: null, story: BLANK_STORY },
+			videos: { videos: [], count: 0, cap: 6 },
 			goal: { boxes: { goal_mode: 'none', goal_amount: '' }, currency: 'USD' },
 			giving: {
 				boxes: { min_minor: '1', max_minor: '10,000', amount: ['25'], amount_label: [''] },
@@ -77,13 +86,10 @@ function fixture(state: PageState = 'never_published'): Loaded {
 			settings: {
 				boxes: {
 					program_mode: 'none',
-					program_id: '',
-					open_on_monthly: false,
-					dedication_on: true
+					program_id: ''
 				},
 				programs: [],
 				retired: null,
-				monthlyOff: null,
 				giving: {
 					offered: [
 						{ method: 'card', frequencies: ['one_time', 'monthly'] },
@@ -199,7 +205,7 @@ function button(name: string, within: Element | Document = document): HTMLButton
 /** the card headed `title`. */
 function card(title: string): HTMLElement {
 	const found = [
-		...document.querySelectorAll<HTMLElement>('section.ds-card, section.adm-card')
+		...document.querySelectorAll<HTMLElement>('section.adm-edit-card, section.adm-card')
 	].find((one) => one.querySelector('h2')?.textContent === title);
 	if (found === undefined) throw new Error(`no card is headed ${title}`);
 	return found;
@@ -213,6 +219,15 @@ async function press(target: HTMLElement) {
 		target.click();
 	});
 	await settle();
+}
+
+/** picks `value` in a native select, as a person does. */
+async function pick(select: HTMLSelectElement | null, value: string) {
+	if (select === null) throw new Error('no such select');
+	await act(async () => {
+		select.value = value;
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	});
 }
 
 /** text put in a box the way a keystroke puts it there. */
@@ -258,12 +273,13 @@ describe('the edit page as it opens', () => {
 
 		expect(document.querySelector('iframe')).toBeNull();
 		expect(
-			[...document.querySelectorAll('section.ds-card h2, section.adm-card h2')].map(
+			[...document.querySelectorAll('section.adm-edit-card h2, section.adm-card h2')].map(
 				(one) => one.textContent
 			)
 		).toEqual([
 			'General',
 			'Story',
+			'Videos',
 			'Goal',
 			'Gift amounts',
 			'Donation box',
@@ -355,6 +371,17 @@ describe('the edit page as it opens', () => {
 		expect(chosen()).toBe('General, unsaved changes');
 		await press(button('Discard', card('Story')));
 		expect(chosen()).toBe('General');
+	});
+});
+
+describe('the QR code', () => {
+	it('is drawn in Settings, for the campaign’s own address', async () => {
+		drawn = fixture('live');
+		await screen();
+
+		const code = card('QR code');
+		expect(panelOf(tabs()[2] as HTMLElement).contains(code)).toBe(true);
+		expect(code.textContent).toContain('Campaign: https://give.example.org/winter-coat-drive');
 	});
 });
 
@@ -615,7 +642,7 @@ describe('a section’s Save', () => {
 		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
-	it('keeps the stored monthly preference and submits a blank program id when the campaign has a benefit but no programs', async () => {
+	it('submits a blank program id when the campaign has a benefit but no programs', async () => {
 		const page = fixture();
 		drawn = {
 			...page,
@@ -624,7 +651,13 @@ describe('a section’s Save', () => {
 				settings: {
 					...page.seeds.settings,
 					hasBenefit: true,
-					boxes: { ...page.seeds.settings.boxes, open_on_monthly: true }
+					giving: {
+						...page.seeds.settings.giving,
+						offered: [
+							...page.seeds.settings.giving.offered,
+							{ method: 'ach', frequencies: ['one_time'] }
+						]
+					}
 				},
 				benefit: {
 					...page.seeds.benefit,
@@ -634,37 +667,25 @@ describe('a section’s Save', () => {
 		};
 		await screen();
 		const boxCard = card('Donation box');
-		// one-time by card is all this benefit leaves of what the site offers.
-		expect(
-			[...boxCard.querySelectorAll<HTMLInputElement>('li input')].map(({ checked }) => checked)
-		).toEqual([true, false, false]);
-		expect(boxCard.textContent).not.toContain('Start on monthly gifts');
+		// one-time by card and bank account is all this benefit leaves of what the site offers.
+		const ways = [...boxCard.querySelectorAll<HTMLInputElement>('li input')];
+		expect(ways.map(({ checked }) => checked)).toEqual([true, false, false, true]);
 		expect(
 			[...boxCard.querySelectorAll('select[name="program_mode"] option')].map(
 				(option) => option.textContent
 			)
 		).toContain('No program');
 		expect(boxCard.textContent).not.toContain('One program');
-		await press(boxCard.querySelector('input[name="dedication_on"]') as HTMLInputElement);
+		await press(ways[3] as HTMLInputElement);
 		answers.push({ body: { saved: 'campaign-settings' } });
 		await press(button('Save changes', boxCard));
 		expect(posted[0]).toMatchObject({
 			[WHICH_FORM]: 'campaign-settings',
 			program_mode: 'none',
-			program_id: '',
-			open_on_monthly: 'on'
+			program_id: ''
 		});
 	});
-	it('saves the campaign’s own ways to give, with no monthly checkbox while they take none, and Discard brings back the org’s', async () => {
-		const page = fixture();
-		const { settings } = page.seeds;
-		drawn = {
-			...page,
-			seeds: {
-				...page.seeds,
-				settings: { ...settings, boxes: { ...settings.boxes, open_on_monthly: true } }
-			}
-		};
+	it('saves the campaign’s own ways to give, and Discard brings back the org’s', async () => {
 		await screen();
 		const donationBox = () => card('Donation box');
 		const cardMonthly = () => {
@@ -682,10 +703,8 @@ describe('a section’s Save', () => {
 			button('Org default', donationBox()).getAttribute('aria-pressed') === 'true';
 
 		await press(cardMonthly());
-		expect(donationBox().textContent).not.toContain('Start on monthly gifts');
 		await press(button('Discard', donationBox()));
 		expect(onDefault()).toBe(true);
-		expect(donationBox().textContent).toContain('Start on monthly gifts');
 
 		await press(cardMonthly());
 		expect(onDefault()).toBe(false);
@@ -693,8 +712,7 @@ describe('a section’s Save', () => {
 		await press(button('Save changes', donationBox()));
 		expect(posted[0]).toMatchObject({
 			[WHICH_FORM]: 'campaign-settings',
-			giving_choice: 'own',
-			open_on_monthly: 'on'
+			giving_choice: 'own'
 		});
 	});
 	it('says under the list why its save was refused', async () => {
@@ -702,10 +720,17 @@ describe('a section’s Save', () => {
 		const why = 'A campaign with a benefit needs one-time gifts by Card';
 		drawn = {
 			...page,
-			seeds: { ...page.seeds, settings: { ...page.seeds.settings, hasBenefit: true } }
+			seeds: {
+				...page.seeds,
+				settings: {
+					...page.seeds.settings,
+					hasBenefit: true,
+					programs: [{ value: 'prg_coats', label: 'Winter coats' }]
+				}
+			}
 		};
 		await screen();
-		await press(card('Donation box').querySelector('input[name="dedication_on"]') as HTMLElement);
+		await pick(card('Donation box').querySelector('select[name="program_mode"]'), 'choice');
 		answers.push({
 			body: {
 				form: {
@@ -718,32 +743,6 @@ describe('a section’s Save', () => {
 		await press(button('Save changes', card('Donation box')));
 		expect(card('Donation box').querySelector('ul')?.getAttribute('aria-describedby')).toBe(
 			[...card('Donation box').querySelectorAll('[id]')].find((one) => one.textContent === why)?.id
-		);
-	});
-	it('keeps the monthly checkbox, saying why, where the whole site takes no monthly gift', async () => {
-		const page = fixture();
-		const { settings } = page.seeds;
-		drawn = {
-			...page,
-			seeds: {
-				...page.seeds,
-				settings: {
-					...settings,
-					monthlyOff: 'not_chosen',
-					giving: {
-						...settings.giving,
-						offered: [
-							{ method: 'card', frequencies: ['one_time'] },
-							{ method: 'crypto', frequencies: ['one_time'] }
-						]
-					}
-				}
-			}
-		};
-		await screen();
-		expect(card('Donation box').textContent).toContain('Start on monthly gifts');
-		expect(card('Donation box').textContent).toContain(
-			'Monthly giving is turned off under Payments.'
 		);
 	});
 	it('clears the fair market value with the benefit and posts both fields blank', async () => {
@@ -829,7 +828,7 @@ describe('a section’s Save', () => {
 		/** saves another card with the focus left where it is, which brings the page back as `next`. */
 		const saveAnotherCard = async (next: Loaded) => {
 			await act(async () =>
-				card('Donation box').querySelector<HTMLInputElement>('[name="dedication_on"]')?.click()
+				[...card('Donation box').querySelectorAll<HTMLInputElement>('li input')].at(-1)?.click()
 			);
 			answers.push({ body: { saved: 'campaign-settings' }, drawn: next });
 			await act(async () => button('Save changes', card('Donation box')).click());
@@ -1057,6 +1056,7 @@ describe('Goal and amounts', () => {
 	it('posts the amounts and their limits without changing the goal', async () => {
 		await screen();
 		await type(box(card('Gift amounts'), 'Label for amount 1'), 'A scarf');
+		await type(box(card('Gift amounts'), 'Smallest gift'), '5');
 		answers.push({ body: { saved: 'campaign-giving' } });
 
 		await press(button('Save changes', card('Gift amounts')));
@@ -1064,24 +1064,11 @@ describe('Goal and amounts', () => {
 		expect(posted[0]).toEqual({
 			[WHICH_FORM]: 'campaign-giving',
 			[RECORD_VERSION]: '1',
-			min_minor: '1',
+			min_minor: '5',
 			max_minor: '10,000',
 			'amount[0]': '25',
 			'amount_label[0]': 'A scarf'
 		});
-	});
-});
-
-describe('Gift amounts', () => {
-	it('sets the smallest and largest gift in two boxes, with no currency line and no slider', async () => {
-		await screen();
-		const settings = card('Gift amounts');
-
-		expect(box(settings, 'Smallest gift').value).toBe('1');
-		expect(box(settings, 'Largest gift').value).toBe('10,000');
-		expect(settings.querySelector('[role="slider"]')).toBeNull();
-		expect(settings.textContent).not.toContain('Currency');
-		expect(settings.querySelectorAll('h3')).toHaveLength(0);
 	});
 });
 

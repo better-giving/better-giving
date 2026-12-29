@@ -194,28 +194,12 @@ describe('a published campaign at its address', () => {
 		const answered = await visit();
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		const { config, reserve } = answered.data.view;
-		const closed = { openTribute: false, openMonthly: false };
-		expect(reserve).toEqual(giftFormReserve(config, closed));
+		expect(reserve).toEqual(giftFormReserve(config));
 		expect(reserve.steps.length).toBeGreaterThan(1);
 		const box = area(markup(answered.data), 'box');
 		for (const { from } of reserve.steps.slice(1))
 			expect(box).toContain(`@container gift-form (min-width: ${from}px) { [data-gift-form="`);
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
-	});
-
-	it('reserves the opened dedication where the page’s switch opens it', async () => {
-		await campaign({
-			content: { ...defaultCampaign(), switches: { openOnMonthly: false, dedicationOn: true } }
-		});
-
-		const answered = await visit();
-		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-		const { config, reserve, opening } = answered.data.view;
-		expect(opening).toEqual({ dedication: true });
-		const at = (openTribute: boolean) =>
-			giftFormReserve(config, { openTribute, openMonthly: false });
-		expect(reserve).toEqual(at(true));
-		expect(reserve).not.toEqual(at(false));
 	});
 
 	it('is handed no profile head: that is the Donation page’s', async () => {
@@ -420,12 +404,7 @@ describe('a published campaign the read rule refuses', () => {
 		expect(answered.status).toBe(200);
 		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.config.formId).toBe(formId);
-		expect(answered.data.reserve).toEqual(
-			giftFormReserve(answered.data.config, {
-				openTribute: false,
-				openMonthly: false
-			})
-		);
+		expect(answered.data.reserve).toEqual(giftFormReserve(answered.data.config));
 		const html = markup(answered.data);
 		expect(html).toContain('<div data-gift-form-reserve=""');
 		expect(html).not.toContain('data-area="title"');
@@ -787,29 +766,6 @@ describe('a campaign its editor publishes', () => {
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.view.config.program).toEqual({ mode: 'pinned', name: 'Winter coats' });
 		expect(area(markup(answered.data), 'title')).toContain('Winter coat drive');
-	});
-
-	it.each([
-		['Open on monthly', 'open_on_monthly', { monthly: true }],
-		['Dedication on by default', 'dedication_on', { dedication: true }]
-	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
-		const { pageId } = await create('Winter coat drive');
-		await press(pageId, 'page-published', { published: 'on' });
-		const opened = async () => {
-			const answered = await visit('/winter-coat-drive');
-			if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
-			return answered.data.view.opening;
-		};
-		expect(await opened()).toBeUndefined();
-
-		await press(pageId, 'campaign-settings', {
-			giving_choice: 'site',
-			program_mode: 'none',
-			program_id: '',
-
-			[box]: 'on'
-		});
-		expect(await opened()).toEqual(opening);
 	});
 
 	it('holds the next gift to the settings the page then draws, from the save that changes them', async () => {

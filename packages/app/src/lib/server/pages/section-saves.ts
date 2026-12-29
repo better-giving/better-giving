@@ -402,7 +402,6 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 	const own = campaign ? parseForm(body, CAMPAIGN_SETTINGS) : null;
 	const submission = own ?? parseForm(body, DONATION_PAGE_SETTINGS);
 	if (!submission.ok) return invalid(400, submission.reject());
-	const { open_on_monthly, dedication_on } = submission.value;
 	const program = parseFormProgram(formInputValues(body));
 	if (!program.ok)
 		return invalid(400, submission.reject({ fieldErrors: boxErrors(program.errors) }));
@@ -417,14 +416,9 @@ async function saveDonationBox(db: Db, target: SettingsTarget, body: FormData, g
 					return refusedUnder(EDIT_BOXES.programId, NO_SUCH_PROGRAM);
 				const chosen = own?.ok ? await campaignChoice(db, held, own.value) : { owned: {} };
 				if ('refusal' in chosen) return { ok: false, refusal: chosen.refusal };
-				// a benefit hides the monthly checkbox. keep its setting for when the benefit is removed.
-				const openOnMonthly =
-					campaign && held.benefitValueMinor !== null
-						? content.switches.openOnMonthly
-						: open_on_monthly;
 				return {
 					ok: true,
-					content: { ...content, switches: { openOnMonthly, dedicationOn: dedication_on } },
+					content,
 					alongside: {
 						owned: { ...program.value, ...chosen.owned },
 						...(campaign ? {} : { columns: { followsPrograms: false } })

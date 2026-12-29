@@ -1,5 +1,5 @@
 import { defineForm, type RejectionStatus } from '../../forms/definition';
-import type { Page, Video } from '../../page/catalog';
+import { type Page, PAGE_NAMES, type Video } from '../../page/catalog';
 import {
 	VIDEO_ADD_INPUT,
 	VIDEO_BOXES,
@@ -18,12 +18,12 @@ import { checkPhotoBytes } from '../images/intake';
 import { freeImageStatements } from '../images/free';
 import { readableContent } from './document';
 import { editPage, type PageCommand, STALE } from './page-writer';
-import { readTarget } from './queries';
+import { readTarget, type SettingsTarget } from './queries';
 import { readYouTubeVideo } from './youtube';
 
-// the Videos card's presses on the Donation page's edit page ($lib/page/videos.ts): Add video,
-// Move up, Move down and Remove, each written to the page at once through `editPage`
-// (./page-writer.ts), which donors read next.
+// the Videos card's presses ($lib/page/videos.ts) on the edit page of the Donation page or of a
+// campaign: Add video, Move up, Move down and Remove, each written to the page at once through
+// `editPage` (./page-writer.ts), which donors read next where it is published.
 //
 // each press names a video by its YouTube id and is applied to the page as it stands when the
 // write lands, rather than against the version the card was drawn at: a second press on Move up
@@ -39,13 +39,15 @@ import { readYouTubeVideo } from './youtube';
 // a poster let go of — a removed video's — is freed in the page's write where nothing else names
 // it (../images/free.ts).
 
-type DonationPage = { readonly type: 'donation_page' };
-
 const FAILED = 'Saving failed and nothing was changed. Try again.';
 
 const ADD = defineForm({ id: VIDEO_FORMS.add, schema: VIDEO_ADD_INPUT });
 const MOVE = defineForm({ id: VIDEO_FORMS.move, schema: VIDEO_MOVE_INPUT });
 const REMOVE = defineForm({ id: VIDEO_FORMS.remove, schema: VIDEO_REMOVE_INPUT });
+
+/** the page `target` names, as a log line says it. */
+const named = (target: SettingsTarget) =>
+	target.type === 'campaign' ? `campaign ${target.id}` : PAGE_NAMES.donation_page;
 
 /** why the page takes no video `videoId`, or null where it does. */
 function addRefusal(
@@ -64,8 +66,9 @@ function addRefusal(
  * Add video: the pasted link's video, after the last, with the title, length and poster YouTube
  * gives for it now. `apiKey` is the deployment's `YOUTUBE_API_KEY`, which only the length needs.
  */
-export async function addDonationPageVideo(
+async function addVideo(
 	db: Db,
+	target: SettingsTarget,
 	apiKey: string | undefined,
 	body: FormData,
 	gone: string
@@ -77,7 +80,6 @@ export async function addDonationPageVideo(
 	const videoId = youTubeVideoId(submission.value.video_link);
 	// unreachable: the schema refuses a link with no video id.
 	if (videoId === null) return refuse(400, VIDEO_REFUSALS.notYouTube);
-	const target: DonationPage = { type: 'donation_page' };
 	try {
 		const row = await readTarget(db, target);
 		if (row === null) return invalid(404, submission.reject({ formErrors: [gone] }));
@@ -132,7 +134,7 @@ export async function addDonationPageVideo(
 				return invalid(404, submission.reject({ formErrors: [gone] }));
 		}
 	} catch (e) {
-		console.error('adding a video to the Donation page failed:', e);
+		console.error(`adding a video to ${named(target)} failed:`, e);
 		return invalid(500, submission.reject({ formErrors: [FAILED] }));
 	}
 }
@@ -143,6 +145,7 @@ type ListEdit = { readonly videos: Video[] } | { readonly unchanged: true };
 /** the page with `edit` applied to its videos, written; a list `edit` leaves as it was is not. */
 async function editVideos(
 	db: Db,
+	target: SettingsTarget,
 	edit: (videos: Video[]) => ListEdit
 ): Promise<'written' | 'unchanged' | 'stale' | 'gone'> {
 	let unchanged = false;
@@ -157,7 +160,7 @@ async function editVideos(
 			content: { ...content, videos: edited.videos.length === 0 ? undefined : edited.videos }
 		};
 	};
-	const written = await editPage(db, { type: 'donation_page' }, 'current', command);
+	const written = await editPage(db, target, 'current', command);
 	if (written.kind === 'refused') {
 		if (unchanged) return 'unchanged';
 		throw new Error(`the page rule refused a video list edit: ${written.message}`);
@@ -166,14 +169,14 @@ async function editVideos(
 }
 
 /** Move up and Move down: the video one place earlier or later; past an end, nothing moves. */
-export async function moveDonationPageVideo(db: Db, body: FormData, gone: string) {
+async function moveVideo(db: Db, target: SettingsTarget, body: FormData, gone: string) {
 	const submission = parseForm(body, MOVE);
 	if (!submission.ok) return invalid(400, submission.reject());
 	const { video_id: videoId, direction } = submission.value;
 	let at = -1;
 	let count = 0;
 	try {
-		const outcome = await editVideos(db, (videos) => {
+		const outcome = await editVideos(db, target, (videos) => {
 			count = videos.length;
 			const from = videos.findIndex((video) => video.videoId === videoId);
 			const to = direction === 'up' ? from - 1 : from + 1;
@@ -192,18 +195,18 @@ export async function moveDonationPageVideo(db: Db, body: FormData, gone: string
 		}
 		return { saved: VIDEO_FORMS.move, videoId, position: at + 1, count } satisfies VideoSaved;
 	} catch (e) {
-		console.error('moving a video on the Donation page failed:', e);
+		console.error(`moving a video on ${named(target)} failed:`, e);
 		return invalid(500, submission.reject({ formErrors: [FAILED] }));
 	}
 }
 
 /** Remove: the video off the page, its poster freed where nothing else names it. */
-export async function removeDonationPageVideo(db: Db, body: FormData, gone: string) {
+async function removeVideo(db: Db, target: SettingsTarget, body: FormData, gone: string) {
 	const submission = parseForm(body, REMOVE);
 	if (!submission.ok) return invalid(400, submission.reject());
 	const videoId = submission.value.video_id;
 	try {
-		const outcome = await editVideos(db, (videos) => {
+		const outcome = await editVideos(db, target, (videos) => {
 			const kept = videos.filter((video) => video.videoId !== videoId);
 			return kept.length === videos.length ? { unchanged: true } : { videos: kept };
 		});
@@ -211,25 +214,26 @@ export async function removeDonationPageVideo(db: Db, body: FormData, gone: stri
 		if (outcome === 'stale') return invalid(409, submission.reject({ formErrors: [STALE] }));
 		return { saved: VIDEO_FORMS.remove, videoId } satisfies VideoSaved;
 	} catch (e) {
-		console.error('removing a video from the Donation page failed:', e);
+		console.error(`removing a video from ${named(target)} failed:`, e);
 		return invalid(500, submission.reject({ formErrors: [FAILED] }));
 	}
 }
 
-/** a press on the Videos card, by the form its body names. */
+/** a press on the Videos card of the page `target` names, by the form its body names. */
 export function answerVideoPress(
 	db: Db,
 	env: Env,
+	target: SettingsTarget,
 	form: VideoFormId,
 	body: FormData,
 	gone: string
 ) {
 	switch (form) {
 		case VIDEO_FORMS.add:
-			return addDonationPageVideo(db, env.YOUTUBE_API_KEY, body, gone);
+			return addVideo(db, target, env.YOUTUBE_API_KEY, body, gone);
 		case VIDEO_FORMS.move:
-			return moveDonationPageVideo(db, body, gone);
+			return moveVideo(db, target, body, gone);
 		case VIDEO_FORMS.remove:
-			return removeDonationPageVideo(db, body, gone);
+			return removeVideo(db, target, body, gone);
 	}
 }

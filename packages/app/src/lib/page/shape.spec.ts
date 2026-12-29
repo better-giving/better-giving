@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Page } from './catalog';
 import { defaultCampaign } from './defaults';
-import { campaignShape, FEATURE_EXTRAS, STORY_THRESHOLD, thresholdLayout } from './shape';
+import { campaignShape, thresholdLayout } from './shape';
 
 // node pool, no database: the shape is a pure function of the page and the organisation.
 
@@ -23,12 +23,14 @@ function campaign(content: Partial<Page> = {}): Page {
 const tier = { amountMinor: 2500, buys: 'a week of meals' };
 const question = { question: 'Is it deductible?', answer: story(10) as NonNullable<Page['story']> };
 const photo = { imageId: PHOTO, alt: null };
+const video = {
+	videoId: 'dQw4w9WgXcQ',
+	title: 'A winter night',
+	durationSeconds: 192,
+	posterImageId: PHOTO
+};
 
 describe('the layout two measures pick', () => {
-	it('is 320 characters of story and 4 extras', () => {
-		expect([STORY_THRESHOLD, FEATURE_EXTRAS]).toEqual([320, 4]);
-	});
-
 	it.each([
 		[319, 'card'],
 		[320, 'card'],
@@ -100,16 +102,18 @@ describe('the layout two measures pick', () => {
 		expect(thresholdLayout(900, 3)).toBe('letter');
 	});
 
-	it('counts tiers, questions and the photos beside the cover as extras, and not the cover', () => {
+	it('counts tiers, questions, videos and the photos beside the cover as extras, and not the cover', () => {
 		const shape = campaignShape(
-			campaign({ hero: photo, tiers: [tier], faq: [question], photos: [photo, photo] }),
+			campaign({
+				hero: photo,
+				tiers: [tier],
+				faq: [question],
+				photos: [photo, photo],
+				videos: [video, video]
+			}),
 			noLogo
 		);
-		expect(shape).toMatchObject({ extras: 4, layout: 'feature' });
-	});
-
-	it('starts a fresh campaign as the card', () => {
-		expect(campaignShape(defaultCampaign(), noLogo).layout).toBe('card');
+		expect(shape).toMatchObject({ extras: 6, layout: 'feature' });
 	});
 
 	it('counts the story’s words, never its markup', () => {

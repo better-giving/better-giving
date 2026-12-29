@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { type ShownVideo, VIDEOS_MAX, youTubeEmbedUrl, youTubeWatchUrl } from '../../page/videos';
 import { Glyph } from './glyph';
 
-// "Videos" on `/`: the nonprofit's YouTube videos, each a poster this deployment serves with a
-// play press over it, in a grid ../page.css sets by their count: one column on a phone, up to four
-// wide. a lone video stands with its own title, so its section's heading is there for a screen
-// reader only. with no video the section is not drawn.
+// "Videos" on `/` and under a campaign's story: YouTube videos, each a poster this deployment
+// serves with a play press over it, in a grid ../page.css sets by their count: one column on a
+// phone, up to four wide, and one beside a campaign letter's rail. a lone video stands with its own
+// title, and a campaign's videos run on from its story as its photos do, so in either case the
+// section's heading is there for a screen reader only. with no video the section is not drawn.
 //
 // **a donor's browser asks YouTube for nothing until play is pressed**: the poster is our own copy
 // and nothing in the markup names a YouTube address. the press mounts the player's iframe under a
@@ -23,13 +24,24 @@ const PLAYER_WAIT_MS = 15_000;
 
 type Face = 'poster' | 'loading' | 'playing' | 'error';
 
-export function Videos({ videos }: { readonly videos: readonly ShownVideo[] }) {
+export function Videos({
+	videos,
+	campaign = false
+}: {
+	readonly videos: readonly ShownVideo[];
+	/** drawn among a campaign's sections rather than under the profile head. */
+	readonly campaign?: boolean;
+}) {
 	const headingId = useId();
 	const [pressed, setPressed] = useState<string | null>(null);
 	if (videos.length === 0) return null;
 	return (
-		<section aria-labelledby={headingId} data-area="videos">
-			<h2 className={videos.length === 1 ? 'vh' : 'page-videos-heading'} id={headingId}>
+		<section
+			className={campaign ? 'page-section' : undefined}
+			aria-labelledby={headingId}
+			data-area="videos"
+		>
+			<h2 className={campaign || videos.length === 1 ? 'vh' : 'page-videos-heading'} id={headingId}>
 				Videos
 			</h2>
 			<div className="page-videos-grid">

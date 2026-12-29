@@ -1,17 +1,15 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { createDb, type Db } from '$lib/server/db/client';
 import { form, page } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
-import { saveGivingChoice } from '$lib/server/payments/giving-choice';
 import { ORIGIN, signIn } from '../program-routes.testing';
 import { finishedDeployment } from '../page-routes.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import * as layout from './_app';
 import * as editor from './_app.admin.donation-page';
 import { client, stmt } from '$lib/server/db/database.testing';
-import { chosen } from '$lib/forms/giving-choice.testing';
 
 // a db spec because the edit page makes the Donation page on first need. what each card's save
 // checks is $lib/server/pages/section-saves.db.spec.ts's; this holds the route's wiring. the chain is mounted,
@@ -58,7 +56,7 @@ type Drawn = {
 	seeds: {
 		general: { boxes: { heading: string } };
 		giving: { boxes: Record<string, unknown>; currency: string };
-		settings: { boxes: Record<string, unknown>; monthlyOff: string | null };
+		settings: { boxes: Record<string, unknown> };
 	};
 };
 
@@ -203,57 +201,6 @@ describe('a section’s Save', () => {
 		expect(await open()).toMatchObject({
 			seeds: { giving: { boxes: { suggested_amounts: ['1,000'] } } }
 		});
-	});
-
-	it('ticks and unticks the switches, keeping the share message saved with the title', async () => {
-		const { version } = await open();
-		await post('donation-page-general', version, {
-			heading: '',
-			banner_image_id: '',
-			share_message: 'I gave to Elm Street.'
-		});
-		await post('donation-page-settings', (await open()).version, {
-			program_mode: 'none',
-			program_id: '',
-			open_on_monthly: 'on'
-		});
-		const ticked = await open();
-		expect(ticked.seeds.settings.boxes).toMatchObject({
-			open_on_monthly: true,
-			dedication_on: false
-		});
-		await post('donation-page-settings', ticked.version, { program_mode: 'none', program_id: '' });
-		expect(await open()).toMatchObject({
-			seeds: {
-				general: { boxes: { share_message: 'I gave to Elm Street.' } },
-				settings: { boxes: { open_on_monthly: false } }
-			}
-		});
-	});
-
-	it('says why no donor is offered monthly: no account takes one, or staff turned it off', async () => {
-		const cadences = new Request(`${ORIGIN}/__recurring-cadences`);
-		onTestFinished(async () => {
-			await edgeCache().delete(cadences);
-			await client.batch([stmt('delete from giving_choice')]);
-		});
-		const reason = async () => (await open()).seeds.settings.monthlyOff;
-		expect(await reason()).toBe('no_account');
-
-		await edgeCache().put(
-			cadences,
-			new Response('["one_time","monthly","yearly"]', {
-				headers: { 'cache-control': 'max-age=60' }
-			})
-		);
-		expect(await reason()).toBeNull();
-
-		await saveGivingChoice(db, chosen(['card']));
-		expect(await reason()).toBe('not_chosen');
-
-		// PayPal kept from a screen that did not draw it, on a site holding no PayPal account.
-		await saveGivingChoice(db, chosen(['paypal', 'daf'], ['one_time', 'monthly']));
-		expect(await reason()).toBe('not_chosen');
 	});
 
 	it('refuses a campaign’s card, which the Donation page does not carry, writing nothing', async () => {
