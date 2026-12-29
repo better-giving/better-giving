@@ -205,9 +205,7 @@ describe('the sign-in request', () => {
 		});
 		const box = boxLabelled(root, 'Email');
 		expect(box.getAttribute('aria-invalid')).toBe('true');
-		expect(one(root, `#${box.id}-err`).textContent).toBe(
-			'Enter an email address like maya@example.org.'
-		);
+		expect(one(root, `#${box.id}-err`).textContent).toBe('use an address like maya@example.org');
 	});
 
 	it('meets an expired or used link with one warning and a box to ask again', () => {
