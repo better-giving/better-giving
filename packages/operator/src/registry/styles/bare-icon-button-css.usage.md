@@ -28,7 +28,7 @@ A control that opens a page is an `<a href>` with the same classes, as in the la
 - Toggle on, `aria-pressed="true"`: `--accent-11`, and the glyph is filled with it.
 - Active, `data-active="true"`: a setting off its default, such as a column filter with values applied. `--accent-11` and a filled glyph, hovered and pressed too. It is not `aria-pressed`: the button opens something rather than toggling, so say the state in `aria-label`. Held open without it stays hollow.
 - `disabled`, or `aria-disabled="true"` on a button that must keep focus: opacity .6, `not-allowed`, no hover ink. Stop an `aria-disabled` button's click in script.
-- In flight, `aria-busy="true"` (with `aria-disabled="true"`, so focus stays): swap the glyph for lucide's `loader-circle` as `<svg class="ds-icon-bare-spin" aria-hidden="true">`. The button takes no pointer; the glyph turns on `ds-spin` once a second and stands still under `prefers-reduced-motion: reduce`.
+- In flight, `aria-busy="true"` (with `aria-disabled="true"`, so focus stays): swap the glyph for lucide's `loader-circle` as `<svg class="ds-icon-bare-spin" aria-hidden="true">`. The button takes no pointer; the glyph turns on `ds-spin` once a second, under `prefers-reduced-motion: reduce` too: no words beside it say that work is going on.
 - Done, `data-done="true"`: swap the glyph for lucide's `check`; `--success-subtle-fg`, no pointer. Ignore the click in script while it shows, say the outcome in a `role="status"` region, and after 2000ms put the glyph back and `data-done="false"`.
 - Focus shows a 2px `--ring` outline 2px outside, on the `--radius` corner.
 

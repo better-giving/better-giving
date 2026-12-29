@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.10.0",
+  "registryVersion": "11.11.0",
   "items": {
     "app-shell-css": {
-      "version": "4.2.0",
+      "version": "4.3.0",
       "files": {
-        "styles/app-shell-css.css": "60065b3e75f5038b78b42a6a138cf38137cd8ac192961a28e7d4691ffeed99a3",
-        "styles/app-shell-css.usage.md": "778f734dc74fcf7e0fc5251a337e29405d3b5111db281a4f8750b7a22f59f73e"
+        "styles/app-shell-css.css": "0d4e60aec4826e5e0c7ac266d480d90eb4bbf5da7547ff73adff196a6bd282f1",
+        "styles/app-shell-css.usage.md": "56f03179cf6340d944f85c076e2ecf32635fcac0e5c8cc7f3c7e9b59111cb82a"
       }
     },
     "avatar-css": {
@@ -25,10 +25,10 @@
       }
     },
     "bare-icon-button-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/bare-icon-button-css.css": "a89f92e5986069925bfd457d62bb8d68fd64899a79079c6984e3d0f755770734",
-        "styles/bare-icon-button-css.usage.md": "0c4bde1951cc002c837f6c849632da2184338000fca43019d56c2d4484daa91c"
+        "styles/bare-icon-button-css.css": "ffc2c761c31d157a572114a40ca6fb1274c900f08dc2f3d8e30515a766bdfbd4",
+        "styles/bare-icon-button-css.usage.md": "ba6d95799d445a4e5b355988c6cd0c1e260a008bf39f57b3f6e18280d104077a"
       }
     },
     "button-css": {
@@ -39,17 +39,17 @@
       }
     },
     "card-css": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "files": {
-        "styles/card-css.css": "a481585baf053b8dac3882204999d693073c3e17952435ac24590a1487c687be",
-        "styles/card-css.usage.md": "78afeaffd3ec8f286c1384e80220d35ccb2df9e0cf0e9d1874ce147833eec0eb"
+        "styles/card-css.css": "74bd3f05d4a26076b60e2b896cfca06b98d38b73e424357522e31fa7f2008ba7",
+        "styles/card-css.usage.md": "08fd58f9421183b16d81d4e51810a7a7084a20f9bf1822d26bb6a94fe96c0dea"
       }
     },
     "checkbox-css": {
-      "version": "1.4.0",
+      "version": "1.4.1",
       "files": {
         "styles/checkbox-css.css": "0a6687581b5e269f753f25a56fad12af38c5d2ff2cc7570a600bee2e853eeb64",
-        "styles/checkbox-css.usage.md": "4e1404bc43d2cb39d15be131949efaeab36d0048395867edd7328097f1995e50"
+        "styles/checkbox-css.usage.md": "e8f0dd8d233446319950fdf17a70a8e8e326821c58a9e3ad9c34b4461fbf01df"
       }
     },
     "chip-list-css": {
@@ -95,17 +95,17 @@
       }
     },
     "field-css": {
-      "version": "1.8.0",
+      "version": "1.9.0",
       "files": {
-        "styles/field-css.css": "05756996179bd81302c0a85d44b6b6b38874054312fe90ca4f1f4ecd1f4fd51c",
-        "styles/field-css.usage.md": "4f1bb99aae81466f6856a952a7b8e45f8658093ddccb46d4577c1b95a1048b7d"
+        "styles/field-css.css": "29ed349be51008df0b9bb5a896486e3cf9dc28f73bc009c2fc3bf7a90d2c34bd",
+        "styles/field-css.usage.md": "bd783d03832841c2660d266701204f43cd583fb66b0fd846883102e9a03685ae"
       }
     },
     "file-dropzone-css": {
-      "version": "2.2.0",
+      "version": "2.3.0",
       "files": {
-        "styles/file-dropzone-css.css": "1b2a26b14d25bef75e0e5b296b310ad65c9ecbc440233859e63baa5a1221b37d",
-        "styles/file-dropzone-css.usage.md": "cb175adf2c6c3215ee4df590eaff72e06a6f2a3ae1b82525ee1dbba3ece48a45"
+        "styles/file-dropzone-css.css": "532c422b1adb63f91a2d3ce67e219c5d60822aa168a29941010cf0f1f29a8ca6",
+        "styles/file-dropzone-css.usage.md": "f278b0ad88eb1d2ae49be94f2e10e6611d1baa7d82c1be8910169237f7205455"
       }
     },
     "filter-chips-css": {
@@ -120,6 +120,21 @@
       "files": {
         "helpers/filter-params.ts": "43910878034f7bb2a25219eaed0a2ff2767d3249156223ec1141d5689d679fce",
         "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
+      }
+    },
+    "form-section-css": {
+      "version": "1.1.0",
+      "files": {
+        "styles/form-section-css.css": "7847b32b9981723db50df48082e097f9bfc38a531095f1a4170f38c7011cc617",
+        "styles/form-section-css.usage.md": "b2a3725b2f3845bdc01f6d742bafebf3499ee1e6a55d78f39e722f3412a96355"
+      }
+    },
+    "image-cropper-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/image-cropper-css.css": "aefe8ea1730ab68c6f909fe514a2aa4c22a5f2b1cd0cfc4d5c2ae48ab766ed1c",
+        "styles/image-cropper-css.js": "0bdd4983c687f51e6f121d133c73180a4dd8151ec3758c792a168433bd801f5e",
+        "styles/image-cropper-css.usage.md": "fd652303b9b5ee04b0eefa3ca3742ec3930ad1f6afcb644312108e302bc9de0e"
       }
     },
     "image-css": {
@@ -137,10 +152,10 @@
       }
     },
     "lead-css": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "files": {
-        "styles/lead-css.css": "e6e6c9075507b39f1b66cc86cdc2c158139a805b4e900e5b68124d2dadc26e03",
-        "styles/lead-css.usage.md": "9a3d23137b4b3c1b9d71fc6efbcab88f216638c141768fc1b4fb812436c0c10d"
+        "styles/lead-css.css": "b0ddeb781db0bbc0982cddb57be045f6f4a8aad0f59502f891746e3b8db8bbe0",
+        "styles/lead-css.usage.md": "e825373aa8f32cde7675a93801db42425344c9378c31cdf2acc3f0d2d0d5a77f"
       }
     },
     "link-card-css": {
@@ -151,10 +166,10 @@
       }
     },
     "list-row-css": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "files": {
-        "styles/list-row-css.css": "447d424435d815a42ce9947c0b03455e4ac6645c08e62df64e93d3e4d49dde16",
-        "styles/list-row-css.usage.md": "f476f1f8c93417b339230336714def7d1e71f9048cea4310314821bcfcd589fc"
+        "styles/list-row-css.css": "7c41dd12fb3b5e2f7a787f598ecff1afa8eb1e6c206c629f9d1b7af1887d4224",
+        "styles/list-row-css.usage.md": "919f171be6bbac75fefda958a3f69539fd18173d68541f2f3922b7ae795d2368"
       }
     },
     "locked-section-css": {
@@ -165,10 +180,10 @@
       }
     },
     "menu-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/menu-css.css": "3aabc9f7d4d816964597fd9e5a3ce29fbece9cbcc0b41b38d10803760fa12bf6",
-        "styles/menu-css.usage.md": "61d1828b30093ecdaa9027479485ec4894e1860935f9a06e217424cc248ed0b6"
+        "styles/menu-css.css": "3b210da424933929ee2ce5d10ffefc9553874f9316d7f152877b655e4bbc7a5d",
+        "styles/menu-css.usage.md": "f5703aceddf38cc146f5d6d8c38bc4e64d948a836f5a26583f041ae599f32b8e"
       }
     },
     "month-bars-css": {
@@ -179,17 +194,17 @@
       }
     },
     "nav-list-css": {
-      "version": "1.4.0",
+      "version": "1.5.0",
       "files": {
-        "styles/nav-list-css.css": "1af8ec42f4bbb1b768d1868bca8c455226e6d524a85b41d93e2e1155b8f983db",
-        "styles/nav-list-css.usage.md": "43dd86a40d4e0d46da355e0b16c3423c844bd275a5c9f77618e8a49a4906dfe4"
+        "styles/nav-list-css.css": "61f6f6e4a575530250fc5a7f38edfc13f7a9632b348f3ba267c2bfdfdcb9e1a1",
+        "styles/nav-list-css.usage.md": "6e225f0e0064804f8dab7968ad6e6766fe991e5b9db338e3be7c4b2d4b31a8ec"
       }
     },
     "notice-card-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/notice-card-css.css": "1aab50acf85a8b237113c1dd585e1f8b19d88eb85b199bc9a001323dbd029844",
-        "styles/notice-card-css.usage.md": "c688d2c9b29ff134bfe0b973df0e678f25c2d9d639395f732027fa32aa92f4cf"
+        "styles/notice-card-css.css": "2e505d69ff1e07dd7ec11624ba7ae0ab573f52784716bb6ad799c0ea9cbd84a2",
+        "styles/notice-card-css.usage.md": "8d3bc2d2b7e5a33f8a159c421e3bf07bc8e31f018db4576e80daa217d1dde001"
       }
     },
     "page-header-css": {
@@ -200,10 +215,10 @@
       }
     },
     "page-state-css": {
-      "version": "1.3.1",
+      "version": "1.3.2",
       "files": {
         "styles/page-state-css.css": "753e0fa1cd60a600e4563af13e55731315c7f3dfcfb27694f7b221c71e58a3c5",
-        "styles/page-state-css.usage.md": "40176182f4829d563837844119a8c09fce110448dd0b8c660c37340f36482bf1"
+        "styles/page-state-css.usage.md": "4ce359ca32eee703189a10771b877948fca4cbf2df44a66d57029058d2822493"
       }
     },
     "payment-logos": {
@@ -242,17 +257,17 @@
       }
     },
     "settings-layout-css": {
-      "version": "2.0.2",
+      "version": "2.1.0",
       "files": {
-        "styles/settings-layout-css.css": "ed17b9d0169c42e39da962fd61e74c24f5971d0f6aef3fb51a1801c561e74148",
-        "styles/settings-layout-css.usage.md": "95564c55087687583df35ea849c63f90f114e7949164cc789afe47381a4d2e23"
+        "styles/settings-layout-css.css": "a5c4394e63c0472f85c5fef7b9cbe6aa761440f8f173605948dfe8499851946d",
+        "styles/settings-layout-css.usage.md": "a037a82bc9733b2d7ea3245e9fc40d1ebb459a42b39702d58ce9de6243210709"
       }
     },
     "site-footer-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/site-footer-css.css": "34dedb1586a1859b0649c6780639f7f6d186b435786cdd94ffc43604fead0c5e",
-        "styles/site-footer-css.usage.md": "16b500f1b91e3aa98156b0b822d922086c927baf74c084d573f3e823a0410e46"
+        "styles/site-footer-css.css": "c5e45cc6a1412b2759818df988426dc35a76f3b0a699109307671173581d0435",
+        "styles/site-footer-css.usage.md": "52733e0fc15120f4d68be9c7e84f1ff7360f406dd3d60315bd9b5bd75733d589"
       }
     },
     "site-nav-css": {
@@ -277,17 +292,17 @@
       }
     },
     "sortable-list-css": {
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": {
-        "styles/sortable-list-css.css": "4c665a127fceb06a54922aba57603e6ae4e87f97970067befb7f622d47856f0e",
+        "styles/sortable-list-css.css": "b639bf975dca82a4147113d06fc7936664b4f2e14f79cadf5a097186973b1a61",
         "styles/sortable-list-css.js": "757608dd01f512c60dde165b35c7b0fb939d63e30f9ee5a23801432aaf09fbec",
-        "styles/sortable-list-css.usage.md": "8f543785893ada2ea2c310d7f25c8d2ae9446bea5765bda742bcba0d049524e5"
+        "styles/sortable-list-css.usage.md": "14974c716146900419b331bbd208cc44c16a8881f8338e60ea1461139cfd693b"
       }
     },
     "spam-check-css": {
-      "version": "1.1.1",
+      "version": "1.1.2",
       "files": {
-        "styles/spam-check-css.css": "b9d09767ef7ecc617808f570c1d499153a3587f20d38d38d88505e99338a0aa9",
+        "styles/spam-check-css.css": "c3b66de2c0a96911a8badebd5e874ae1cb6bf59deeb3080d5ca48e9be268aa36",
         "styles/spam-check-css.usage.md": "7f618ec1c46c20c97f24a6e98701d1fcf17b70555eaf871283f0d3d164afa59e"
       }
     },
@@ -306,10 +321,10 @@
       }
     },
     "split-bar-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/split-bar-css.css": "9c88506776a58e1b32ce196104144aedab90fc6015db36e2507355c51446c011",
-        "styles/split-bar-css.usage.md": "8792eefed2638dee15a9ac4b183582e9ce94914e8ef161060e5b1c24d9ef5304"
+        "styles/split-bar-css.css": "39b3a0c7e568a004c92902061d58a569d74e7a205052263191c3052a7a48391e",
+        "styles/split-bar-css.usage.md": "6a91ecaadcc0787961d4e39a760be1c966d06999618d33e2b4891b754e7b6077"
       }
     },
     "state-card-css": {
@@ -355,10 +370,10 @@
       }
     },
     "toast-css": {
-      "version": "1.0.2",
+      "version": "1.1.0",
       "files": {
-        "styles/toast-css.css": "c317bb5e2ccfa8f651425676fae35aee3634b40c7c963b3472e7a0b73d048056",
-        "styles/toast-css.usage.md": "dfa4e97bca3f06882c0892f14d09fec00c517a39a1000e6f25e0e30b25dffa37"
+        "styles/toast-css.css": "26cb9f08a059896477127a041b0c3595ed89c7ba50f346292df73985ceeeeaa7",
+        "styles/toast-css.usage.md": "2be1299537966e9f5eca9a0a7467b521a5c8f2b3e5a563f66a3845008642eb7a"
       }
     },
     "tooltip-css": {
@@ -377,12 +392,12 @@
       }
     },
     "variables": {
-      "version": "1.4.5",
+      "version": "1.4.6",
       "files": {
         "styles/colors.css": "092f1bd986929b2416f92cee21c3fef87323d95e129eff82bb81ebf8d9d63f7b",
         "styles/themes/default.css": "a823dc572937a1a4112eb0943ec085a1a8c83a2fd420eee60278763e1e6f17a6",
-        "styles/variables.css": "3c812202a7e4c660af9c1706a7638a6dd74b09555d737f3e61d639d0e68d6cc2",
-        "styles/variables.usage.md": "7eb3c9bb2d0aea7a4e0e77289aa5b0bf7476c6a98a0748745e424dd34b3283ba"
+        "styles/variables.css": "8a9822793079a680aebcf4600d346d15aec6921843614b1bbd729b05bea33ec6",
+        "styles/variables.usage.md": "6369c83c6b2bacb6e9f2557879600ed3540b1eee7ba8ba7e9b870eac4f0ff3b8"
       }
     }
   }

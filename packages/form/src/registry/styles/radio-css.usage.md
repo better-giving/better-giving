@@ -19,18 +19,18 @@ Import `styles/variables.css` and `styles/radio-css.css`. The class goes on the 
 
 ## A group refused as a whole
 
-No single radio is wrong, so set `aria-invalid="true"` on every radio and put `ds-check-group` on the `<fieldset>`: each radio keeps its own edge. Say the error once, straight inside the `<fieldset>` 4px under the legend, and describe the `<fieldset>` by it. There its words turn red, since no radio is. The legend and the message are `field-css`'s (1.8.0 or later, for the red words), so add that item too:
+No single radio is wrong, so set `aria-invalid="true"` on every radio and put `ds-check-group` on the `<fieldset>`: each radio keeps its own edge. Say the error once, straight inside the `<fieldset>` under the last radio, and describe the `<fieldset>` by it. There its words turn red, since no radio is. The legend and the message are `field-css`'s (1.8.0 or later, for the red words), so add that item too:
 
 ```html
 <fieldset class="ds-check-group" aria-describedby="plan-err">
   <legend class="ds-label">Plan</legend>
-  <p class="ds-field-err" id="plan-err">required</p>
   <label class="ds-radio"><input type="radio" name="plan" value="free" aria-invalid="true"> Free</label>
   <label class="ds-radio"><input type="radio" name="plan" value="team" aria-invalid="true"> Team</label>
+  <p class="ds-field-err" id="plan-err">required</p>
 </fieldset>
 ```
 
-Leave 8px between the message and the first choice. If picking a choice clears the error, take `aria-invalid` and the message's id off, but keep the line's height with `visibility: hidden` until the form is sent. Otherwise the choices jump up under the pointer, and a press on the send button can miss it.
+Leave 8px between the legend and the first choice. If picking a choice clears the error, take `aria-invalid` and the message's id off, but keep the line's height with `visibility: hidden` until the form is sent. Otherwise what follows jumps up under the pointer, and a press on the send button can miss it.
 
 ## States
 

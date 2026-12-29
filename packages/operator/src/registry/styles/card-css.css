@@ -62,7 +62,8 @@
   padding-inline: calc(var(--ds-spacing) * 6);
   padding-block: calc(var(--ds-spacing) * 5);
 }
-/* the actions row: 24px under a body's last field, its own 4 on the body's 20 */
+/* the actions row: 40px under a body's last field, twice what parts two fields:
+   its own 20 on the body's 20 */
 .ds-card-footer {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   box-sizing: border-box;
@@ -70,7 +71,7 @@
   align-items: safe center;
   gap: calc(var(--ds-spacing) * 3);
   padding-inline: calc(var(--ds-spacing) * 6);
-  padding-block: var(--ds-spacing) calc(var(--ds-spacing) * 5);
+  padding-block: calc(var(--ds-spacing) * 5);
 }
 /* what follows the header sits 16px under it, the header's own: a full-width
    pane or a picture flush under it, and a body or a footer, which drop their

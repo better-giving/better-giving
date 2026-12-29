@@ -5985,6 +5985,16 @@
 		margin: 0;
 	}
 
+	/* over a list of names the title is a step larger than they are, so it leads them: list-row-css's
+	   own rule (../registry/styles/list-row-css.usage.md). */
+	.adm-dash__title--list {
+		font-family: var(--admin-font-display);
+		font-size: var(--admin-section-size);
+		font-weight: var(--admin-section-weight);
+		line-height: var(--admin-section-lh);
+		color: var(--admin-ink);
+	}
+
 	.adm-dash__aside {
 		display: inline-flex;
 		flex-wrap: wrap;

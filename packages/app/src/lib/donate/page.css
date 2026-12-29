@@ -589,6 +589,7 @@ form.gift-end {
 	display: grid;
 	gap: var(--_sp3);
 	margin-block-start: var(--_sp2);
+	color: var(--gray-12);
 }
 
 .gift-ask-rest {
@@ -2458,7 +2459,7 @@ form.gift-end {
 	text-wrap: balance;
 }
 
-/* a band's small uppercase label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
+/* a band's small label, worn with the registry's `ds-eyebrow` (lead-css), which sets its
    type; its place and its ink are the page's. */
 .page-label {
 	margin-block-end: var(--_sp2);

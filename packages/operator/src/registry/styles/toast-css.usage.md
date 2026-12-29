@@ -17,7 +17,7 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css` and `styles/toa
 ```
 
 - `ds-toasts`: the region, one per page, a direct child of `<body>` and last in it, there from the start and empty until a toast is added. It is fixed 16px from the bottom and the inline end, 356px wide, or the screen less 16px a side. Empty, it draws nothing and lets presses through.
-- `ds-toast`: one toast, as wide as its words up to the region. The text wraps, and a long word breaks; the icon and the close stay on its first line. `hidden` closes it with its exit.
+- `ds-toast`: one toast, as wide as its words up to the region, with a 1px `--hairline` edge that sets it off a dark page, where a shadow barely shows. The text wraps, and a long word breaks; the icon and the close stay on its first line, and the lines under it start at the icon's edge. `hidden` closes it with its exit.
 - `ds-toast-success`, `ds-toast-error`, `ds-toast-info`: the icon's color, `--success`, `--destructive` or `--primary`. The icons are lucide's `circle-check`, `circle-alert` and `info`.
 - `ds-toast-text`: the message, 14px on 20px.
 - The close is `bare-icon-button-css`'s 16px button.
@@ -71,8 +71,8 @@ addEventListener("load", () => {
 - A toast is read out when it is added, after what is being read, and takes no focus. An error is read the same way, so its icon says what it is: `role="img"` and `aria-label="Error"` on its `<svg>` in place of `aria-hidden`. Then "Error" comes before the message.
 - The close is named "Dismiss notification". Closed from the keyboard, it sends focus back to where it was.
 - With reduced motion the toast comes and goes with no visible movement: `--duration-fast` is 0.01ms there.
-- Forced colors drop the shadow, so the toast takes a 1px `CanvasText` outline.
+- Forced colors drop the shadow; the toast's 1px edge stays.
 
 ## Theming
 
-Reads roles from `variables` (`--popover`, `--gray-12`, `--success`, `--destructive`, `--primary`, `--radius-card`, `--shadow-floating`, `--duration-fast`), so `data-theme`, `.dark` and `.light` recolor it. The spacing step, type size, easing and z-index Tailwind owns are declared on the classes as `--ds-*` with the same values. The sizes are in rem, so the toast follows the reader's browser font size, each as `calc(N * var(--ds-rem, 1rem))`; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note).
+Reads roles from `variables` (`--popover`, `--hairline`, `--gray-12`, `--success`, `--destructive`, `--primary`, `--radius-card`, `--shadow-floating`, `--duration-fast`), so `data-theme`, `.dark` and `.light` recolor it. The spacing step, type size, easing and z-index Tailwind owns are declared on the classes as `--ds-*` with the same values. The sizes are in rem, so the toast follows the reader's browser font size, each as `calc(N * var(--ds-rem, 1rem))`; an embed under a host page that changes its root font size sets `--ds-rem: 16px` on its own root (see the `variables` note).

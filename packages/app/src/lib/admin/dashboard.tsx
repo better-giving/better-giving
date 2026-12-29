@@ -290,7 +290,7 @@ function ByFormCard({ data }: { data: DashboardData }) {
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-by-form">
 			<div className="adm-dash__head">
-				<h2 id="dashboard-by-form" className="adm-dash__title">
+				<h2 id="dashboard-by-form" className="adm-dash__title adm-dash__title--list">
 					By form
 				</h2>
 				<span className="adm-dash__aside">
@@ -380,7 +380,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-recent">
 			<div className="adm-dash__head">
-				<h2 id="dashboard-recent" className="adm-dash__title">
+				<h2 id="dashboard-recent" className="adm-dash__title adm-dash__title--list">
 					Recent gifts
 				</h2>
 				<span className="adm-dash__aside">

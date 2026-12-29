@@ -4,7 +4,7 @@ Registry item `settings-layout-css` (files: `styles/settings-layout-css.css`; de
 
 ## Markup contract
 
-Import `styles/variables.css`, `styles/button-css.css` (Discard and Save) and `styles/settings-layout-css.css`, with `styles/card-css.css`, `styles/field-css.css` and `styles/switch-css.css` for the cards.
+Import `styles/variables.css`, `styles/button-css.css` (Discard and Save) and `styles/settings-layout-css.css`, with `styles/card-css.css`, `styles/field-css.css` and `styles/switch-css.css` for the cards, `styles/spinner-css.css` for Save while it saves and `styles/dialog-css.css` for the confirm.
 
 ```html
 <div class="ds-settings">
@@ -20,11 +20,27 @@ Import `styles/variables.css`, `styles/button-css.css` (Discard and Save) and `s
     </footer>
   </section>
   …
+  <div style="margin-block-start: 1.5rem">
+    <button type="button" class="ds-btn ds-btn-destructive-outline" id="delete-open">Delete organization</button>
+  </div>
 </div>
+
+<dialog id="delete" class="ds-dialog ds-dialog-panel" aria-labelledby="delete-title" aria-describedby="delete-body">
+  <div class="ds-dialog-surface">
+    <h2 class="ds-dialog-title" id="delete-title">Delete this organization?</h2>
+    <p class="ds-dialog-desc" id="delete-body">This removes the page and every campaign. Gifts already received and receipts are kept.</p>
+    <div class="ds-dialog-foot">
+      <div class="ds-dialog-actions">
+        <button type="button" class="ds-btn ds-btn-secondary" data-close>Cancel</button>
+        <button type="button" class="ds-btn ds-btn-destructive">Delete organization</button>
+      </div>
+    </div>
+  </div>
+</dialog>
 ```
 
 - `ds-settings`: the page's cards (`card-css`), one column 24px apart at every width.
-- `ds-settings-save`: Discard and Save at the end of a card's footer, 12px apart; under 48rem they share the row in equal halves.
+- `ds-settings-save`: Discard and Save at the end of a card's footer, 12px apart; under 48rem they share the row, Save about twice as wide as Discard. Keep `type="submit"` on Save: the wider share goes to it.
 
 ## Migrating from 1.x
 
@@ -45,7 +61,9 @@ Discard is in the footer in every state but saved: pressing it makes the form pr
 - Saving: Save `aria-busy="true"` and `aria-disabled="true"` with the spinner and "Saving…", Discard `aria-disabled="true"`.
 - Saved: Save alone in the row, `data-done="true"` with a check before "Saved" (the success tint); remove Discard from the row (`hidden` loses to `ds-btn`'s `display`), and if it had focus move focus to Save first, since a removed button drops focus on `<body>`. Write "Saved" into a visually hidden `role="status"` in the footer that is always in the page. Hold it 2000ms, then back to pristine. Never for a failed save.
 
-The danger card is a plain `ds-card` whose body holds the consequence and a `ds-btn ds-btn-destructive-outline`.
+## The action that ends it
+
+What ends the thing the page is about comes last, after every card: a `ds-btn-destructive-outline` button alone on its own row, at every width, with no card, heading or line around it. The `div` keeps the button at its own width, and its 1.5rem on top of the layout's gap sets it 48px under the last card. It opens a confirm (`dialog-css`, whose note has the script), and what is lost is told there.
 
 ## Accessibility
 

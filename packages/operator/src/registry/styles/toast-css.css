@@ -43,20 +43,23 @@ dialog:not([open]) > .ds-toasts {
 }
 
 /* as wide as its words, up to the region. the icon and the close are on the
-   text's first line, however many it takes */
+   text's first line, however many it takes; the lines under the first start at
+   the icon's edge */
 .ds-toast {
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: safe center;
   align-items: start;
   gap: calc(var(--ds-spacing) * 3);
   min-block-size: calc(var(--ds-spacing) * 12);
   max-inline-size: 100%;
-  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 4);
+  /* 12px by 16px with the 1px edge */
+  padding: calc(var(--ds-spacing) * 3 - 1px) calc(var(--ds-spacing) * 4 - 1px);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
   background-color: var(--popover);
   color: var(--gray-12);
@@ -84,6 +87,7 @@ dialog:not([open]) > .ds-toasts {
 }
 
 .ds-toast > svg {
+  grid-area: 1 / 1;
   --ds-icon: calc(var(--ds-spacing) * 4.5);
   inline-size: var(--ds-icon);
   block-size: var(--ds-icon);
@@ -101,19 +105,17 @@ dialog:not([open]) > .ds-toasts {
   color: var(--primary);
 }
 .ds-toast-text {
+  grid-area: 1 / 1;
+  text-indent: calc(var(--ds-spacing) * 7.5);
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* only the text's first line is indented, never a child box in it */
+.ds-toast-text > * {
+  text-indent: 0;
 }
 /* 4px a side: room for its 24px press area. on touch that is 44px and
    reaches past it */
 .ds-toast > .ds-icon-bare {
   margin-inline: var(--ds-spacing);
-}
-
-/* forced colors drop the shadow, all that sets the toast off the page */
-@media (forced-colors: active) {
-  .ds-toast {
-    outline: 1px solid CanvasText;
-    outline-offset: -1px;
-  }
 }
