@@ -113,12 +113,13 @@ describe('starting a fundraiser, as posted', () => {
 		);
 	});
 
-	it('takes a fixed goal of 50 and refuses one under it', () => {
+	it('takes a fixed goal of 50 on public start and refuses 49.99 on both start forms', () => {
 		const parsed = SUPPORTER_START_INPUT.parse({ ...START, goal: '50' });
 		expect(resolveSupporterGoal(parsed)).toEqual({ goalMinor: 5_000, goalSmart: false });
-		expect(issuesAt(SUPPORTER_START_INPUT.safeParse({ ...START, goal: '49.99' }))).toEqual([
-			'goal'
-		]);
+		const under = { ...START, goal: '49.99' };
+		const { name: _name, email: _email, ...signedIn } = under;
+		expect(issuesAt(SUPPORTER_START_INPUT.safeParse(under))).toEqual(['goal']);
+		expect(issuesAt(SUPPORTER_NEXT_START_INPUT.safeParse(signedIn))).toEqual(['goal']);
 	});
 
 	it('takes a fixed goal of exactly the cap a campaign goal has', () => {

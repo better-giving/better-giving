@@ -11,6 +11,7 @@ import { MessagePanel, normalizeMessage, oneLine } from './message-panel';
 // as in ./tribute.tsx, the caller supplies the data and time. both versions trim the message
 // and normalize line endings. only the HTML breaks up addresses to prevent automatic links.
 
+const NOTICE_STYLE: CSSProperties = { overflowWrap: 'anywhere', wordBreak: 'break-word' };
 const ANCHOR_STYLE: CSSProperties = { color: LINK, textDecorationLine: 'none' };
 
 export interface SupporterCampaignEndedData {
@@ -56,22 +57,24 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 		].join('\n'),
 		node: (
 			<Layout title={subject}>
-				<Heading>{subject}</Heading>
-				<Paragraph>{opening}</Paragraph>
-				{message === null ? null : <MessagePanel message={message} />}
-				<Paragraph>{closed}</Paragraph>
-				{summary === null ? null : <Paragraph>{summary}</Paragraph>}
-				{data.pageUrl === null ? null : (
-					<Paragraph>
-						{linkNote}
-						<br />
-						<a href={data.pageUrl} style={ANCHOR_STYLE} target="_blank" rel="noopener">
-							View your page
-						</a>
-					</Paragraph>
-				)}
-				<Divider />
-				<SmallPrint>{data.orgName}</SmallPrint>
+				<div style={NOTICE_STYLE}>
+					<Heading>{subject}</Heading>
+					<Paragraph>{opening}</Paragraph>
+					{message === null ? null : <MessagePanel message={message} />}
+					<Paragraph>{closed}</Paragraph>
+					{summary === null ? null : <Paragraph>{summary}</Paragraph>}
+					{data.pageUrl === null ? null : (
+						<Paragraph>
+							{linkNote}
+							<br />
+							<a href={data.pageUrl} style={ANCHOR_STYLE} target="_blank" rel="noopener">
+								View your page
+							</a>
+						</Paragraph>
+					)}
+					<Divider />
+					<SmallPrint>{data.orgName}</SmallPrint>
+				</div>
 			</Layout>
 		)
 	};

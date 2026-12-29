@@ -3731,6 +3731,13 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* base.css sets break-word directly on headings and paragraphs, so the grid's
+	   wrapping rule doesn't reach a campaign hashtag or a long email address. */
+	.adm-campaign__name,
+	.adm-campaign__words > .adm-hint {
+		overflow-wrap: anywhere;
+	}
+
 	.adm-campaign__head {
 		display: flex;
 		flex-wrap: wrap;
@@ -4533,8 +4540,11 @@
 		--_ground: var(--admin-surface);
 	}
 
-	/* a confirmation can name a form or company with no spaces. */
-	.adm-dialog__surface > h2 {
+	/* a confirmation can name a form, company, campaign or supporter with no spaces. */
+	.adm-dialog__surface > h2,
+	.adm-dialog__body .adm-prose,
+	.adm-dialog__body .ds-label,
+	.adm-dialog__body .adm-quote > p {
 		overflow-wrap: anywhere;
 	}
 

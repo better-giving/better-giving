@@ -177,11 +177,7 @@ async function sendEndNotice(
 			}
 		);
 		if (!sent.ok) {
-			console.error(
-				'a supporter campaign ended email could not be sent:',
-				sent.reason,
-				sent.detail
-			);
+			console.error('supporter campaign end email error:', sent.reason, sent.detail);
 		}
 	} catch (e) {
 		console.error(`sending ended email for supporter campaign ${pageId} failed:`, e);

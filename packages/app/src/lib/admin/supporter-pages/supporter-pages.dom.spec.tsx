@@ -161,6 +161,27 @@ const statusLine = (host: HTMLElement) =>
 	host.querySelector('p.adm-vh[role="status"]')?.textContent;
 const bodyOf = (body: FormData | undefined) => Object.fromEntries(body?.entries() ?? []);
 
+function expectPendingDialogToStayOpen() {
+	const cancel = dialogButton('Cancel');
+	expect(cancel?.getAttribute('aria-disabled')).toBe('true');
+	act(() => cancel?.click());
+	expect(dialog()).not.toBeNull();
+
+	const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+	act(() => {
+		dialog()?.dispatchEvent(key);
+	});
+	expect(key.defaultPrevented).toBe(true);
+	expect(dialog()).not.toBeNull();
+
+	const dismiss = new Event('cancel', { cancelable: true });
+	act(() => {
+		dialog()?.dispatchEvent(dismiss);
+	});
+	expect(dismiss.defaultPrevented).toBe(true);
+	expect(dialog()).not.toBeNull();
+}
+
 /** what the list says aloud: the rows shown or matched, and a load that failed. */
 const said = (host: HTMLElement, role: 'status' | 'alert') =>
 	host.querySelector(`span.adm-vh[role="${role}"]`)?.textContent;
@@ -372,12 +393,13 @@ describe('Hide', () => {
 		expect(onHide).toHaveBeenCalledTimes(1);
 	});
 
-	it('holds the confirm open with the refusal in it', () => {
+	it('holds Hide open through Cancel and Escape while pending, then shows the refusal', () => {
 		const { host, rerender } = mount();
 		act(() => press(host, 'Maya Reyes')?.click());
 		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
 		expect(dialogButton('Hide campaign')?.getAttribute('aria-busy')).toBe('true');
+		expectPendingDialogToStayOpen();
 
 		rerender({
 			presses: {
@@ -705,24 +727,13 @@ describe('End', () => {
 
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
 		const commit = dialogButton('End campaign');
-		const cancel = dialogButton('Cancel');
 		expect(commit?.getAttribute('aria-busy')).toBe('true');
 		expect(commit?.getAttribute('aria-disabled')).toBe('true');
-		expect(cancel?.getAttribute('aria-disabled')).toBe('true');
 		expect(endPress(host, 'Maya Reyes')?.getAttribute('aria-disabled')).toBe('true');
 
 		act(() => commit?.click());
 		expect(onEnd).toHaveBeenCalledTimes(1);
-		act(() => cancel?.click());
-		expect(dialog()).not.toBeNull();
-		act(() => {
-			dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }));
-		});
-		expect(dialog()).not.toBeNull();
-		act(() => {
-			dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-		});
-		expect(dialog()).not.toBeNull();
+		expectPendingDialogToStayOpen();
 	});
 
 	it.each([MAYA, JO])(
