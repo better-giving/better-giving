@@ -3742,8 +3742,20 @@ export const supporterPage = sqliteTable(
 		/** staff's note on why they hid it, which its supporter reads too; null for none. */
 		hiddenNote: text('hidden_note'),
 		createdAt: createdAt(),
-		updatedAt: updatedAt()
+		updatedAt: updatedAt(),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/**
+		 * when the campaign stops taking gifts on its own: the last millisecond of the chosen day in
+		 * `endsZone`, null for none (`endOfDay` in ../../page/end-date.ts). paired with `endsZone`
+		 * by three migration-only column checks on `ADD COLUMN` in `0019_supporter_end_date.sql`
+		 * (`supporter_page_ends_at_positive_check`, `supporter_page_ends_pair_check`,
+		 * `supporter_page_ends_zone_not_blank_check`) so adding both avoids rebuilding
+		 * `supporter_page` and its slug guard triggers. any future table rebuild must preserve all
+		 * three checks (`supporter-schema.db.spec.ts` asserts them).
+		 */
+		endsAt: at('ends_at'),
+		/** the IANA time zone `endsAt` was chosen in (UTC when none was sent); null for none. */
+		endsZone: text('ends_zone')
 	},
 	(t) => [
 		check('supporter_page_status_check', enumCheck(t.status, SUPPORTER_PAGE_STATUSES)),

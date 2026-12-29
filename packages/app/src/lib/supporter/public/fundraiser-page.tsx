@@ -2,16 +2,15 @@ import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.c
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
-import { formatOffer } from '@better-giving/form/money';
 import type { FormConfig } from '@better-giving/form/v1';
 import { type ReactNode, useId } from 'react';
+import * as donateCopy from '../../donate/copy';
 import { DonateForm, GiftFormLanding } from '../../donate/donate-form';
 import { DonateNotice } from '../../donate/notice';
 import { PageRoot } from '../../donate/page-root';
 import { initials, usePreviewStill } from '../../donate/page-view';
 import {
 	donorPageLinks,
-	EndedCampaignPage,
 	FIELD_SHEETS,
 	FORM_LOOK,
 	PlainPage,
@@ -21,14 +20,17 @@ import {
 import { DonorMessages, type DonorMessagesWiring } from '../../donate/sections/messages';
 import { SiteFooter } from '../../donate/site-footer';
 import { MAIN_ID, SiteNav } from '../../donate/site-nav';
+import { dayWords } from '../../page/end-date';
 import { imageSrc } from '../../page/image-src';
 import type { GiftFormReserve } from '../../server/pages/reserve';
+import { timeLeftWords } from '../../supporters/end-date';
 import areaSheet from '../area/area.css?url';
 import { NoticeCard } from '../area/cards';
 import * as copy from './copy';
 import fundraiserSheet from './fundraiser.css?url';
 import { FundraiserRaised } from './raised';
 import type {
+	EndedFundraiserView,
 	FundraiserEndedPageProps,
 	FundraiserPageProps,
 	FundraiserStaffNotice,
@@ -119,6 +121,12 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 	const first = firstName(fundraiser.name);
 	const messages =
 		fundraiser.messages !== null && fundraiser.messages.total > 0 ? props.donorMessages : undefined;
+	const countdown =
+		fundraiser.endsAt === null || fundraiser.endsAt === undefined
+			? null
+			: timeLeftWords(Date.parse(fundraiser.endsAt), Date.parse(props.now));
+	const endedPreview =
+		props.staffNotice?.endedOn !== undefined && props.staffNotice.endedOn !== null;
 	return (
 		<PageRoot
 			brandColour={look.brandColour}
@@ -139,11 +147,15 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 			<main className="page-body" id={MAIN_ID} tabIndex={-1}>
 				<div className="page-in page-layout fundraiser-layout">
 					<div className="fundraiser-who" data-area="who">
-						{props.staffNotice?.hidden ? (
-							<HiddenNotice note={props.staffNotice.note} />
-						) : props.staffNotice?.pending ? (
+						{props.staffNotice?.hidden ? <HiddenNotice note={props.staffNotice.note} /> : null}
+						{props.staffNotice?.pending && !endedPreview ? (
 							<NoticeCard tone="info" title={copy.PENDING_TITLE}>
 								<p>{copy.PENDING_BODY}</p>
+							</NoticeCard>
+						) : null}
+						{endedPreview && props.staffNotice?.endedOn ? (
+							<NoticeCard tone="info" title={copy.endedOn(props.staffNotice.endedOn)}>
+								<p>{copy.ENDED_PREVIEW_BODY}</p>
 							</NoticeCard>
 						) : null}
 						<h1 className="fundraiser-title" data-area="title">
@@ -159,6 +171,8 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 							totals={fundraiser}
 							goalReached={fundraiser.goalReached}
 							money={money}
+							countdown={endedPreview ? null : countdown}
+							ended={endedPreview}
 						/>
 					</div>
 					<div className="fundraiser-side" data-area="side">
@@ -170,7 +184,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 						)}
 						{org.name === null ? null : (
 							<p className="fundraiser-recipient">
-								{copy.SUPPORTS}{' '}
+								{endedPreview ? copy.WENT_TO : copy.SUPPORTS}{' '}
 								<a className="fundraiser-recipient-name" href="/">
 									{org.name}
 								</a>
@@ -238,7 +252,10 @@ function Byline({
 	locale,
 	now
 }: {
-	readonly fundraiser: LiveFundraiserView;
+	readonly fundraiser: Pick<
+		LiveFundraiserView | EndedFundraiserView,
+		'name' | 'namePhotoId' | 'startedAt'
+	>;
 	readonly locale: string;
 	readonly now: string;
 }) {
@@ -292,37 +309,112 @@ export function FundraiserPageWithCard({
 	);
 }
 
-/** an ended fundraiser: an ended campaign's screen, its total under the thanks, and no box. */
+/**
+ * an ended fundraiser: keeps its title, byline, photo, raised total, story, messages and Share in
+ * the same layout as a live page, replacing the donation box with the ended date, thanks and a
+ * direct link to give to the organisation.
+ */
 export function FundraiserEndedPage({
 	fundraiser,
 	org,
 	look,
 	money,
+	now,
+	sharing,
 	contact,
-	account
-}: FundraiserEndedPageProps) {
-	const raised = formatOffer(fundraiser.raisedMinor, money.locale, money.currency);
-	const total = copy.endedTotal(
-		fundraiser.name,
-		formatOffer(fundraiser.goalMinor, money.locale, money.currency),
-		fundraiser.gifts,
-		money.locale
-	);
+	account,
+	className,
+	donorMessages
+}: FundraiserEndedPageProps & {
+	readonly className?: string | undefined;
+	readonly donorMessages?: DonorMessagesWiring | undefined;
+}) {
+	const endedHeading = useId();
+	const storyHeading = useId();
+	const first = firstName(fundraiser.name);
+	const messages =
+		fundraiser.messages !== null && fundraiser.messages.total > 0 ? donorMessages : undefined;
 	return (
-		<EndedCampaignPage
-			name={fundraiser.title}
-			orgName={org.name}
-			logo={org.logo ?? null}
-			look={look}
-			footer={{ ...contact, legalName: org.name, ein: org.taxId }}
-			account={account}
+		<PageRoot
+			brandColour={look.brandColour}
+			layout="plain"
+			className={className === undefined ? 'fundraiser-page' : `fundraiser-page ${className}`}
+			header={
+				<SiteNav
+					name={org.name}
+					logo={org.logo ?? null}
+					current={false}
+					ownForm={false}
+					share={{ sharing, subject: 'campaign' }}
+					account={account}
+				/>
+			}
+			footer={<SiteFooter info={{ ...contact, legalName: org.name, ein: org.taxId }} />}
 		>
-			<p className="fundraiser-ended-total">
-				{total.before}
-				<b>{raised}</b>
-				{total.after}
-			</p>
-		</EndedCampaignPage>
+			<main className="page-body" id={MAIN_ID} tabIndex={-1}>
+				<div className="page-in page-layout fundraiser-layout">
+					<div className="fundraiser-who" data-area="who">
+						<h1 className="fundraiser-title" data-area="title">
+							{fundraiser.title}
+						</h1>
+						<Byline fundraiser={fundraiser} locale={money.locale} now={now} />
+						{fundraiser.photoId === null ? null : (
+							<div className="fundraiser-photo" data-area="photo">
+								<img className="page-photo" src={imageSrc(fundraiser.photoId)} alt="" />
+							</div>
+						)}
+						<FundraiserRaised
+							totals={fundraiser}
+							goalReached={fundraiser.goalReached}
+							money={money}
+							ended
+						/>
+					</div>
+					<div className="fundraiser-side" data-area="side">
+						<section className="fundraiser-ended-box" aria-labelledby={endedHeading}>
+							<h2 className="fundraiser-ended-title" id={endedHeading}>
+								{copy.ENDED_ON_PREFIX}{' '}
+								<time className="fundraiser-ended-date" dateTime={fundraiser.endedOn}>
+									{dayWords(fundraiser.endedOn)}
+								</time>
+							</h2>
+							<p className="fundraiser-ended-note">{donateCopy.CAMPAIGN_ENDED_THANKS}</p>
+							<a className="ds-btn ds-btn-primary" href="/">
+								{donateCopy.donateTo(org.name)}
+							</a>
+						</section>
+						{org.name === null ? null : (
+							<p className="fundraiser-recipient">
+								{copy.WENT_TO}{' '}
+								<a className="fundraiser-recipient-name" href="/">
+									{org.name}
+								</a>
+							</p>
+						)}
+					</div>
+					<div className="fundraiser-more" data-area="more">
+						<section aria-labelledby={storyHeading} data-area="story">
+							<h2 className="fundraiser-heading" id={storyHeading}>
+								{copy.story(first)}
+							</h2>
+							<div className="fundraiser-story">
+								{paragraphs(fundraiser.story).map((text, at) => (
+									<p key={at}>{text}</p>
+								))}
+							</div>
+						</section>
+						{messages === undefined || fundraiser.messages === null ? null : (
+							<DonorMessages
+								{...messages}
+								initial={fundraiser.messages}
+								locale={money.locale}
+								shape="list"
+							/>
+						)}
+					</div>
+				</div>
+			</main>
+		</PageRoot>
 	);
 }
 

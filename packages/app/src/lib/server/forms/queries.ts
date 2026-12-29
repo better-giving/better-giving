@@ -586,15 +586,17 @@ export async function readOwningPage(db: Db, id: string, now: number): Promise<O
 }
 
 /**
- * the supporter fundraiser owning the `form` row `id`: its title names it as an owner, and its status
- * and hidden stamp say whether it takes a gift (`takesGifts` in ../supporters/gifts.ts).
+ * the supporter fundraiser owning the `form` row `id`: its title names it as an owner, and its
+ * status, hidden stamp and planned end say whether it takes a gift (`takesGifts` in
+ * ../supporters/gifts.ts).
  */
 function owningFundraiserStatement(db: Db, id: string) {
 	return db
 		.select({
 			title: supporterPage.title,
 			status: supporterPage.status,
-			hiddenAt: supporterPage.hiddenAt
+			hiddenAt: supporterPage.hiddenAt,
+			endsAt: supporterPage.endsAt
 		})
 		.from(supporterPage)
 		.where(eq(supporterPage.formId, id))
@@ -674,7 +676,7 @@ export function formFillOf([forms, fundraisers, pages]: FormFillRows, now: numbe
 	return {
 		form: row ? toRecord(row) : null,
 		owner: owningPageOf(fundraisers, pages, now),
-		fundraiser: fundraiser ? takesGifts(fundraiser) : null
+		fundraiser: fundraiser ? takesGifts(fundraiser, now) : null
 	};
 }
 

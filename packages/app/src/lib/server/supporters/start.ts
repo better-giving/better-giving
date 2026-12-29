@@ -3,6 +3,7 @@ import { uuidv7 } from 'uuidv7';
 import { MAX_FORM_NAME } from '../../forms/input-schema';
 import { freeSlug, SUPPORTER_RESERVED_SEGMENTS } from '../../page/slug';
 import { PHOTO_FILE_FIELD } from '../../supporter/area/forms';
+import { resolveSupporterEndDate } from '../../supporters/end-date';
 import type { SupporterStart } from '../../supporters/input';
 import type { ChallengeResult } from '../api/challenge';
 import type { Db } from '../db/client';
@@ -70,7 +71,8 @@ export type StartResult =
 				| 'challenge_failed'
 				| 'challenge_unavailable'
 				| 'photo_missing';
-	  };
+	  }
+	| { readonly ok: false; readonly reason: 'end_date_invalid'; readonly error: string };
 
 /**
  * a start the route has already charged to `SUPPORTER_START_RATE_LIMITER` by the caller's network,
@@ -92,6 +94,14 @@ export async function startFundraiser(
 		return { ok: false, reason: 'unmailable' };
 	}
 
+	const end = resolveSupporterEndDate({
+		day: input.end_date,
+		timeZone: input.time_zone,
+		now: deps.now.getTime(),
+		held: null
+	});
+	if (!end.ok) return { ok: false, reason: 'end_date_invalid', error: end.error };
+
 	const challenge = await deps.checkChallenge();
 	if (!challenge.ok) {
 		if (challenge.operatorFix !== null) {
@@ -111,7 +121,7 @@ export async function startFundraiser(
 	if (posted !== null && !posted.ok) return { ok: false, reason: 'photo_missing' };
 
 	const settings = await copiedSettings(deps.db, input.title);
-	const made = await insertFundraiser(deps, input, settings, posted);
+	const made = await insertFundraiser(deps, input, settings, posted, end);
 	deps.defer(
 		deps.sendLink({
 			to: input.email,
@@ -164,7 +174,8 @@ async function insertFundraiser(
 	deps: StartDeps,
 	input: SupporterStart,
 	{ settings, currency }: { settings: ParsedForm; currency: string },
-	photo: Extract<PostedPhoto, { ok: true }> | null
+	photo: Extract<PostedPhoto, { ok: true }> | null,
+	end: { readonly endsAt: Date | null; readonly endsZone: string | null }
 ): Promise<{ pageId: string; slug: string; token: string }> {
 	const { db, now } = deps;
 	const supporterId = sql`(select ${supporter.id} from ${supporter} where ${supporter.email} = ${input.email})`;
@@ -202,7 +213,9 @@ async function insertFundraiser(
 					formId: owned.id,
 					status: 'pending',
 					createdAt: now,
-					updatedAt: now
+					updatedAt: now,
+					endsAt: end.endsAt,
+					endsZone: end.endsZone
 				}),
 				link.statement
 			]);

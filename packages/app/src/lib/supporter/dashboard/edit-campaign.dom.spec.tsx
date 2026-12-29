@@ -66,6 +66,8 @@ const BASE: EditCampaignProps = {
 		gifts: 41,
 		currency: 'USD',
 		deletedAt: null,
+		endDate: '',
+		endedOn: null,
 		opens: true,
 		address: '/f/keep-the-pantry-trucks-7k2p',
 		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
@@ -113,7 +115,23 @@ describe('editing a page', () => {
 		const names = [...one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`).elements]
 			.map((element) => (element as HTMLInputElement).name)
 			.filter(Boolean);
-		expect(names.sort()).toEqual(['goal', 'intent', 'photo_id', 'story', 'title']);
+		expect(names.sort()).toEqual([
+			'end_date',
+			'goal',
+			'intent',
+			'photo_id',
+			'story',
+			'time_zone',
+			'title'
+		]);
+	});
+
+	it('seeds End date from the campaign and posts it on save', async () => {
+		const { root, posted } = edit({}, { endDate: '2027-03-01' });
+		const endDate = boxLabelled(root, 'End date');
+		expect(endDate.value).toBe('2027-03-01');
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		expect(posted[0]?.get('end_date')).toBe('2027-03-01');
 	});
 
 	it('stands under My campaigns, which its trail leads to', () => {
@@ -536,8 +554,8 @@ describe('ending a page', () => {
 			const { root } = edit({}, page);
 			act(() => button(root, 'End campaign').click());
 			const said = one(root, 'dialog').textContent;
-			expect(said).toContain('You can’t reopen it.');
-			expect(said?.includes('shows that it has ended')).toBe(shown);
+			expect(said).toContain('can’t be reopened.');
+			expect(said?.includes('Anyone with the link can still see it.')).toBe(shown);
 		}
 	);
 
@@ -608,5 +626,19 @@ describe('ending a page', () => {
 	it('marks the press busy while the end is in flight', () => {
 		const { dialog } = open({ sending: 'end' });
 		expect(button(dialog, 'End campaign').getAttribute('aria-busy')).toBe('true');
+	});
+});
+
+describe('an ended campaign', () => {
+	it('shows the ended date notice, View page and final total with no edit form or End button', () => {
+		const { root } = edit({}, { status: 'ended', endedOn: '2027-03-01', opens: true });
+		expect(one(root, '.ds-notice-card h2').textContent).toBe('This campaign ended on Mar 1, 2027');
+		expect(one(root, '.ds-notice-card').textContent).toContain(
+			'It no longer takes gifts and can’t be reopened.'
+		);
+		expect(root.querySelector('form')).toBeNull();
+		expect(root.querySelectorAll('button')).toHaveLength(0);
+		expect(one(root, '.ds-page-actions a').getAttribute('href')).toBe(BASE.page.address);
+		expect(one(root, '.adm-ownended').textContent).toContain('$3,240 raised of $5,000 goal');
 	});
 });

@@ -7,7 +7,7 @@ import {
 	FundraiserPageWithCard,
 	fundraiserPageLinks
 } from '$lib/supporter/public/fundraiser-page';
-import type { FundraiserPageProps } from '$lib/supporter/public/types';
+import type { FundraiserEndedPageProps, FundraiserPageProps } from '$lib/supporter/public/types';
 import type { FormConfig } from '@better-giving/form/v1';
 import { meterDonorPage } from '$lib/server/api/meter';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
@@ -46,7 +46,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const { env } = context.get(platform);
 	const now = Date.now();
-	const fundraiser = await readPublicFundraiser(db, params.slug);
+	const nowDate = new Date(now);
+	const fundraiser = await readPublicFundraiser(db, params.slug, nowDate);
 	switch (fundraiser.kind) {
 		case 'not_found':
 			return refusedPage();
@@ -56,14 +57,19 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				readOrgProfileLogo(db),
 				readSiteNavAccount(db, request)
 			]);
-			const { kind, title, name, raisedMinor, goalMinor, gifts, currency } = fundraiser;
+			const { kind, id: _id, currency, startedAt, ...shown } = fundraiser;
 			return data(
 				{
 					kind,
-					fundraiser: { title, name, raisedMinor, goalMinor, gifts },
+					fundraiser: { ...shown, startedAt: startedAt.toISOString() },
 					org: { name: profile?.legalName ?? null, taxId: profile?.taxId ?? null, logo },
 					look: { brandColour: profile?.brandColour ?? null },
 					money: { locale: SERVED_LOCALE, currency },
+					now: nowDate.toISOString(),
+					sharing: {
+						message: fundraiser.title,
+						url: supporterShareUrl(env, request, href('/f/:slug', { slug: params.slug }))
+					},
 					contact: donorContact(profile),
 					account
 				},
@@ -83,13 +89,19 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				formId: _formId,
 				currency: _currency,
 				startedAt,
+				endsAt,
+				endsZone: _endsZone,
 				...shown
 			} = fundraiser;
 			return data(
 				{
 					kind,
 					...frame,
-					fundraiser: { ...shown, startedAt: startedAt.toISOString() },
+					fundraiser: {
+						...shown,
+						startedAt: startedAt.toISOString(),
+						endsAt: endsAt?.toISOString() ?? null
+					},
 					sharing: {
 						message: fundraiser.title,
 						url: supporterShareUrl(env, request, href('/f/:slug', { slug: params.slug }))
@@ -107,7 +119,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 					),
 					fundraiserEntry,
 					account,
-					now: new Date(now).toISOString()
+					now: nowDate.toISOString()
 				},
 				{ headers: NO_STORE }
 			);
@@ -161,7 +173,7 @@ export default function FundraiserRoute({ loaderData, params }: Route.ComponentP
 		case 'live':
 			return <LivePage {...loaderData} slug={params.slug} />;
 		case 'ended':
-			return <FundraiserEndedPage {...loaderData} />;
+			return <EndedPage {...loaderData} slug={params.slug} />;
 		case 'refused':
 			return <FundraiserNotFoundPage />;
 	}
@@ -178,4 +190,10 @@ function LivePage({
 }) {
 	const donorMessages = useShowMoreMessages(page.now, href('/f/:slug/messages', { slug }));
 	return <FundraiserPageWithCard {...page} donorMessages={donorMessages} />;
+}
+
+/** the ended page with its story, total and donor messages, Show more asking its own list. */
+function EndedPage({ slug, ...page }: FundraiserEndedPageProps & { readonly slug: string }) {
+	const donorMessages = useShowMoreMessages(page.now, href('/f/:slug/messages', { slug }));
+	return <FundraiserEndedPage {...page} donorMessages={donorMessages} />;
 }

@@ -30,7 +30,8 @@ export function supporterPageOf(formId: string | null): SQL<string | null> {
 
 /**
  * the supporter page owning `formId`'s row, as a value an insert binds — or null where none does, or
- * where the page was ended or hidden at or before `receivedAt`, the moment the money moved.
+ * where the page was ended (by hand or by its planned end date) or hidden at or before `receivedAt`,
+ * the moment the money moved.
  */
 export function supporterPageCountingOf(
 	formId: string | null,
@@ -39,18 +40,28 @@ export function supporterPageCountingOf(
 	return sql<string | null>`(select ${supporterPage.id} from ${supporterPage} where ${and(
 		sql`${supporterPage.formId} = ${formId}`,
 		or(isNull(supporterPage.endedAt), gt(supporterPage.endedAt, receivedAt)),
+		or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, receivedAt)),
 		or(isNull(supporterPage.hiddenAt), gt(supporterPage.hiddenAt, receivedAt))
 	)})`;
 }
 
 /**
- * whether a fundraiser's `supporter_page` row takes a new gift — live, and not hidden by staff. an
- * ended, pending or hidden page refuses alike: the submission says nothing a donor could tell the
- * three apart by. the row is read in the config's own batch (`formFillOf` in ../forms/queries.ts).
+ * whether a fundraiser's `supporter_page` row takes a new gift at `now` — live, before any planned
+ * end date, and not hidden by staff. an ended, pending or hidden page refuses alike: the submission
+ * says nothing a donor could tell the three apart by. the row is read in the config's own batch
+ * (`formFillOf` in ../forms/queries.ts).
  */
-export function takesGifts(row: {
-	readonly status: SupporterPageStatus;
-	readonly hiddenAt: Date | null;
-}): boolean {
-	return row.status === 'live' && row.hiddenAt === null;
+export function takesGifts(
+	row: {
+		readonly status: SupporterPageStatus;
+		readonly hiddenAt: Date | null;
+		readonly endsAt: Date | null;
+	},
+	now: number
+): boolean {
+	return (
+		row.status === 'live' &&
+		row.hiddenAt === null &&
+		(row.endsAt === null || row.endsAt.getTime() > now)
+	);
 }

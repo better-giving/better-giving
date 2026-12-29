@@ -39,6 +39,8 @@ export type LiveFundraiserView = FundraiserTotals & {
 	readonly namePhotoId: string | null;
 	/** when it went live, ISO 8601; null in staff's preview of a page not yet published. */
 	readonly startedAt: string | null;
+	/** when it stops taking gifts on its own, ISO 8601; null for none. */
+	readonly endsAt?: string | null | undefined;
 	readonly photoId: string | null;
 	readonly goalReached: boolean;
 	/** its shown messages, the first page of them; null where there are none. */
@@ -69,15 +71,25 @@ export type FundraiserPageProps = {
 /** what staff's preview says of the page's standing, which a visitor's page never draws. */
 export type FundraiserStaffNotice = {
 	readonly hidden: boolean;
-	/** its supporter has not published it; a hidden page says it is hidden instead. */
+	/** its supporter has not published it; omitted once ended. */
 	readonly pending?: boolean | undefined;
+	/** the calendar day (`YYYY-MM-DD`) the campaign ended on; null while open. */
+	readonly endedOn?: string | null | undefined;
 	/** the note staff left when hiding it, as typed; null where there is none. */
 	readonly note: string | null;
 };
 
 export type EndedFundraiserView = FundraiserTotals & {
 	readonly title: string;
+	readonly story: string;
 	readonly name: string;
+	readonly namePhotoId: string | null;
+	readonly startedAt: string;
+	readonly photoId: string | null;
+	readonly goalReached: boolean;
+	readonly messages: DonorMessages | null;
+	/** the calendar day (`YYYY-MM-DD`) the campaign ended on. */
+	readonly endedOn: string;
 };
 
 export type FundraiserEndedPageProps = {
@@ -85,6 +97,8 @@ export type FundraiserEndedPageProps = {
 	readonly org: FundraiserOrg;
 	readonly look: PageLook;
 	readonly money: PageMoney;
+	readonly now: string;
+	readonly sharing: PageSharing;
 	/** the ways to reach the organisation, the footer's line. */
 	readonly contact: FundraiserPageProps['contact'];
 	readonly account?: SiteNavAccount | null | undefined;

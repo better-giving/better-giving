@@ -41,7 +41,7 @@ describe('a live fundraiser’s public page', () => {
 	it('shows the page, its total against its goal, and the form gifts are given through', async () => {
 		const page = await livePage();
 		await gift(db, page.formId, 10_000);
-		expect(await readPublicFundraiser(db, page.slug)).toEqual({
+		expect(await readPublicFundraiser(db, page.slug, LIVE_AT)).toEqual({
 			kind: 'live',
 			id: page.pageId,
 			title: 'Run for the shelter',
@@ -56,6 +56,8 @@ describe('a live fundraiser’s public page', () => {
 			gifts: 1,
 			goalReached: false,
 			messages: null,
+			endsAt: null,
+			endsZone: null,
 			formId: page.formId
 		});
 	});
@@ -101,19 +103,58 @@ describe('a live fundraiser’s public page', () => {
 });
 
 describe('an ended fundraiser’s public page', () => {
-	it('shows its title, name and final figures, and no form', async () => {
+	it('shows its full story, final figures and ended day, and no form', async () => {
 		const page = await livePage();
 		await gift(db, page.formId, 10_000);
 		await endOwnFundraiser(db, page.supporterId, page.pageId, LIVE_AT);
-		expect(await readPublicFundraiser(db, page.slug)).toEqual({
+		expect(await readPublicFundraiser(db, page.slug, LIVE_AT)).toEqual({
 			kind: 'ended',
+			id: page.pageId,
 			title: 'Run for the shelter',
+			story: 'I am running 10k.',
 			name: 'Maya Rivera',
+			namePhotoId: null,
+			startedAt: LIVE_AT,
+			photoId: null,
 			raisedMinor: 10_000,
 			goalMinor: 50_000,
 			currency: 'USD',
-			gifts: 1
+			gifts: 1,
+			goalReached: false,
+			messages: null,
+			endedOn: '2026-11-11'
 		});
+	});
+
+	it('turns ended automatically when its planned end date passes, formatting the day in ends_zone', async () => {
+		const page = await livePage();
+		const endsAt = new Date('2026-11-16T07:59:59.999Z');
+		await db
+			.update(supporterPage)
+			.set({ endsAt, endsZone: 'America/Los_Angeles' })
+			.where(eq(supporterPage.id, page.pageId));
+
+		expect(await readPublicFundraiser(db, page.slug, new Date(endsAt.getTime() - 1))).toMatchObject(
+			{
+				kind: 'live',
+				endsAt,
+				endsZone: 'America/Los_Angeles'
+			}
+		);
+		expect(await readPublicFundraiser(db, page.slug, endsAt)).toMatchObject({
+			kind: 'ended',
+			endedOn: '2026-11-15'
+		});
+	});
+
+	it('returns not_found for a pending campaign whose planned end date has already passed', async () => {
+		const pending = await pendingPage(db, { title: 'Expired draft' });
+		const endsAt = new Date('2026-11-12T23:59:59.999Z');
+		await db
+			.update(supporterPage)
+			.set({ endsAt, endsZone: 'UTC' })
+			.where(eq(supporterPage.id, pending.pageId));
+		expect(await readPublicFundraiser(db, pending.slug, endsAt)).toEqual({ kind: 'not_found' });
 	});
 });
 
@@ -167,5 +208,27 @@ describe('a page the public may not see', () => {
 			hiddenNote: 'spam'
 		});
 		expect(await readFundraiserPreview(db, 'no-such-page')).toBeNull();
+	});
+
+	it('marks expired and hand-ended pages as ended with endedOn in staff preview', async () => {
+		const expired = await livePage();
+		const endsAt = new Date('2026-11-16T07:59:59.999Z');
+		await db
+			.update(supporterPage)
+			.set({ endsAt, endsZone: 'America/Los_Angeles' })
+			.where(eq(supporterPage.id, expired.pageId));
+		expect(
+			await readFundraiserPreview(db, expired.pageId, new Date('2026-11-16T08:00:00.000Z'))
+		).toMatchObject({
+			status: 'ended',
+			endedOn: '2026-11-15'
+		});
+
+		const manual = await livePage();
+		await endOwnFundraiser(db, manual.supporterId, manual.pageId, LIVE_AT);
+		expect(await readFundraiserPreview(db, manual.pageId, LIVE_AT)).toMatchObject({
+			status: 'ended',
+			endedOn: '2026-11-11'
+		});
 	});
 });
