@@ -31,7 +31,7 @@ const DOS_TIME = 0;
 const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
 
 /**
- * Visits each directory in UTF-16 code unit order and skips hidden entries.
+ * sorts each directory's entries by UTF-16 code unit and skips names starting with a dot.
  *
  * @param {string} rootDir
  * @param {string} [currentDir]

@@ -38,7 +38,7 @@
 	min-height: var(--donate-reserve, 528px);
 }
 
-/* Gutenberg hides the setup instructions in narrow blocks, including the steps for non-admins. */
+/* the editor hides placeholder instructions in narrow blocks, including setup steps for non-admins. */
 .components-placeholder.better-giving-block-placeholder:is(.is-medium, .is-small)
 .components-placeholder__instructions {
 	display: block;

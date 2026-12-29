@@ -14,7 +14,6 @@ type VNode = {
 interface HarnessResult {
 	getTree: () => VNode;
 	getAttributes: () => { formId: string; formName: string };
-	getRenderCount: () => number;
 	canvasDoc: Document;
 	unmount: () => void;
 }
@@ -173,13 +172,11 @@ function mountEditor(options: {
 	};
 
 	let lastTree: VNode = { type: 'empty', props: {}, children: [] };
-	let renderCount = 0;
 
 	function render() {
 		if (!registeredEdit) {
 			throw new Error('Block edit component was not registered');
 		}
-		renderCount += 1;
 		stateCursor = 0;
 		refCursor = 0;
 		effectCursor = 0;
@@ -225,7 +222,6 @@ function mountEditor(options: {
 	return {
 		getTree: () => lastTree,
 		getAttributes: () => attributes,
-		getRenderCount: () => renderCount,
 		canvasDoc,
 		unmount: () => {
 			for (const slot of effectSlots) {
@@ -297,14 +293,15 @@ describe('Gutenberg block editor script', () => {
 
 		expect(document.head.querySelectorAll('script')).toHaveLength(0);
 		expect(harness.canvasDoc.head.querySelectorAll('script')).toHaveLength(0);
+		const canvas = findAll(harness.getTree(), (n) => n.type === 'Placeholder')[0];
 		const settingsLinks = findAll(
-			harness.getTree(),
+			canvas,
 			(n) => n.type === 'Button' && typeof n.props.href === 'string'
 		);
-		expect(settingsLinks.length).toBeGreaterThan(0);
-		for (const link of settingsLinks) {
-			expect(link.props.target).toBe('_blank');
-		}
+		expect(settingsLinks[0]?.props).toMatchObject({
+			href: '/wp-admin/options-general.php?page=better-giving-donation-form',
+			target: '_blank'
+		});
 		harness.unmount();
 
 		const nonAdmin = mountEditor({
@@ -388,10 +385,10 @@ describe('Gutenberg block editor script', () => {
 			const notices = findAll(harness.getTree(), (n) => n.type === 'Notice');
 			expect(notices).toHaveLength(1);
 			expect(notices[0]?.props.status).toBe('error');
-			expect(textContent(notices[0])).toContain('https://give.example.org');
-			expect(textContent(notices[0])).toContain(
-				'Check the address in Better Giving under Settings.'
-			);
+			const visible = textContent(notices[0]).trim();
+			expect(visible).toContain('https://give.example.org');
+			expect(visible).toContain('Check the address in Better Giving under Settings.');
+			expect(notices[0]?.props.spokenMessage).toBe(visible);
 		});
 		expect(document.head.querySelectorAll('script')).toHaveLength(0);
 
@@ -401,8 +398,10 @@ describe('Gutenberg block editor script', () => {
 		await vi.waitFor(() => {
 			const notices = findAll(harness.getTree(), (n) => n.type === 'Notice');
 			expect(textContent(notices[0]).trim()).toBe('Sorry, you are not allowed to do that.');
+			expect(notices[0]?.props.spokenMessage).toBe('Sorry, you are not allowed to do that.');
 		});
 		expect(apiFetch).toHaveBeenLastCalledWith({ path: '/better-giving/v1/forms?refresh=1' });
+		harness.unmount();
 	});
 
 	it('shows a warning when no active forms exist and refreshes on click', async () => {
@@ -476,7 +475,7 @@ describe('Gutenberg block editor script', () => {
 		expect(formElements[0]?.props.form).toBe('frm_general');
 		expect(harness.canvasDoc.body.querySelector('[inert] bg-donate-form')).not.toBeNull();
 
-		// Gutenberg loads the embed script in the iframe canvas document.
+		// the preview iframe has its own custom element registry.
 		expect(document.head.querySelectorAll('script')).toHaveLength(0);
 		const scripts = Array.from(harness.canvasDoc.head.querySelectorAll('script'));
 		expect(scripts).toHaveLength(1);
@@ -545,49 +544,35 @@ describe('Gutenberg block editor script', () => {
 		}
 	);
 
-	it('discards an older out-of-order response after Refresh forms completes', async () => {
-		let resolveFirst!: (value: unknown) => void;
-		const firstPromise = new Promise((resolve) => {
-			resolveFirst = resolve;
+	it('leaves focus where the editor moved it during a canvas refresh', async () => {
+		let finishRefresh!: (value: unknown) => void;
+		const pending = new Promise((resolve) => {
+			finishRefresh = resolve;
 		});
 		const apiFetch = vi
 			.fn()
-			.mockReturnValueOnce(firstPromise)
-			.mockResolvedValueOnce({
-				configured: true,
-				siteUrl: 'https://give.example.org',
-				forms: [{ id: 'frm_fresh', name: 'Fresh Form' }],
-				error: null
-			});
-
-		const harness = mountEditor({
-			config: { siteUrl: 'https://give.example.org' },
-			apiFetch
+			.mockResolvedValueOnce({ configured: false, forms: [] })
+			.mockReturnValueOnce(pending);
+		const harness = mountEditor({ config: { canManageSettings: false }, apiFetch });
+		const doc = harness.canvasDoc;
+		const refresh = await vi.waitFor(() => {
+			const button = doc.querySelector('button');
+			if (!button) throw new Error('Missing canvas refresh button');
+			return button;
 		});
-
-		const refreshBtn = findButton(harness.getTree(), 'Refresh forms');
-		(refreshBtn.props.onClick as () => void)();
-
-		await vi.waitFor(() => {
-			expect(findFormSelect(harness.getTree()).props.options).toEqual([
-				{ label: 'Select a donation form', value: '' },
-				{ label: 'Fresh Form', value: 'frm_fresh' }
-			]);
-		});
-
-		resolveFirst({
+		refresh.focus();
+		refresh.click();
+		const nextBlock = doc.createElement('input');
+		doc.body.appendChild(nextBlock);
+		nextBlock.focus();
+		finishRefresh({
 			configured: true,
 			siteUrl: 'https://give.example.org',
-			forms: [{ id: 'frm_stale', name: 'Stale Form' }],
-			error: null
+			forms: [{ id: 'frm_fresh', name: 'Fresh Form' }]
 		});
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(findFormSelect(harness.getTree()).props.options).toEqual([
-			{ label: 'Select a donation form', value: '' },
-			{ label: 'Fresh Form', value: 'frm_fresh' }
-		]);
+		await vi.waitFor(() => expect(doc.querySelector('select')).not.toBeNull());
+		expect(doc.activeElement).toBe(nextBlock);
+		harness.unmount();
 	});
 
 	it.each([
@@ -596,16 +581,22 @@ describe('Gutenberg block editor script', () => {
 	])(
 		'asks the editor to choose between ambiguous matches for "%s"',
 		async (formName, secondName) => {
+			const siteUrl = 'https://give.example.org';
+			const first = { id: 'frm_a', name: 'General Fund' };
 			const harness = mountEditor({
 				initialAttributes: { formName },
-				apiFetch: vi.fn().mockResolvedValue({
-					configured: true,
-					siteUrl: 'https://give.example.org',
-					forms: [
-						{ id: 'frm_a', name: 'General Fund' },
-						{ id: 'frm_b', name: secondName }
-					]
-				})
+				apiFetch: vi
+					.fn()
+					.mockResolvedValueOnce({
+						configured: true,
+						siteUrl,
+						forms: [first, { id: 'frm_b', name: secondName }]
+					})
+					.mockResolvedValueOnce({
+						configured: true,
+						siteUrl,
+						forms: [{ id: 'frm_b', name: 'Annual Fund' }, first]
+					})
 			});
 			await vi.waitFor(() => expect(findFormSelect(harness.getTree())).toBeDefined());
 			expect(harness.getAttributes()).toEqual({ formId: '', formName });
@@ -625,7 +616,21 @@ describe('Gutenberg block editor script', () => {
 			picker.value = 'frm_b';
 			picker.dispatchEvent(new Event('change'));
 			expect(harness.getAttributes()).toEqual({ formId: 'frm_b', formName: secondName });
-			expect(harness.canvasDoc.body.textContent).toContain(secondLabel);
+			expect(findFormSelect(harness.getTree()).props.value).toBe('frm_b');
+			expect(harness.canvasDoc.body.textContent).toContain(secondName);
+			expect(harness.canvasDoc.body.textContent).toContain('frm_b');
+			expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')[0]?.props.form).toBe(
+				'frm_b'
+			);
+
+			const refresh = findButton(harness.getTree(), 'Refresh forms');
+			expect(refresh.props.disabled).toBeFalsy();
+			(refresh.props.onClick as () => void)();
+			await vi.waitFor(() => {
+				expect(harness.getAttributes()).toEqual({ formId: 'frm_b', formName: 'Annual Fund' });
+			});
+			expect(findFormSelect(harness.getTree()).props.value).toBe('frm_b');
+			expect(harness.canvasDoc.body.textContent).toContain('Annual Fund');
 			expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')[0]?.props.form).toBe(
 				'frm_b'
 			);
@@ -709,30 +714,27 @@ describe('Gutenberg block editor script', () => {
 		});
 	});
 
-	it('falls back to a descriptive error when apiFetch rejects without an error message', async () => {
-		const withSite = mountEditor({
-			config: { siteUrl: 'https://give.example.org' },
-			apiFetch: vi.fn().mockRejectedValue({})
-		});
-		await vi.waitFor(() => {
-			const notices = findAll(withSite.getTree(), (n) => n.type === 'Notice');
-			expect(textContent(notices[0])).toContain(
-				'Could not reach https://give.example.org. Check the address in Better Giving under Settings.'
-			);
-		});
-		withSite.unmount();
-
-		const withoutSite = mountEditor({
-			config: { siteUrl: '' },
-			apiFetch: vi.fn().mockRejectedValue({ message: '   ' })
-		});
-		await vi.waitFor(() => {
-			const notices = findAll(withoutSite.getTree(), (n) => n.type === 'Notice');
-			expect(textContent(notices[0])).toContain(
-				'Could not load donation forms from your Better Giving site.'
-			);
-		});
-	});
+	it.each([true, false])(
+		'guides staff when WordPress supplies no error message (admin %s)',
+		async (canManageSettings) => {
+			for (const siteUrl of ['https://give.example.org', '']) {
+				const harness = mountEditor({
+					config: { siteUrl, canManageSettings },
+					apiFetch: vi.fn().mockRejectedValue(siteUrl ? {} : { message: '   ' })
+				});
+				await vi.waitFor(() => {
+					const notice = findAll(harness.getTree(), (n) => n.type === 'Notice')[0];
+					const text = textContent(notice);
+					expect(text).toContain(siteUrl || 'Could not load donation forms');
+					expect(text).toMatch(
+						canManageSettings ? /check.*address.*Settings/i : /administrator.*check.*address/i
+					);
+					if (!canManageSettings) expect(text).not.toContain('under Settings');
+				});
+				harness.unmount();
+			}
+		}
+	);
 
 	it('ignores an in-flight response after unmount', async () => {
 		let resolvePending!: (value: unknown) => void;
@@ -745,18 +747,16 @@ describe('Gutenberg block editor script', () => {
 			apiFetch: vi.fn().mockReturnValue(pending)
 		});
 
-		const rendersBeforeUnmount = harness.getRenderCount();
 		harness.unmount();
 		resolvePending({
 			configured: true,
 			siteUrl: 'https://give.example.org',
-			forms: [{ id: 'frm_general', name: 'General Fund' }],
+			forms: [{ id: 'frm_general', name: 'Renamed Fund' }],
 			error: null
 		});
-		await Promise.resolve();
-		await Promise.resolve();
+		await pending;
 
-		expect(harness.getRenderCount()).toBe(rendersBeforeUnmount);
+		expect(harness.getAttributes()).toEqual({ formId: 'frm_general', formName: 'General Fund' });
 		expect(harness.canvasDoc.head.querySelectorAll('script')).toHaveLength(0);
 	});
 

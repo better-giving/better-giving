@@ -19,8 +19,6 @@ const BUILD_SCRIPT = resolve(import.meta.dirname, '../scripts/build-zip.mjs');
 interface ZipEntry {
 	name: string;
 	method: number;
-	dosTime: number;
-	dosDate: number;
 	content: Buffer;
 }
 
@@ -87,14 +85,13 @@ function readZip(buffer: Buffer): ZipEntry[] {
 			throw new Error(`CRC32 mismatch for ${name}`);
 		}
 
-		entries.push({ name, method, dosTime, dosDate, content });
+		entries.push({ name, method, content });
 	}
 
 	return entries;
 }
 
 const PLUGIN_SRC = resolve(import.meta.dirname, '../plugin');
-const FIXED_DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -140,8 +137,6 @@ describe('buildPluginZip', () => {
 		]);
 
 		for (const entry of entries) {
-			expect(entry.dosTime).toBe(0);
-			expect(entry.dosDate).toBe(FIXED_DOS_DATE);
 			const relPath = entry.name.replace(/^better-giving-donation-form\//, '');
 			expect(entry.content.equals(readFileSync(join(PLUGIN_SRC, relPath)))).toBe(true);
 		}

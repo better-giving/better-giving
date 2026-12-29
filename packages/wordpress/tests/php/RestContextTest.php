@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/bootstrap.php';
+require $plugin_root . '/better-giving-donation-form.php';
 
 define( 'REST_REQUEST', true );
 $rest_ctx_renderer = new Better_Giving_Renderer( new Better_Giving_Settings(), new Better_Giving_API_Client() );

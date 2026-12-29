@@ -107,7 +107,7 @@ class Better_Giving_Renderer {
 		if ( '' === $site_url ) {
 			return $this->staff_notice(
 				__( 'Better Giving site address is not set.', 'better-giving-donation-form' ),
-				__( 'Enter it in Better Giving under Settings.', 'better-giving-donation-form' )
+				$this->settings->site_address_action( __( 'Enter it in Better Giving under Settings.', 'better-giving-donation-form' ) )
 			);
 		}
 
@@ -128,7 +128,7 @@ class Better_Giving_Renderer {
 			if ( ! $this->is_staff_editor_context() && Better_Giving_API_Client::is_valid_form_id( $form_id ) ) {
 				return $this->render_element_markup( $site_url, $form_id, $source );
 			}
-			return $this->staff_notice( $result['message'], $result['action'] ?? '' );
+			return $this->staff_notice( $result['message'], $this->settings->site_address_action( $result['action'] ?? '' ) );
 		}
 
 		$matched = null;
@@ -148,9 +148,13 @@ class Better_Giving_Renderer {
 					$lookup,
 					$site_url
 				);
-			$action = 'shortcode' === $source
-				? __( 'Copy the shortcode for your form from Better Giving under Settings.', 'better-giving-donation-form' )
-				: __( 'Select a donation form in the block settings.', 'better-giving-donation-form' );
+			if ( 'shortcode' === $source ) {
+				$action = current_user_can( 'manage_options' )
+					? __( 'Copy the shortcode for your form from Better Giving under Settings.', 'better-giving-donation-form' )
+					: __( 'Ask a site administrator for the shortcode for your form.', 'better-giving-donation-form' );
+			} else {
+				$action = __( 'Select a donation form in the block settings.', 'better-giving-donation-form' );
+			}
 			return $this->staff_notice( $message, $action );
 		}
 

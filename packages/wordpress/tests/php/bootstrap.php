@@ -1,5 +1,5 @@
 <?php
-// WordPress doubles shared by the plugin, REST request and uninstall test processes.
+// separate processes keep REST_REQUEST and WP_UNINSTALL_PLUGIN local to their tests.
 define( 'ABSPATH', __DIR__ . '/' );
 
 class WP_Error {
@@ -296,6 +296,7 @@ function shortcode_atts( $pairs, $atts, $shortcode = '' ) {
 function wp_register_script( $handle, $src, $deps = array(), $ver = false, $args = array() ) {
 	$GLOBALS['wp_test_state']['registered_scripts'][ $handle ] = array(
 		'src'  => $src,
+		'deps' => $deps,
 		'ver'  => $ver,
 		'args' => $args,
 	);
@@ -373,7 +374,6 @@ function restore_current_blog() {
 }
 
 $plugin_root = dirname( dirname( __DIR__ ) ) . '/plugin';
-require_once $plugin_root . '/better-giving-donation-form.php';
 
 $failures = 0;
 $passed   = 0;

@@ -83,7 +83,7 @@ class Better_Giving_REST {
 				'configured' => true,
 				'siteUrl'    => $site_url,
 				'forms'      => $result['forms'],
-				'action'     => $result['action'] ?? null,
+				'action'     => isset( $result['action'] ) ? $this->settings->site_address_action( $result['action'] ) : null,
 				'error'      => empty( $result['ok'] ) && isset( $result['message'] ) ? $result['message'] : null,
 			)
 		);

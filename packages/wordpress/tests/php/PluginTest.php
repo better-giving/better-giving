@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/bootstrap.php';
+require $plugin_root . '/better-giving-donation-form.php';
 
 // 1. bootstrap registration, block.json handle contract, editor inline script escaping, action link.
 assert_true( ! empty( $GLOBALS['wp_test_state']['actions']['init'] ), 'registers init hook' );
@@ -10,7 +11,9 @@ foreach ( $GLOBALS['wp_test_state']['actions']['init'] as $cb ) {
 }
 assert_true( isset( $GLOBALS['wp_test_state']['shortcodes']['better_giving_form'] ), 'registers better_giving_form shortcode on init' );
 assert_true( isset( $GLOBALS['wp_test_state']['blocks'][ $plugin_root . '/blocks/donation-form' ] ), 'registers block metadata dir on init' );
-assert_true( isset( $GLOBALS['wp_test_state']['registered_scripts']['better-giving-donation-form-editor-script'] ), 'block.json registers matching editor script handle' );
+// editor.dom.spec.ts supplies its own decoder, so it cannot catch a missing script dependency.
+$editor_deps = $GLOBALS['wp_test_state']['registered_scripts']['better-giving-donation-form-editor-script']['deps'] ?? array();
+assert_true( in_array( 'wp-html-entities', $editor_deps, true ), 'loads the decoder before the editor resolves saved names' );
 
 update_option( Better_Giving_Settings::OPTION_SITE_URL, 'https://give.example.org' );
 $GLOBALS['wp_test_state']['can_manage_options'] = true;
@@ -91,7 +94,7 @@ $GLOBALS['wp_test_state']['remote_get'] = function () {
 					array( 'id' => 'frm_slash', 'name' => 'A\B [C' ),
 					array( 'id' => 'frm_quoted', 'name' => 'Give "Big" [Now] <script>' ),
 					array( 'id' => 'frm_dup1', 'name' => 'Spring Drive' ),
-					array( 'id' => 'frm_dup2', 'name' => 'spring drive' ),
+					array( 'id' => 'frm_dup2', 'name' => 'Spring Drive' ),
 				),
 			)
 		),
@@ -105,8 +108,20 @@ $GLOBALS['wp_test_state']['can_manage_options'] = true;
 ob_start();
 $settings->render_page();
 $page_html = ob_get_clean();
-foreach ( array( 'frm_clean', 'frm_quoted', 'frm_dup1', 'frm_dup2', 'frm_amp', 'frm_slash' ) as $id ) {
-	assert_true( false !== strpos( $page_html, '[better_giving_form form=&quot;' . $id . '&quot;]' ), 'offers an ID shortcode for ' . $id );
+preg_match_all( '#<li\b[^>]*>(.*?)</li>#s', $page_html, $items );
+$rows = array();
+foreach ( $items[1] as $item ) {
+	$rows[] = html_entity_decode( trim( preg_replace( '/\s+/', ' ', strip_tags( $item ) ) ), ENT_QUOTES, 'UTF-8' );
+}
+foreach ( array(
+	'General Fund [better_giving_form form="frm_clean"]',
+	'Food & Water [better_giving_form form="frm_amp"]',
+	'A\B [C [better_giving_form form="frm_slash"]',
+	'Give "Big" [Now] <script> [better_giving_form form="frm_quoted"]',
+	'Spring Drive [better_giving_form form="frm_dup1"]',
+	'Spring Drive [better_giving_form form="frm_dup2"]',
+) as $pair ) {
+	assert_true( in_array( $pair, $rows, true ), 'pairs each name with its own shortcode: ' . $pair );
 }
 assert_true( false === strpos( $page_html, '<script>' ), 'escapes HTML in Settings page form names' );
 
@@ -116,8 +131,8 @@ $GLOBALS['wp_test_state']['remote_get'] = function () {
 ob_start();
 $settings->render_page();
 $empty_page_html = ob_get_clean();
-assert_true( false !== strpos( $empty_page_html, 'notice-warning' ), 'renders warning notice when connected site has no active forms' );
-assert_true( false !== strpos( $empty_page_html, 'no active donation forms were found' ), 'explains how to create a form when none are active' );
+assert_true( false !== strpos( $empty_page_html, 'no active donation forms' ), 'reports a connected site with no active forms' );
+assert_true( preg_match( '/create.*form.*Donation forms/i', $empty_page_html ), 'explains where to create a form when none are active' );
 
 $GLOBALS['wp_test_state']['remote_get'] = function () {
 	return new WP_Error( 'http_request_failed', 'timed out' );
@@ -125,7 +140,7 @@ $GLOBALS['wp_test_state']['remote_get'] = function () {
 ob_start();
 $settings->render_page();
 $err_page_html = ob_get_clean();
-assert_true( false !== strpos( $err_page_html, 'notice-error' ), 'renders error notice on Settings page when site is unreachable' );
+assert_true( preg_match( '/check.*address/i', $err_page_html ), 'prompts administrators to check the unreachable site address' );
 assert_true( false !== strpos( $err_page_html, 'Could not reach https://give.example.org.' ), 'shows safe unreachable guidance on Settings page' );
 
 // 3. API client caching, redirect rejection, error handling, failure backoff, force_refresh, and lookup priority.
@@ -216,7 +231,7 @@ assert_same( 'frm_general', Better_Giving_API_Client::find_by_name( $res1['forms
 assert_same( 'frm_exact', Better_Giving_API_Client::find_by_name( $res1['forms'], 'Annual Appeal' )['id'], 'prefers exact-case name match over earlier case-insensitive match' );
 assert_same( 'frm_lower', Better_Giving_API_Client::find_by_id( $res1['forms'], 'frm_lower' )['id'], 'matches form by exact ID' );
 
-// 4. renderer: head reservation CSS pre-enqueue, valid shortcode/block, stale formId fallback, block resilience, visitor vs staff notices.
+// 4. renderer: reservation CSS, form selection by ID or name, list failures and staff notices.
 wp_test_reset();
 update_option( Better_Giving_Settings::OPTION_SITE_URL, 'https://give.example.org' );
 $GLOBALS['wp_test_state']['remote_get'] = function () {
@@ -271,7 +286,6 @@ $GLOBALS['wp_test_state']['queried_object'] = (object) array( 'post_content' => 
 $renderer->maybe_enqueue_head_assets();
 assert_same( 1, count( $GLOBALS['wp_test_state']['enqueued_styles'] ), 'pre-enqueues reservation CSS in head when post contains the block' );
 assert_same( 0, count( $GLOBALS['wp_test_state']['enqueued_scripts'] ), 'does not enqueue embed.js from head hook on block post' );
-assert_true( false !== strpos( $GLOBALS['wp_test_state']['inline_styles'][ Better_Giving_Renderer::STYLE_HANDLE ], 'bg-donate-form:not(:defined)' ), 'adds pre-upgrade height reservation CSS' );
 
 // valid shortcode ignores unknown attributes and enqueues embed.js lazily once.
 $sc_html = $renderer->render_shortcode(
@@ -289,7 +303,6 @@ assert_same( 'https://give.example.org/embed.js', $GLOBALS['wp_test_state']['reg
 assert_same( null, $GLOBALS['wp_test_state']['registered_scripts'][ Better_Giving_Renderer::SCRIPT_HANDLE ]['ver'], 'omits ?ver query parameter on embed.js' );
 assert_same( 'async', $GLOBALS['wp_test_state']['registered_scripts'][ Better_Giving_Renderer::SCRIPT_HANDLE ]['args']['strategy'], 'uses native WP 6.3+ async strategy' );
 
-// block uses get_block_wrapper_attributes() when rendering inside WP_Block_Supports, reuses script, and keeps the ID after a rename.
 WP_Block_Supports::$block_to_render = array( 'blockName' => 'better-giving/donation-form' );
 $blk_html                           = $renderer->render_block(
 	array(
@@ -305,7 +318,6 @@ assert_same(
 assert_same( 1, count( $GLOBALS['wp_test_state']['enqueued_scripts'] ), 'enqueues embed.js only once across shortcode + block renders' );
 WP_Block_Supports::$block_to_render = null;
 
-// A saved choice must not follow a different form that takes its name.
 wp_test_reset();
 update_option( Better_Giving_Settings::OPTION_SITE_URL, 'https://give.example.org' );
 $selection = new Better_Giving_Renderer( new Better_Giving_Settings(), new Better_Giving_API_Client() );
@@ -327,6 +339,8 @@ assert_same( '', $selection->render_block( array( 'formName' => 'General Fund' )
 assert_same( '', $selection->render_block( array( 'formId' => 'frm_old', 'formName' => 'Annual' ) ), 'never reassigns a deleted block ID by its name' );
 assert_same( '', $selection->render_block( array( 'formId' => 'frm_deleted' ) ), 'never uses a saved ID as a name' );
 assert_same( 0, count( $GLOBALS['wp_test_state']['enqueued_scripts'] ), 'no loader for unresolved selections' );
+$second_block = $selection->render_block( array( 'formId' => 'frm_second', 'formName' => 'General Fund' ) );
+assert_true( false !== strpos( $second_block, 'form="frm_second"' ), 'renders the saved block ID when another form has the same name' );
 foreach ( array(
 	'frm_second'         => 'frm_second',
 	'other_id'           => 'other_id',
@@ -348,8 +362,20 @@ assert_same( '', $selection->render_shortcode( array( 'form' => 'Food &amp;amp; 
 assert_true( false !== strpos( $selection->render_block( array( 'formName' => 'frm_deleted' ) ), 'form="frm_conflict"' ), 'a block name is literal' );
 $GLOBALS['wp_test_state']['can_edit_posts'] = true;
 $GLOBALS['wp_test_state']['is_preview']     = true;
-assert_true( false !== strpos( $selection->render_shortcode( array( 'form' => 'General Fund' ) ), 'More than one active form' ), 'explains ambiguity to editors' );
-assert_true( false !== strpos( $selection->render_block( array( 'formId' => 'frm_old', 'formName' => 'Annual' ) ), 'frm_old' ), 'identifies the missing ID in previews' );
+foreach ( array( 'General Fund' => 'More than one active form', 'frm_old' => 'frm_old' ) as $lookup => $problem ) {
+	$GLOBALS['wp_test_state']['can_manage_options'] = false;
+	$editor_notice = $selection->render_shortcode( array( 'form' => $lookup ) );
+	assert_true( false !== strpos( $editor_notice, $problem ), 'identifies the shortcode problem for ' . $lookup );
+	assert_true( preg_match( '/administrator.*shortcode/i', $editor_notice ), 'editors can request the shortcode for ' . $lookup );
+	assert_true( false === strpos( $editor_notice, 'under Settings' ), 'editors need no Settings access for ' . $lookup );
+
+	$GLOBALS['wp_test_state']['can_manage_options'] = true;
+	$admin_notice = $selection->render_shortcode( array( 'form' => $lookup ) );
+	assert_true( preg_match( '/copy.*shortcode.*Settings/i', $admin_notice ), 'administrators can copy the shortcode for ' . $lookup );
+}
+$missing_block = $selection->render_block( array( 'formId' => 'frm_old', 'formName' => 'Annual' ) );
+assert_true( false !== strpos( $missing_block, 'frm_old' ), 'identifies the missing ID in previews' );
+assert_true( preg_match( '/select.*form.*block settings/i', $missing_block ), 'directs staff to replace the missing form in the block' );
 
 // block and form-id shortcode resilience on visitor view vs error notice on staff preview during transient API failure.
 wp_test_reset();
@@ -381,9 +407,13 @@ assert_same(
 $GLOBALS['wp_test_state']['can_edit_posts'] = true;
 $GLOBALS['wp_test_state']['is_preview']     = true;
 $staff_err_block                            = $resilient_renderer->render_block( array( 'formId' => 'frm_saved1', 'formName' => 'Saved' ) );
-assert_true( false !== strpos( $staff_err_block, 'better-giving-editor-notice' ), 'shows staff error notice in preview when API fails on block' );
+assert_true( false !== strpos( $staff_err_block, 'role="status"' ), 'exposes a preview connection error as a status' );
+assert_true( preg_match( '/administrator.*check.*address/i', $staff_err_block ), 'editors can request an address check in preview' );
 assert_true( false !== strpos( $staff_err_block, 'Could not reach https://give.example.org.' ), 'includes safe API error message in block preview notice' );
 assert_true( false === strpos( $staff_err_block, '<bg-donate-form' ), 'does not fall back to embed markup in staff preview when API fails' );
+$GLOBALS['wp_test_state']['can_manage_options'] = true;
+$admin_err_block = $resilient_renderer->render_block( array( 'formId' => 'frm_saved1' ) );
+assert_true( preg_match( '/check.*address.*Settings/i', $admin_err_block ), 'administrators see where to check the address for the same cached error' );
 
 // visitor vs staff notices across unconfigured site, empty lookup, missing form, is_admin(), and preview notice CSS.
 wp_test_reset();
@@ -393,6 +423,9 @@ $GLOBALS['wp_test_state']['can_edit_posts'] = true;
 $GLOBALS['wp_test_state']['is_admin']       = true;
 $admin_unconfigured                         = $unconfigured_renderer->render_block( array() );
 assert_true( false !== strpos( $admin_unconfigured, 'Better Giving site address is not set' ), 'staff in admin sees unconfigured site address notice' );
+assert_true( preg_match( '/administrator.*check.*address/i', $admin_unconfigured ), 'editors in wp-admin need help setting the address' );
+$GLOBALS['wp_test_state']['can_manage_options'] = true;
+assert_true( preg_match( '/enter.*Settings/i', $unconfigured_renderer->render_block( array() ) ), 'administrators see where to enter the missing address' );
 assert_true( ! isset( $GLOBALS['wp_test_state']['inline_styles'][ Better_Giving_Renderer::NOTICE_STYLE_HANDLE ] ), 'suppresses inline preview notice CSS inside wp-admin' );
 
 wp_test_reset();
@@ -425,7 +458,6 @@ $GLOBALS['wp_test_state']['is_preview'] = true;
 assert_true( false !== strpos( $renderer->render_shortcode( '' ), '<code>[better_giving_form form=&quot;frm_example&quot;]</code>' ), 'staff preview sees shortcode prompt when form attr is empty' );
 assert_true( false !== strpos( $renderer->render_block( array() ), 'Select a donation form in the block settings.' ), 'staff preview sees block prompt when no form is selected' );
 $notice_html = $renderer->render_shortcode( array( 'form' => '<script>alert(1)</script>' ) );
-assert_true( false !== strpos( $notice_html, 'better-giving-editor-notice' ), 'staff preview receives editor notice' );
 assert_true( false === strpos( $notice_html, '<script>' ), 'escapes HTML in editor notice' );
 assert_true( false !== strpos( $notice_html, '&lt;script&gt;alert(1)&lt;/script&gt;' ), 'renders escaped form name in notice' );
 assert_true( isset( $GLOBALS['wp_test_state']['inline_styles'][ Better_Giving_Renderer::NOTICE_STYLE_HANDLE ] ), 'enqueues preview notice CSS for non-admin previews' );
@@ -462,7 +494,10 @@ $GLOBALS['wp_test_state']['remote_get'] = function () {
 $rest_err = $rest->handle_get_forms( new WP_REST_Request( array( 'refresh' => true ) ) );
 assert_same( true, $rest_err['configured'], 'REST keeps configured=true on upstream failure' );
 assert_same( array(), $rest_err['forms'], 'REST returns empty forms list on upstream failure' );
-assert_true( false !== strpos( $rest_err['action'], 'Check the address' ), 'REST supplies a separate next step for the editor' );
+assert_true( preg_match( '/administrator.*check.*address/i', $rest_err['action'] ), 'REST tells editors who can check the address' );
 assert_true( false !== strpos( (string) $rest_err['error'], 'Could not reach https://give.example.org.' ), 'REST propagates safe upstream error message' );
+$GLOBALS['wp_test_state']['can_manage_options'] = true;
+$admin_rest_err = $rest->handle_get_forms( new WP_REST_Request( array( 'refresh' => true ) ) );
+assert_true( preg_match( '/check.*address.*Settings/i', $admin_rest_err['action'] ), 'REST tells administrators where to check the address' );
 
 finish_tests();

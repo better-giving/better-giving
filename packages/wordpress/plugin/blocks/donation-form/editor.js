@@ -38,7 +38,7 @@
 		}
 	}
 
-	// React 18 drops a boolean inert prop on a div.
+	// react 18 drops a boolean inert prop on a div.
 	function keepPreviewInert(surface) {
 		if (surface) {
 			surface.inert = true;
@@ -73,7 +73,7 @@
 		if (!name) {
 			return [];
 		}
-		// WordPress can escape a block attribute when the editor saves the post.
+		// the editor can escape a block attribute when saving the post.
 		const names = [name, wp.htmlEntities.decodeEntities(name).trim()];
 		const exact = forms.filter((form) => names.includes(form.name.trim()));
 		if (exact.length) {
@@ -175,10 +175,15 @@
 									)),
 						action: apiMessage
 							? null
-							: __(
-									'Check the address in Better Giving under Settings.',
-									'better-giving-donation-form'
-								)
+							: config.canManageSettings
+								? __(
+										'Check the address in Better Giving under Settings.',
+										'better-giving-donation-form'
+									)
+								: __(
+										'Ask a site administrator to check the Better Giving site address.',
+										'better-giving-donation-form'
+									)
 					}));
 				});
 		}
@@ -229,8 +234,12 @@
 			nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
 		}
 
+		function hasDuplicateName(form) {
+			return nameCounts.get(form.name.trim().toLowerCase()) > 1;
+		}
+
 		function formLabel(form) {
-			if (nameCounts.get(form.name.trim().toLowerCase()) === 1) {
+			if (!hasDuplicateName(form)) {
 				return form.name;
 			}
 			return sprintf(
@@ -446,7 +455,6 @@
 						icon: 'heart',
 						label: __('Better Giving Donation Form', 'better-giving-donation-form')
 					},
-					missingMessage ? notice('error', missingMessage) : null,
 					h(SelectControl, {
 						label: __('Form', 'better-giving-donation-form'),
 						value: '',
@@ -456,7 +464,8 @@
 							blockRef.current.focus();
 							onSelectForm(id);
 						}
-					})
+					}),
+					missingMessage ? notice('error', missingMessage) : null
 				);
 			}
 
@@ -466,7 +475,18 @@
 				h(
 					'div',
 					{ className: 'better-giving-block-preview__meta' },
-					h('strong', null, formLabel(matchedForm)),
+					h('strong', null, matchedForm.name),
+					hasDuplicateName(matchedForm)
+						? h(
+								'span',
+								null,
+								sprintf(
+									/* translators: %s: form ID */
+									__('ID %s', 'better-giving-donation-form'),
+									matchedForm.id
+								)
+							)
+						: null,
 					h('span', null, state.siteUrl)
 				),
 				h(

@@ -168,6 +168,13 @@ class Better_Giving_Settings {
 		return self::normalize_site_url( $stored );
 	}
 
+	// the cached connection error is shared by users with different permissions.
+	public function site_address_action( $admin_action ) {
+		return current_user_can( 'manage_options' )
+			? $admin_action
+			: __( 'Ask a site administrator to check the Better Giving site address.', 'better-giving-donation-form' );
+	}
+
 	/**
 	 * Renders the site address input field.
 	 */
