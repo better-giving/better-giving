@@ -2834,9 +2834,10 @@ form.gift-end {
 	text-align: end;
 }
 
-/* share: the nav's share button and the dialog it opens (./sections/share.tsx), both the registry's
-   parts. they stand in the site nav, beside the ground, so they read the registry's spacing step
-   and none of the `--page-*` names the ground declares. */
+/* share: the nav's share button and its dialog stand in the site nav, beside the ground, so they
+   read the registry's spacing step and none of the `--page-*` names the ground declares; the inline
+   card (./sections/share.tsx) stands inside the ground and reads `--page-*`, `--_*`, and
+   `--ds-spacing` for its registry buttons. */
 
 /* with no name and no link in the bar, the button stands there alone, still at the bar's end. */
 .ds-site-nav-end:only-child {
@@ -2859,14 +2860,16 @@ form.gift-end {
 	gap: calc(var(--ds-spacing) * 2);
 }
 
-/* a row's mark, a glyph or a network's square file, at the size of the row's label. every mark is one
-   size, so the labels start at one edge. */
+/* a glyph or a network's file at the button label's height (`--_t-md` is `1em`, so it resolves to
+   the button's font size); `object-fit: contain` keeps non-square marks unstretched. */
 .page-share-mark {
 	inline-size: var(--_t-md);
 	block-size: var(--_t-md);
+	object-fit: contain;
+	flex: none;
 }
 
-/* Copy link's two marks, the link and the tick, one over the other: the row's `data-done`
+/* Copy link's two marks, the link and the tick, one over the other: the button's `data-done`
    cross-fades them. */
 .page-share-swap {
 	display: grid;
@@ -2883,7 +2886,8 @@ form.gift-end {
 	opacity: 0;
 }
 
-/* a refused copy, under Copy link and nearer to it than to the next row. */
+/* a refused copy: in the dialog, under Copy link and nearer to it than to the next row;
+   `.page-share-card` below overrides this for the inline card. */
 .page-share-refused {
 	margin-block-start: calc(var(--ds-spacing) * 2);
 }
@@ -2916,6 +2920,61 @@ form.gift-end {
 	.page-share-address {
 		font-size: var(--_t-sm);
 	}
+}
+
+/* inline share card inside the ground (after a gift, or on a gift's page). `gap: 0` keeps the
+   empty status region from adding trailing space. */
+.page-share-card {
+	display: grid;
+	gap: 0;
+	padding: var(--_sp5);
+	background: var(--page-plane);
+	border: var(--_border) solid var(--page-plane-edge);
+	border-radius: var(--page-plane-radius);
+}
+
+.page-share-card-title {
+	margin: 0;
+	font-family: var(--page-font-display);
+	font-size: var(--page-profile-subhead);
+	line-height: var(--page-profile-lh-subhead);
+	font-weight: var(--_w-bold);
+	text-wrap: balance;
+}
+
+.page-share-inline {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--_sp2);
+	margin-block-start: var(--_sp3);
+}
+
+@container page (min-width: 48rem) {
+	.gift .page-share-inline {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+.page-share-inline .ds-btn {
+	padding-inline: calc(var(--ds-spacing) * 3);
+}
+
+@media (pointer: coarse) {
+	.page-share-inline .ds-btn {
+		min-block-size: var(--_row-min);
+	}
+}
+
+.page-share-card .page-share-refused {
+	margin-block-start: var(--_sp3);
+}
+
+.page-share-card .page-share-address {
+	margin-block: var(--_sp2) 0;
+}
+
+.page-share-after-gift {
+	margin-block-start: var(--_sp4);
 }
 
 /* the form's `[hidden]` rule (packages/form/src/styles/layout.css) reaches this page's nodes, but

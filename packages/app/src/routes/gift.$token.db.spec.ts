@@ -1,8 +1,10 @@
 import { createStaticHandler, type LoaderFunction } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { defaultCampaign } from '$lib/page/defaults';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import { markFiled, markMatched, nameEmployer, voidMatch } from '$lib/server/matching/match';
+import { insertPage } from '$lib/server/pages/page-row.testing';
 import { soleProcessor } from '$lib/server/payments/processors.testing';
 import { type PaymentResult, type RecurringGiftEnd, refusing } from '$lib/server/payments/provider';
 import { createDeferredWork, type DeferredWork } from '$lib/server/runtime/deferred';
@@ -85,16 +87,20 @@ let next = 0;
 const fresh = () => `019fba00-0000-7000-8000-1000000000${String(++next).padStart(2, '0')}`;
 
 /** a gift with a match row, in the books where `settled` says. answers its id and token. */
-async function gift(settled = true): Promise<{ donationId: string; token: string }> {
+async function gift(
+	settled = true,
+	formId: string | null = null
+): Promise<{ donationId: string; token: string }> {
 	const donationId = fresh();
 	await run(
 		stmt(
-			`insert into donation (id, contact_id, total_minor, currency, fee_minor, received_at, receipt_sent_at, created_at)
-			 values (?, ?, 15000, 'USD', 0, ?, ?, 0)`,
+			`insert into donation (id, contact_id, total_minor, currency, fee_minor, received_at, receipt_sent_at, form_id, created_at)
+			 values (?, ?, 15000, 'USD', 0, ?, ?, ?, 0)`,
 			donationId,
 			CONTACT_ID,
 			T0.getTime(),
-			T0.getTime()
+			T0.getTime(),
+			formId
 		)
 	);
 	await run(
@@ -276,7 +282,7 @@ describe('the page', () => {
 		expect(serialized(answered.data)).not.toContain(STAFF);
 	});
 
-	it('shows a refunded gift as refunded', async () => {
+	it('shows a refunded gift as refunded with no share target', async () => {
 		const { donationId, token } = await gift();
 		const at = new Date(T0.getTime() + DAY_MS);
 		await run(
@@ -288,7 +294,57 @@ describe('the page', () => {
 				at.getTime()
 			)
 		);
-		expect((await visit(token)).data).toMatchObject({ gift: { refundedAt: at } });
+		expect((await visit(token)).data).toMatchObject({ gift: { refundedAt: at }, share: null });
+	});
+
+	it('shares a live gift’s public donation page, never the gift link', async () => {
+		const { token } = await gift();
+		const answered = await visit(token);
+		expect(answered.data).toMatchObject({
+			share: {
+				sharing: {
+					url: `${OWN}/`,
+					message: 'Donate to Greenfield Food Bank Inc.'
+				},
+				subject: 'page'
+			}
+		});
+		expect(serialized(answered.data)).not.toContain(`/gift/${token}`);
+		expect(serialized(answered.data)).not.toContain('Better Giving');
+	});
+
+	it('shares a live campaign gift’s public campaign page, never the gift link', async () => {
+		const pageId = await insertPage(
+			db,
+			'campaign',
+			{ ...defaultCampaign(), shareMessage: 'Keep families fed this winter' },
+			{ published: true }
+		);
+		const campaign = await first<{ form_id: string; slug: string }>(
+			stmt('select form_id, slug from page where id = ?', pageId)
+		);
+		if (!campaign) throw new Error('the campaign was not written');
+		const { donationId, token } = await gift(true, campaign.form_id);
+		onTestFinished(async () => {
+			await run(stmt('delete from gift_match where donation_id = ?', donationId));
+			await run(stmt('delete from payment where donation_id = ?', donationId));
+			await run(stmt('delete from donation where id = ?', donationId));
+			await run(stmt('delete from page where id = ?', pageId));
+			await run(stmt('delete from form where id = ?', campaign.form_id));
+		});
+
+		const answered = await visit(token);
+		expect(answered.data).toMatchObject({
+			share: {
+				sharing: {
+					url: `${OWN}/${campaign.slug}`,
+					message: 'Keep families fed this winter'
+				},
+				subject: 'campaign'
+			}
+		});
+		expect(serialized(answered.data)).not.toContain(`/gift/${token}`);
+		expect(serialized(answered.data)).not.toContain('Better Giving');
 	});
 
 	it('promises the armed reminder only where an address is pinned for the sweep', async () => {

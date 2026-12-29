@@ -6,10 +6,12 @@ import {
 	useId,
 	useLayoutEffect,
 	useRef,
+	useState,
 	useSyncExternalStore
 } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
+import { ShareCard, type ShareProps } from './sections/share';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
 // integrator pastes, mounted by react. every donor page mounts it here and nowhere else.
@@ -136,11 +138,24 @@ export type DonateFormProps = {
 	 * no spam check. nothing in it is there to be pressed, so the caller holds it `inert`.
 	 */
 	readonly preview?: boolean | undefined;
+	/** the public page offered in an inline share card after a gift; never shown on previews. */
+	readonly share?: ShareProps | undefined;
 };
 
-export function DonateForm({ config, reserve, programId, preview = false }: DonateFormProps) {
+export function DonateForm({
+	config,
+	reserve,
+	programId,
+	preview = false,
+	share
+}: DonateFormProps) {
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 	const name = useId();
+	const showShare = share !== undefined && !preview;
+	// keyed to the form and share address so switching either hides a previous gift's share card.
+	const shareKey = `${config.formId}\0${share?.sharing.url ?? ''}`;
+	const [thankedFor, setThankedFor] = useState<string | null>(null);
+	const thanked = thankedFor === shareKey;
 
 	// written as it is drawn, not in an effect: an element mounted by this render reads its config in
 	// the commit, ahead of every effect.
@@ -173,18 +188,34 @@ export function DonateForm({ config, reserve, programId, preview = false }: Dona
 		});
 	}, [hydrated]);
 
+	useEffect(() => {
+		const held = column.current;
+		if (held === null || !showShare) return;
+		const onSuccess = () => setThankedFor(shareKey);
+		const onReady = () => setThankedFor(null);
+		held.addEventListener('bg-donate:success', onSuccess);
+		held.addEventListener('bg-donate:ready', onReady);
+		return () => {
+			held.removeEventListener('bg-donate:success', onSuccess);
+			held.removeEventListener('bg-donate:ready', onReady);
+		};
+	}, [showShare, shareKey]);
+
 	return (
-		<div data-gift-form={name} ref={column}>
-			{preview ? null : <script src={LOADER_PATH} async />}
-			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
-			<style>{reserveSheet(name, reserve)}</style>
-			{hydrated ? (
-				<bg-donate-form form={config.formId} program-id={programId} />
-			) : (
-				<div data-gift-form-reserve="" role="status">
-					<span className="vh">{copy.GIFT_FORM_LOADING}</span>
-				</div>
-			)}
-		</div>
+		<>
+			<div data-gift-form={name} ref={column}>
+				{preview ? null : <script src={LOADER_PATH} async />}
+				{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
+				<style>{reserveSheet(name, reserve)}</style>
+				{hydrated ? (
+					<bg-donate-form form={config.formId} program-id={programId} />
+				) : (
+					<div data-gift-form-reserve="" role="status">
+						<span className="vh">{copy.GIFT_FORM_LOADING}</span>
+					</div>
+				)}
+			</div>
+			{thanked && showShare ? <ShareCard {...share} className="page-share-after-gift" /> : null}
+		</>
 	);
 }

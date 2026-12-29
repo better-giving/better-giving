@@ -26,7 +26,18 @@ export function PageWithCard({
 	return (
 		<PageView
 			{...page}
-			donationBox={<DonateForm config={config} reserve={reserve} preview={page.preview === true} />}
+			donationBox={
+				<DonateForm
+					config={config}
+					reserve={reserve}
+					preview={page.preview === true}
+					share={
+						page.preview === true
+							? undefined
+							: { sharing: page.sharing, subject: page.type === 'campaign' ? 'campaign' : 'page' }
+					}
+				/>
+			}
 		/>
 	);
 }

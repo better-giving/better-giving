@@ -11,22 +11,24 @@ import { useTips } from '../../use-tips';
 import { Glyph } from './glyph';
 import type { PageSharing } from './types';
 
-// the share button at the end of the site nav (../site-nav.tsx), and the dialog it opens: the page's
-// channels in their fixed order ($lib/page/share.ts), a row each. a network's row opens that
+// the share button at the end of the site nav (../site-nav.tsx), the dialog it opens, and the
+// inline share card shown after a gift or on a gift's page (../donate-form.tsx, ../gift-page.tsx):
+// the page's channels in their fixed order ($lib/page/share.ts). a network's control opens that
 // network's share page in a new tab and says so in its name; Email opens a mail draft; Copy link
-// writes the page's address to the clipboard. no row closes the dialog, and it opens afresh each
-// time, since nothing of it stands while it is down.
+// writes the page's address to the clipboard. no control closes the dialog, and the dialog opens
+// afresh each time, since nothing of it stands while it is down.
 //
-// a copy turns the row into the registry's done button, reading Link copied, for `SETTLE_MS`. a
-// refused copy leaves the row as it was: under it the dialog says the copy failed and what to do
-// instead, over the address as text to select, and that stays until a copy lands or the dialog
-// closes. both outcomes are also announced, from one polite status region that is in the dialog from
-// its first paint, and each refusal is a new node in it, so a second one is announced too.
+// a copy turns the control into the registry's done button, reading Link copied, for `SETTLE_MS`. a
+// refused copy leaves the control as it was: in the dialog it appears under Copy link and clears
+// when a copy lands or the dialog closes; in the inline card it appears below the button grid and
+// clears when a copy lands or the card unmounts. both outcomes are announced from one polite status
+// region present from the first paint, and each refusal is a new node in it, so a second one is
+// announced too.
 //
 // a network's mark is that network's own file (packages/operator's BrandMark.jsx), drawn in that
 // network's colour; Email and Copy link draw the form's own glyphs.
 
-/** what the dialog calls the page, in its title and in the address's name. */
+/** what the dialog and card call the page, in their title and in the address's name. */
 export type ShareSubject = 'program' | 'campaign' | 'page';
 
 export type ShareProps = {
@@ -38,6 +40,8 @@ export type ShareProps = {
 export const SETTLE_MS = 2000;
 
 const ROW = 'ds-btn ds-btn-secondary ds-btn-field ds-btn-full ds-btn-start';
+const INLINE = 'ds-btn ds-btn-secondary ds-btn-full ds-btn-start';
+const COPY_DONE = 'Link copied';
 
 export function ShareButton({ sharing, subject }: ShareProps) {
 	useTips();
@@ -126,7 +130,7 @@ function ShareDialog({
 							{SHARE_CHANNEL_LABELS[channel]}
 						</a>
 					) : (
-						<NetworkRow key={channel} network={channel} sharing={sharing} />
+						<NetworkRow key={channel} network={channel} sharing={sharing} className={ROW} />
 					)
 				)}
 			</div>
@@ -134,16 +138,72 @@ function ShareDialog({
 	);
 }
 
+/**
+ * inline share card rendered directly in a donor page after a gift or on a gift's page.
+ *
+ * shares the same channel list, copy timer, status region, and refusal fallback as `ShareDialog`.
+ */
+export function ShareCard({
+	sharing,
+	subject,
+	className
+}: ShareProps & { readonly className?: string | undefined }) {
+	const headingId = useId();
+	const { outcome, copied, refusals, copy } = useCopyLink(sharing.url);
+	return (
+		<section
+			className={className ? `page-share-card ${className}` : 'page-share-card'}
+			aria-labelledby={headingId}
+		>
+			<h2 className="page-share-card-title" id={headingId}>
+				Share this {subject}
+			</h2>
+			<div className="page-share-inline">
+				{SHARE_CHANNELS.map((channel) =>
+					channel === 'copy-link' ? (
+						<button
+							key={channel}
+							type="button"
+							className={INLINE}
+							data-done={copied}
+							onClick={copy}
+						>
+							<CopyLinkMark />
+							{copied ? COPY_DONE : SHARE_CHANNEL_LABELS['copy-link']}
+						</button>
+					) : channel === 'email' ? (
+						<a key={channel} className={INLINE} href={shareHref(channel, sharing)}>
+							<Glyph name="mail" className="page-share-mark" />
+							{SHARE_CHANNEL_LABELS[channel]}
+						</a>
+					) : (
+						<NetworkRow key={channel} network={channel} sharing={sharing} className={INLINE} />
+					)
+				)}
+			</div>
+			<CopyOutcome
+				copied={copied}
+				refused={outcome === 'refused'}
+				refusals={refusals}
+				url={sharing.url}
+				subject={subject}
+			/>
+		</section>
+	);
+}
+
 function NetworkRow({
 	network,
-	sharing
+	sharing,
+	className
 }: {
 	readonly network: Exclude<ShareChannel, 'copy-link' | 'email'>;
 	readonly sharing: PageSharing;
+	readonly className: string;
 }) {
 	return (
 		<a
-			className={ROW}
+			className={className}
 			href={shareHref(network, sharing)}
 			target="_blank"
 			rel="noopener noreferrer"
@@ -155,15 +215,16 @@ function NetworkRow({
 	);
 }
 
-function CopyLink({
-	url,
-	subject,
-	buttonRef
-}: {
-	readonly url: string;
-	readonly subject: ShareSubject;
-	readonly buttonRef: RefObject<HTMLButtonElement | null>;
-}) {
+function CopyLinkMark() {
+	return (
+		<span className="page-share-swap">
+			<Glyph name="link" className="page-share-mark" />
+			<Glyph name="tick" className="page-share-mark" />
+		</span>
+	);
+}
+
+function useCopyLink(url: string) {
 	const [outcome, setOutcome] = useState<'idle' | 'copied' | 'refused'>('idle');
 	// the refusals so far, which key the refusal's words, so each one is a new node.
 	const [refusals, setRefusals] = useState(0);
@@ -181,29 +242,67 @@ function CopyLink({
 			setRefusals((count) => count + 1);
 			return;
 		}
+		clearTimeout(settle.current);
 		setOutcome('copied');
 		settle.current = setTimeout(() => setOutcome('idle'), SETTLE_MS);
 	};
 
+	return { outcome, copied, refusals, copy };
+}
+
+function CopyOutcome({
+	copied,
+	refused,
+	refusals,
+	url,
+	subject
+}: {
+	readonly copied: boolean;
+	readonly refused: boolean;
+	readonly refusals: number;
+	readonly url: string;
+	readonly subject: ShareSubject;
+}) {
 	return (
-		<div>
-			<button ref={buttonRef} type="button" className={ROW} data-done={copied} onClick={copy}>
-				<span className="page-share-swap">
-					<Glyph name="link" className="page-share-mark" />
-					<Glyph name="tick" className="page-share-mark" />
-				</span>
-				{copied ? 'Link copied' : SHARE_CHANNEL_LABELS['copy-link']}
-			</button>
+		<>
 			<div role="status">
-				{copied ? <span className="vh">Link copied</span> : null}
-				{outcome === 'refused' ? (
+				{copied ? <span className="vh">{COPY_DONE}</span> : null}
+				{refused ? (
 					<div key={refusals} className="page-share-refused">
 						<p className="page-share-refused-title">Couldn’t copy the link</p>
 						<p className="page-share-refused-fix">Select the address and copy it.</p>
 					</div>
 				) : null}
 			</div>
-			{outcome === 'refused' ? <Address url={url} label={`Link to this ${subject}`} /> : null}
+			{refused ? <Address url={url} label={`Link to this ${subject}`} /> : null}
+		</>
+	);
+}
+
+function CopyLink({
+	url,
+	subject,
+	buttonRef
+}: {
+	readonly url: string;
+	readonly subject: ShareSubject;
+	readonly buttonRef: RefObject<HTMLButtonElement | null>;
+}) {
+	const { outcome, copied, refusals, copy } = useCopyLink(url);
+
+	return (
+		<div>
+			<button ref={buttonRef} type="button" className={ROW} data-done={copied} onClick={copy}>
+				<CopyLinkMark />
+				{copied ? COPY_DONE : SHARE_CHANNEL_LABELS['copy-link']}
+			</button>
+			<CopyOutcome
+				copied={copied}
+				refused={outcome === 'refused'}
+				refusals={refusals}
+				url={url}
+				subject={subject}
+			/>
 		</div>
 	);
 }

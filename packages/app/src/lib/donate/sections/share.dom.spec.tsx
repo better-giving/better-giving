@@ -1,10 +1,10 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { ShareButton } from './share';
+import { ShareButton, ShareCard } from './share';
 
-// the share button, mounted: the dialog it opens and each way to close it, what each row does, and
-// what Copy link says of a copy and of a refusal.
+// the share button and its dialog, and the inline share card, mounted: the dialog it opens and each
+// way to close it, what each channel does, and what Copy link says of a copy and of a refusal.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +48,66 @@ function share() {
 		address: () => host.querySelector('textarea')
 	};
 }
+
+function card(subject: 'campaign' | 'page' = 'campaign') {
+	const host = mount(
+		<ShareCard
+			sharing={{ message: 'Help us get every kid a coat.', url: URL_SHARED }}
+			subject={subject}
+		/>
+	);
+	const named = (name: string) =>
+		[...host.querySelectorAll<HTMLElement>('section button, section a')].find(
+			(one) => (one.getAttribute('aria-label') ?? one.textContent) === name
+		);
+	const press = (name: string) =>
+		act(async () => {
+			const control = named(name);
+			if (control === undefined) throw new Error(`nothing named ${name} to press`);
+			control.click();
+		});
+	return {
+		host,
+		named,
+		press,
+		section: () => host.querySelector('section'),
+		status: () => host.querySelector('section [role="status"]'),
+		address: () => host.querySelector('textarea')
+	};
+}
+
+const EXPECTED_LINKS = [
+	[
+		'Email',
+		'mailto:?body=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		null,
+		null
+	],
+	[
+		'Facebook, opens in a new tab',
+		'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.example.org%2Fcoats',
+		'_blank',
+		'noopener noreferrer'
+	],
+	[
+		'WhatsApp, opens in a new tab',
+		'https://wa.me/?text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		'_blank',
+		'noopener noreferrer'
+	],
+	[
+		'LinkedIn, opens in a new tab',
+		'https://www.linkedin.com/feed/?shareActive=true&text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		'_blank',
+		'noopener noreferrer'
+	],
+	[
+		'X, opens in a new tab',
+		'https://x.com/intent/tweet?text=Help%20us%20get%20every%20kid%20a%20coat.&url=https%3A%2F%2Fgive.example.org%2Fcoats',
+		'_blank',
+		'noopener noreferrer'
+	]
+];
 
 /** a pointer going down on `from` and up on `to`, which is a click on what holds both. */
 function drag(from: Element, to: Element, at: { clientX: number; clientY: number }) {
@@ -128,25 +188,10 @@ describe('the dialog', () => {
 			links.map((a) => [
 				a.getAttribute('aria-label') ?? a.textContent,
 				a.getAttribute('href'),
-				a.getAttribute('target')
+				a.getAttribute('target'),
+				a.getAttribute('rel')
 			])
-		).toEqual([
-			[
-				'Email',
-				'mailto:?body=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
-				null
-			],
-			[
-				'Facebook, opens in a new tab',
-				'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.example.org%2Fcoats',
-				'_blank'
-			],
-			[
-				'WhatsApp, opens in a new tab',
-				'https://wa.me/?text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
-				'_blank'
-			]
-		]);
+		).toEqual(EXPECTED_LINKS);
 	});
 });
 
@@ -159,13 +204,13 @@ describe('Copy link', () => {
 		expect(region?.textContent).toBe('');
 		await press('Copy link');
 		expect(writeText).toHaveBeenCalledWith(URL_SHARED);
-		expect(named('Link copied')?.dataset.done).toBe('true');
+		expect(named('Link copied')).toBeDefined();
 		expect(status()).toBe(region);
 		expect(region?.textContent).toBe('Link copied');
 		act(() => vi.advanceTimersByTime(1999));
 		expect(named('Link copied')).toBeDefined();
 		act(() => vi.advanceTimersByTime(1));
-		expect(named('Copy link')?.dataset.done).toBe('false');
+		expect(named('Copy link')).toBeDefined();
 		expect(region?.textContent).toBe('');
 		expect(host.querySelector('dialog')).not.toBeNull();
 	});
@@ -176,7 +221,8 @@ describe('Copy link', () => {
 		await press('Share');
 		expect(address()).toBeNull();
 		await press('Copy link');
-		expect(named('Copy link')?.dataset.done).toBe('false');
+		expect(named('Copy link')).toBeDefined();
+		expect(named('Link copied')).toBeUndefined();
 		expect([...(status()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
 			'Couldn’t copy the link',
 			'Select the address and copy it.'
@@ -241,5 +287,64 @@ describe('Copy link', () => {
 		await press('Share');
 		expect(address()).toBeNull();
 		expect(status()?.textContent).toBe('');
+	});
+});
+
+describe('the inline share card', () => {
+	it('renders all channels inline in order, named by its heading, with no dialog', () => {
+		const { host, section } = card();
+		expect(host.querySelector('dialog')).toBeNull();
+		const title = section()?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(title)?.textContent).toBe('Share this campaign');
+		const controls = [...(section()?.querySelectorAll('button, a') ?? [])];
+		expect(controls[0]?.tagName).toBe('BUTTON');
+		expect(controls[0]?.textContent).toBe('Copy link');
+		expect(
+			controls
+				.slice(1)
+				.map((a) => [
+					a.getAttribute('aria-label') ?? a.textContent,
+					a.getAttribute('href'),
+					a.getAttribute('target'),
+					a.getAttribute('rel')
+				])
+		).toEqual(EXPECTED_LINKS);
+	});
+
+	it('names the heading and refusal address label for the page subject', async () => {
+		clipboard(refuse);
+		const { address, press, section } = card('page');
+		const title = section()?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(title)?.textContent).toBe('Share this page');
+		await press('Copy link');
+		expect(address()?.value).toBe(URL_SHARED);
+		expect(address()?.getAttribute('aria-label')).toBe('Link to this page');
+	});
+
+	it('says the link is copied for two seconds, on the button and in the status region', async () => {
+		const writeText = clipboard(async () => {});
+		const { named, press, status } = card();
+		const region = status();
+		expect(region?.textContent).toBe('');
+		await press('Copy link');
+		expect(writeText).toHaveBeenCalledWith(URL_SHARED);
+		expect(named('Link copied')).toBeDefined();
+		expect(status()).toBe(region);
+		expect(region?.textContent).toBe('Link copied');
+		act(() => vi.advanceTimersByTime(1999));
+		expect(named('Link copied')).toBeDefined();
+		act(() => vi.advanceTimersByTime(1));
+		expect(named('Copy link')).toBeDefined();
+		expect(region?.textContent).toBe('');
+	});
+
+	it('ignores a second press while Link copied is still showing', async () => {
+		const writeText = clipboard(async () => {});
+		const { named, press } = card();
+		await press('Copy link');
+		expect(writeText).toHaveBeenCalledTimes(1);
+		await press('Link copied');
+		expect(writeText).toHaveBeenCalledTimes(1);
+		expect(named('Link copied')).toBeDefined();
 	});
 });

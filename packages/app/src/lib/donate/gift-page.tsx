@@ -19,7 +19,7 @@ import { initials, type PageLogo, type PageLook } from './page-view';
 import { isWordmark } from './site-nav';
 import { donorPageLinks, FIELD_SHEETS } from './plain-page';
 import { ProfileMark } from './sections/profile';
-import { SETTLE_MS } from './sections/share';
+import { SETTLE_MS, ShareCard, type ShareProps } from './sections/share';
 
 // the donor's own page for one gift, at /gift/{token}: the details their employer's giving portal
 // asks for, the employer they named, that they filed it, and the repeating gift it is a charge of,
@@ -63,6 +63,8 @@ export type GiftPageProps = {
 	readonly commitment: GiftCommitmentView | null;
 	/** the address asks for the cancel's question on the page, as the button does without script. */
 	readonly confirmCancel: boolean;
+	/** the public page a donor can share, never this capability address; null, absent, or a refunded gift draws none. */
+	readonly share?: ShareProps | null | undefined;
 	readonly result?: GiftPageResult | undefined;
 };
 
@@ -113,6 +115,7 @@ export function GiftPage({
 	gift,
 	commitment,
 	confirmCancel,
+	share,
 	result
 }: GiftPageProps) {
 	const refunded = gift.refundedAt !== null;
@@ -231,6 +234,7 @@ export function GiftPage({
 						result={result}
 					/>
 				) : null}
+				{!refunded && share != null ? <ShareCard {...share} /> : null}
 				{commitment === null || commitment.status === 'cancelled' ? null : (
 					<CancelCommitment
 						commitment={commitment}

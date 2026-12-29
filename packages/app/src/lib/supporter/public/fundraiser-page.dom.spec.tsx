@@ -513,4 +513,23 @@ describe('a live fundraiser with its gift form', () => {
 			FORM_ID
 		);
 	});
+
+	it('shows the inline share card with the fundraiser’s public address after a gift', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY);
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
+		act(() => {
+			root
+				.querySelector('bg-donate-form')
+				?.dispatchEvent(new CustomEvent('bg-donate:success', { bubbles: true, composed: true }));
+		});
+		const card = [...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this campaign';
+		});
+		expect(
+			card?.querySelector('a[href*="give.example.org%2Ff%2Fkeep-the-pantry-trucks-7k2p"]')
+		).not.toBeNull();
+	});
 });

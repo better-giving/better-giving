@@ -69,7 +69,7 @@ export type ProgramPageProps = {
 	/** the organisation's logo, in the site nav; null where it has none. */
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
-	/** the page's public address and the message the share dialog sends with it. */
+	/** the page's public address and the message the share dialog and card send with it. */
 	readonly sharing: PageSharing;
 	/** the served configuration the form takes the gift against, built for this page with no `program`. */
 	readonly config: FormConfig;
@@ -145,7 +145,12 @@ export function ProgramPage({
 						data-area="box"
 					>
 						<GiftFormLanding />
-						<DonateForm config={config} reserve={reserve} programId={program.id} />
+						<DonateForm
+							config={config}
+							reserve={reserve}
+							programId={program.id}
+							share={{ sharing, subject: 'program' }}
+						/>
 					</section>
 					<WaysToHelp
 						heading={copy.programCampaigns(campaigns.length)}

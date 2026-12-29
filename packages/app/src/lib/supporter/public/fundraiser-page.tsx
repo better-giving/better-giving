@@ -279,7 +279,16 @@ export function FundraiserPageWithCard({
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
 	return (
-		<FundraiserPage {...page} donationBox={<DonateForm config={config} reserve={reserve} />} />
+		<FundraiserPage
+			{...page}
+			donationBox={
+				<DonateForm
+					config={config}
+					reserve={reserve}
+					share={{ sharing: page.sharing, subject: 'campaign' }}
+				/>
+			}
+		/>
 	);
 }
 

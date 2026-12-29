@@ -241,6 +241,22 @@ describe('an active program’s page', () => {
 		expect(one(root, 'dialog h2').textContent).toBe('Share this program');
 	});
 
+	it('shows the inline share card for the program after a gift', async () => {
+		const root = await programPage();
+		act(() => {
+			giftForm(root).dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+		const card = [...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this program';
+		});
+		expect(
+			card?.querySelector('a[href*="cedarfork.example%2Fprograms%2Fprog-coats"]')
+		).not.toBeNull();
+	});
+
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(programPageTree());
 		expect(served.querySelector('bg-donate-form')).toBeNull();

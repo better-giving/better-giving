@@ -2,7 +2,7 @@ import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { defaultDonationPage } from '../page/defaults';
+import { defaultCampaign, defaultDonationPage } from '../page/defaults';
 import {
 	elementAttributes,
 	hydrateUpgraded,
@@ -181,5 +181,46 @@ describe('the Donation page’s gift form', () => {
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(elementAttributes(form(host))).toEqual([['form', CONFIG.formId]]);
+	});
+});
+
+describe('the share card after a gift', () => {
+	const emitSuccess = (root: HTMLElement) =>
+		act(() => {
+			form(root).dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+
+	const shareSection = (root: HTMLElement, title: string) =>
+		[...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === title;
+		}) ?? null;
+
+	it('names the card for a campaign and links its public address', () => {
+		const root = donationPage(NO_PROGRAM, {
+			type: 'campaign',
+			page: defaultCampaign(),
+			profile: undefined,
+			pageName: 'Winter coat drive',
+			sharing: { message: 'Winter coat drive', url: 'https://give.example.org/coats' }
+		});
+		emitSuccess(root);
+		const card = shareSection(root, 'Share this campaign');
+		expect(card?.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
+	});
+
+	it('names the card for the Donation page and links its public address', () => {
+		const root = donationPage(NO_PROGRAM);
+		emitSuccess(root);
+		const card = shareSection(root, 'Share this page');
+		expect(card?.querySelector('a[href*="give.example.org%2Fdonate"]')).not.toBeNull();
+	});
+
+	it('draws no share card on a preview', () => {
+		const root = donationPage(CONFIG, { preview: true });
+		emitSuccess(root);
+		expect(shareSection(root, 'Share this page')).toBeNull();
 	});
 });
