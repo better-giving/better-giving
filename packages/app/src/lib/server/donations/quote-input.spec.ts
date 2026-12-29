@@ -1225,4 +1225,35 @@ describe('parseQuoteRequest() and parsePledgeRequest() — donor postal address'
 			postalCode: '78701'
 		});
 	});
+
+	it.each(['country', 'street', 'city', 'postalCode'] as const)(
+		'rejects an empty required `%s` when askDonorAddress is true',
+		(field) => {
+			const refused = parseQuoteRequest(
+				body({ donorAddress: { ...US_ADDRESS, [field]: '' } }),
+				ASKING
+			);
+			expect(refused.ok).toBe(false);
+			expect(refused.ok || refused.message).toBe(`\`donorAddress.${field}\` is required.`);
+		}
+	);
+
+	it('rejects an oversized non-US state when askDonorAddress is true', () => {
+		const refused = parseQuoteRequest(
+			body({
+				donorAddress: {
+					country: 'United Kingdom',
+					street: '10 Downing St',
+					city: 'London',
+					state: 'a'.repeat(101),
+					postalCode: 'SW1A 2AA'
+				}
+			}),
+			ASKING
+		);
+		expect(refused.ok).toBe(false);
+		expect(refused.ok || refused.message).toBe(
+			'`donorAddress.state` is 101 characters, over the 100-character maximum.'
+		);
+	});
 });

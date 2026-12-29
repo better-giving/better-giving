@@ -196,7 +196,7 @@ function DonorAddressSetting({ enabled }: { readonly enabled: boolean }) {
 		const body = new FormData();
 		body.set(WHICH_FORM, DONOR_ADDRESS_FORM.id);
 		body.set('enabled', next ? 'true' : 'false');
-		fetcher.submit(body, { method: 'post', preventScrollReset: true });
+		fetcher.submit(body, { method: 'post' });
 	}
 
 	return (

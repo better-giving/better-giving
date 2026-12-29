@@ -3432,21 +3432,26 @@ export function createCard(
 		);
 		postalLabel = postalItem.querySelector('label');
 
-		addressGroup = make(doc, 'fieldset', { class: 'ds-input-group-fieldset' }, [
-			make(doc, 'legend', { part: part('label'), class: 'ds-input-group-legend' }, [
-				'Your address'
-			]),
-			make(doc, 'p', { class: 'ds-field-hint address-hint' }, [
-				`So ${config.orgLegalName} can write to you.`
-			]),
-			make(doc, 'div', { class: 'ds-input-group' }, [
-				countryItem,
-				streetItem,
-				cityItem,
-				stateItem,
-				postalItem
-			])
-		]);
+		addressGroup = make(
+			doc,
+			'fieldset',
+			{ class: 'ds-input-group-fieldset', 'aria-describedby': 'address-hint' },
+			[
+				make(doc, 'legend', { part: part('label'), class: 'ds-input-group-legend' }, [
+					'Your address'
+				]),
+				make(doc, 'p', { class: 'ds-field-hint address-hint', id: 'address-hint' }, [
+					`So ${config.orgLegalName} can write to you.`
+				]),
+				make(doc, 'div', { class: 'ds-input-group' }, [
+					countryItem,
+					streetItem,
+					cityItem,
+					stateItem,
+					postalItem
+				])
+			]
+		);
 	}
 
 	function updateAddressFields(api: DomApi): void {

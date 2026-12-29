@@ -13449,9 +13449,10 @@ describe('donor postal address on the details step', () => {
 			'Your address'
 		]);
 		const addressSet = fieldsets[1] as HTMLElement;
-		expect(addressSet.querySelector('.address-hint')?.textContent).toBe(
-			'So Acme Relief Fund can write to you.'
-		);
+		const hint = addressSet.querySelector('.address-hint') as HTMLElement;
+		expect(hint.id).toBe('address-hint');
+		expect(addressSet.getAttribute('aria-describedby')).toBe('address-hint');
+		expect(hint.textContent).toBe('So Acme Relief Fund can write to you.');
 		expect(addressSet.nextElementSibling?.querySelector('input[type="checkbox"]')).not.toBeNull();
 		expect(addressSet.nextElementSibling?.textContent).toBe('Allow Acme Relief Fund to contact me');
 		expect(
@@ -13654,6 +13655,39 @@ describe('donor postal address on the details step', () => {
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#street'));
 		expect(card.text('#street-problem')).toBe('Enter your street address');
+	});
+
+	it('keeps aria-invalid on country while opening, escaping, or dismissing the list until fixed', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		await fillContact(card);
+		const country = card.find('#country') as HTMLInputElement;
+
+		proceed(card);
+		await settle();
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		pressKey(country, 'Escape');
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		type(country, 'Canada');
+		country.dispatchEvent(new Event('blur'));
+		await settle();
+		expect(country.getAttribute('aria-invalid')).toBeNull();
 	});
 
 	it('sends donorAddress on card quote when completed on the details step', async () => {

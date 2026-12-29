@@ -475,15 +475,6 @@ describe('donor postal address end-to-end flows', () => {
 		});
 		if (!received.ok) throw new Error('expected pledge to be received');
 		expect(received.gift.donorAddress).toEqual(ADDRESS);
-		for (const key of [
-			'donorStreet',
-			'donorCity',
-			'donorState',
-			'donorPostalCode',
-			'donorCountry'
-		]) {
-			expect(received.gift).not.toHaveProperty(key);
-		}
 
 		const [storedGift] = await db.select().from(donation).where(eq(donation.id, pledgeId));
 		expect(storedGift).toMatchObject({

@@ -235,10 +235,14 @@ export function createCountryCombobox(
 		if (label.htmlFor !== id) label.htmlFor = id;
 		spread(box, api.getControlProps() as Props, id);
 
-		// preserve caret position when editing mid-string by skipping redundant `.value` writes.
+		// preserve caret position when editing mid-string by skipping redundant `.value` writes;
+		// views.ts owns `aria-invalid` and lines below own `required`, not zag.
 		const {
 			value: inputValue,
 			defaultValue: _defaultValue,
+			'aria-invalid': _ariaInvalid,
+			'data-invalid': _dataInvalid,
+			required: _required,
 			...inputProps
 		} = api.getInputProps() as Props;
 		spread(input, inputProps, id);
@@ -292,9 +296,9 @@ export function createCountryCombobox(
 	machine.subscribe(render);
 	machine.start();
 
-	// zag's combobox ignores `INPUT.CHANGE` while in `closed.idle`, so autofill or scripted input
-	// without a prior `focusin` would otherwise be dropped. registered after `machine.start()` so
-	// zag's own handler runs first when focused.
+	// zag's combobox sets `autocomplete="off"` and ignores `INPUT.CHANGE` while in `closed.idle`,
+	// so scripted input or programmatic `input` events without a prior `focusin` would otherwise be
+	// dropped. registered after `machine.start()` so zag's own handler runs first when focused.
 	input.addEventListener('input', () => {
 		if (input.value === (current?.value ?? '')) return;
 		query = input.value;

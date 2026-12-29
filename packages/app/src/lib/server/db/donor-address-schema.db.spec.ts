@@ -232,7 +232,7 @@ describe('0017_donor_address migration', () => {
 			)
 		);
 
-		const applied = await applyMigrations(dbClient, MIGRATIONS);
+		const applied = await applyMigrations(dbClient, MIGRATIONS.slice(0, idx + 1));
 		expect(applied).toEqual([MIGRATION_0017]);
 
 		expect(

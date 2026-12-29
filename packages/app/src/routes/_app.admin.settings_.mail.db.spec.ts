@@ -68,12 +68,12 @@ function post(cookie: string, to: string, env: Env = deployed()): Promise<Respon
 
 function postDonorAddress(
 	cookie: string,
-	enabled: string,
+	enabled: string | undefined,
 	env: Env = deployed()
 ): Promise<Response> {
 	const body = new FormData();
 	body.set('__form_id__', 'settings-donor-address');
-	body.set('enabled', enabled);
+	if (enabled !== undefined) body.set('enabled', enabled);
 	return request(
 		new Request(`${ORIGIN}${SCREEN}`, {
 			method: 'POST',
@@ -141,6 +141,18 @@ describe('the donor address setting', () => {
 		expect(off.status).toBe(200);
 		expect(await off.json()).toEqual({ donorAddress: { enabled: false } });
 		expect((await drawn()).askDonorAddress).toBe(false);
+	});
+
+	it.each([
+		['an invalid value', 'yes'],
+		['a missing value', undefined]
+	] as const)('returns 400 for %s without changing the stored setting', async (_label, enabled) => {
+		expect((await postDonorAddress(deployer, 'true')).status).toBe(200);
+		expect((await drawn()).askDonorAddress).toBe(true);
+
+		const response = await postDonorAddress(deployer, enabled);
+		expect(response.status).toBe(400);
+		expect((await drawn()).askDonorAddress).toBe(true);
 	});
 });
 
