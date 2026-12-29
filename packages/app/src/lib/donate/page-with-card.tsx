@@ -36,6 +36,11 @@ export function PageWithCard({
 					reserve={reserve}
 					prefill={prefill}
 					preview={page.preview === true}
+					share={
+						page.preview === true
+							? undefined
+							: { sharing: page.sharing, subject: page.type === 'campaign' ? 'campaign' : 'page' }
+					}
 				/>
 			}
 		/>

@@ -566,4 +566,35 @@ describe('a live fundraiser with its gift form', () => {
 			FORM_ID
 		);
 	});
+
+	it('shows the inline share card with the fundraiser’s public address after a gift', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY, {
+			sharing: {
+				message: 'Keep the pantry trucks running this winter',
+				url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
+			}
+		});
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
+		act(() => {
+			const element = root.querySelector('bg-donate-form');
+			if (element === null) throw new Error('expected bg-donate-form');
+			element.dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+		const card = [...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this campaign';
+		});
+		expect(card).toBeDefined();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Keep%20the%20pantry%20trucks%20running%20this%20winter&url=https%3A%2F%2Fgive.example.org%2Ff%2Fkeep-the-pantry-trucks-7k2p'
+		);
+	});
 });

@@ -297,7 +297,7 @@ export async function changeSettings(
 		if (other === 'channels') {
 			return invalid(
 				'sharing.channels',
-				'every page offers the same ways to share, Copy link, Email, Facebook and WhatsApp, and none is chosen; send sharing.message only'
+				'every page offers the same ways to share, Copy link, Email, Facebook, WhatsApp, LinkedIn and X, and none is chosen; send sharing.message only'
 			);
 		}
 		if (other !== undefined)

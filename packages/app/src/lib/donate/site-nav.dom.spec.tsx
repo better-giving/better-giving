@@ -179,6 +179,17 @@ describe('the account slot', () => {
 		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
 	});
 
+	it('keeps Donate, Share, and Sign in tab order when both Share and Sign in stand in the bar', () => {
+		const root = nav({ share, account: null });
+		const stops = [...root.querySelectorAll('.ds-site-nav-bar :is(a[href], button)')];
+		expect(stops.map((stop) => stop.getAttribute('aria-label') ?? stop.textContent)).toEqual([
+			'Greenfield Food Bank',
+			'Donate',
+			'Share',
+			'Sign in'
+		]);
+	});
+
 	it('draws the signed-in avatar linked to the dashboard after Share, with no name', () => {
 		const root = nav({
 			share,

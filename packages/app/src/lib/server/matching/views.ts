@@ -2,7 +2,7 @@ import { formatDate, formatMoney, giftAmountRows } from '@better-giving/emails';
 import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
-import { type GiftMatch, giftMatch } from '../db/schema';
+import { donation, type GiftMatch, giftMatch } from '../db/schema';
 import { giftMinor } from '../donations/gift-amount';
 import { type MatchGift, readMatchGift } from '../donations/queries';
 import { mailingAddress } from '../email/match';
@@ -144,6 +144,31 @@ export async function readGiftCommitment(
 		.where(eq(giftMatch.token, token))
 		.limit(1);
 	return row === undefined ? null : readRecurringPlanOfGift(db, row.donationId);
+}
+
+/** the public-page pointers of one gift: no employer, claim stamp or donor field. */
+export type GiftTarget = {
+	readonly formId: string | null;
+	readonly programId: string | null;
+	readonly supporterPageId: string | null;
+};
+
+/**
+ * the public-page pointers of the gift under `token`, or `null` where no gift holds it: carries no
+ * employer, claim stamp or donor field.
+ */
+export async function readGiftTarget(db: Db, token: string): Promise<GiftTarget | null> {
+	const [row] = await db
+		.select({
+			formId: donation.formId,
+			programId: donation.programId,
+			supporterPageId: donation.supporterPageId
+		})
+		.from(giftMatch)
+		.innerJoin(donation, eq(donation.id, giftMatch.donationId))
+		.where(eq(giftMatch.token, token))
+		.limit(1);
+	return row ?? null;
 }
 
 async function filingOf(db: Db, gift: MatchGift): Promise<FilingDetails> {
