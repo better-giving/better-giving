@@ -2966,7 +2966,7 @@ form.gift-end {
 }
 
 /* inline share card inside the ground (after a gift, or on a gift's page). `gap: 0` keeps the
-   empty status region from adding trailing space. */
+   empty status region between the heading and the buttons from adding extra space. */
 .page-share-card {
 	display: grid;
 	gap: 0;

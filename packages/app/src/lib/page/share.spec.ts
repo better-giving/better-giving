@@ -16,9 +16,12 @@ describe('shareHref', () => {
 		['whatsapp', `https://wa.me/?text=${SAID_Q}`],
 		['linkedin', `https://www.linkedin.com/feed/?shareActive=true&text=${SAID_Q}`],
 		['x', `https://x.com/intent/tweet?text=${MESSAGE_Q}&url=${URL_Q}`]
-	] as const)('encodes a message and address for %s', (channel, expected) => {
-		expect(shareHref(channel, { url: URL, message: MESSAGE })).toBe(expected);
-	});
+	] as const)(
+		'encodes the share destination for %s when a message is given',
+		(channel, expected) => {
+			expect(shareHref(channel, { url: URL, message: MESSAGE })).toBe(expected);
+		}
+	);
 
 	it.each([
 		['email', `mailto:?body=${URL_Q}`],

@@ -139,7 +139,7 @@ describe('resolveGiftPublicShare', () => {
 				url: 'https://pinned.example.org/',
 				message: `Donate to ${ORG_NAME}`
 			},
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -180,7 +180,7 @@ describe('resolveGiftPublicShare', () => {
 				url: `${ORIGIN}/`,
 				message: `Donate to ${ORG_NAME}`
 			},
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -202,7 +202,7 @@ describe('resolveGiftPublicShare', () => {
 				url: `${ORIGIN}/`,
 				message: `Donate to ${ORG_NAME}`
 			},
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -221,7 +221,7 @@ describe('resolveGiftPublicShare', () => {
 				url: `${ORIGIN}/`,
 				message: `Donate to ${ORG_NAME}`
 			},
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -243,7 +243,7 @@ describe('resolveGiftPublicShare', () => {
 				url: `${ORIGIN}/`,
 				message: `Donate to ${ORG_NAME}`
 			},
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -333,7 +333,7 @@ describe('resolveGiftPublicShare', () => {
 
 		expect(result).toEqual({
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -367,7 +367,7 @@ describe('resolveGiftPublicShare', () => {
 
 		expect(result).toEqual({
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -435,7 +435,7 @@ describe('resolveGiftPublicShare', () => {
 
 		expect(result).toEqual({
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 
@@ -461,7 +461,7 @@ describe('resolveGiftPublicShare', () => {
 					url: `${ORIGIN}/`,
 					message: 'Join Greenfield in feeding neighbors'
 				},
-				subject: 'page'
+				subject: 'donate-page'
 			});
 		}
 	});
@@ -475,7 +475,7 @@ describe('resolveGiftPublicShare', () => {
 		const headed = await shareOf(await recordGift(), PINNED_ENV);
 		expect(headed).toEqual({
 			sharing: { url: `${PINNED_ORIGIN}/`, message: 'Feed Cincinnati with us' },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 
 		await insertPage(db, 'donation_page', {
@@ -485,14 +485,14 @@ describe('resolveGiftPublicShare', () => {
 		const blankHeading = await shareOf(await recordGift());
 		expect(blankHeading).toEqual({
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 
 		await run(stmt('delete from page'));
 		const bare = await shareOf(await recordGift());
 		expect(bare).toEqual({
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
-			subject: 'page'
+			subject: 'donate-page'
 		});
 	});
 });

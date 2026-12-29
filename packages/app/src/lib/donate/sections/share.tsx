@@ -30,7 +30,11 @@ import type { PageSharing } from './types';
 // draw the form's own glyphs.
 
 /** what the dialog and card call the page, in their title and in the address's name. */
-export type ShareSubject = 'program' | 'campaign' | 'page';
+export type ShareSubject = 'program' | 'campaign' | 'page' | 'donate-page';
+
+function shareTarget(subject: ShareSubject): string {
+	return subject === 'donate-page' ? 'the donate page' : `this ${subject}`;
+}
 
 export type ShareProps = {
 	readonly sharing: PageSharing;
@@ -108,7 +112,7 @@ function ShareDialog({
 		>
 			<div className="page-share-head">
 				<h2 className="ds-dialog-title" id={title}>
-					Share this {subject}
+					Share {shareTarget(subject)}
 				</h2>
 				<button
 					type="button"
@@ -157,7 +161,7 @@ export function ShareCard({
 			aria-labelledby={headingId}
 		>
 			<h2 className="page-share-card-title" id={headingId}>
-				Share this {subject}
+				Share {shareTarget(subject)}
 			</h2>
 			<CopyOutcome
 				copied={copied}
@@ -276,7 +280,7 @@ function CopyOutcome({
 					</div>
 				) : null}
 			</div>
-			{refused ? <Address url={url} label={`Link to this ${subject}`} /> : null}
+			{refused ? <Address url={url} label={`Link to ${shareTarget(subject)}`} /> : null}
 		</>
 	);
 }

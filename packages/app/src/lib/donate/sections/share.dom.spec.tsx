@@ -49,7 +49,7 @@ function share() {
 	};
 }
 
-function card(subject: 'campaign' | 'page' = 'campaign') {
+function card(subject: 'campaign' | 'page' | 'donate-page' = 'campaign') {
 	const host = mount(
 		<ShareCard
 			sharing={{ message: 'Help us get every kid a coat.', url: URL_SHARED }}
@@ -316,14 +316,21 @@ describe('the inline share card', () => {
 		expect(controls.slice(1).map(describeLink)).toEqual(EXPECTED_LINKS);
 	});
 
-	it('names the heading and refusal address label for the page subject', async () => {
+	it('names the heading and refusal address label for the page and donate-page subjects', async () => {
 		clipboard(refuse);
-		const { address, press, section } = card('page');
-		const title = section()?.getAttribute('aria-labelledby') ?? '';
-		expect(document.getElementById(title)?.textContent).toBe('Share this page');
-		await press('Copy link');
-		expect(address()?.value).toBe(URL_SHARED);
-		expect(address()?.getAttribute('aria-label')).toBe('Link to this page');
+		const onPage = card('page');
+		const pageTitle = onPage.section()?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(pageTitle)?.textContent).toBe('Share this page');
+		await onPage.press('Copy link');
+		expect(onPage.address()?.value).toBe(URL_SHARED);
+		expect(onPage.address()?.getAttribute('aria-label')).toBe('Link to this page');
+
+		const fromGift = card('donate-page');
+		const giftTitle = fromGift.section()?.getAttribute('aria-labelledby') ?? '';
+		expect(document.getElementById(giftTitle)?.textContent).toBe('Share the donate page');
+		await fromGift.press('Copy link');
+		expect(fromGift.address()?.value).toBe(URL_SHARED);
+		expect(fromGift.address()?.getAttribute('aria-label')).toBe('Link to the donate page');
 	});
 
 	it('says the link is copied for two seconds, on the button and in the status region', async () => {

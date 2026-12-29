@@ -306,7 +306,7 @@ describe('the page', () => {
 					url: `${OWN}/`,
 					message: 'Donate to Greenfield Food Bank Inc.'
 				},
-				subject: 'page'
+				subject: 'donate-page'
 			}
 		});
 		expect(serialized(answered.data)).not.toContain(`/gift/${token}`);

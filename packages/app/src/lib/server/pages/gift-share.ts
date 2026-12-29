@@ -18,8 +18,9 @@ import { campaignName } from './page-writer';
 // the public page a donor shares from /gift/{token}, never the capability address itself: the
 // live fundraiser, running campaign or active program the gift went to, else the deployment's
 // Donation page at `/`. every address uses `publishedOrigin` so pinned `BETTER_AUTH_URL` and
-// non-loopback https upgrades stay consistent across branches; a page's custom share message wins
-// over its heading and fallback title, a fundraiser uses its title, and a program uses its name.
+// non-loopback https upgrades stay consistent across return paths; a page's custom share message
+// wins over its heading and fallback title, a fundraiser uses its title, and a program uses
+// `giveToProgram(name)`.
 
 export type PublicShareTarget = {
 	readonly sharing: PageSharing;
@@ -133,6 +134,6 @@ export async function resolveGiftPublicShare(
 				org: { name: orgName }
 			})
 		},
-		subject: 'page'
+		subject: 'donate-page'
 	};
 }
