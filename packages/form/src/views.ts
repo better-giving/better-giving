@@ -1345,13 +1345,10 @@ const FEE_TOGGLE_LABEL = COVER_THE_FEE;
 /**
  * the notify press, in the two directions it goes.
  *
- * the same words either way and the sign is the whole of the difference, because what the press
- * does is add the pair or take it away and the pair is what the words name. a minus sign rather
- * than a hyphen: it is the arithmetic glyph the plus is drawn to match, and a hyphen beside a plus
- * reads as a dash in the sentence.
+ * the same words either way and the plus or minus before them is the whole of the difference,
+ * because what the press does is add the pair or take it away and the pair is what the words name.
  */
-const NOTIFY_SHUT = '+ Notify recipient';
-const NOTIFY_OPEN = '\u2212 Notify recipient';
+const NOTIFY = 'Notify recipient';
 
 /** the payment box's name. */
 const PAYMENT_NAME = 'Payment details';
@@ -2610,9 +2607,8 @@ export function createCard(
 
 	// the way in, the way back out, and the words over the pair while it is open — one control in
 	// all three, so what a donor pressed is what they are then looking at and taking it back is
-	// where they left it. the sign is a glyph in the words rather than an icon, because this control
-	// is drawn as words (`[part~='action-quiet']` in ./styles/parts.css) and an icon beside them
-	// would be a second thing to align against a line that wraps.
+	// where they left it. the plus or minus before the words is drawn at their own size
+	// (`.notify-glyph` in ./styles/parts.css).
 	//
 	// leaving both boxes empty is what tells nobody — which is what the second press writes,
 	// so the flow holds blank for both and reads as a gift nobody is told about (`settle` in
@@ -2630,7 +2626,7 @@ export function createCard(
 			'aria-expanded': 'false',
 			'aria-controls': 'tribute-notify'
 		},
-		[NOTIFY_SHUT]
+		[glyph(doc, 'plus', 'notify-glyph'), NOTIFY]
 	);
 	/**
 	 * the pair taken away and the gift emptied of a recipient, which is the whole of what shutting
@@ -4612,8 +4608,13 @@ export function createCard(
 			api.tributeNotifyNameField.value.trim() !== '' ||
 			api.tributeNotifyEmailField.value.trim() !== '';
 		setHidden(tributeNotifyRow, !asked);
-		setText(tributeNotifyOpen, asked ? NOTIFY_OPEN : NOTIFY_SHUT);
-		toggleAttribute(tributeNotifyOpen, 'aria-expanded', asked ? 'true' : 'false');
+		if (tributeNotifyOpen.getAttribute('aria-expanded') !== String(asked)) {
+			tributeNotifyOpen.replaceChildren(
+				glyph(doc, asked ? 'minus' : 'plus', 'notify-glyph'),
+				NOTIFY
+			);
+			tributeNotifyOpen.setAttribute('aria-expanded', String(asked));
+		}
 	}
 
 	function updateDetails(api: DomApi): string {

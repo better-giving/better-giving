@@ -1268,7 +1268,7 @@ describe('the notify press under the honoree', () => {
 		const press = document.createElement('button');
 		press.type = 'button';
 		press.setAttribute('part', 'action-quiet');
-		press.textContent = '+ Notify recipient';
+		press.textContent = 'Notify recipient';
 		row.appendChild(press);
 
 		inner.appendChild(honoree);

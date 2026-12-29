@@ -100,7 +100,7 @@ function methodNotAllowed(method: string): Response {
 	return Response.json(
 		{
 			message: `This endpoint takes a Stripe delivery by POST. ${method} is not a method it answers.`,
-			fix: `Stripe posts deliveries here. If Stripe’s dashboard already lists an endpoint for this address under Workbench → Webhooks, keep it: reveal its signing secret, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\`, then recreate the app: \`${RECREATE_APP}\`. Only if no endpoint is listed, run \`${setupWebhookCommand('stripe')}\`, add the line it prints to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
+			fix: `Stripe posts deliveries here. If Stripe’s dashboard already lists an endpoint for this address under Webhooks in Workbench, keep it: reveal its signing secret, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\`, then recreate the app: \`${RECREATE_APP}\`. Only if no endpoint is listed, run \`${setupWebhookCommand('stripe')}\`, add the line it prints to \`.env\`, then recreate the app: \`${RECREATE_APP}\`.`
 		},
 		{ status: 405, headers: { allow: 'POST', 'cache-control': 'no-store' } }
 	);

@@ -10,6 +10,8 @@ export type OrgInfo = {
 	readonly ein: string | null;
 	/** the postal address, a line each, the country last. */
 	readonly addressLines: readonly string[];
+	/** the organisation's own website, its whole `https:` address. */
+	readonly website: string | null;
 	readonly email: string | null;
 	/** the organisation's social links, in the order the console holds them. */
 	readonly socialLinks: readonly SocialLink[];

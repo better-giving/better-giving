@@ -2584,6 +2584,11 @@ describe('the gift the donor dedicates', () => {
 		card.find('.tribute [part~="action-quiet"]').click();
 	}
 
+	/** the paths of the icon a control draws. */
+	function drawn(control: Element): (string | null)[] {
+		return [...control.querySelectorAll('svg path')].map((path) => path.getAttribute('d'));
+	}
+
 	/** the donor with a gift decided and the tribute opened. */
 	async function withTributeOpened(): Promise<Mounted> {
 		const card = await mount();
@@ -2673,7 +2678,8 @@ describe('the gift the donor dedicates', () => {
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
 		expect(opener.hidden).toBe(false);
-		expect(opener.textContent).toBe('+ Notify recipient');
+		expect(opener.textContent).toBe('Notify recipient');
+		expect(drawn(opener)).toEqual([...GLYPHS.plus]);
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect(opener.getAttribute('aria-controls')).toBe('tribute-notify');
 		expect(card.find('#tribute-notify').hidden).toBe(true);
@@ -2687,7 +2693,8 @@ describe('the gift the donor dedicates', () => {
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
 		expect(card.find('#tribute-notify').hidden).toBe(false);
-		expect(opener.textContent).toBe('\u2212 Notify recipient');
+		expect(opener.textContent).toBe('Notify recipient');
+		expect(drawn(opener)).toEqual([...GLYPHS.minus]);
 		expect(opener.getAttribute('aria-expanded')).toBe('true');
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
 	});
@@ -2705,7 +2712,8 @@ describe('the gift the donor dedicates', () => {
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
 		expect(card.find('#tribute-notify').hidden).toBe(true);
-		expect(opener.textContent).toBe('+ Notify recipient');
+		expect(opener.textContent).toBe('Notify recipient');
+		expect(drawn(opener)).toEqual([...GLYPHS.plus]);
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
 		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');
@@ -2726,7 +2734,7 @@ describe('the gift the donor dedicates', () => {
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
 		expect(card.find('#tribute-notify').hidden).toBe(true);
-		expect(opener.textContent).toBe('+ Notify recipient');
+		expect(opener.textContent).toBe('Notify recipient');
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
 		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');

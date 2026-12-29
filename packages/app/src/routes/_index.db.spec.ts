@@ -582,6 +582,17 @@ describe('messages from donors on /', () => {
 	});
 });
 
+it('links the organisation’s website in the footer of /', async () => {
+	await saveProfile(db);
+	await run(stmt("update org_profile set website = 'https://www.hope.example/about'"));
+
+	const answered = await visit();
+	if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+	const html = markup(answered.data);
+	const footer = html.slice(html.indexOf('<footer'));
+	expect(footer).toContain('href="https://www.hope.example/about"');
+});
+
 describe('the organisation’s social links on /', () => {
 	it('are the profile’s, in its order, in the org info block', async () => {
 		await saveProfile(db, {}, [

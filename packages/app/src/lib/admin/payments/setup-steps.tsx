@@ -24,7 +24,7 @@ const BEFORE: Record<ProcessorName, ReactNode> = {
 	stripe: (
 		<>
 			<Step>
-				Get both keys from Developers → API keys in{' '}
+				Get both keys from the API keys page, under Developers in{' '}
 				<ExtLink href="https://dashboard.stripe.com/apikeys">Stripe’s dashboard</ExtLink>.
 			</Step>
 			<Step values={['STRIPE_SECRET_KEY', 'STRIPE_PUBLISHABLE_KEY']}>Add them to {ENV}:</Step>
