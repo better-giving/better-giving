@@ -3977,8 +3977,7 @@ export type PledgeRail = typeof pledgeRail.$inferSelect;
 export type NewPledgeRail = typeof pledgeRail.$inferInsert;
 
 /**
- * a stock or IRA (QCD) gift a donor has pledged, from the moment the pending screen shows them where
- * to send it.
+ * a stock or IRA (QCD) gift a donor has pledged, saved when they press Continue on the review step.
  *
  * **a pledge is not a `donation` until staff mark it received.** a stock pledge has no dollar value
  * before then — the donor states shares, and no price is fetched — and `donation.total_minor` is

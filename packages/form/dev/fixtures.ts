@@ -556,7 +556,7 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 	},
 	pledges: {
 		formId: PLEDGES.formId,
-		note: 'Card, IRA (QCD) and stock. Open IRA (QCD) on the review step; on the details step, Pledge stock below saves 50 shares of AAPL. ?told=refused fails the first “I’ve …” press, for the error notice.',
+		note: 'Card, IRA (QCD) and stock. Open IRA (QCD) on the review step; on the details step, Pledge stock below saves 50 shares of AAPL. ?told=refused fails the first “I’ve …” press, for the error notice, and ?told=lost has it saved again.',
 		load: async () => PLEDGES
 	},
 	direction: {
@@ -630,10 +630,11 @@ const EMPLOYER_WRITE_MS = 600;
 
 /**
  * how a pledge's told press answers, which `?told=` on the page picks (./main.ts): `told` answers it,
- * and `refused` fails the first press and answers the next, so the error notice and the thank-you
- * after it are both on the page. each after `EMPLOYER_WRITE_MS`, so the busy press can be seen.
+ * `refused` fails the first press and answers the next, so the error notice and the thank-you after
+ * it are both on the page, and `lost` finds no pledge on the first press, so the next saves it again
+ * under a new reference. each after `EMPLOYER_WRITE_MS`, so the busy press can be seen.
  */
-export const TOLD_ANSWERS = ['told', 'refused'] as const;
+export const TOLD_ANSWERS = ['told', 'refused', 'lost'] as const;
 export type ToldAnswer = (typeof TOLD_ANSWERS)[number];
 
 /** the flow's `send`, held from the last checkout that handed it over (`steer` below). */
@@ -644,8 +645,8 @@ export function pledgeStock(): void {
 	steering?.({ type: 'PLEDGE_STOCK', ticker: 'AAPL', shares: '50' });
 }
 
-/** the pledge a save answers with, under the id the save sent. */
-function savedPledge(request: QuoteRequest | StockPledgeRequest): Quote {
+/** the pledge a save answers with, under the id the save sent and a reference ending in `suffix`. */
+function savedPledge(request: QuoteRequest | StockPledgeRequest, suffix: string): Quote {
 	const id = request.pledgeId ?? 'dev-pledge';
 	if (request.method === 'stock' && 'ticker' in request) {
 		return {
@@ -655,7 +656,7 @@ function savedPledge(request: QuoteRequest | StockPledgeRequest): Quote {
 			pledge: {
 				id,
 				method: 'stock',
-				reference: `CFCP-${request.ticker}-7Q2D`,
+				reference: `CFCP-${request.ticker}-${suffix}`,
 				receiptTo: request.email,
 				ticker: request.ticker,
 				shares: request.shares,
@@ -674,7 +675,7 @@ function savedPledge(request: QuoteRequest | StockPledgeRequest): Quote {
 		pledge: {
 			id,
 			method: 'ira_qcd',
-			reference: 'CFCP-IRA-4K9M',
+			reference: `CFCP-IRA-${suffix}`,
 			receiptTo: request.email,
 			amountMinor,
 			custodian: request.custodian ?? '',
@@ -786,7 +787,7 @@ function ports(
 ): CheckoutPorts {
 	let minted = 0;
 	let pledged = 0;
-	let refusing = told === 'refused';
+	let refusing = told !== 'told';
 	const gift = employer === 'absent' ? {} : { giftUrl: DEV_GIFT_URL };
 	/** readings made per donation id, so each address counts to its ending from zero. */
 	const readings = new Map<string, number>();
@@ -833,12 +834,15 @@ function ports(
 		},
 		pledges: {
 			id: () => `dev-pledge-${(pledged += 1)}`,
-			save: async (request) => savedPledge(request),
+			save: async (request) => savedPledge(request, pledged > 1 ? '9H4X' : '7Q2D'),
 			told: async () => {
 				await after(EMPLOYER_WRITE_MS, undefined);
 				if (!refusing) return;
 				refusing = false;
-				throw new Error('the refused told answer in packages/form/dev/fixtures.ts');
+				throw Object.assign(
+					new Error('the refused told answer in packages/form/dev/fixtures.ts'),
+					told === 'lost' ? { code: 'pledge_not_found' } : {}
+				);
 			}
 		}
 	};

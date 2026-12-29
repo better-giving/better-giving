@@ -1045,8 +1045,8 @@ const PLEDGE_ID = z.uuid({
 });
 
 const PLEDGE_ID_FIX =
-	'Mint one UUID per pledge when the pending screen is first shown (`crypto.randomUUID()`), and ' +
-	'send that same id again on every retry of it.';
+	'Mint one UUID per pledge before you send it (`crypto.randomUUID()`), and send that same id ' +
+	'again on every retry of it.';
 
 /** the SEC's symbols run to ten characters; twenty bounds a stranger's string with room to spare. */
 const MAX_TICKER = 20;

@@ -33,6 +33,8 @@ export type IraPanel = {
 	update(field: CustodianField, problem: string): void;
 	/** the caret into the box, which is where a press refused for the custodian sends it. */
 	focus(): void;
+	/** whether the caret is in the box. */
+	focused(): boolean;
 };
 
 /** the sheets, built once per document for the reason `sheetFor` in ./embed/rows.ts builds its own. */
@@ -105,6 +107,14 @@ export function createIraPanel(
 		onEnter();
 	});
 
+	let caretIn = false;
+	field.addEventListener('focus', () => {
+		caretIn = true;
+	});
+	field.addEventListener('blur', () => {
+		caretIn = false;
+	});
+
 	return {
 		host,
 		update(next, problem) {
@@ -127,6 +137,7 @@ export function createIraPanel(
 				field.removeAttribute('aria-errormessage');
 			}
 		},
-		focus: () => field.focus()
+		focus: () => field.focus(),
+		focused: () => caretIn
 	};
 }
