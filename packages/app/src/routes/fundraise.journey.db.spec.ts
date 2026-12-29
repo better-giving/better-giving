@@ -25,21 +25,21 @@ import {
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as admin from './_app.admin.campaigns._index';
+import * as list from './_supporter.fundraise.pages._index';
+import * as edit from './_supporter.fundraise.pages.$id._index';
+import * as profile from './_supporter.fundraise.profile';
 import * as surface from './api.v1';
 import * as servedConfig from './api.v1.forms.$id.config';
 import * as donate from './_index';
 import * as start from './fundraise._index';
-import * as edit from './fundraise.pages.$id.edit';
 import * as open from './fundraise.open';
-import * as list from './fundraise.pages._index';
-import * as manage from './fundraise.pages.$id._index';
 import * as sent from './fundraise.sent';
 import * as signIn from './fundraise.sign-in';
 
 // a supporter's fundraiser from start to end, driven through the route modules in-process against
-// the real database: the start, the mailed confirm link, the manage screen, the edit, a gift on the
-// public page, staff hiding and showing it again, the organisation switching supporter campaigns
-// off, and the end. no /admin browser spec exists (AGENTS.md → Never), and packages/form is the one
+// the real database: the start, the mailed confirm link, the edit screen, a gift on the public page,
+// staff hiding and showing it again, the organisation switching supporter campaigns off, and the
+// end. no /admin browser spec exists (AGENTS.md → Never), and packages/form is the one
 // browser package, so this spec is the one end-to-end check of the supporter flow.
 //
 // the mail transport is the one thing stubbed, for ./forgot.db.spec.ts's reason: the link is
@@ -103,11 +103,11 @@ describe('starting a fundraiser and opening its confirm link', () => {
 		expect(opened.status).toBe(303);
 		expect(opened.headers.get('cache-control')).toBe('no-store');
 		expect(browser.has(supporterSessionCookieName(true))).toBe(true);
-		const managePath = opened.location ?? '';
-		const pageId = managePath.split('/').at(-1) ?? '';
-		expect(managePath).toBe(`/fundraise/pages/${pageId}`);
+		const editPath = opened.location ?? '';
+		const pageId = editPath.split('/').at(-1) ?? '';
+		expect(editPath).toBe(`/fundraise/pages/${pageId}`);
 
-		const first = await call(manage.loader, request(managePath, { cookie: browser.header() }), {
+		const first = await call(edit.loader, request(editPath, { cookie: browser.header() }), {
 			id: pageId
 		});
 		browser.take(first);
@@ -115,7 +115,7 @@ describe('starting a fundraiser and opening its confirm link', () => {
 			justPublished: true,
 			page: { title: 'Run for the shelter', status: 'live', address: '/f/run-for-the-shelter' }
 		});
-		const second = await call(manage.loader, request(managePath, { cookie: browser.header() }), {
+		const second = await call(edit.loader, request(editPath, { cookie: browser.header() }), {
 			id: pageId
 		});
 		expect(second.data).toMatchObject({ justPublished: false });
@@ -140,7 +140,7 @@ describe('a confirm link opened after its hour', () => {
 		vi.useRealTimers();
 	});
 
-	it('is replaced by a sign-in link, and Publish my page then takes the campaign live', async () => {
+	it('is replaced by a sign-in link, and Publish then takes the campaign live', async () => {
 		await postStart(cookieJar());
 		const late = tokenIn(mailed[0]?.text ?? '');
 
@@ -162,7 +162,7 @@ describe('a confirm link opened after its hour', () => {
 		expect((await visitFundraiser('run-for-the-shelter')).status).toBe(404);
 
 		const at = `/fundraise/pages/${waiting.id}`;
-		const shown = await call(manage.loader, request(at, { cookie: browser.header() }), {
+		const shown = await call(edit.loader, request(at, { cookie: browser.header() }), {
 			id: waiting.id
 		});
 		expect(shown.data).toMatchObject({
@@ -170,21 +170,23 @@ describe('a confirm link opened after its hour', () => {
 			page: { deletedAt: '2026-11-18T12:00:00.000Z' }
 		});
 		const published = await call(
-			manage.action,
-			request(at, { cookie: browser.header(), body: form({ intent: 'publish' }) }),
+			edit.action,
+			request(at, {
+				cookie: browser.header(),
+				body: form({ ...STARTED, photo_id: '', intent: 'publish' })
+			}),
 			{ id: waiting.id }
 		);
 		browser.take(published);
 		expect(published.status).toBe(303);
 		expect(published.location).toBe(at);
-		const landed = await call(manage.loader, request(at, { cookie: browser.header() }), {
+		const landed = await call(edit.loader, request(at, { cookie: browser.header() }), {
 			id: waiting.id
 		});
 		expect(landed.data).toMatchObject({
 			justPublished: true,
 			page: {
 				status: 'live',
-				publishedAt: LATER_THAT_DAY.toISOString(),
 				deletedAt: null,
 				opens: true
 			}
@@ -285,10 +287,10 @@ async function takesGifts(formId: string): Promise<boolean> {
 	return answer.ok;
 }
 
-/** the manage screen's figures for the supporter's browser. */
-async function managed(browser: ReturnType<typeof cookieJar>, pageId: string) {
+/** the page as its edit screen is handed it, in the supporter's browser. */
+async function edited(browser: ReturnType<typeof cookieJar>, pageId: string) {
 	const answer = await call(
-		manage.loader,
+		edit.loader,
 		request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
 		{ id: pageId }
 	);
@@ -302,11 +304,10 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		// the edit, and the screen staying with Saved.
 		const saved = await call(
 			edit.action,
-			request(`/fundraise/pages/${pageId}/edit`, {
+			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
 				body: form({
 					intent: 'save',
-					name: 'Maya R.',
 					title: 'Run for the new shelter',
 					goal: '750',
 					story: 'Now running 21k.',
@@ -317,15 +318,25 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		);
 		expect(saved.status).toBe(200);
 		expect(saved.data).toMatchObject({ savedAt: expect.any(Number) });
-		expect(await managed(browser, pageId)).toMatchObject({
+		expect(await edited(browser, pageId)).toMatchObject({
 			title: 'Run for the new shelter',
 			goalMinor: 75_000
 		});
 
+		// their name, edited on their profile, signs the page.
+		const renamed = await call(
+			profile.action,
+			request('/fundraise/profile', {
+				cookie: browser.header(),
+				body: form({ intent: 'save', name: 'Maya R.', photo_id: '' })
+			})
+		);
+		expect(renamed.data).toEqual({ savedAt: expect.any(Number) });
+
 		// a gift through the page's own form moves both totals.
 		expect(await takesGifts(formId)).toBe(true);
 		await gift(db, formId, 10_000);
-		expect(await managed(browser, pageId)).toMatchObject({ raisedMinor: 10_000, gifts: 1 });
+		expect(await edited(browser, pageId)).toMatchObject({ raisedMinor: 10_000, gifts: 1 });
 		expect((await visitFundraiser(slug)).data).toMatchObject({
 			kind: 'live',
 			fundraiser: { title: 'Run for the new shelter', name: 'Maya R.', raisedMinor: 10_000 }
@@ -344,7 +355,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(notFound.data).toEqual({ kind: 'refused' });
 		expect((await visitFundraiser('nobody-holds-this')).data).toEqual(notFound.data);
 		expect(await takesGifts(formId)).toBe(false);
-		expect(await managed(browser, pageId)).toMatchObject({
+		expect(await edited(browser, pageId)).toMatchObject({
 			hidden: true,
 			hiddenNote: 'Please take the phone number out of the story.'
 		});
@@ -379,14 +390,15 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 
 		// the supporter ends it: the address answers 200 with the final total, and takes no gift.
 		const ended = await call(
-			manage.action,
+			edit.action,
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
 				body: form({ intent: 'end' })
 			}),
 			{ id: pageId }
 		);
-		expect(ended.status).toBe(200);
+		expect(ended.status).toBe(303);
+		expect(ended.location).toBe('/fundraise/pages');
 		const after = await visitFundraiser(slug);
 		expect(after.status).toBe(200);
 		expect(after.data).toMatchObject({
@@ -394,9 +406,10 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			fundraiser: { title: 'Run for the new shelter', raisedMinor: 10_000, goalMinor: 75_000 }
 		});
 		expect(await takesGifts(formId)).toBe(false);
-		expect(await managed(browser, pageId)).toMatchObject({
-			status: 'ended',
-			publishedAt: expect.any(String)
+		const left = await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }));
+		expect(left.data).toMatchObject({
+			pages: [{ id: pageId, status: 'ended', opens: true, editHref: null }],
+			startHref: '/fundraise/pages/new'
 		});
 	});
 

@@ -41,11 +41,12 @@ import { SupporterCampaignsForm, type SupporterSetting } from './supporter-campa
 // without script; the callback is where the route hands it to a fetcher.
 //
 // Hide asks first, in a confirm that opens on Cancel so Enter never hides by accident, with an
-// optional note the supporter is shown word for word; Show again does not ask, being harmless to
-// undo. a landed press reports at the press, which keeps focus: for a moment its face is the words
-// saying what happened, then it is the flipped press. a refused Hide is said in the confirm, which
-// stays open; a refused Show again is said under its press. the rows come from the route's re-read,
-// so a landed press is already drawn in them when its outcome arrives.
+// optional note the supporter is shown word for word over their edit form, so an ended campaign,
+// which has none, offers no note; Show again does not ask, being harmless to undo. a landed press
+// reports at the press, which keeps focus: for a moment its face is the words saying what happened,
+// then it is the flipped press. a refused Hide is said in the confirm, which stays open; a refused
+// Show again is said under its press. the rows come from the route's re-read, so a landed press is
+// already drawn in them when its outcome arrives.
 //
 // the list comes a batch at a time, newest first (../load-more.ts). a re-read after a press does
 // not reach the rows past the first batch, so those are drawn with the way their own last press
@@ -576,19 +577,23 @@ function HideConfirm({
 					Visitors get the same page a mistyped address gets, and it stops taking gifts. The gifts
 					already given stay in your records, and {page.supporterName} can still see it.
 				</p>
-				<Field
-					as="textarea"
-					id={noteId}
-					name="note"
-					label="Note for the supporter"
-					optional
-					placeholder="Please replace the photo."
-					value={note}
-					error={error}
-					onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-						setNote(event.currentTarget.value)
-					}
-				/>
+				{page.status === 'ended' ? (
+					<input type="hidden" name="note" value="" />
+				) : (
+					<Field
+						as="textarea"
+						id={noteId}
+						name="note"
+						label="Note for the supporter"
+						optional
+						placeholder="Please replace the photo."
+						value={note}
+						error={error}
+						onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+							setNote(event.currentTarget.value)
+						}
+					/>
+				)}
 			</Modal>
 		</form>
 	);

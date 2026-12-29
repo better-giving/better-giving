@@ -27,18 +27,18 @@ Import `styles/variables.css` and `styles/checkbox-css.css`. The class goes on t
 
 ## A group refused as a whole
 
-"Choose at least one" is failed by every box together, so no single box is wrong. Set `aria-invalid="true"` on every box, and put `ds-check-group` on the `<fieldset>` so each keeps its own edge. Say the error once, straight inside the `<fieldset>` under the legend, and name it from every box. There its words turn red, since no box is. The legend and the message are `field-css`'s (1.8.0 or later, for the red words), so add that item too:
+"Choose at least one" is failed by every box together, so no single box is wrong. Set `aria-invalid="true"` on every box, and put `ds-check-group` on the `<fieldset>` so each keeps its own edge. Say the error once, straight inside the `<fieldset>` under the last box, and name it from every box. There its words turn red, since no box is. The legend and the message are `field-css`'s (1.8.0 or later, for the red words), so add that item too:
 
 ```html
 <fieldset class="ds-check-group">
   <legend class="ds-label">Events</legend>
-  <p class="ds-field-err" id="events-err">Choose at least one.</p>
   <label><input type="checkbox" class="ds-checkbox" name="events" value="made" aria-invalid="true" aria-describedby="events-err"> Gift made</label>
   <label><input type="checkbox" class="ds-checkbox" name="events" value="refunded" aria-invalid="true" aria-describedby="events-err"> Gift refunded</label>
+  <p class="ds-field-err" id="events-err">Choose at least one.</p>
 </fieldset>
 ```
 
-A line for what to do goes under the error in a `ds-field-help`, named from the boxes after it. Leave 8px between the message, or the line under it, and the first choice. If picking a choice clears the error, take `aria-invalid` and the message's id off, but keep the height of the message, and of any line under it, with `visibility: hidden` until the form is sent. Otherwise the choices jump up under the pointer, and a press on the send button can miss it.
+A line for what to do goes under the error in a `ds-field-help`, named from the boxes after it. Leave 8px between the legend and the first choice. If picking a choice clears the error, take `aria-invalid` and the message's id off, but keep the height of the message, and of any line under it, with `visibility: hidden` until the form is sent. Otherwise what follows jumps up under the pointer, and a press on the send button can miss it.
 
 ## States
 

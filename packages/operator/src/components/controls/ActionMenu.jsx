@@ -37,7 +37,7 @@ import { Mark } from '../status/Mark.jsx';
  *   takes over with `asChild`: it gains `aria-haspopup`, `aria-expanded` and `aria-controls`, and
  *   the panel is named by it.
  * @property {readonly ActionMenuRun[]} runs
- * @property {{ title: string; meta?: string | undefined } | undefined} [header] text above the
+ * @property {{ title?: string | undefined; meta?: string | undefined } | undefined} [header] text above the
  *   rows that is not one of them: who is signed in.
  * @property {'below-end' | 'above-start'} placement where the panel stands against the press, as
  *   menu-css's note puts it: under it with the ends aligned for a row's or a header's More, above
@@ -81,7 +81,7 @@ export function ActionMenu({ trigger, runs, header, placement, getPageAnchor, li
 					{header ? (
 						<>
 							<div className="ds-menu-header" role="presentation">
-								<span className="ds-menu-header-title">{header.title}</span>
+								{header.title ? <span className="ds-menu-header-title">{header.title}</span> : null}
 								{header.meta ? <span className="ds-menu-header-meta">{header.meta}</span> : null}
 							</div>
 							<hr className="ds-menu-separator" />

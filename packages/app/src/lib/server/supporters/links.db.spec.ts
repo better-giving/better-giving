@@ -185,7 +185,8 @@ describe('opening a link', () => {
 		expect(session).toEqual({
 			supporterId: '019fb600-0000-7000-8000-000000000001',
 			email: 'maya@example.org',
-			name: 'Maya Rivera'
+			name: 'Maya Rivera',
+			photoId: null
 		});
 	});
 

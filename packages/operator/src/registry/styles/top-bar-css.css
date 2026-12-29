@@ -252,8 +252,7 @@ a.ds-topbar-ctl > svg:dir(rtl) {
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
 }
-/* a label that can wrap keeps its chevron on its first line: the row starts
-   at the top and the glyph is centered on the first line by its margin */
+/* the chevron is centered on the label's line by its margin */
 .ds-crumbs li {
   display: flex;
   align-items: flex-start;
@@ -292,7 +291,7 @@ a.ds-topbar-ctl > svg:dir(rtl) {
 }
 /* the chevron only (an svg directly in its li), not an icon in the heading's
    status box: 14px, gray-11, kept its size, and dropped to the middle of the
-   first line by its margin */
+   label's line by its margin */
 .ds-crumbs li > svg {
   flex-shrink: 0;
   inline-size: calc(var(--ds-spacing) * 3.5);
@@ -316,17 +315,19 @@ a.ds-topbar-ctl > svg:dir(rtl) {
 
 /* a trail that ends in the page's heading (ds-crumbs-heading on the nav): the
    last item is the page's own h1, at the trail's 14px, semibold, in the body
-   face. the row wraps instead of clipping, aligned on first baselines, 8px
-   between link, chevron and name, 4px between lines; nothing folds and
-   nothing is cut. the heading's item has an 8rem basis, so a long name wraps
-   hanging under its own first word beside the parent, and drops under the
-   parents only when less than that is left on their line. a parent keeps its
-   width on the first line and wraps inside its link only when it is wider
-   than the line. nothing clips, so the ring needs no padding */
+   face. one line at every width, 8px between link, chevron and name, on first
+   baselines. a long name is cut with an ellipsis first; the parents are cut
+   only when they would leave it less than 8rem, or it and a status beside it
+   less than 12rem. each label clips itself, so a link's ring needs no padding.
+   the nav is a grid whose one column can shrink to 0, so the uncut name never
+   widens a grid or flex item the trail sits in */
+.ds-crumbs-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 .ds-crumbs-heading ol {
-  flex-wrap: wrap;
   align-items: first baseline;
-  gap: var(--ds-spacing) calc(var(--ds-spacing) * 2);
+  gap: calc(var(--ds-spacing) * 2);
   margin: 0;
   padding: 0;
   overflow: visible;
@@ -334,28 +335,38 @@ a.ds-topbar-ctl > svg:dir(rtl) {
 .ds-crumbs-heading li {
   gap: calc(var(--ds-spacing) * 2);
 }
+/* each parent grows from 0 up to its own width, so when room is short they
+   share it evenly and a long one is cut before a short one */
 .ds-crumbs-heading li:not(:last-child) {
-  max-inline-size: 100%;
+  flex: 9999 1 0%;
+  max-inline-size: max-content;
 }
 .ds-crumbs-heading li:last-child {
   display: block;
   flex: 1 1 calc(var(--ds-spacing) * 32);
+  max-inline-size: max-content;
   font-family: var(--font-body);
   font-weight: var(--ds-font-weight-semibold);
   color: var(--gray-12);
-  overflow-wrap: anywhere;
+}
+/* a status beside the name keeps its width, so the two get more room */
+.ds-crumbs-heading li:last-child:has(h1 + *) {
+  flex-basis: calc(var(--ds-spacing) * 48);
 }
 .ds-crumbs-heading a,
 .ds-crumbs-heading li > span:not([aria-current]) {
   min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  overflow: clip;
+  text-overflow: ellipsis;
 }
 .ds-crumbs-heading h1 {
   margin: 0;
+  min-inline-size: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: inherit;
   letter-spacing: 0;
-  text-wrap: wrap;
 }
 
 /* the route-load line: 2px of --primary across the top of the nearest

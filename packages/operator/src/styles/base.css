@@ -233,8 +233,8 @@
 
 	/* an eyebrow and the heading it qualifies are one thing and sit tight. a `.adm-panel` sets
 	   `--admin-space-6` between its children (./adm.css), which is the distance between the things
-	   a card lists rather than the distance inside one of them, so a bare sibling would be pushed a
-	   card's gap away from the heading it belongs to. */
+	   a panel holds rather than the distance inside one of them, so a bare sibling would be pushed a
+	   panel's gap away from the heading it belongs to. */
 	hgroup {
 		display: grid;
 		gap: var(--admin-space-2);

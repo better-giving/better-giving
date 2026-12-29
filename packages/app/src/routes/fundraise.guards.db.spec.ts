@@ -9,6 +9,7 @@ import {
 	IMAGE_BYTES_MAX,
 	image,
 	page as pageRow,
+	supporter,
 	supporterLink,
 	supporterPage
 } from '$lib/server/db/schema';
@@ -22,6 +23,7 @@ import { hideFundraiser } from '$lib/server/supporters/admin';
 import { endOwnFundraiser } from '$lib/server/supporters/pages';
 import { writeResendTicket } from '$lib/server/supporters/resend-ticket';
 import { supporterSessionCookieName } from '$lib/server/supporters/session';
+import { PHOTO_NOT_STORED } from '$lib/supporter/area/copy';
 import { PHOTO_WIDTH_MIN } from '$lib/supporter/area/photo-crop';
 import { mountRoutes } from '../route-request.testing';
 import {
@@ -42,14 +44,16 @@ import {
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as admin from './_app.admin.campaigns._index';
+import * as frame from './_supporter';
+import * as edit from './_supporter.fundraise.pages.$id._index';
+import * as list from './_supporter.fundraise.pages._index';
+import * as next from './_supporter.fundraise.pages.new';
+import * as profile from './_supporter.fundraise.profile';
 import * as fundraiserPage from './f.$slug';
 import * as fundraiserMessages from './f.$slug.messages';
 import * as preview from './admin.supporter-pages.$id.preview';
 import * as start from './fundraise._index';
 import * as open from './fundraise.open';
-import * as manage from './fundraise.pages.$id._index';
-import * as edit from './fundraise.pages.$id.edit';
-import * as list from './fundraise.pages._index';
 import * as photo from './fundraise.photo';
 import * as sent from './fundraise.sent';
 import * as signIn from './fundraise.sign-in';
@@ -96,14 +100,14 @@ function ownPages(cookie: string) {
 describe('a supporter’s session at /admin', () => {
 	it('opens neither Supporter campaigns nor its preview, and a press with it hides nothing', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
-		const supporter = browser.header();
+		const cookie = browser.header();
 
-		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', supporter);
+		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', cookie);
 		expect(listed.status).toBe(303);
 		expect(listed.headers.get('location')).toMatch(/^\/login/);
 
 		const previewed = await previewScreen(
-			request(`/admin/supporter-pages/${pageId}/preview`, { cookie: supporter }),
+			request(`/admin/supporter-pages/${pageId}/preview`, { cookie }),
 			{ env: supporterEnv() }
 		);
 		expect(previewed.status).toBe(303);
@@ -111,7 +115,7 @@ describe('a supporter’s session at /admin', () => {
 
 		const pressed = await adminScreen.post(
 			'/admin/campaigns',
-			supporter,
+			cookie,
 			formBody({ [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
 		);
 		expect(pressed.status).toBe(303);
@@ -248,24 +252,39 @@ describe('Show more messages on a fundraiser', () => {
 });
 
 describe('a staff session under /fundraise', () => {
-	it('is no supporter’s: every guarded screen sends it to the supporter sign-in', async () => {
+	it('is no supporter’s: every guarded screen and press sends it to the supporter sign-in', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
-		const staff = await signInAsDeployer(db);
+		const cookie = await signInAsDeployer(db);
+		const at = `/fundraise/pages/${pageId}`;
+		const body = () => form({ intent: 'save', name: 'Not Maya', photo_id: '' });
 
-		for (const answer of [
-			await ownPages(staff),
-			await call(manage.loader, request(`/fundraise/pages/${pageId}`, { cookie: staff }), {
-				id: pageId
-			}),
-			await call(edit.loader, request(`/fundraise/pages/${pageId}/edit`, { cookie: staff }), {
-				id: pageId
-			})
-		]) {
-			expect(answer.status).toBe(303);
-			expect(answer.location).toBe('/fundraise/sign-in');
-		}
+		const answers = [
+			await call(frame.loader, request('/fundraise/pages', { cookie })),
+			await ownPages(cookie),
+			await call(edit.loader, request(at, { cookie }), { id: pageId }),
+			await call(edit.action, request(at, { cookie, body: body() }), { id: pageId }),
+			await call(next.loader, request('/fundraise/pages/new', { cookie })),
+			await call(next.action, request('/fundraise/pages/new', { cookie, body: form(STARTED) })),
+			await call(profile.loader, request('/fundraise/profile', { cookie })),
+			await call(profile.action, request('/fundraise/profile', { cookie, body: body() }))
+		];
+		expect(answers.map(({ status, location }) => [status, location])).toEqual(
+			answers.map(() => [303, '/fundraise/sign-in'])
+		);
+		expect(await db.$count(supporterPage)).toBe(1);
+		expect(await db.select({ name: supporter.name }).from(supporter)).toEqual([
+			{ name: 'Maya Rivera' }
+		]);
 	});
 });
+
+/** the edit form's boxes, filled in anew. */
+const EDITED = {
+	title: 'Run for the new shelter',
+	goal: '750',
+	story: 'Now running 21k.',
+	photo_id: ''
+};
 
 describe('another supporter’s page', () => {
 	it('is not found to open, to edit or to end, and is left as it was', async () => {
@@ -279,17 +298,13 @@ describe('another supporter’s page', () => {
 		const at = `/fundraise/pages/${maya.pageId}`;
 		const params = { id: maya.pageId };
 
-		expect((await call(manage.loader, request(at, { cookie: asBen }), params)).status).toBe(404);
-		expect((await call(edit.loader, request(`${at}/edit`, { cookie: asBen }), params)).status).toBe(
-			404
-		);
+		expect((await call(edit.loader, request(at, { cookie: asBen }), params)).status).toBe(404);
 		const edited = await call(
 			edit.action,
-			request(`${at}/edit`, {
+			request(at, {
 				cookie: asBen,
 				body: form({
 					intent: 'save',
-					name: 'Ben',
 					title: 'Taken over',
 					goal: '500',
 					story: 'Not mine.',
@@ -300,7 +315,7 @@ describe('another supporter’s page', () => {
 		);
 		expect(edited.status).toBe(404);
 		const ended = await call(
-			manage.action,
+			edit.action,
 			request(at, { cookie: asBen, body: form({ intent: 'end' }) }),
 			params
 		);
@@ -342,14 +357,41 @@ describe('My campaigns', () => {
 		const cookie = browser.header();
 		expect((await visitFundraiser(slug)).status).toBe(opens ? 200 : 404);
 		expect((await ownPages(cookie)).data).toMatchObject({ pages: [{ id: pageId, opens }] });
-		const managed = await call(manage.loader, request(`/fundraise/pages/${pageId}`, { cookie }), {
-			id: pageId
-		});
-		expect(managed.data).toMatchObject({ page: { opens } });
 	});
 });
 
-describe('Publish my page', () => {
+describe('an ended campaign', () => {
+	it('has no edit screen: its address and every post to it go to My campaigns', async () => {
+		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
+		const at = `/fundraise/pages/${pageId}`;
+		const cookie = browser.header();
+		const params = { id: pageId };
+		await call(edit.action, request(at, { cookie, body: form({ intent: 'end' }) }), params);
+
+		const answers = [
+			await call(edit.loader, request(at, { cookie }), params),
+			await call(
+				edit.action,
+				request(at, { cookie, body: form({ ...EDITED, intent: 'save' }) }),
+				params
+			),
+			await call(
+				edit.action,
+				request(at, { cookie, body: form({ ...EDITED, intent: 'publish' }) }),
+				params
+			)
+		];
+		expect(answers.map(({ status, location }) => [status, location])).toEqual(
+			answers.map(() => [303, '/fundraise/pages'])
+		);
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'ended',
+			fundraiser: { title: STARTED.title }
+		});
+	});
+});
+
+describe('Publish', () => {
 	/** a started campaign nobody has published, and the browser of its supporter, signed in. */
 	async function unpublished() {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
@@ -363,12 +405,26 @@ describe('Publish my page', () => {
 	}
 	const publish = (pageId: string, cookie = '') =>
 		call(
-			manage.action,
-			request(`/fundraise/pages/${pageId}`, { cookie, body: form({ intent: 'publish' }) }),
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie,
+				body: form({ ...EDITED, intent: 'publish' })
+			}),
 			{ id: pageId }
 		);
 	const drawn = (pageId: string, cookie: string) =>
-		call(manage.loader, request(`/fundraise/pages/${pageId}`, { cookie }), { id: pageId });
+		call(edit.loader, request(`/fundraise/pages/${pageId}`, { cookie }), { id: pageId });
+
+	/** has the database refuse writes to a page for the rest of the case. */
+	const refuseWrites = async (when: string) => {
+		await run(
+			stmt(`create trigger refuse_write ${when} on supporter_page
+			 begin select raise(abort, 'refused by the test'); end`)
+		);
+		onTestFinished(async () => {
+			await run(stmt('drop trigger refuse_write'));
+		});
+	};
 
 	it('publishes nothing for another supporter or a signed-out visitor', async () => {
 		const { pageId, slug } = await unpublished();
@@ -397,31 +453,81 @@ describe('Publish my page', () => {
 		expect((await visitFundraiser(slug)).status).toBe(404);
 	});
 
-	it('answers a publish that could not be written as refused, the page still unpublished', async () => {
+	it('takes live what the form holds, saved with it', async () => {
 		const { browser, pageId, slug } = await unpublished();
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		await run(
-			stmt(`create trigger refuse_publish before update on supporter_page
-			 begin select raise(abort, 'refused by the test'); end`)
-		);
-		onTestFinished(async () => {
-			logged.mockRestore();
-			await run(stmt('drop trigger refuse_publish'));
+		expect((await publish(pageId, browser.header())).status).toBe(303);
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'live',
+			fundraiser: { title: EDITED.title, story: EDITED.story, goalMinor: 75_000 }
 		});
-		const failed = await publish(pageId, browser.header());
-		expect([failed.status, failed.data]).toEqual([500, { refused: 'publish' }]);
+	});
+
+	it('publishes nothing while a box is refused', async () => {
+		const { browser, pageId, slug } = await unpublished();
+		const refused = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({ ...EDITED, title: '', intent: 'publish' })
+			}),
+			{ id: pageId }
+		);
+		expect(refused.status).toBe(400);
 		expect((await visitFundraiser(slug)).status).toBe(404);
 	});
+
+	it('publishes nothing while the photo is one no stored image carries', async () => {
+		const { browser, pageId, slug } = await unpublished();
+		const refused = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({ ...EDITED, photo_id: 'no-such-image', intent: 'publish' })
+			}),
+			{ id: pageId }
+		);
+		expect([refused.status, refused.data]).toMatchObject([400, { photoRefused: PHOTO_NOT_STORED }]);
+		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+
+	it('answers a save that could not be written as refused, for the line over its press', async () => {
+		const { browser, pageId } = await unpublished();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+		await refuseWrites('before update');
+		const save = request(`/fundraise/pages/${pageId}`, {
+			cookie: browser.header(),
+			body: form({ ...EDITED, intent: 'save' })
+		});
+		const failed = await call(edit.action, save, { id: pageId });
+		expect([failed.status, failed.data]).toEqual([500, { refused: 'save' }]);
+	});
+
+	it.each([
+		['the boxes', 'before update'],
+		['the publish', 'before update of status']
+	])(
+		'answers a publish as refused where %s could not be written, the page still unpublished',
+		async (_what, when) => {
+			const { browser, pageId, slug } = await unpublished();
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+			onTestFinished(() => logged.mockRestore());
+			await refuseWrites(when);
+			const failed = await publish(pageId, browser.header());
+			expect([failed.status, failed.data]).toEqual([500, { refused: 'publish' }]);
+			expect((await visitFundraiser(slug)).status).toBe(404);
+		}
+	);
 
 	it('refuses a press posted from another site', async () => {
 		const { browser, pageId, slug } = await unpublished();
 		const forged = request(`/fundraise/pages/${pageId}`, {
 			cookie: browser.header(),
-			body: form({ intent: 'publish' })
+			body: form({ ...EDITED, intent: 'publish' })
 		});
 		forged.headers.set('origin', 'https://attacker.example');
 		forged.headers.set('sec-fetch-site', 'cross-site');
-		expect((await call(manage.action, forged, { id: pageId })).status).toBe(403);
+		expect((await call(edit.action, forged, { id: pageId })).status).toBe(403);
 		expect((await visitFundraiser(slug)).status).toBe(404);
 	});
 });
@@ -433,7 +539,7 @@ describe('a live campaign once the organisation can take no gift', () => {
 		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'live' });
 		expect((await visitFundraiser(slug, noPayments as Env)).data).toEqual({ kind: 'refused' });
 		const read = await call(
-			manage.loader,
+			edit.loader,
 			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
 			{ id: pageId },
 			noPayments as Env
@@ -592,7 +698,7 @@ describe('a mailed link', () => {
 		browser.take(opened);
 		expect(opened.location).toBe('/fundraise/pages');
 		const drawn = await call(
-			manage.loader,
+			edit.loader,
 			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
 			{ id: pageId }
 		);
@@ -618,11 +724,11 @@ describe('a mailed link', () => {
 	});
 
 	it.each([
-		['ended', { status: 'ended' as const, endedAt: new Date() }],
-		['hidden by staff', { hiddenAt: new Date() }]
+		['ended', { status: 'ended' as const, endedAt: new Date() }, '/fundraise/pages'],
+		['hidden by staff', { hiddenAt: new Date() }, null]
 	])(
 		'says nothing is live where the page was %s before its confirm link was opened',
-		async (_, change) => {
+		async (_, change, sentOn) => {
 			const browser = cookieJar();
 			await postStart(browser);
 			const token = tokenIn(mailed.at(-1)?.text ?? '');
@@ -632,11 +738,12 @@ describe('a mailed link', () => {
 			const pageId = opened.location?.split('/').at(-1) ?? '';
 			expect(opened.location).toBe(`/fundraise/pages/${pageId}`);
 			const drawn = await call(
-				manage.loader,
+				edit.loader,
 				request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
 				{ id: pageId }
 			);
-			expect(drawn.data).toMatchObject({ justPublished: false });
+			expect(drawn.location).toBe(sentOn);
+			if (sentOn === null) expect(drawn.data).toMatchObject({ justPublished: false });
 		}
 	);
 });
@@ -916,7 +1023,7 @@ describe('a supporter’s share link', () => {
 	it('is on the pinned origin, whatever host the request named', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const drawn = await call(
-			manage.loader,
+			edit.loader,
 			new Request(`https://attacker.example/fundraise/pages/${pageId}`, {
 				headers: { cookie: browser.header(), [CLIENT_IP_HEADER]: '192.0.2.78' }
 			}),
@@ -944,14 +1051,14 @@ describe('a supporter’s share link', () => {
 });
 
 describe('signing out', () => {
-	it('ends the session, so its cookie opens nothing after', async () => {
+	it('ends the session, so its cookie opens nothing after, and goes to the public site', async () => {
 		const { browser } = await liveFundraiser(db, mailed);
 		const kept = browser.header();
 		const out = await call(
 			signOut.action,
 			request('/fundraise/sign-out', { cookie: kept, body: form({ intent: 'sign-out' }) })
 		);
-		expect(out.location).toBe('/fundraise/sign-in');
+		expect(out.location).toBe('/');
 		browser.take(out);
 		expect(out.headers.getSetCookie()).toContainEqual(
 			expect.stringMatching(/^__Host-bg_supporter_session=;.*Max-Age=0.*; Secure/)
@@ -1027,6 +1134,20 @@ describe('a supporter’s photo', () => {
 		expect((await sized(IMAGE_BYTES_MAX)).status).toBe(200);
 	});
 
+	it.each([
+		['the square its crop makes', 384, 384, 200],
+		['a photo that is no square', 384, 300, 400],
+		['a square larger than a profile keeps', 385, 385, 400]
+	])('for a profile, answers %s with %i by %i as %i', async (_, width, height, status) => {
+		const { browser } = await liveFundraiser(db, mailed);
+		const before = await db.$count(image);
+		const body = new FormData();
+		body.set('file', new Blob([pngHeader(width, height)], { type: 'image/png' }));
+		const at = request('/fundraise/photo?for=profile', { cookie: browser.header(), body });
+		expect((await call(photo.action, at)).status).toBe(status);
+		expect(await db.$count(image)).toBe(before + (status === 200 ? 1 : 0));
+	});
+
 	it('is refused past the supporter’s count for the day, from any address, in a sentence, storing nothing', async () => {
 		const { browser } = await liveFundraiser(db, mailed);
 		const { limit } = SPEC_RATE_LIMITS.SUPPORTER_PHOTO_RATE_LIMITER;
@@ -1036,7 +1157,10 @@ describe('a supporter’s photo', () => {
 		const before = await db.$count(image);
 		const refused = await post(browser.header(), 1600, 900);
 		expect(refused.status).toBe(429);
-		expect(refused.data).toEqual({ error: expect.stringMatching(/^[A-Z].*\.$/) });
+		expect(refused.data).toEqual({
+			error: expect.stringMatching(/^[A-Z].*\.$/),
+			fix: expect.stringMatching(/^[A-Z].*\.$/)
+		});
 		expect(await db.$count(image)).toBe(before);
 	});
 
@@ -1112,11 +1236,10 @@ describe('a photo id posted with an edit', () => {
 	const saveWith = (who: { browser: ReturnType<typeof cookieJar>; pageId: string }, id: string) =>
 		call(
 			edit.action,
-			request(`/fundraise/pages/${who.pageId}/edit`, {
+			request(`/fundraise/pages/${who.pageId}`, {
 				cookie: who.browser.header(),
 				body: form({
 					intent: 'save',
-					name: 'Maya Rivera',
 					title: 'Run for the shelter',
 					goal: '500',
 					story: 'I am running 10k for the shelter.',
@@ -1147,7 +1270,7 @@ describe('a photo id posted with an edit', () => {
 
 		const taken = await saveWith(ben, mayas);
 		expect(taken.status).toBe(400);
-		expect(taken.data).toMatchObject({ photoMissing: true });
+		expect(taken.data).toMatchObject({ photoRefused: PHOTO_NOT_STORED });
 		expect(await photoOf(ben.pageId)).toBe(bens);
 		expect(await photoOf(maya.pageId)).toBe(mayas);
 	});
@@ -1167,12 +1290,134 @@ describe('a photo id posted with an edit', () => {
 		const logo = await upload(maya.browser.header());
 		await run(stmt('update org_profile set logo_image_id = ?', logo));
 		const taken = await saveWith(maya, logo);
-		expect(taken.data).toMatchObject({ photoMissing: true });
+		expect(taken.data).toMatchObject({ photoRefused: PHOTO_NOT_STORED });
 		expect(await photoOf(maya.pageId)).toBeNull();
 	});
 });
 
-describe('Start a campaign, opened', () => {
+describe('Edit profile', () => {
+	const upload = async (cookie: string) => {
+		const body = new FormData();
+		body.set('file', new Blob([pngHeader(384, 384)], { type: 'image/png' }));
+		const stored = await call(
+			photo.action,
+			request('/fundraise/photo?for=profile', { cookie, body })
+		);
+		return (stored.data as { id: string }).id;
+	};
+	const save = (cookie: string, name: string, photoId: string) =>
+		call(
+			profile.action,
+			request('/fundraise/profile', {
+				cookie,
+				body: form({ intent: 'save', name, photo_id: photoId })
+			})
+		);
+	const drawn = async (cookie: string) =>
+		(await call(profile.loader, request('/fundraise/profile', { cookie }))).data;
+
+	it('shows the saved name and photo in the frame and on the public page', async () => {
+		const { browser, slug } = await liveFundraiser(db, mailed);
+		const cookie = browser.header();
+		const photoId = await upload(cookie);
+		expect((await save(cookie, 'Maya R.', photoId)).data).toEqual({ savedAt: expect.any(Number) });
+		const person = { name: 'Maya R.', email: 'maya@example.org', photoId };
+		expect(await drawn(cookie)).toEqual({ profile: person, campaigns: 1 });
+		expect((await call(frame.loader, request('/fundraise/pages', { cookie }))).data).toMatchObject({
+			person,
+			homeHref: '/fundraise/pages'
+		});
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			fundraiser: { name: 'Maya R.', namePhotoId: photoId }
+		});
+	});
+
+	it('takes no photo another supporter holds, on a profile or on a page, and leaves both as they were', async () => {
+		const maya = await liveFundraiser(db, mailed);
+		const ben = await liveFundraiser(db, mailed, { ...STARTED, email: 'ben@example.org' });
+		const mayas = await upload(maya.browser.header());
+		await save(maya.browser.header(), 'Maya Rivera', mayas);
+
+		const taken = await save(ben.browser.header(), 'Ben', mayas);
+		expect([taken.status, taken.data]).toMatchObject([400, { photoRefused: PHOTO_NOT_STORED }]);
+		const at = `/fundraise/pages/${ben.pageId}`;
+		const body = form({ ...EDITED, intent: 'save', photo_id: mayas });
+		const onPage = await call(edit.action, request(at, { cookie: ben.browser.header(), body }), {
+			id: ben.pageId
+		});
+		expect(onPage.status).toBe(400);
+		expect(await drawn(ben.browser.header())).toMatchObject({ profile: { photoId: null } });
+		expect(await drawn(maya.browser.header())).toMatchObject({ profile: { photoId: mayas } });
+	});
+
+	it('never writes the email, whatever is posted', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		await call(
+			profile.action,
+			request('/fundraise/profile', {
+				cookie: browser.header(),
+				body: form({ intent: 'save', name: 'Maya', email: 'ben@example.org', photo_id: '' })
+			})
+		);
+		expect(await drawn(browser.header())).toMatchObject({
+			profile: { name: 'Maya', email: 'maya@example.org' }
+		});
+	});
+
+	it('refuses a post from another site', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		const forged = request('/fundraise/profile', {
+			cookie: browser.header(),
+			body: form({ intent: 'save', name: 'Taken over', photo_id: '' })
+		});
+		forged.headers.set('origin', 'https://attacker.example');
+		forged.headers.set('sec-fetch-site', 'cross-site');
+		expect((await call(profile.action, forged)).status).toBe(403);
+		expect(await drawn(browser.header())).toMatchObject({ profile: { name: 'Maya Rivera' } });
+	});
+});
+
+describe('Create campaign, opened by a supporter already signed in', () => {
+	const at = '/fundraise/pages/new';
+	const posted = { ...STARTED, title: 'Swim for the shelter' };
+
+	it('is the dashboard’s, where the public form leads them', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		const cookie = browser.header();
+		expect((await call(start.loader, request('/fundraise', { cookie }))).location).toBe(at);
+		expect((await call(next.loader, request(at, { cookie }))).data).toMatchObject({
+			challenge: { altchaChallengeUrl: expect.any(String) }
+		});
+	});
+
+	it('starts theirs under their own name and email, whatever is posted, and mails its link', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		const body = form({ ...posted, name: 'Someone Else', email: 'ben@example.org' });
+		const started = await call(next.action, request(at, { cookie: browser.header(), body }));
+		await lastWork.settled();
+		expect([started.status, started.location]).toEqual([303, '/fundraise/sent']);
+		expect(mailed.map(({ to }) => to)).toEqual(['maya@example.org']);
+		expect(
+			await db.select({ name: supporter.name, email: supporter.email }).from(supporter)
+		).toEqual([{ name: 'Maya Rivera', email: 'maya@example.org' }]);
+		expect((await ownPages(browser.header())).data).toMatchObject({
+			pages: [{ title: 'Swim for the shelter', status: 'pending' }, { status: 'live' }]
+		});
+	});
+
+	it('goes to My campaigns while the organisation takes no new campaigns, from a post too', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		const cookie = browser.header();
+		await setSupporterFundraisersEnabled(db, false);
+		expect((await call(next.loader, request(at, { cookie }))).location).toBe('/fundraise/pages');
+		const pressed = await call(next.action, request(at, { cookie, body: form(posted) }));
+		expect(pressed.location).toBe(at);
+		expect((await ownPages(cookie)).data).toMatchObject({ startHref: null, pages: [{}] });
+	});
+});
+
+describe('Create campaign, opened by a visitor', () => {
 	it('writes nothing, and points the spam check at a challenge address', async () => {
 		expect(await db.$count(pageRow)).toBe(0);
 		const drawn = await call(start.loader, request('/fundraise'));
@@ -1186,7 +1431,7 @@ describe('Start a campaign, opened', () => {
 });
 
 describe('a photo posted with a start', () => {
-	/** Start a campaign posted by a visitor with no session, the photo as its `photo` file. */
+	/** Create campaign posted by a visitor with no session, the photo as its `photo` file. */
 	const startWith = (bytes: Uint8Array<ArrayBuffer>, fields: Record<string, string> = {}) => {
 		const body = form({ ...STARTED, ...fields });
 		body.set('photo', new Blob([bytes], { type: 'image/png' }), 'photo.png');
@@ -1261,13 +1506,11 @@ describe('what a supporter is shown', () => {
 		await gift(db, formId, 10_000);
 		const screens = [
 			await ownPages(browser.header()),
-			await call(
-				manage.loader,
-				request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
-				{
-					id: pageId
-				}
-			)
+			await call(edit.loader, request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }), {
+				id: pageId
+			}),
+			await call(frame.loader, request('/fundraise/pages', { cookie: browser.header() })),
+			await call(profile.loader, request('/fundraise/profile', { cookie: browser.header() }))
 		];
 		for (const screen of screens) {
 			const text = JSON.stringify(screen.data);

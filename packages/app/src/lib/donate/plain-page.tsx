@@ -4,6 +4,7 @@ import formLayout from '@better-giving/form/styles/layout.css?url';
 import formMotion from '@better-giving/form/styles/motion.css?url';
 import formParts from '@better-giving/form/styles/parts.css?url';
 import formTokens from '@better-giving/form/styles/tokens.css?url';
+import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryIconButton from '@better-giving/operator/registry/styles/bare-icon-button-css.css?url';
 import registryCard from '@better-giving/operator/registry/styles/card-css.css?url';
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
@@ -15,6 +16,7 @@ import registryProgress from '@better-giving/operator/registry/styles/progress-c
 import registrySiteFooter from '@better-giving/operator/registry/styles/site-footer-css.css?url';
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
 import registrySpinner from '@better-giving/operator/registry/styles/spinner-css.css?url';
+import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
 import registryTooltip from '@better-giving/operator/registry/styles/tooltip-css.css?url';
 import hostedFaces from '@better-giving/operator/styles/fonts.css?url';
 import titleBold from '@better-giving/operator/styles/fonts/RedHatDisplay-Bold.woff2?url';
@@ -29,7 +31,7 @@ import pageChrome from './page.css?url';
 import { PageRoot } from './page-root';
 import type { PageLogo, PageLook } from './page-view';
 import { SiteFooter, type SiteFooterInfo } from './site-footer';
-import { MAIN_ID, SiteNav } from './site-nav';
+import { MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 
 // what every donor page route shares beyond the renderer: its stylesheets, and the plain page drawn
 // where the stored page cannot be — the donation box alone, the notice where there is no box, and
@@ -131,7 +133,12 @@ export const FIELD_SHEETS: readonly string[] = [registryField];
  * (./site-nav.tsx, ./site-footer.tsx). both read the registry's button sheet, which every donor
  * page links already, for the nav's menu button.
  */
-export const SITE_CHROME_SHEETS: readonly string[] = [registrySiteNav, registrySiteFooter];
+export const SITE_CHROME_SHEETS: readonly string[] = [
+	registrySiteNav,
+	registrySiteFooter,
+	registryAvatar,
+	registryTextButton
+];
 
 /**
  * the registry's sheets behind the nav's share button and its dialog (./sections/share.tsx), for
@@ -229,6 +236,7 @@ export function EndedCampaignPage({
 	logo,
 	look,
 	footer,
+	account,
 	children
 }: {
 	readonly name: string;
@@ -238,6 +246,7 @@ export function EndedCampaignPage({
 	readonly look: PageLook;
 	/** what the site footer states. */
 	readonly footer: SiteFooterInfo;
+	readonly account?: SiteNavAccount | null | undefined;
 	/** what the page states under the thanks and over the way on: an ended fundraiser's total. */
 	readonly children?: ReactNode;
 }) {
@@ -245,7 +254,7 @@ export function EndedCampaignPage({
 		<PageRoot
 			brandColour={look.brandColour}
 			layout="plain"
-			header={<SiteNav name={orgName} logo={logo ?? null} current={false} />}
+			header={<SiteNav name={orgName} logo={logo ?? null} current={false} account={account} />}
 			footer={<SiteFooter info={footer} />}
 		>
 			<main className="stage ended" id={MAIN_ID} tabIndex={-1}>

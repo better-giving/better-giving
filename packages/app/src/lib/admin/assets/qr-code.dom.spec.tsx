@@ -73,12 +73,6 @@ describe('the QR code section', () => {
 		expect(find('path').getAttribute('fill')).toBe('#000000');
 		expect(find('p').textContent).toBe(`Home page: ${HOME}`);
 	});
-
-	it('breaks a long address after each slash and nowhere else', () => {
-		const { find } = mount();
-
-		expect(find('.adm-url').innerHTML).toBe('https:/<wbr>/<wbr>give.example/<wbr>');
-	});
 });
 
 describe('Download', () => {

@@ -2,8 +2,8 @@ import { type ReactNode, type Ref, useId } from 'react';
 import { Mark, type MarkName } from './glyph';
 
 // the registry's two cards as the supporter's screens draw them (notice-card-css, state-card-css):
-// a notice named by its title with its tone's glyph, and the state card a list or a table stands
-// in for when there is nothing in it.
+// a notice named by its title with its tone's glyph, and the state card, which stands where a list
+// is empty or as the one card a whole screen draws.
 
 type Tone = 'info' | 'success' | 'warning' | 'destructive';
 

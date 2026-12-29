@@ -769,17 +769,13 @@
 }
 .ds-shell-footer a {
   border-radius: var(--radius);
-  color: inherit;
+  color: var(--gray-12);
   text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .ds-shell-footer a:hover {
-    color: var(--gray-12);
     text-decoration-line: underline;
   }
-}
-.ds-shell-footer a:active {
-  color: var(--gray-12);
 }
 .ds-shell-footer a:focus-visible {
   outline: 2px solid var(--ring);

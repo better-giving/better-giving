@@ -36,16 +36,16 @@ Import `styles/variables.css`, `styles/tooltip-css.css` and `styles/list-row-css
 </ul>
 ```
 
-- `ds-list-rows`: the `<ul>`, named by its `aria-label`; a four-column grid (avatar, the title's column taking the rest, date, amount), 12px between columns. It sets no margin.
+- `ds-list-rows`: the `<ul>`, named by its `aria-label`; a four-column grid (avatar, the title's column as wide as the longest title or note, date, amount), 16px between columns, starting at the start edge, so an amount stays near its title on a wide page. It sets no margin. Make a heading over the rows 18px, so it leads the names under it.
 - `ds-list-row`: one `<li>`, a subgrid across all four columns, so every row's avatar, date and amount line up with every other's; at least 48px high, 8px above and below, its content centred on the block axis; the date and the amount are centred on the title and note together. Write all four parts in every row, the avatar's span empty when there is none.
 - `ds-list-row-avatar`: the avatar's cell (a `ds-avatar`, `aria-hidden="true"` beside the visible title), centred in the row.
 - `ds-list-row-main`: the title over the note.
 - `ds-list-row-title`: the title, then the glyph, 6px apart, the glyph centred on the title's first line.
-- `ds-list-row-text`: the title's text, always in its own element inside `ds-list-row-title`. It can shrink, and a word longer than the column breaks onto the next line rather than painting over the date and the amount.
+- `ds-list-row-text`: the title's text, `text-sm`, medium, always in its own element inside `ds-list-row-title`. It can shrink, and a word longer than the column breaks onto the next line rather than painting over the date and the amount.
 - `ds-list-row-glyph`: an optional `<button type="button">` after the title, drawn at the size of the title's text in `--gray-11`, its lucide `<svg aria-hidden="true">` filling it. Its `aria-label` says what it means ("Monthly") and its `data-ds-tip` names its `ds-tip`, which repeats the label and is therefore `aria-hidden="true"`, with no `aria-describedby` on the button, as the `tooltip-css` note asks. Focus draws a 2px `--ring` outline 2px out; the target is `--ds-hit-target` square (24px, 44px on a coarse pointer), centred, without changing the drawn size. It only informs, so it carries `data-ds-tip-press="open"`: a press opens the tip, which is how a touch reader gets it.
 - `ds-tip`: the glyph's `tooltip-css` tip, beside its button: a `<span>`, since a `<div>` is not allowed inside the title's `<span>`.
 - `ds-list-row-note`: an optional second line, `text-xs` in `--gray-11`.
-- `ds-list-row-date`: `text-xs` in `--gray-11`; `ds-list-row-amount`: `text-base`, medium. Both right-aligned, tabular, never wrapping. A missing date or amount is "—", never a zero.
+- `ds-list-row-date`: `text-xs` in `--gray-11`; `ds-list-row-amount`: `text-sm`, medium, like the title. Both right-aligned, tabular, never wrapping. A missing date or amount is "—", never a zero.
 - Each fact is its own element; join nothing with "·" or any other character.
 
 ### Narrow

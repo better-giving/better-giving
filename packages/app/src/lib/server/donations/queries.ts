@@ -325,9 +325,16 @@ export function projectCoinReceived(
 }
 
 /** the attempt `projectRail` reads the rail off, whole. */
-function decidingAttempt<T extends SettlementAttempt>(attempts: readonly T[]): T | undefined {
+export function decidingAttempt<T extends SettlementAttempt>(
+	attempts: readonly T[]
+): T | undefined {
 	const inbound = attempts.filter((a) => a.direction === 'inbound');
 	return latestOf(inbound.filter((a) => a.status === 'succeeded')) ?? latestOf(inbound);
+}
+
+/** minor units refunded across succeeded refund attempts. */
+export function refundedMinorOf(attempts: readonly SettlementAttempt[]): number {
+	return sum(attempts.filter((a) => a.direction === 'refund' && a.status === 'succeeded'));
 }
 
 /** how many gifts `listDonations` hands over at a time, unless a caller asks for another number. */
@@ -439,8 +446,11 @@ const MATCH_COLUMNS = {
  * an attempt with the gift it settles, which the grouping needs, and the processor's own id for the
  * charge, which is what a screen asks the processor about the deciding attempt by.
  */
-type AttemptRow = SettlementAttempt &
-	Pick<Payment, 'donationId' | 'providerTxnId' | 'providerReference' | 'coin' | 'coinAmount'>;
+export type AttemptRow = SettlementAttempt &
+	Pick<
+		Payment,
+		'donationId' | 'providerTxnId' | 'providerReference' | 'coin' | 'coinNetwork' | 'coinAmount'
+	>;
 
 /**
  * the columns of `payment` the projections read, and whether an open dispute is keyed on the row.
@@ -460,7 +470,7 @@ type AttemptRow = SettlementAttempt &
  * these rows never cross to a browser: they are read here and collapsed into `DonationListRow`
  * below, which is where the narrowing a browser payload gets is stated.
  */
-const ATTEMPT_COLUMNS = {
+export const ATTEMPT_COLUMNS = {
 	id: payment.id,
 	donationId: payment.donationId,
 	direction: payment.direction,
@@ -472,6 +482,7 @@ const ATTEMPT_COLUMNS = {
 	providerReference: payment.providerReference,
 	occurredAt: payment.occurredAt,
 	coin: payment.coin,
+	coinNetwork: payment.coinNetwork,
 	coinAmount: payment.coinAmount,
 	disputeOpen:
 		sql<boolean>`${dispute.paymentId} is not null and ${dispute.outcome} is null`.mapWith(Boolean)
@@ -755,7 +766,7 @@ function completedGift(db: Db): SQL {
  * agreeing with that function by hand, and `listDonations() — the status filter` in
  * ./queries.db.spec.ts holds the two together over every state.
  */
-function giftStatus(db: Db): SQL<DonationStatus> {
+export function giftStatus(db: Db): SQL<DonationStatus> {
 	const succeeded = (direction: Payment['direction']) =>
 		and(eq(payment.direction, direction), eq(payment.status, 'succeeded'));
 	const collected = sql`coalesce(sum(case when ${succeeded('inbound')} then ${payment.amountMinor} end), 0)`;

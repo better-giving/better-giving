@@ -91,6 +91,10 @@ const COMPONENT_SHEETS = [
 	'chip-list-css',
 	'description-list-css',
 	'file-dropzone-css',
+	'image-cropper-css',
+	'form-section-css',
+	'notice-card-css',
+	'spam-check-css',
 	'toast-css',
 	'sortable-list-css',
 	'locked-section-css',
@@ -125,13 +129,14 @@ describe('the registry component sheets', () => {
 	it('draw every ds- class a component or a screen spells', () => {
 		const drawn = classesDrawnIn(COMPONENT_SHEETS.map((item) => `src/registry/styles/${item}.css`));
 		const components = globSync('src/components/*/*.jsx');
-		// the screens that spell one by hand, beside the components that draw it: /admin's and the
-		// gallery's previews. the donor chain's supporter screens also link some of these sheets
+		// the screens that spell one by hand, beside the components that draw it: /admin's, the
+		// supporter dashboard's and the gallery's previews. the donor chain's supporter screens also link some of these sheets
 		// (../app/src/lib/supporter/area/links.ts, ../app/src/lib/supporter/public/fundraiser-page.tsx),
 		// and this case does not sweep the names they spell.
 		const screens = [
 			...globSync('../app/src/routes/_app.admin*.tsx'),
 			...globSync('../app/src/lib/admin/**/*.tsx'),
+			...globSync('../app/src/lib/supporter/dashboard/*.tsx'),
 			...globSync('../gallery/src/previews/*.tsx')
 		].filter((file) => !file.includes('.spec.'));
 		// a custom property the sheets read (`--ds-split`, `--ds-bar`) is not a class and is no match.

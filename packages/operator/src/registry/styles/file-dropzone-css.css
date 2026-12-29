@@ -331,10 +331,6 @@ a.ds-dropzone-held-name::after {
 .ds-dropzone-dimensions {
   color: var(--gray-11);
 }
-.ds-dropzone-limit {
-  --ds-font-weight-medium: 500;
-  font-weight: var(--ds-font-weight-medium);
-}
 /* less padding, so the plain box keeps its height with the facts in it */
 .ds-dropzone:has(> .ds-dropzone-facts) {
   padding-block: calc(var(--ds-spacing) * 3);

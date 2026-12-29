@@ -1,0 +1,385 @@
+/* a signed-in supporter's own screens (./*.tsx), in the shell /admin is drawn in. the parts are the
+   registry's and the operator's; what is here places them. read into the `layout` layer by
+   ../../../app.css. */
+
+/* how much of a table's end is faded while there is more to scroll to. */
+@property --adm-more {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@layer layout {
+	/* ── Edit profile ── */
+
+	.adm-ownprofile {
+		display: grid;
+		gap: var(--admin-space-7);
+		max-inline-size: 34rem; /* raw-length-ok: one short name needs no more. */
+	}
+
+	.adm-ownprofile__lead {
+		font-size: var(--admin-subhead-size);
+		color: var(--admin-ink-muted);
+	}
+
+	/* a fact in a form: a field's label over plain text. */
+	.adm-ownfact > dd {
+		margin: 0;
+		font-size: var(--admin-body-size);
+		overflow-wrap: anywhere;
+	}
+
+	/* ── Edit campaign and Create campaign ── */
+
+	.adm-ownedit {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-7);
+		max-inline-size: 42rem; /* raw-length-ok: the width a form stands at alone (form-section-css). */
+	}
+
+	/* an amount and a photo take what they need of it. */
+	.adm-ownedit .ds-field:has(> .ds-field-input-container) {
+		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
+	}
+
+	.adm-ownedit .ds-field:has(> :is(.ds-dropzone, .ds-dropzone-preview)) {
+		max-inline-size: var(--admin-measure-panel);
+	}
+
+	.adm-ownaddress {
+		font-size: var(--admin-hint-size);
+		overflow-wrap: anywhere;
+	}
+
+	/* a date reads as one word. */
+	.adm-owndate {
+		white-space: nowrap;
+	}
+
+	/* notice-card-css's glyph. */
+	.adm-ownedit .ds-notice-card-icon > svg {
+		inline-size: var(--admin-space-7);
+		block-size: var(--admin-space-7);
+	}
+
+	/* a notice of more than one thing gives each its own paragraph. */
+	.adm-ownedit .ds-notice-card-body > p + p {
+		margin-block-start: var(--admin-space-2);
+	}
+
+	/* the last press on its page, clear of Save. */
+	.adm-ownend {
+		justify-self: start;
+		margin-block-start: calc(var(--admin-space-12) - var(--admin-space-7));
+	}
+
+	/* ── a form's last row ── */
+
+	/* the lines over the presses, and the presses: form-section-css's 40px under the fields, whichever
+	   comes first. */
+	.adm-ownsave {
+		display: grid;
+		gap: var(--admin-space-5);
+		margin-block-start: var(--admin-space-6);
+	}
+
+	.adm-ownsave > [role='status']:empty {
+		position: absolute;
+	}
+
+	.adm-ownsave__note {
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+		text-wrap: pretty;
+	}
+
+	.adm-ownsave__refused {
+		justify-self: end;
+	}
+
+	/* three presses do not share a phone's row: they stand one over the other, the main one on top,
+	   and Tab and a screen reader take that order where the browser has `reading-flow`. */
+	@media (width < 40rem) {
+		.adm-ownsave__refused {
+			justify-self: start;
+		}
+
+		.adm-ownsave__three {
+			flex-direction: column-reverse;
+			align-items: stretch;
+			gap: var(--admin-space-4);
+			reading-flow: flex-visual;
+		}
+	}
+
+	/* ── the dialogs ── */
+
+	.adm-ownquote {
+		display: grid;
+		margin-block-start: var(--admin-space-6);
+		padding: var(--admin-space-5) var(--admin-space-6);
+		border-radius: var(--admin-radius);
+		background: var(--panel);
+		font-size: var(--admin-body-size);
+	}
+
+	.adm-owntext {
+		margin-block-start: var(--admin-space-6);
+		font-size: var(--admin-body-size);
+	}
+
+	/* why the act did not land, on the row over the presses. */
+	.adm-ownanswer > .ds-block-note {
+		flex: 1 0 100%;
+		text-align: end;
+	}
+
+	/* a dialog's two presses stand as close on one row as stacked, and on a phone the one that acts is on
+	   top, under its refusal. */
+	.adm-owndialog .ds-dialog-actions {
+		gap: var(--admin-space-4);
+	}
+
+	@media (width < 40rem) {
+		.adm-ownanswer > .ds-block-note {
+			text-align: start;
+		}
+
+		.adm-owndialog .ds-dialog-actions {
+			reading-flow: flex-visual;
+		}
+
+		.adm-owndialog .ds-dialog-actions > .ds-btn-secondary {
+			order: 1;
+		}
+	}
+
+	/* ── My campaigns ── */
+
+	/* the presses belong to the list under them. */
+	.adm-ownlist {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-5);
+	}
+
+	.adm-ownlist .adm-tableframe {
+		container-type: inline-size;
+	}
+
+	.adm-owncampaign {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-space-5);
+	}
+
+	.adm-owncampaign > .ds-avatar {
+		flex: none;
+	}
+
+	.adm-ownwhy {
+		display: block;
+		margin-block-start: var(--admin-space-2);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownactions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--admin-space-8);
+	}
+
+	/* ── My gifts ── */
+
+	.adm-ownlist--gifts tbody :is(th, td) {
+		vertical-align: baseline;
+	}
+
+	.adm-owngift__supports {
+		white-space: normal;
+		max-inline-size: min(
+			17.5rem,
+			max(9rem, 100cqi - 13.5rem)
+		); /* raw-length-ok: leaves room for the widest status badge on a 375px phone. */
+	}
+
+	.adm-owngift__sub {
+		display: block;
+		margin-block-start: var(--admin-space-1);
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-owngift__receipt {
+		display: grid;
+		justify-items: end;
+		gap: var(--admin-space-2);
+		max-inline-size: 12rem; /* raw-length-ok: keeps wrapped status lines inside the pinned end column. */
+		white-space: normal;
+		text-align: end;
+	}
+
+	.adm-owngift__sent {
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-owngift__sent:focus {
+		outline: none;
+	}
+
+	.adm-owngift__err {
+		display: grid;
+		gap: var(--admin-space-1);
+		text-align: end;
+	}
+
+	.adm-owngift__sending {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	/* ── Recurring gifts ── */
+
+	.adm-ownlist--recurring tbody :is(th, td) {
+		vertical-align: baseline;
+	}
+
+	.adm-ownrecurring__supports {
+		white-space: normal;
+		max-inline-size: min(
+			16rem,
+			max(9rem, 100cqi - 13.5rem)
+		); /* raw-length-ok: leaves room for Payments failed on 375 and failed-payments line on 1440. */
+	}
+
+	.adm-ownrecurring__quiet {
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring__failed {
+		white-space: normal;
+		max-inline-size: min(
+			20rem,
+			100cqi -
+			8rem
+		); /* raw-length-ok: wraps the failed-payments line in narrow tables without squeezing columns. */
+	}
+
+	@container (width >= 67rem) {
+		.adm-ownrecurring__failed {
+			max-inline-size: none;
+		}
+	}
+
+	.adm-ownrecurring__failed > p {
+		margin: 0;
+	}
+
+	.adm-ownrecurring__failed > .adm-ownrecurring__quiet {
+		margin-block-start: var(--admin-space-1);
+	}
+
+	.adm-ownrecurring__badge:focus {
+		outline: none;
+	}
+
+	.adm-ownrecurring-dialog__lines {
+		display: grid;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-4);
+		font-size: var(--admin-body-size);
+	}
+
+	.adm-ownrecurring-dialog__lines p {
+		margin: 0;
+	}
+
+	.adm-ownrecurring-dialog__rest {
+		display: grid;
+		gap: var(--admin-space-2);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring-dialog__answer {
+		display: grid;
+		gap: var(--admin-space-4);
+		margin-block-start: var(--admin-space-6);
+	}
+
+	.adm-ownrecurring-dialog__beside {
+		display: grid;
+		gap: var(--admin-space-1);
+		text-align: end;
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-ownrecurring-dialog__beside p {
+		margin: 0;
+	}
+
+	@media (width < 40rem) {
+		.adm-ownrecurring-dialog__beside {
+			text-align: start;
+		}
+	}
+
+	/* a long campaign name wraps so Status, End date, and Raised stay in view at every width. */
+	.adm-owncampaign > :last-child {
+		white-space: normal;
+		max-inline-size: min(26rem, 100cqi - 8rem); /* raw-length-ok: 8rem holds the widest status. */
+	}
+
+	@media (width < 48rem) {
+		/* the photo leaves the pinned column to the name, and a row's facts stand on its first line. */
+		.adm-owncampaign > .ds-avatar {
+			display: none;
+		}
+
+		.adm-ownlist tbody :is(th, td) {
+			vertical-align: baseline;
+		}
+	}
+
+	/* the end of a list wider than a phone fades while there is more to scroll to, as tabs-css fades a
+	   row of tabs. a browser without scroll timelines draws none. */
+	@media (width < 48rem) and (forced-colors: none) {
+		@supports (animation-timeline: scroll()) {
+			.adm-ownlist .adm-tableframe {
+				--_away: to right;
+				mask-image: linear-gradient(
+					var(--_away),
+					black calc(100% - var(--adm-more)) /* raw-colour-ok: a mask reads its alpha alone. */,
+					transparent
+				);
+				animation: adm-ownlist-more linear both;
+				animation-timeline: scroll(self inline);
+			}
+
+			.adm-ownlist .adm-tableframe:dir(rtl) {
+				--_away: to left;
+			}
+
+			/* a mask would cut off the ring, which stands outside the frame. */
+			.adm-ownlist .adm-tableframe:focus-visible {
+				mask-image: none;
+			}
+		}
+	}
+
+	@keyframes adm-ownlist-more {
+		0%,
+		90% {
+			--adm-more: 1.75rem; /* raw-length-ok: under half a cell, so the last word stays legible. */
+		}
+
+		100% {
+			--adm-more: 0px;
+		}
+	}
+}

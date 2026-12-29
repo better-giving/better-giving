@@ -61,7 +61,8 @@ const SUPPORTER_LIMITERS = [
 	'SUPPORTER_START_RATE_LIMITER',
 	'SUPPORTER_RESEND_RATE_LIMITER',
 	'SUPPORTER_RESEND_CALLER_RATE_LIMITER',
-	'SUPPORTER_PHOTO_RATE_LIMITER'
+	'SUPPORTER_PHOTO_RATE_LIMITER',
+	'SUPPORTER_RECEIPT_RATE_LIMITER'
 ] as const satisfies readonly RateLimiterName[];
 
 const HOUR = 3600;
@@ -84,7 +85,8 @@ describe('the rate limiters the server builds', () => {
 		['SUPPORTER_SIGN_IN_CALLER_RATE_LIMITER', 20, HOUR],
 		['SUPPORTER_START_RATE_LIMITER', 5, HOUR],
 		['SUPPORTER_RESEND_RATE_LIMITER', 3, HOUR],
-		['SUPPORTER_PHOTO_RATE_LIMITER', 10, DAY]
+		['SUPPORTER_PHOTO_RATE_LIMITER', 10, DAY],
+		['SUPPORTER_RECEIPT_RATE_LIMITER', 10, HOUR]
 	] as const)('sizes %s at %i per %i seconds', (name, limit, period) => {
 		expect(size(name)).toEqual({ limit, period });
 	});

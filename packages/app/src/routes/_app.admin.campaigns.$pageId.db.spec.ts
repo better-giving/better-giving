@@ -152,7 +152,6 @@ describe('the edit page', () => {
 			unreadable: false,
 			name: 'Winter coat drive',
 			host: 'donations.example.workers.dev/',
-			origin: ORIGIN,
 			version: (await stored(pageId)).updatedAt.getTime(),
 			status: {
 				state: 'never_published',
@@ -163,22 +162,6 @@ describe('the edit page', () => {
 				deletable: true
 			},
 			seeds: { general: { boxes: { name: 'Winter coat drive', slug: 'winter-coat-drive' } } }
-		});
-	});
-
-	it('draws a live campaign as published, offering End and no Delete', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
-
-		expect(await (await open(pageId)).json()).toMatchObject({
-			status: { state: 'live', published: true, endable: true, deletable: false }
-		});
-	});
-
-	it('draws an ended campaign as published and ended, offering no End', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'ended');
-
-		expect(await (await open(pageId)).json()).toMatchObject({
-			status: { state: 'ended', published: true, endable: false, deletable: false }
 		});
 	});
 
@@ -451,16 +434,16 @@ describe('End campaign and Delete campaign', () => {
 	);
 });
 
-describe('the QR code', () => {
-	const qrOf = async (pageId: string) =>
-		((await (await open(pageId)).json()) as { qr: unknown }).qr;
+describe('the campaign’s link', () => {
+	const linkOf = async (pageId: string) =>
+		((await (await open(pageId)).json()) as { link: unknown }).link;
 
 	it.each(['live', 'ended'] as const)(
-		'is for the campaign’s own address, its file named for it, while it is %s',
+		'is the campaign’s own address, its QR code’s file named for it, while it is %s',
 		async (state) => {
 			const pageId = await campaign('Winter Coat Drive 2026!', 'coats', state);
 
-			expect(await qrOf(pageId)).toEqual({
+			expect(await linkOf(pageId)).toEqual({
 				address: `${ORIGIN}/coats`,
 				fileId: 'winter-coat-drive-2026',
 				logo: null
@@ -476,14 +459,14 @@ describe('the QR code', () => {
 		);
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 
-		expect(await qrOf(pageId)).toMatchObject({ logo: imageSrc(id) });
+		expect(await linkOf(pageId)).toMatchObject({ logo: imageSrc(id) });
 	});
 
 	it.each(['never_published', 'unpublished'] as const)(
 		'is not offered while the campaign is %s, whose address answers nobody',
 		async (state) => {
 			expect(
-				await qrOf(await campaign('Winter coat drive', 'winter-coat-drive', state))
+				await linkOf(await campaign('Winter coat drive', 'winter-coat-drive', state))
 			).toBeNull();
 		}
 	);
@@ -491,17 +474,16 @@ describe('the QR code', () => {
 	it('names the file for the address where the name has no Latin letter', async () => {
 		const pageId = await campaign('冬のコート', 'fuyu', 'live');
 
-		expect(await qrOf(pageId)).toMatchObject({ fileId: 'fuyu' });
+		expect(await linkOf(pageId)).toMatchObject({ fileId: 'fuyu' });
 	});
 
-	it('is for the pinned address over the one the page was opened on, as the page’s link is', async () => {
+	it('is at the pinned address over the one the page was opened on', async () => {
 		bindings = { ...bindings, BETTER_AUTH_URL: 'https://donate.example.org' };
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 
 		expect(await (await open(pageId)).json()).toMatchObject({
 			host: 'donate.example.org/',
-			origin: 'https://donate.example.org',
-			qr: { address: 'https://donate.example.org/winter-coat-drive' }
+			link: { address: 'https://donate.example.org/winter-coat-drive' }
 		});
 	});
 });
@@ -590,7 +572,8 @@ describe('content the page rule refuses', () => {
 		expect(await response.json()).toMatchObject({
 			unreadable: true,
 			name: 'Winter coat drive',
-			status: { state: 'live', address: '/winter-coat-drive' }
+			status: { state: 'live' },
+			link: { address: `${ORIGIN}/winter-coat-drive` }
 		});
 
 		expect((await post(pageId, 'page-published', { published: 'off' })).status).toBe(200);

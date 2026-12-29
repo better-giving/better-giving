@@ -1,0 +1,60 @@
+import { href } from 'react-router';
+import { CAMPAIGNS_TITLE } from '$lib/supporter/area/copy';
+import { MyCampaigns } from '$lib/supporter/dashboard/campaigns';
+import { supporterFundraisersEnabled } from '$lib/server/org/queries';
+import { signedInSupporter, visitorsCanOpen } from '$lib/server/supporters/area';
+import { listOwnFundraisers } from '$lib/server/supporters/pages';
+import { database, platform } from '../context';
+import type { Route } from './+types/_supporter.fundraise.pages._index';
+
+// My campaigns: the signed-in supporter's own pages ($lib/server/supporters/pages.ts reads only
+// theirs), which the screen puts in its own order. Create campaign is offered while the
+// organisation takes new pages. a caller with no supporter session goes to the sign-in; a staff
+// session is not one ($lib/server/supporters/session.ts).
+
+export async function loader({ context, request }: Route.LoaderArgs) {
+	const db = context.get(database);
+	const { env } = context.get(platform);
+	const signedIn = await signedInSupporter(db, request);
+	const [open, pages] = await Promise.all([
+		supporterFundraisersEnabled(db),
+		listOwnFundraisers(db, signedIn.supporterId)
+	]);
+	// one live page is asked first: that keeps the processors' answers
+	// ($lib/server/forms/rail-cache.ts) for the rest, asked together below, which would otherwise
+	// each ask the processors again.
+	const live = pages.find((page) => page.status === 'live' && !page.hidden);
+	if (live) await visitorsCanOpen(db, env, request, live);
+	return {
+		startHref: open ? href('/fundraise/pages/new') : null,
+		pages: await Promise.all(
+			pages.map(async (page) => ({
+				id: page.id,
+				title: page.title,
+				photoId: page.photoId,
+				status: page.status,
+				hidden: page.hidden,
+				address: href('/f/:slug', { slug: page.slug }),
+				opens: await visitorsCanOpen(db, env, request, page),
+				endedAt: page.endedAt?.toISOString() ?? null,
+				editHref: page.status === 'ended' ? null : href('/fundraise/pages/:id', { id: page.id }),
+				raisedMinor: page.raisedMinor,
+				goalMinor: page.goalMinor,
+				currency: page.currency
+			}))
+		)
+	};
+}
+
+/** one supporter's own pages, read under their session: no copy is kept. */
+export function headers() {
+	return { 'cache-control': 'no-store' };
+}
+
+export function meta(): Route.MetaDescriptors {
+	return [{ title: CAMPAIGNS_TITLE }];
+}
+
+export default function CampaignsRoute({ loaderData }: Route.ComponentProps) {
+	return <MyCampaigns {...loaderData} />;
+}

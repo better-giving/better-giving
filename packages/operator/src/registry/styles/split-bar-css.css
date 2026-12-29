@@ -78,10 +78,9 @@
   block-size: calc(var(--ds-spacing) * 2);
   border-radius: calc(infinity * 1px);
 }
-/* under its name, in line with the name's text: the swatch and its gap */
+/* under its name, from the swatch's edge */
 .ds-split-bar-figure {
   margin: 0;
-  padding-inline-start: calc(var(--ds-spacing) * 3.5);
   font-size: var(--ds-text-sm);
   line-height: var(--ds-text-sm-lh);
   font-weight: var(--ds-font-weight-medium);

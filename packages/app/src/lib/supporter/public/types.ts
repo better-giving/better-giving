@@ -1,6 +1,7 @@
 import type { DonorMessages } from '../../donate/messages';
 import type { PageLogo, PageLook } from '../../donate/page-view';
 import type { OrgInfo, PageMoney, PageSharing } from '../../donate/sections/types';
+import type { SiteNavAccount } from '../../donate/site-nav';
 
 // what the public pages at /f/<slug> are handed: plain values the route maps from
 // `readPublicFundraiser` in $lib/server/supporters/view.ts and from the organisation's own reads.
@@ -9,8 +10,8 @@ import type { OrgInfo, PageMoney, PageSharing } from '../../donate/sections/type
 /** the organisation a supporter raises for, as the pages name it. */
 export type FundraiserOrg = {
 	/**
-	 * the organisation's legal name; null where none is set, which draws no line naming who the gift
-	 * goes to rather than a name that is not the organisation's.
+	 * the organisation's legal name; null where none is set, which draws no line under the donation
+	 * box rather than a name that is not the organisation's.
 	 */
 	readonly name: string | null;
 	/** the EIN as printed, `12-3456789`; null draws no EIN. */
@@ -34,6 +35,8 @@ export type LiveFundraiserView = FundraiserTotals & {
 	readonly story: string;
 	/** the supporter's name as they gave it. */
 	readonly name: string;
+	/** the supporter's own photo, an image id; null draws their initials. */
+	readonly namePhotoId: string | null;
 	/** when it went live, ISO 8601; null in staff's preview of a page not yet published. */
 	readonly startedAt: string | null;
 	readonly photoId: string | null;
@@ -60,6 +63,7 @@ export type FundraiserPageProps = {
 	readonly fundraiserEntry: boolean;
 	/** the caller's placement of the page root. */
 	readonly className?: string;
+	readonly account?: SiteNavAccount | null | undefined;
 };
 
 /** what staff's preview says of the page's standing, which a visitor's page never draws. */
@@ -83,4 +87,5 @@ export type FundraiserEndedPageProps = {
 	readonly money: PageMoney;
 	/** the ways to reach the organisation, the footer's line. */
 	readonly contact: FundraiserPageProps['contact'];
+	readonly account?: SiteNavAccount | null | undefined;
 };

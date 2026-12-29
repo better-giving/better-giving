@@ -1,9 +1,8 @@
 // the batch after a cursor, read from a resource route that answers `{ kind, …, next }` under
-// its own status, as ../routes/fundraise.pages.$id.gifts.ts and
-// ../routes/_app.admin.campaigns.supporter-pages.more.ts do. a plain `fetch` rather than a fetcher, for
-// ./donate/show-more.ts's reason: a fetcher's load that fails to reach the server is drawn by the
-// screen's error boundary in place of the whole screen, and react router re-runs a fetcher's load
-// after every action, asking again for a batch the screen already holds.
+// its own status, as ../routes/_app.admin.campaigns.supporter-pages.more.ts does. a plain `fetch`
+// rather than a fetcher, for ./donate/show-more.ts's reason: a fetcher's load that fails to reach the
+// server is drawn by the screen's error boundary in place of the whole screen, and react router
+// re-runs a fetcher's load after every action, asking again for a batch the screen already holds.
 //
 // a read whose session has ended is redirected by the route's gate to sign-in, and `fetch` follows
 // that on its own. the screen is reloaded rather than sent to the redirect's address: the staff

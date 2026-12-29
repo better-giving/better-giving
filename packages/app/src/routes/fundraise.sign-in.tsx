@@ -1,5 +1,6 @@
-import { data, href } from 'react-router';
+import { data, href, redirectDocument } from 'react-router';
 import { defineForm } from '$lib/forms/definition';
+import { SIGN_IN_TITLE } from '$lib/supporter/area/copy';
 import { INTENTS, SIGN_IN_FORM } from '$lib/supporter/area/forms';
 import { supporterAreaLinks } from '$lib/supporter/area/links';
 import { SignIn, type SignInState } from '$lib/supporter/area/sign-in';
@@ -12,8 +13,9 @@ import {
 	SUPPORTER_SIGN_IN_FLASH,
 	takeFlash
 } from '$lib/server/flash';
-import { linkMailer, readSupporterOrg } from '$lib/server/supporters/area';
+import { landingPath, linkMailer, readSupporterOrg } from '$lib/server/supporters/area';
 import { linkLimiters, requestSignInLink } from '$lib/server/supporters/links';
+import { readSupporterSession } from '$lib/server/supporters/session';
 import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.sign-in';
 
@@ -42,8 +44,16 @@ function stateOf(marker: string): SignInState {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
+	const db = context.get(database);
+	const signedIn = await readSupporterSession(db, request, new Date());
+	if (signedIn !== null) {
+		throw redirectDocument(await landingPath(db, signedIn.supporterId), {
+			status: 303,
+			headers: { 'cache-control': 'no-store' }
+		});
+	}
 	const [org, landed] = await Promise.all([
-		readSupporterOrg(context.get(database)),
+		readSupporterOrg(db),
 		takeFlash(request, SUPPORTER_SIGN_IN_FLASH)
 	]);
 	const state: SignInState = landed === null ? { kind: 'ask' } : stateOf(landed.marker);
@@ -88,7 +98,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export function meta(): Route.MetaDescriptors {
-	return [{ title: 'Manage your campaigns' }];
+	return [{ title: SIGN_IN_TITLE }];
 }
 
 export function links(): Route.LinkDescriptors {

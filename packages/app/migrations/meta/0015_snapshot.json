@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8951ae84-dfba-4670-8d1b-7f26276f2c58",
+  "id": "d64af38c-ce20-4c0f-b82b-98bd54782c66",
   "prevId": "ca2dbb32-2f93-4f29-b807-84938f99c869",
   "tables": {
     "account": {
@@ -915,13 +915,6 @@
         },
         "benefit_description": {
           "name": "benefit_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_name": {
-          "name": "donor_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -3129,13 +3122,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "donor_name": {
-          "name": "donor_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -4229,6 +4215,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "photo_id": {
+          "name": "photo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -4238,9 +4231,30 @@
             "email"
           ],
           "isUnique": true
+        },
+        "supporter_photo_id_idx": {
+          "name": "supporter_photo_id_idx",
+          "columns": [
+            "photo_id"
+          ],
+          "isUnique": false
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "supporter_photo_id_image_id_fk": {
+          "name": "supporter_photo_id_image_id_fk",
+          "tableFrom": "supporter",
+          "tableTo": "image",
+          "columnsFrom": [
+            "photo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {

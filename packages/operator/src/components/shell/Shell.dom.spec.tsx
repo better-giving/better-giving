@@ -73,6 +73,13 @@ describe('the shell’s rows', () => {
 		]);
 	});
 
+	it('mark a row aria-current="true" for a page under its own, and the bar then names the organization', () => {
+		const root = render(Shell, props({ current: { label: 'Donations', nested: true } }));
+
+		expect(row(sidebar(root), 'Donations')?.getAttribute('aria-current')).toBe('true');
+		expect(root.querySelector('.ds-shell-bar-title')?.textContent).toBe('Greenfield Food Bank');
+	});
+
 	it('mark nothing for an address under no row', () => {
 		const root = render(Shell, props());
 
@@ -667,6 +674,47 @@ describe('the shell around the page', () => {
 				)
 			).toEqual(['ds-shell-mark', 'Close menu']);
 		});
+	});
+});
+
+describe('the head’s logo and name', () => {
+	it('are text, or a link where the surface names a home', () => {
+		const text = render(Shell, props());
+		expect(sidebar(text).querySelector('.ds-shell-mark a')).toBeNull();
+
+		const linked = render(Shell, props({ homeHref: '/fundraise/pages' }));
+		const home = sidebar(linked).querySelector('.ds-shell-mark a');
+		expect([home?.textContent, home?.getAttribute('href')]).toEqual([
+			'Greenfield Food Bank',
+			'/fundraise/pages'
+		]);
+	});
+});
+
+describe('a visitor’s account', () => {
+	const visitor = {
+		photo: '/image/maya',
+		runs: [[{ label: 'View public site', mark: 'globe', href: '/' }]]
+	} as const;
+	const header = (root: HTMLElement) =>
+		[...sidebar(root).querySelectorAll('.ds-menu-header span')].map((line) => line.textContent);
+
+	it('draws their photo and name with no organization, over their own rows', () => {
+		const root = render(Shell, props({ visitor }));
+
+		const account = button(sidebar(root), '.ds-shell-account-btn');
+		expect(account.querySelector('img')?.getAttribute('src')).toBe('/image/maya');
+		expect(account.querySelector('.ds-shell-account-text')?.textContent).toBe('Amara Lindqvist');
+		const rows = [...sidebar(root).querySelectorAll('[role="menuitem"]')];
+		expect(rows.map((item) => item.textContent)).toEqual(['View public site']);
+	});
+
+	it('names them in the menu only where the rail hides the name beside it', () => {
+		expect(header(render(Shell, props({ visitor })))).toEqual(['amara@greenfieldfoodbank.org']);
+		expect(header(render(Shell, props({ visitor, initialCollapsed: true })))).toEqual([
+			'Amara Lindqvist',
+			'amara@greenfieldfoodbank.org'
+		]);
 	});
 });
 

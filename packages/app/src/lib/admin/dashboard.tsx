@@ -4,6 +4,7 @@ import { Mark } from '@better-giving/operator/components/status/Mark';
 import { type CSSProperties, type ReactNode, useId, useState } from 'react';
 import { href, Link } from 'react-router';
 import { formatMinor } from '$lib/donations/money';
+import { initialsOf } from '$lib/initials';
 import { ScreenHeading } from './crumbs';
 import { LinkBox } from './link-box';
 import { MonthBars, shareOf } from './month-bars';
@@ -289,7 +290,7 @@ function ByFormCard({ data }: { data: DashboardData }) {
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-by-form">
 			<div className="adm-dash__head">
-				<h2 id="dashboard-by-form" className="adm-dash__title">
+				<h2 id="dashboard-by-form" className="adm-dash__title adm-dash__title--list">
 					By form
 				</h2>
 				<span className="adm-dash__aside">
@@ -340,14 +341,6 @@ function ByFormCard({ data }: { data: DashboardData }) {
 
 // ---------- recent gifts ----------------------------------------------------------------------
 
-/** the first letter of the first and the last word of a name, as the avatar draws them. */
-export function initialsOf(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const first = words[0]?.[0] ?? '';
-	const last = words.length > 1 ? (words[words.length - 1]?.[0] ?? '') : '';
-	return `${first}${last}`.toUpperCase();
-}
-
 /**
  * the copy press for the donation page's address. where the clipboard refuses, the caller shows
  * `LinkBox`: the press never draws it, since a press in a header row has no room to grow into and
@@ -387,7 +380,7 @@ function RecentGifts({ data }: { data: DashboardData }) {
 	return (
 		<section className="ds-card adm-dash__card" aria-labelledby="dashboard-recent">
 			<div className="adm-dash__head">
-				<h2 id="dashboard-recent" className="adm-dash__title">
+				<h2 id="dashboard-recent" className="adm-dash__title adm-dash__title--list">
 					Recent gifts
 				</h2>
 				<span className="adm-dash__aside">

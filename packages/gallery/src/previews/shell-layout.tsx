@@ -35,7 +35,7 @@ import {
  * among them, each through `PanelRoute` in packages/operator/src/components/shell/PanelRoute.jsx.
  * the gallery's `ds-shell-main` caps nothing, so left on the page the boxes run the window less its
  * gutter, the steps between them read against a width no screen in this system is ever read at,
- * and the specimen answers a question nobody asked. the box is the panel alone and not the route around
+ * and the specimen answers a question nobody asked. it is the panel alone and not the route around
  * it: `.adm-panelroute` is a screen tall, and a page of specimens cannot spend a viewport on each.
  *
  * `Groups` and `Grouped` are drawn together because the pair is one decision: the step inside a

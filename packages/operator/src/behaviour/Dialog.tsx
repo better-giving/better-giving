@@ -85,6 +85,9 @@ type ModalProps<
 const CONTROL =
 	'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]';
 
+/** a control in the card whose own popup is open: a press on the ground puts that away and no more. */
+const OPEN_POPUP = '[aria-haspopup][aria-expanded="true"]';
+
 /** what the card's own act was refused with, and never a card's drawn inside it. */
 const OWN_REFUSAL = ':scope > .adm-dialog__surface > .adm-dialog__answer > .adm-dialog__said';
 
@@ -158,7 +161,7 @@ export function Modal<
 		// listened for from here on and not before, which is the whole of the rule: a press that went
 		// down before the card was lifted is never recorded.
 		const pressDown = (event: PointerEvent) => {
-			groundPress.current = onGround(node, event);
+			groundPress.current = onGround(node, event) && node.querySelector(OPEN_POPUP) === null;
 		};
 		node.addEventListener('pointerdown', pressDown);
 		// a busy card holds Escape at the key as well as at `cancel`: a browser may skip the `cancel`

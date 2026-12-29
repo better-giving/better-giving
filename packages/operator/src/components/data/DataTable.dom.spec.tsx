@@ -1355,4 +1355,20 @@ describe('Load more', () => {
 
 		expect(document.activeElement).toBe(frame);
 	});
+
+	it('shows a two-part alert right above Load more when loading more fails', () => {
+		const { root } = mount(
+			DataTable,
+			table({
+				more: { state: 'failed', onLoad: () => {} },
+				moreFailed: { wrong: 'Couldn’t load more gifts.', fix: 'Try again.' }
+			})
+		);
+		const alert = root.querySelector('.adm-table__more-err[role="alert"]');
+		expect([...(alert?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+			'Couldn’t load more gifts.',
+			'Try again.'
+		]);
+		expect(press(root)?.textContent).toBe('Load more');
+	});
 });

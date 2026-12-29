@@ -75,7 +75,7 @@
    in `variables` makes it instant */
 .ds-bottom-sheet {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-lg: calc(1.125 * var(--ds-rem, 1rem));
+  --ds-text-xl: calc(1.25 * var(--ds-rem, 1rem));
   --ds-leading-tight: 1.25;
   --ds-font-weight-semibold: 600;
   box-sizing: border-box;
@@ -145,14 +145,14 @@
   justify-content: space-between;
   gap: calc(var(--ds-spacing) * 3);
   padding-block: calc(var(--ds-spacing) * 2) calc(var(--ds-spacing) * 3);
-  font-size: var(--ds-text-lg);
+  font-size: var(--ds-text-xl);
   line-height: var(--ds-leading-tight);
 }
 .ds-bottom-sheet-title {
   min-inline-size: 0;
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--ds-text-lg);
+  font-size: var(--ds-text-xl);
   line-height: var(--ds-leading-tight);
   font-weight: var(--ds-font-weight-semibold);
   overflow-wrap: break-word;
