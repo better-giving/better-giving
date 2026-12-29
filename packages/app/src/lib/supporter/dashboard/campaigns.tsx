@@ -3,15 +3,9 @@ import { PageHeading } from '@better-giving/operator/components/shell/PageHeadin
 import { PageState } from '@better-giving/operator/components/shell/PageState';
 import { RouterLink } from '$lib/admin/router-link';
 import { initialsOf } from '$lib/initials';
+import { dayWords } from '$lib/page/end-date';
 import { imageSrc } from '$lib/page/image-src';
-import {
-	CAMPAIGNS_TITLE,
-	CREATE_CAMPAIGN,
-	longDay,
-	money,
-	pageState,
-	statusBadge
-} from '../area/copy';
+import { CAMPAIGNS_TITLE, CREATE_CAMPAIGN, money, pageState, statusBadge } from '../area/copy';
 
 // My campaigns: the signed-in supporter's own campaigns in the operator's table. what waits on the
 // supporter comes first, a draft or a page staff have hidden, then what is live, then what ended. an
@@ -39,8 +33,8 @@ export type CampaignSummary = {
 	 * $lib/server/supporters/area.ts).
 	 */
 	readonly opens: boolean;
-	/** when the page ended, ISO 8601; null while it has not. */
-	readonly endedAt: string | null;
+	/** the planned or actual end date (`YYYY-MM-DD`); null while open with no planned end date. */
+	readonly endDay: string | null;
 	/** the page's edit screen; null once it has ended. */
 	readonly editHref: string | null;
 };
@@ -76,7 +70,7 @@ export function MyCampaigns({ pages, startHref }: MyCampaignsProps) {
 			</>
 		);
 	}
-	const dated = pages.some((page) => page.endedAt !== null);
+	const dated = pages.some((page) => page.endDay !== null);
 	return (
 		<div className="adm-ownlist">
 			<PageHeading title={CAMPAIGNS_TITLE} primary={start} />
@@ -108,7 +102,7 @@ function inOrder(pages: readonly CampaignSummary[]): CampaignSummary[] {
 }
 
 function cellsOf(page: CampaignSummary) {
-	const { title, photoId, opens, address, editHref, endedAt, currency } = page;
+	const { title, photoId, opens, address, editHref, endDay, currency } = page;
 	const state = pageState(page.status, page.hidden);
 	const badge = statusBadge(state);
 	return {
@@ -139,7 +133,7 @@ function cellsOf(page: CampaignSummary) {
 				)}
 			</>
 		),
-		ended: endedAt === null ? null : <time dateTime={endedAt}>{longDay(endedAt)}</time>,
+		ended: endDay === null ? null : <time dateTime={endDay}>{dayWords(endDay)}</time>,
 		raised:
 			page.status === 'pending'
 				? null

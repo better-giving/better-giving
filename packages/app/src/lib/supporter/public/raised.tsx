@@ -18,11 +18,15 @@ export function percentOfGoal({ raisedMinor, goalMinor }: FundraiserTotals): num
 export function FundraiserRaised({
 	totals,
 	goalReached,
-	money
+	money,
+	countdown = null,
+	ended = false
 }: {
 	readonly totals: FundraiserTotals;
 	readonly goalReached: boolean;
 	readonly money: PageMoney;
+	readonly countdown?: string | null | undefined;
+	readonly ended?: boolean | undefined;
 }) {
 	const percent = percentOfGoal(totals);
 	const shown = Math.min(100, percent);
@@ -58,10 +62,15 @@ export function FundraiserRaised({
 					{percent}%
 				</span>
 			</div>
-			<p className="fundraiser-raised-note">
-				{none ? copy.NO_GIFTS_YET : copy.giftCount(totals.gifts, money.locale)}
-			</p>
-			{goalReached ? <p className="fundraiser-raised-note">{copy.STILL_OPEN}</p> : null}
+			<div className="fundraiser-raised-meta">
+				<p className="fundraiser-raised-note">
+					{none && !ended ? copy.NO_GIFTS_YET : copy.giftCount(totals.gifts, money.locale)}
+				</p>
+				{!ended && countdown !== null ? (
+					<p className="fundraiser-raised-note">{countdown}</p>
+				) : null}
+			</div>
+			{goalReached && !ended ? <p className="fundraiser-raised-note">{copy.STILL_OPEN}</p> : null}
 		</div>
 	);
 }

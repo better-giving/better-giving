@@ -98,6 +98,10 @@ export async function answerStart(
 			return invalid(500, submission.reject({ formErrors: [UNMAILABLE_START] }), { refused: null });
 		case 'challenge_unavailable':
 			return invalid(500, submission.reject(), { refused: started.reason });
+		case 'end_date_invalid':
+			return invalid(400, submission.reject({ fieldErrors: { end_date: [started.error] } }), {
+				refused: null
+			});
 		case 'challenge_failed':
 		case 'photo_missing':
 			return invalid(400, submission.reject(), { refused: started.reason });

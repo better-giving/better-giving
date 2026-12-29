@@ -430,7 +430,9 @@ describe('the tabs', () => {
 					currency: 'USD',
 					status: 'live',
 					hidden: false,
-					endedAt: null
+					endedAt: null,
+					endsOn: null,
+					endedOn: null
 				}
 			],
 			total: 2,

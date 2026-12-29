@@ -20,8 +20,26 @@ describe('starting a fundraiser, as posted', () => {
 			email: 'maya@example.org',
 			title: 'Run for the shelter',
 			goal: 50_000,
-			story: 'I am running 10k.'
+			story: 'I am running 10k.',
+			end_date: null,
+			time_zone: null
 		});
+	});
+
+	it('accepts an optional YYYY-MM-DD end date and time zone and refuses impossible calendar dates', () => {
+		expect(
+			SUPPORTER_START_INPUT.parse({
+				...START,
+				end_date: ' 2027-03-01 ',
+				time_zone: ' America/New_York '
+			})
+		).toMatchObject({ end_date: '2027-03-01', time_zone: 'America/New_York' });
+		expect(issuesAt(SUPPORTER_START_INPUT.safeParse({ ...START, end_date: '2027-02-30' }))).toEqual(
+			['end_date']
+		);
+		expect(issuesAt(SUPPORTER_START_INPUT.safeParse({ ...START, end_date: 'tomorrow' }))).toEqual([
+			'end_date'
+		]);
 	});
 
 	it('lowercases past ASCII, which the database cannot', () => {
@@ -87,7 +105,9 @@ describe('editing a fundraiser, as posted', () => {
 			title: 'Run for the shelter',
 			goal: 50_000,
 			story: 'I am running 10k.',
-			photo_id: null
+			photo_id: null,
+			end_date: null,
+			time_zone: null
 		});
 	});
 

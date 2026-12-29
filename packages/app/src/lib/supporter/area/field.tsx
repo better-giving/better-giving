@@ -80,6 +80,34 @@ export function TextField({
 	);
 }
 
+/**
+ * an optional calendar day box, in field-css's classes: `data-required="false"` appends
+ * "(optional)" via CSS, and `data-manual-invalid` leaves validity styling to `aria-invalid` so a
+ * stored end date still live today is not painted red before submit.
+ */
+export function DateField({ box, label, min }: Shared & { readonly min?: string | undefined }) {
+	const { id, name, defaultValue, error } = box;
+	return (
+		<div className="ds-field">
+			<label className="ds-label" data-required="false" htmlFor={id}>
+				{label}
+			</label>
+			<input
+				id={id}
+				name={name}
+				type="date"
+				defaultValue={defaultValue}
+				min={min}
+				data-manual-invalid=""
+				className="ds-field-input"
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={error ? `${id}-err` : undefined}
+			/>
+			<Refusal id={id} error={error} />
+		</div>
+	);
+}
+
 /** how long the typing has to stop before the count's crossing is said. */
 const SETTLED_MS = 1000;
 

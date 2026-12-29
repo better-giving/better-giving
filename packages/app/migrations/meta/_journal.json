@@ -134,6 +134,13 @@
       "when": 1798543361231,
       "tag": "0018_donor_address",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798548958990,
+      "tag": "0019_supporter_end_date",
+      "breakpoints": true
     }
   ]
 }

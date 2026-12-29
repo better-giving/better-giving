@@ -1,0 +1,2 @@
+ALTER TABLE `supporter_page` ADD `ends_at` integer CONSTRAINT "supporter_page_ends_at_positive_check" CHECK(`ends_at` is null or `ends_at` > 0);--> statement-breakpoint
+ALTER TABLE `supporter_page` ADD `ends_zone` text CONSTRAINT "supporter_page_ends_pair_check" CHECK((`ends_at` is null) = (`ends_zone` is null)) CONSTRAINT "supporter_page_ends_zone_not_blank_check" CHECK(`ends_zone` is null or trim(`ends_zone`, char(32, 9, 10, 11, 12, 13, 160)) <> '');

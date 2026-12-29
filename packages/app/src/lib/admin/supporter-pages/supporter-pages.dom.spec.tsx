@@ -230,9 +230,25 @@ describe('the list', () => {
 		expect(row(host, 'Sam Lee')?.querySelector('.ds-badge')?.textContent).toBe('Pending');
 	});
 
-	it('says the day an ended one ended, and no date on the others', () => {
-		const { host } = mount();
+	it('says the day an ended one ended, and shows Ends on a live row with a planned end date', () => {
+		const planned = page({
+			id: 'page-planned',
+			supporterName: 'Priya Nair',
+			title: 'Spring shelter run',
+			endsOn: '2027-03-01'
+		});
+		const expired = page({
+			id: 'page-expired',
+			supporterName: 'Nadia Chen',
+			title: 'Winter drive',
+			status: 'ended',
+			endedAt: null,
+			endedOn: '2027-01-15'
+		});
+		const { host } = mount({ pages: [MAYA, JO, DANA, SAM, planned, expired], total: 6 });
 		expect(row(host, 'Dana Whitfield')?.textContent).toContain('Ended Nov 3, 2026');
+		expect(row(host, 'Priya Nair')?.textContent).toContain('Ends Mar 1, 2027');
+		expect(row(host, 'Nadia Chen')?.textContent).toContain('Ended Jan 15, 2027');
 		for (const name of ['Maya Reyes', 'Jo Okafor', 'Sam Lee']) {
 			expect(row(host, name)?.querySelector('time')).toBeNull();
 		}

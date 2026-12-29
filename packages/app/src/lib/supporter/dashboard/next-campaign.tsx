@@ -85,6 +85,8 @@ export function NextCampaign({
 						}}
 						photoKey={photoRefusals}
 						goal={boxOf(fields.goal)}
+						endDate={boxOf(fields.end_date)}
+						timeZoneName={fields.time_zone.name}
 					/>
 					{challenge}
 				</div>

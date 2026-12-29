@@ -174,6 +174,75 @@ describe('a supporter page', () => {
 			expect(done.rowsAffected).toBe(1);
 		}
 	});
+
+	it('requires planned ends_at and ends_zone to arrive together, positive and non-blank', async () => {
+		const withPlanned = async (endsAt: number | null, endsZone: string | null) =>
+			stmt(
+				`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency, form_id,
+				                             status, published_at, ended_at, created_at, updated_at, ends_at, ends_zone)
+				 values (?, ?, ?, 'Run for the shelter', 'I am running 10k.', 500000, 'USD', ?, 'live', 1, null, 0, 0, ?, ?)`,
+				fresh(),
+				supporterId,
+				slug(),
+				await settingsRow(),
+				endsAt,
+				endsZone
+			);
+
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_pair_check',
+			await withPlanned(1_800_000_000_000, null)
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_pair_check',
+			await withPlanned(null, 'America/New_York')
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_zone_not_blank_check',
+			await withPlanned(1_800_000_000_000, ' \u00a0 ')
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_at_positive_check',
+			await withPlanned(0, 'UTC')
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_at_positive_check',
+			await withPlanned(-1, 'UTC')
+		);
+		const validId = fresh();
+		expect(
+			(
+				await run(
+					stmt(
+						`insert into supporter_page (id, supporter_id, slug, title, story, goal_minor, currency, form_id,
+						                             status, published_at, ended_at, created_at, updated_at, ends_at, ends_zone)
+						 values (?, ?, ?, 'Run for the shelter', 'I am running 10k.', 500000, 'USD', ?, 'live', 1, null, 0, 0, ?, ?)`,
+						validId,
+						supporterId,
+						slug(),
+						await settingsRow(),
+						1_800_000_000_000,
+						'America/New_York'
+					)
+				)
+			).rowsAffected
+		).toBe(1);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_pair_check',
+			stmt('update supporter_page set ends_at = null where id = ?', validId)
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_page_ends_pair_check',
+			stmt('update supporter_page set ends_zone = null where id = ?', validId)
+		);
+	});
 });
 
 const HASH = (n: number) => n.toString(16).padStart(64, '0');

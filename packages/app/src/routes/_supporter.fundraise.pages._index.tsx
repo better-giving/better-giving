@@ -1,6 +1,7 @@
 import { href } from 'react-router';
 import { CAMPAIGNS_TITLE } from '$lib/supporter/area/copy';
 import { MyCampaigns } from '$lib/supporter/dashboard/campaigns';
+import { endedDayOf, plannedEndDayOf } from '$lib/supporters/end-date';
 import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import { signedInSupporter, visitorsCanOpen } from '$lib/server/supporters/area';
 import { listOwnFundraisers } from '$lib/server/supporters/pages';
@@ -16,15 +17,17 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const { env } = context.get(platform);
 	const signedIn = await signedInSupporter(db, request);
+	const now = new Date();
+	const nowMs = now.getTime();
 	const [open, pages] = await Promise.all([
 		supporterFundraisersEnabled(db),
-		listOwnFundraisers(db, signedIn.supporterId)
+		listOwnFundraisers(db, signedIn.supporterId, now)
 	]);
 	// one live page is asked first: that keeps the processors' answers
 	// ($lib/server/forms/rail-cache.ts) for the rest, asked together below, which would otherwise
 	// each ask the processors again.
 	const live = pages.find((page) => page.status === 'live' && !page.hidden);
-	if (live) await visitorsCanOpen(db, env, request, live);
+	if (live) await visitorsCanOpen(db, env, request, live, nowMs);
 	return {
 		startHref: open ? href('/fundraise/pages/new') : null,
 		pages: await Promise.all(
@@ -35,8 +38,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 				status: page.status,
 				hidden: page.hidden,
 				address: href('/f/:slug', { slug: page.slug }),
-				opens: await visitorsCanOpen(db, env, request, page),
-				endedAt: page.endedAt?.toISOString() ?? null,
+				opens: await visitorsCanOpen(db, env, request, page, nowMs),
+				endDay: page.status === 'ended' ? endedDayOf(page, nowMs) : plannedEndDayOf(page),
 				editHref: page.status === 'ended' ? null : href('/fundraise/pages/:id', { id: page.id }),
 				raisedMinor: page.raisedMinor,
 				goalMinor: page.goalMinor,
