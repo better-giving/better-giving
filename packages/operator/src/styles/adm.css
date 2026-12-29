@@ -3583,9 +3583,9 @@
 	   a ring drawn nowhere at all, which is the clipping taking the keyboard's one signal with it.
 	   the box is the block, so the rectangle a reader sees is the same one either way.
 
-	   the block's ring is not taken off the way `.adm-check--boxed` above takes the radio's off:
-	   there is nothing to take off, because the clipping has already stopped it being drawn. a rule
-	   saying so would draw nothing and would read as the thing that stops the second ring.
+	   the block's ring is not taken off at rest the way `.adm-check--boxed` above takes the radio's
+	   off: while the clipping is on, there is nothing to take off. `.adm-slab--oneline:has([data-blocked])`
+	   below lifts the clipping and takes the block's ring off there.
 
 	   the pair with the transparent outline under it is ./base.css's, restated here for that rule's
 	   own reason: the element wearing the ring is not the element the keyboard reached, so no
@@ -4722,9 +4722,14 @@
 	/* it stands over the page by its step, as `.adm-cal` does. */
 	.adm-colour__panel {
 		z-index: 3;
+		box-sizing: border-box;
 		display: grid;
 		gap: var(--admin-space-5);
 		inline-size: calc(var(--admin-space-12) * 3.5);
+		max-inline-size: var(--available-width);
+		max-block-size: var(--available-height);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: var(--admin-space-5);
 		background: var(--admin-surface);
 		border: var(--admin-border-width) solid var(--admin-overlay-border);
@@ -5374,61 +5379,96 @@
 		inline-size: 100%;
 		max-inline-size: none;
 	}
-	.adm-edit-header > header {
-		/* a publish refusal can otherwise take the whole row from the campaign name. */
-		flex: 0 0 50%;
-		min-inline-size: 0;
-	}
-	.adm-edit-header > .adm-edit-actions {
-		flex: 1 1 0;
-		min-inline-size: 0;
-	}
-	@media (width > 48rem) {
-		.adm-edit-header > header {
-			padding-block: var(--admin-space-4);
-		}
-	}
 	@media (min-width: 48rem) {
 		.adm-tabs {
 			gap: var(--admin-space-7);
 		}
 	}
+	/* the head of a campaign's edit screen (packages/app/src/lib/admin/page-edit/campaign-heading.tsx):
+	   the page header with its controls as one group, and under it the reason a press of the switch did
+	   not land. the head's own width settles where the group stands: on the name's line at the row's
+	   end, or under the name.
+
+	   `--_row` is the height of the group's line. */
 	.adm-edit-header {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--admin-space-8);
+		--_row: var(--admin-control-height);
+		container: edit-header / inline-size;
+		display: grid;
+	}
+	@media (pointer: coarse), (max-width: 48rem) {
+		.adm-edit-header {
+			--_row: var(--admin-touch-min);
+		}
+	}
+	/* under 40rem (page-header-css's narrow breakpoint), Published and the campaign link sit behind
+	   one bare three-dots button at the end of the campaign name's line, keeping the header on one
+	   line instead of wrapping under the breadcrumb. scoped to `:has(.adm-edit-icon)` so the
+	   pre-hydration desktop controls still wrap cleanly. */
+	@media (width < 40rem) {
+		.adm-edit-header:has(.adm-edit-icon) header > div {
+			flex-wrap: nowrap;
+			gap: var(--admin-space-6);
+		}
+		.adm-edit-header:has(.adm-edit-icon) header > div > :has(> nav) {
+			flex-basis: 0;
+		}
+		.adm-edit-header:has(.adm-edit-icon) .adm-pageactions {
+			inline-size: auto;
+		}
+		.adm-edit-header:has(.adm-edit-icon) .adm-pageactions > div {
+			flex: 0 0 auto;
+		}
+		.adm-edit-header .adm-edit-icon {
+			inline-size: var(--ds-icon);
+		}
+	}
+	/* the narrow bare icon button draws the registry's outline on focus, so drop ./base.css's
+	   shadow ring. */
+	.adm-edit-icon {
+		box-shadow: none;
+	}
+	.adm-edit-header > [role='alert']:not(:empty) {
+		margin-block-start: var(--admin-space-2);
+	}
+	/* raw-length-ok: how wide the header is in a window of 40rem, below which the registry gives the
+	   group a line to itself. next to the sidebar the header gets this narrow in wider windows. */
+	@media (width >= 40rem) {
+		@container edit-header (width < 37.5rem) {
+			.adm-pageactions {
+				inline-size: 100%;
+			}
+		}
+	}
+	@container edit-header (width >= 37.5rem) {
+		/* let the trail shrink to an ellipsis before the controls drop under it. */
+		.adm-edit-header header > div > :has(> nav) {
+			flex-basis: 0;
+		}
+		.adm-edit-header > [role='alert'] {
+			justify-self: end;
+		}
 	}
 	.adm-edit-actions,
 	.adm-edit-links {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-8);
-		justify-content: space-between;
+		gap: var(--admin-space-4);
 	}
-	.adm-edit-actions {
-		flex-wrap: wrap;
-		align-items: baseline;
-		row-gap: var(--admin-space-4);
-	}
-	/* a refusal stands under the switch it answers, in the switch's column, so it is never nearer
-	   the links beside them. */
-	.adm-edit-published {
-		flex: 1 1 0;
-		min-inline-size: 0;
-	}
-	.adm-edit-published > label {
-		padding-block: var(--admin-space-4);
+	.adm-edit-actions > label {
+		min-block-size: var(--_row);
+		padding-block: 0;
 		align-items: center;
 	}
 	.adm-edit-actions [role='switch'] {
 		order: -1;
 	}
-	.adm-edit-links {
-		gap: var(--admin-space-4);
-		justify-content: flex-start;
+	/* one width for Campaign link and for the Preview page that stands in its place, so the switch
+	   beside them stays where it is when pressed. */
+	.adm-edit-actions > .adm-btn {
+		min-block-size: var(--_row);
+		min-inline-size: 9.5rem; /* raw-length-ok: room for the wider of the two. */
 	}
-	.adm-edit-links a,
-	.adm-edit-actions > a {
+	.adm-edit-links a {
 		display: inline-flex;
 		align-items: center;
 	}
@@ -5513,22 +5553,16 @@
 		display: none;
 	}
 	@media (max-width: 48rem) {
+		/* reach the registry's hit target (24px fine, 44px coarse) vertically inside the link's own
+		   box so `overflow: clip` keeps ellipsis working without cutting off the touch area; the
+		   negative margin keeps the line's height unchanged. */
 		.adm-edit-header nav a {
-			display: inline-flex;
-			align-items: center;
-			min-block-size: var(--admin-touch-min);
-		}
-		.adm-edit-header nav li > svg {
-			margin-block: auto;
+			padding-block: max(0px, calc((var(--ds-hit-target) - 1lh) / 2));
+			margin-block: min(0px, calc((1lh - var(--ds-hit-target)) / 2));
 		}
 		.adm-edit-card .adm-datebox__chunk[role='spinbutton'] {
 			min-inline-size: var(--admin-touch-min);
 			padding-block: max(var(--admin-space-1), (var(--admin-touch-min) - 1lh) / 2);
-		}
-		.adm-edit-header {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--admin-space-4);
 		}
 		/* drawn at the floor here, so the sides go up with the height. */
 		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
@@ -5542,16 +5576,8 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		.adm-edit-published > label {
-			min-block-size: var(--admin-touch-min);
-		}
-		.adm-edit-actions {
-			width: 100%;
-			gap: var(--admin-space-4);
-		}
 		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
 		.adm-edit-links a,
-		.adm-edit-actions > a,
 		.adm-edit-links button,
 		.adm-edit-card button:not(:where(.adm-ways *)),
 		.adm-edit-final button,
@@ -6057,11 +6083,36 @@
 	}
 
 	/* a mark-only copy press is the registry's square icon button, and a refused copy swaps its mark
-	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with no mark
-	   in it the press takes the width its words need. */
-	.adm-dash__aside .adm-btn--quiet.adm-btn--sm:not(:has(> svg)) {
+	   for the words "Copy blocked", which a square cannot hold: they ran past the box. with
+	   `data-blocked` set, the press takes the width its words need. */
+	:is(.adm-dash__aside, .adm-edit-links, .adm-slab--oneline)
+	.adm-btn--quiet.adm-btn--sm[data-blocked] {
 		inline-size: auto;
 		padding-inline: var(--admin-space-4);
+	}
+
+	/* when copy is blocked, the wider label stands beside the line in its own column instead of over
+	   it, so the whole address stays scrollable and readable. */
+	.adm-slab--oneline:has([data-blocked]) {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+	.adm-slab--oneline:has([data-blocked]) > * {
+		grid-area: auto;
+	}
+	.adm-slab--oneline:has([data-blocked]) pre {
+		margin-inline-end: 0;
+		padding-inline-end: var(--admin-space-2);
+		clip-path: none;
+		mask-image: none;
+	}
+	/* the slab itself wears the focus ring (`.adm-slab--oneline:has(pre:focus-visible)`), so without the
+	   clip-path above the block drops its own ring to avoid drawing a second one inside it. */
+	.adm-slab--oneline:has([data-blocked]) pre:focus-visible,
+	.adm-slab--oneline:has([data-blocked]) pre.is-focus {
+		outline: none;
+		box-shadow: none;
 	}
 
 	.adm-dash__flag {

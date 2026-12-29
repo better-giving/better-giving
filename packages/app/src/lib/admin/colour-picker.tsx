@@ -78,7 +78,8 @@ export function ColourPicker({
 				picker.setOpen(false);
 			});
 		},
-		positioning: { placement: 'bottom-start', gutter: 4 }
+		// fixed, so a dialog the control stands in does not cut the panel off at its edge.
+		positioning: { strategy: 'fixed', placement: 'bottom-start', gutter: 4, fitViewport: true }
 	});
 
 	// on a device with a touch screen ark stays open when the keyboard moves on, by tab or by the arrows

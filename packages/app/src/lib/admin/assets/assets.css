@@ -1,5 +1,5 @@
-/* the QR code (./qr-code.tsx), on the Assets screen (../../../routes/_app.admin.assets.tsx) and on a
-   campaign's edit page. read into the `layout` layer by ../../../app.css. */
+/* the QR code (./qr-code.tsx), on the Assets screen (../../../routes/_app.admin.assets.tsx) and in a
+   campaign's Campaign link dialog (../page-edit/campaign-link.tsx). read into the `layout` layer by ../../../app.css. */
 @layer layout {
 	/* on Assets the code is the page's only group, so it stands on the page with no box around it. */
 	.adm-assets > .adm-card {
@@ -27,10 +27,11 @@
 	}
 
 	.adm-qr__plate {
+		--_side: 16rem; /* raw-length-ok: half the downloaded code, a size a phone scans. */
 		display: grid;
 		place-items: center;
 		justify-self: start;
-		inline-size: 16rem; /* raw-length-ok: half the downloaded code, a size a phone scans. */
+		inline-size: var(--_side);
 		background: white; /* raw-colour-ok: the code prints on white, in either theme. */
 	}
 
@@ -44,10 +45,87 @@
 
 	.adm-qr__logo {
 		box-sizing: content-box;
-		inline-size: 3rem; /* raw-length-ok: half the downloaded logo, as the code is. */
-		block-size: 3rem; /* raw-length-ok: as above. */
-		padding: var(--admin-space-2);
+		/* the share of the code the download gives the logo and the white round it. */
+		inline-size: calc(var(--_side) * 3 / 16);
+		block-size: calc(var(--_side) * 3 / 16);
+		padding: calc(var(--_side) / 128);
 		object-fit: contain;
 		background: white; /* raw-colour-ok: the logo's own ground, as the download draws it. */
+	}
+
+	.adm-linkpublish {
+		display: grid;
+		padding-block-end: var(--admin-space-4);
+		border-block-end: var(--admin-border-width) solid var(--admin-divider);
+	}
+
+	@media (pointer: coarse) {
+		.adm-linkpublish {
+			padding-block-end: var(--admin-space-2);
+		}
+	}
+
+	.adm-linkpublish > label {
+		justify-self: start;
+		align-items: center;
+		padding-block: 0;
+	}
+
+	.adm-linkpublish [role='switch'] {
+		order: -1;
+	}
+
+	.adm-linkpublish > [role='alert']:not(:empty) {
+		margin-block-start: var(--admin-space-2);
+	}
+
+	.adm-linkaddress {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-3);
+	}
+
+	.adm-linkaddress > .adm-btn {
+		justify-self: start;
+	}
+
+	@media (pointer: coarse), (max-width: 48rem) {
+		.adm-linkaddress > .adm-btn,
+		.adm-linkcode .adm-colour button {
+			min-block-size: var(--admin-touch-min);
+		}
+	}
+
+	/* in the dialog the code is a group of its own under the link, further from it than the link's own
+	   parts stand from each other. on a phone the dialog body's gap already separates the two groups. */
+	.adm-linkcode {
+		display: grid;
+		gap: var(--admin-space-4);
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.adm-linkcode .adm-qr__plate {
+		--_side: 7.5rem; /* raw-length-ok: keeps the whole phone dialog in view without scrolling. */
+	}
+
+	/* raw-length-ok: where the registry gives the dialog its full width. */
+	@media (width >= 40rem) {
+		.adm-linkaddress {
+			gap: var(--admin-space-4);
+		}
+
+		.adm-linkcode {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			gap: var(--admin-space-8);
+			margin-block-start: var(--admin-space-5);
+		}
+
+		.adm-linkcode .adm-qr__plate {
+			--_side: 12rem; /* raw-length-ok: leaves its color and logo room beside it. */
+		}
 	}
 }

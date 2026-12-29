@@ -1,4 +1,4 @@
-import { type ReactNode, act, useRef, useState } from 'react';
+import { type ReactNode, act, createElement, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../components/shell/Dialog.jsx';
 import { mount, render } from '../components/render.testing';
@@ -120,6 +120,27 @@ describe('the shell over the dialog', () => {
 		// itself as the target and a point outside the element's box.
 		press(dialog, [400, 400], [400, 400]);
 
+		expect(onDismiss).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves the card up when a press on the ground only puts away a popup open in it', () => {
+		const onDismiss = vi.fn();
+		const root = render(Modal, {
+			title: 'Pick a color',
+			onDismiss,
+			children: createElement(
+				'button',
+				{ type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': true },
+				'Color'
+			)
+		});
+		const dialog = dialogIn(root);
+
+		press(dialog, [400, 400], [400, 400]);
+		expect(onDismiss).not.toHaveBeenCalled();
+
+		dialog.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'false');
+		press(dialog, [400, 400], [400, 400]);
 		expect(onDismiss).toHaveBeenCalledTimes(1);
 	});
 

@@ -208,10 +208,10 @@
       }
     },
     "page-header-css": {
-      "version": "2.2.2",
+      "version": "2.3.0",
       "files": {
-        "styles/page-header-css.css": "0478423e0cdca044fba8c1d89fb7b1a5b1e7fd38b9ac6952bb845f4263bd8ec6",
-        "styles/page-header-css.usage.md": "c93eff99c6b95be472f3793a5b689dce24d5fff35383c0c0cf9b505650b86c6c"
+        "styles/page-header-css.css": "2103dd4affb3e00d1eca96dce3e7bf784b0a5940c133458d84a8282bbdc5bd7f",
+        "styles/page-header-css.usage.md": "8bbcb2fba84863a6077851965a02c920f7b6ac606a5c07b3ca84d4f3161b506a"
       }
     },
     "page-state-css": {
@@ -385,10 +385,10 @@
       }
     },
     "top-bar-css": {
-      "version": "1.3.0",
+      "version": "1.4.0",
       "files": {
-        "styles/top-bar-css.css": "b8aac572ff7f24a60c524b5489dbe27652282a390ed74a7a7933f4ada56c802c",
-        "styles/top-bar-css.usage.md": "d5ca168bc53dfa4ac29e0496fed84d9eecb57a5695e182ddaebb74dc1c18cd9f"
+        "styles/top-bar-css.css": "018613e6cbc8a2bcc1badedd0efa8994cf8aaf2def30a658e2f97e34d3de1e0a",
+        "styles/top-bar-css.usage.md": "e5876b48430845f3c3e45f01339c005852c8506a5468d9540b277840ac4a29e8"
       }
     },
     "variables": {

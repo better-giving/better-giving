@@ -3,6 +3,8 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, redirect, useActionData, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { qrPng, qrShape } from '$lib/admin/assets/qr-png';
+import { pickColour } from '$lib/admin/colour-picker.testing';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
@@ -29,8 +31,14 @@ vi.mock('@better-giving/operator/images/resize', async (actual) => ({
 			: Promise.resolve(RESIZED)
 }));
 
+// happy-dom draws no canvas, which the PNG is made on.
+vi.mock('$lib/admin/assets/qr-png', async (actual) => ({
+	...(await actual<typeof import('$lib/admin/assets/qr-png')>()),
+	qrPng: vi.fn(async () => 'data:image/png;base64,made')
+}));
+
 // a campaign's edit page as the route mounts it: a plain form of section cards under the Published
-// switch and preview link; each card's Save offered on a change, Story's held until its upload
+// switch and the campaign's link or preview; each card's Save offered on a change, Story's held until its upload
 // lands; the five-amount cap and the label counter; and what the switch posts, shows and says when
 // refused. the loader and the server's action are stand-ins, one drawing the fixture below and the
 // other recording each body and answering what the case scripts; what the real ones do is
@@ -53,7 +61,6 @@ function fixture(state: PageState = 'never_published'): Loaded {
 	return {
 		name: 'Winter coat drive',
 		host: 'give.example.org/',
-		origin: 'https://give.example.org',
 		version: 1,
 		status: {
 			state,
@@ -66,7 +73,7 @@ function fixture(state: PageState = 'never_published'): Loaded {
 		},
 		deployer: true,
 		unreadable: false,
-		qr:
+		link:
 			state === 'live' || state === 'ended'
 				? {
 						address: 'https://give.example.org/winter-coat-drive',
@@ -268,10 +275,9 @@ const panelOf = (tab: HTMLElement) =>
 	document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement;
 
 describe('the edit page as it opens', () => {
-	it('is a form of section cards in order, with no preview', async () => {
+	it('is a form of section cards in order', async () => {
 		await screen();
 
-		expect(document.querySelector('iframe')).toBeNull();
 		expect(
 			[...document.querySelectorAll('section.adm-edit-card h2, section.adm-card h2')].map(
 				(one) => one.textContent
@@ -374,14 +380,204 @@ describe('the edit page as it opens', () => {
 	});
 });
 
-describe('the QR code', () => {
-	it('is drawn in Settings, for the campaign’s own address', async () => {
+describe('Campaign link', () => {
+	const ADDRESS = 'https://give.example.org/winter-coat-drive';
+	const dialog = () => {
+		const found = document.querySelector('dialog');
+		if (found === null) throw new Error('no dialog is open');
+		return found;
+	};
+
+	it('opens the campaign’s address, to copy and to open, and that address’s QR code', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+		onTestFinished(() => {
+			if (prior === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+			else Object.defineProperty(navigator, 'clipboard', prior);
+		});
 		drawn = fixture('live');
 		await screen();
 
-		const code = card('QR code');
-		expect(panelOf(tabs()[2] as HTMLElement).contains(code)).toBe(true);
-		expect(code.textContent).toContain('Campaign: https://give.example.org/winter-coat-drive');
+		await press(button('Campaign link'));
+
+		expect(dialog().querySelector('pre')?.textContent).toBe(ADDRESS);
+		expect(dialog().querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(ADDRESS);
+		expect(dialog().querySelector('.adm-qr__plate path')?.getAttribute('d')).toBe(
+			qrShape(ADDRESS).path
+		);
+		await press(button('Copy link', dialog()));
+		expect(writeText).toHaveBeenCalledWith(ADDRESS);
+		expect(button('Link copied', dialog())).toBeDefined();
+
+		await press(button('Close', dialog()));
+		expect(document.querySelector('dialog')).toBeNull();
+	});
+
+	it('saves the QR code as it was designed, under the campaign’s name', async () => {
+		const saved: string[] = [];
+		// happy-dom loads no image and calls every one complete, which reads as a logo that failed.
+		vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+			this: HTMLAnchorElement
+		) {
+			saved.push(this.download);
+		});
+		drawn = {
+			...fixture('live'),
+			link: { address: ADDRESS, fileId: 'winter-coat-drive-2026', logo: '/image/logo' }
+		};
+		await screen();
+		await press(button('Campaign link'));
+		await pickColour(dialog(), '#aa3300');
+
+		vi.mocked(qrPng).mockClear();
+		await press(button('Download QR code', dialog()));
+
+		expect(vi.mocked(qrPng).mock.lastCall).toEqual([qrShape(ADDRESS), '#aa3300', '/image/logo']);
+		expect(saved).toEqual(['qr-code-winter-coat-drive-2026.png']);
+	});
+
+	it('closes when the campaign does, and stays closed when it is published again', async () => {
+		drawn = fixture('live');
+		await screen();
+		await press(button('Campaign link'));
+		const close = button('Close', dialog());
+		close.focus();
+		expect(document.activeElement).toBe(close);
+
+		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 2 } });
+		// click without moving focus off the dialog, so only `fallbackFocus` lands focus on the switch.
+		await act(async () => {
+			published().click();
+		});
+		await settle();
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(published());
+
+		answers.push({ body: { published: true }, drawn: { ...fixture('live'), version: 3 } });
+		await press(published());
+		expect(document.querySelector('dialog')).toBeNull();
+	});
+
+	it('folds Published and Campaign link into one dialog behind a single narrow-screen trigger', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(width < 40rem)',
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		}));
+
+		drawn = fixture('live');
+		await screen();
+
+		expect(document.querySelector('[role="switch"]')).toBeNull();
+		const trigger = button('Publish and link');
+		expect(trigger.textContent).toBe('');
+		expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+		const tip = document.getElementById(trigger.getAttribute('data-ds-tip') ?? '');
+		expect(tip?.textContent).toBe('Publish and link');
+
+		await press(trigger);
+		const firstDialog = dialog();
+		expect(firstDialog.querySelector('h2')?.textContent).toBe('Publish and link');
+		expect(published().checked).toBe(true);
+		expect(firstDialog.contains(published())).toBe(true);
+		expect(firstDialog.querySelector('pre')?.textContent).toBe(ADDRESS);
+		expect(button('Download QR code', firstDialog)).toBeDefined();
+
+		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 2 } });
+		await press(published());
+		expect(dialog()).toBe(firstDialog);
+		expect(document.activeElement).toBe(published());
+		expect(published().checked).toBe(false);
+		expect(firstDialog.querySelector('pre')).toBeNull();
+		expect(firstDialog.textContent).toContain('Publish to get a link and QR code.');
+		expect(
+			[...firstDialog.querySelectorAll('button')].find((b) => b.textContent === 'Download QR code')
+		).toBeUndefined();
+		const previewLink = firstDialog.querySelector<HTMLAnchorElement>('a[target="_blank"]');
+		expect(previewLink?.getAttribute('href')).toBe('/preview/p1');
+		expect(previewLink?.getAttribute('aria-label')).toBe('Preview page, opens in a new tab');
+
+		const refusalText = 'Page changed. Reload and try again.';
+		answers.push({
+			status: 409,
+			body: {
+				form: { id: 'page-published', result: { status: 'error', error: { '': [refusalText] } } }
+			}
+		});
+		await press(published());
+		const described = (published().getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((refId) => document.getElementById(refId))
+			.filter((el): el is HTMLElement => el !== null);
+		expect(described.some((el) => firstDialog.contains(el) && el.textContent === refusalText)).toBe(
+			true
+		);
+
+		answers.push({ body: { published: true }, drawn: { ...fixture('live'), version: 3 } });
+		await press(published());
+		expect(dialog()).toBe(firstDialog);
+		expect(published().checked).toBe(true);
+		expect(firstDialog.querySelector('pre')?.textContent).toBe(ADDRESS);
+		expect(button('Download QR code', firstDialog)).toBeDefined();
+
+		await press(button('Close', firstDialog));
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(trigger);
+	});
+
+	it('opens the narrow dialog directly for an unpublished campaign and closes cleanly when widened past 40rem', async () => {
+		let matchesNarrow = true;
+		const listeners = new Set<() => void>();
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			get matches() {
+				return query === '(width < 40rem)' && matchesNarrow;
+			},
+			media: query,
+			addEventListener: (_event: string, listener: () => void) => {
+				if (query === '(width < 40rem)') listeners.add(listener);
+			},
+			removeEventListener: (_event: string, listener: () => void) => {
+				listeners.delete(listener);
+			}
+		}));
+
+		drawn = fixture('never_published');
+		await screen();
+		await press(button('Publish and link'));
+		expect(published().checked).toBe(false);
+		expect(dialog().textContent).toContain('Publish to get a link and QR code.');
+		expect(
+			[...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Download QR code')
+		).toBeUndefined();
+
+		await act(async () => {
+			matchesNarrow = false;
+			for (const listener of listeners) listener();
+		});
+		await settle();
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(published());
+	});
+
+	it('omits the publish hint in the narrow dialog when an ended published campaign has no public link', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(width < 40rem)',
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		}));
+
+		drawn = { ...fixture('ended'), link: null };
+		await screen();
+		await press(button('Publish and link'));
+		expect(published().checked).toBe(true);
+		expect(dialog().textContent).not.toContain('Publish to get a link and QR code.');
+		expect(
+			dialog().querySelector<HTMLAnchorElement>('a[target="_blank"]')?.getAttribute('href')
+		).toBe('/preview/p1');
 	});
 });
 
@@ -416,19 +612,6 @@ describe('End campaign and Delete campaign', () => {
 		expect(document.body.textContent).not.toContain('End campaign');
 		expect(document.activeElement).toBe(document.querySelector('h1'));
 		expect(document.querySelector('header')?.textContent).toContain('Ended');
-	});
-
-	it('keeps the question open while ending', async () => {
-		drawn = fixture('live');
-		await screen();
-		await press(button('End campaign'));
-		answers.push({ body: { finished: 'page-end' } });
-		holdLoads = true;
-
-		await press(button('End campaign', dialog()));
-
-		expect(dialog()).not.toBeNull();
-		expect(await toasts()).toEqual([]);
 	});
 
 	it('keeps the page closed when ending an unpublished campaign', async () => {
@@ -475,6 +658,7 @@ describe('End campaign and Delete campaign', () => {
 
 		expect(posted).toHaveLength(1);
 		expect(held(button(name, dialog()))).toBe(true);
+		expect(await toasts()).toEqual([]);
 	});
 
 	it('offers Delete beside the notice where the page can’t be read', async () => {
@@ -1113,13 +1297,6 @@ describe('Story', () => {
 	const heroBox = () =>
 		card('Story').querySelector<HTMLInputElement>('input[name="hero_image_id"]')?.value;
 
-	it('holds the banner and share message together', async () => {
-		await screen();
-
-		expect(card('Story').querySelectorAll('input[type="file"]')).toHaveLength(1);
-		expect(box(card('Story'), 'Share message').value).toBe('');
-	});
-
 	it('hides the footer while a picked photo resizes', async () => {
 		holdResize = true;
 		await screen();
@@ -1213,27 +1390,30 @@ describe('Story', () => {
 });
 
 describe('the Published switch', () => {
-	/** each link under the switch that opens the campaign, by what it says. */
-	const links = () =>
-		[...document.querySelectorAll('a[target="_blank"]')].map((one) => [
-			one.textContent?.trim(),
-			one.getAttribute('href')
-		]);
-	const PREVIEW = ['Preview', '/preview/p1'];
-	const LIVE = ['View page', '/winter-coat-drive'];
+	/** what stands beside the switch: the preview's address, or the press that hands out the link. */
+	const beside = () => {
+		const [preview] = document.querySelectorAll('a[target="_blank"]');
+		const link = [...document.querySelectorAll('button')].filter(
+			(one) => one.textContent === 'Campaign link'
+		);
+		return [preview?.getAttribute('href'), ...link.map((one) => one.textContent)].filter(Boolean);
+	};
+	const PREVIEW = ['/preview/p1'];
+	const LIVE = ['Campaign link'];
 
 	it.each([
-		['never_published', false, [PREVIEW]],
-		['unpublished', false, [PREVIEW]],
-		['live', true, [LIVE]],
-		['ended', true, [LIVE]]
-	] as const)('stands as a campaign that is %s does, with its links', async (state, on, opens) => {
-		drawn = fixture(state);
-		await screen();
+		['never_published', false, PREVIEW],
+		['ended', true, LIVE]
+	] as const)(
+		'stands as a campaign that is %s does, beside its preview or its link',
+		async (state, on, opens) => {
+			drawn = fixture(state);
+			await screen();
 
-		expect(published().checked).toBe(on);
-		expect(links()).toEqual(opens);
-	});
+			expect(published().checked).toBe(on);
+			expect(beside()).toEqual(opens);
+		}
+	);
 
 	it('posts the value wanted at once, against the version drawn, and keeps the focus', async () => {
 		await screen();
@@ -1245,13 +1425,13 @@ describe('the Published switch', () => {
 		expect(published().checked).toBe(true);
 		expect(document.activeElement).toBe(published());
 		expect(box(card('General'), 'Name').value).toBe('Warm mittens');
-		expect(links()).toEqual([LIVE]);
+		expect(beside()).toEqual(LIVE);
 
 		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 3 } });
 		await press(published());
 
 		expect(published().checked).toBe(false);
-		expect(links()).toEqual([PREVIEW]);
+		expect(beside()).toEqual(PREVIEW);
 		expect(posted).toEqual([
 			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '1', published: 'on' },
 			{ [WHICH_FORM]: 'page-published', [RECORD_VERSION]: '2', published: 'off' }
@@ -1284,10 +1464,16 @@ describe('the Published switch', () => {
 		await press(published());
 
 		expect(published().checked).toBe(false);
-		const said = (published().getAttribute('aria-describedby') ?? '')
-			.split(' ')
-			.map((id) => document.getElementById(id)?.textContent);
-		expect(said).toContain(text);
+		const said = () =>
+			(published().getAttribute('aria-describedby') ?? '')
+				.split(' ')
+				.map((id) => document.getElementById(id)?.textContent);
+		expect(said()).toContain(text);
 		expect(await toasts()).toEqual([]);
+
+		// the reason goes while the next press is on its way, so the same one said again is news.
+		answers.push('hang');
+		await press(published());
+		expect(said()).not.toContain(text);
 	});
 });

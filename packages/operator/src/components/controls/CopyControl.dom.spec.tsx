@@ -318,7 +318,11 @@ describe('a copy control mounted into a document', () => {
 		// one would leave a voice user with nothing to say (WCAG 2.5.3).
 		expect(button(root).textContent).toBe('Copy blocked');
 		expect(button(root).getAttribute('aria-label')).toBe('Copy blocked');
+		expect(button(root).getAttribute('data-blocked')).toBe('true');
 		expect(region(root).textContent).toBe('Copy blocked');
+
+		await elapse(2000);
+		expect(button(root).hasAttribute('data-blocked')).toBe(false);
 	});
 
 	it('names and announces a landed copy in the words it was handed, in the done state', async () => {
