@@ -4543,7 +4543,7 @@
 	/* a confirmation can name a form, company, campaign or supporter with no spaces. */
 	.adm-dialog__surface > h2,
 	.adm-dialog__body .adm-prose,
-	.adm-dialog__body .ds-label,
+	.adm-dialog__body label,
 	.adm-dialog__body .adm-quote > p {
 		overflow-wrap: anywhere;
 	}
