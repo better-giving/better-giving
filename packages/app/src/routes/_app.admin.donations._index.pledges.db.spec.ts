@@ -230,7 +230,7 @@ async function count(table: string): Promise<number> {
 const STOCK_RECEIVED = { pledge_id: STOCK_PLEDGE, value: '9,512.40', received_on: '2026-11-18' };
 
 describe('a pledge waiting to arrive', () => {
-	it('is listed with its donor, what was pledged and when, its reference and where the donor is', async () => {
+	it('is listed with its donor, what was pledged and when, its reference and what the donor did', async () => {
 		const screen = await drawn();
 
 		expect(screen.waiting).toEqual({

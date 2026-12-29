@@ -4276,9 +4276,10 @@ describe('where focus goes when the screen changes', () => {
 });
 
 // a card replaced is not a screen changed: the whole tree goes, and with it whatever node was
-// holding the caret. the element takes the caret back if and only if it already had it — a press of
-// ours is what took it away, and a boot that a changed attribute or a first connection asked for
-// moved nobody's and must not move one on a page this element does not own.
+// holding the caret. the element takes the caret back if it already had it, and a donor's own press
+// also takes one that is on nothing, or on a box around the card. a boot that a changed attribute or
+// a first connection asked for moved nobody's and must not move one on a page this element does not
+// own.
 describe('the caret across a reboot', () => {
 	/** a boot that answers once and then never again, which is what leaves a loading card up. */
 	function answersOnce(): FormRuntime['loadConfig'] {
@@ -4345,8 +4346,8 @@ describe('the caret across a reboot', () => {
 			}
 		});
 		const retry = card.find('.card-body > [part~="action"]');
-		// the press is what takes the node holding the caret off the page, which is the whole of the
-		// condition — happy-dom moves focus on neither a click nor a `<button>`, so it is said here.
+		// the press takes the node holding the caret off the page. happy-dom focuses no button that is
+		// clicked, so the caret is put on it first.
 		retry.focus();
 		retry.click();
 		await settle();
@@ -11075,9 +11076,13 @@ describe('a stock or IRA (QCD) pledge', () => {
 	const rows = (card: Mounted, list: string) =>
 		card
 			.all(`.pledge ${list} .pledge-row`)
+			.filter((row) => row.closest('[hidden]') === null)
 			.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]);
 	const copies = (card: Mounted) =>
-		card.all('.pledge .copy').map((button) => button.getAttribute('aria-label'));
+		card
+			.all('.pledge .copy')
+			.filter((button) => button.closest('[hidden]') === null)
+			.map((button) => button.getAttribute('aria-label'));
 	/** the one notice standing on the block, as its role and its words. */
 	const notice = (card: Mounted) => {
 		const shown = card.all('.pledge .ds-notice-card').filter((node) => !node.hidden);
@@ -11435,6 +11440,61 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		expect(carets).toEqual(['press', 'press']);
 	});
+
+	// safari focuses no button that is clicked or tapped: the caret goes to the nearest focusable box
+	// around the card, or to nothing. the press is a card's height under what it changes, so a phone
+	// has to be brought back up to it.
+	it.each([
+		['the caret to nothing', false],
+		['the caret to the page around the card', true]
+	])(
+		'brings a pledge saved again, the thank-you and a new gift into view after a press that took %s',
+		async (_, around) => {
+			const notFound = Object.assign(new Error('This gift isn’t saved here.'), {
+				code: 'pledge_not_found'
+			});
+			let answer = (): Promise<void> => Promise.reject(notFound);
+			const page = document.createElement('main');
+			page.tabIndex = -1;
+			document.body.append(page);
+			const card = await iraPending({ told: () => answer(), parent: page });
+			const scrolled: Element[] = [];
+			vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+				scrolled.push(this);
+			});
+			const tap = async (on = primary(card)) => {
+				(card.shadow.activeElement as HTMLElement | null)?.blur();
+				if (around) page.focus();
+				on.click();
+				await settle();
+			};
+			const title = card.find('.takeover [part~="heading"]');
+
+			// a refusal is drawn over the press itself, so nothing moves.
+			await tap();
+			expect(notice(card)[0]?.title).toBe('We couldn’t tell the organization');
+			expect(card.shadow.activeElement).toBeNull();
+			expect(scrolled).toEqual([]);
+
+			answer = async () => {};
+			await tap();
+			expect(notice(card)[0]?.title).toBe('We saved your gift again');
+			expect(card.shadow.activeElement).toBe(title);
+			expect(scrolled).toEqual([title]);
+
+			await tap();
+			expect(heading(card)).toBe('Thank you');
+			expect(card.shadow.activeElement).toBe(title);
+			expect(scrolled).toEqual([title, title]);
+
+			// Done stands under the details too, and the new gift starts at the top.
+			await tap(secondary(card));
+			const first = card.find('.step:not([hidden]) [part~="heading"]');
+			expect(first.textContent).toBe('Your gift');
+			expect(card.shadow.activeElement).toBe(first);
+			expect(scrolled.at(-1)).toBe(first);
+		}
+	);
 
 	it('saves again under a new reference on a fresh token after the endpoint found no pledge, and tells on the press after', async () => {
 		let resets = 0;

@@ -3914,10 +3914,10 @@ describe('the ring and the brand never touch', () => {
 });
 
 // a press in flight is the registry's own busy state on its button (`aria-busy` in
-// ../registry/styles/button-css.usage.md → States), with the registry's busy ring beside the label
-// (../registry/styles/spinner-css.usage.md). the registry has no busy look that keeps the fill: its
-// busy state is its disabled fill, which is the registry gap this pins, so a registry release that
-// adds one is a change this case reports.
+// ../registry/styles/button-css.usage.md → States), with the registry's busy ring beside the label,
+// or in its place on a narrow card (../registry/styles/spinner-css.usage.md). the registry has no
+// busy look that keeps the fill: its busy state is its disabled fill, which is the registry gap this
+// pins, so a registry release that adds one is a change this case reports.
 describe('the action while a press is in flight', () => {
 	afterEach(async () => {
 		await cdp().send('Emulation.setEmulatedMedia', { features: [] });
@@ -3932,7 +3932,7 @@ describe('the action while a press is in flight', () => {
 		return { shadow, action };
 	}
 
-	it('draws the registry’s busy state and the registry’s ring beside an unchanged label', async () => {
+	it('draws the registry’s busy state and the registry’s ring, with the label unchanged', async () => {
 		const { shadow } = await mount();
 		const resting = shadow.querySelector(".step:not([hidden]) [part~='action']") as HTMLElement;
 		const label = (resting.querySelector('.action-label') as HTMLElement).textContent;

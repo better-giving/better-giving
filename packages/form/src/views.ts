@@ -403,10 +403,11 @@ type Screen = (typeof SCREENS)[number];
 /**
  * what each numbered step is called, in the order a donor is asked.
  *
- * one list for the three things that have to agree about it: the heading a step draws, what the
- * count says, and how many marks the head carries and what each of them is named for (`stepHead`
- * below). stated twice, a head added later says "Step 4 of 3" or draws a mark named for a screen
- * that is not the one it moves to, and neither is visible from the other's site.
+ * one list for the three things that have to agree about it: the heading a step draws (a
+ * pledge's review step draws its own, `REVIEW_HEADINGS` below), what the count says, and how many
+ * marks the head carries and what each of them is named for (`stepHead` below). stated twice, a head
+ * added later says "Step 4 of 3" or draws a mark named for a screen that is not the one it moves to,
+ * and neither is visible from the other's site.
  *
  * the order is the machine's — `NUMBERED_STEPS` in ./checkout.machine.ts — because the marks are
  * drawn from `stepButtons` (./connect.ts) in the order that list is projected in. the two say the
@@ -488,6 +489,21 @@ function caretInAnotherCard(own: ShadowRoot): boolean {
 	for (let node: Node | null = caret; node != null; ) {
 		const shadow = (node as Partial<Element>).shadowRoot;
 		if (shadow != null && shadow !== own && cardRoots.has(shadow)) return true;
+		node = node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null;
+	}
+	return false;
+}
+
+/**
+ * whether the caret is on nothing a donor could be using: nowhere on the page, or on a box the card
+ * painted in `own` stands in, `<body>` included.
+ */
+export function caretAroundCard(own: ShadowRoot): boolean {
+	let caret = own.ownerDocument.activeElement;
+	while (caret?.shadowRoot?.activeElement) caret = caret.shadowRoot.activeElement;
+	if (caret === null) return true;
+	for (let node: Node | null = own.host; node != null; ) {
+		if (node === caret) return true;
 		node = node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null;
 	}
 	return false;
@@ -1416,7 +1432,8 @@ const GHOST_BUTTON = 'ds-btn ds-btn-ghost ds-btn-lg';
 
 /**
  * what the review step is headed for a gift the donor's broker or custodian sends, so the heading
- * says how they give. every other rail's is `REVIEW`, as every step mark's name is.
+ * says how they give. every other rail's is `REVIEW`, and the step's mark is named that on every
+ * rail.
  */
 const REVIEW_HEADINGS: Readonly<Partial<Record<PaymentMethod, string>>> = {
 	ira_qcd: 'Review your IRA gift',
@@ -4026,9 +4043,10 @@ export function createCard(
 		const shownBefore = shown;
 		// one takeover replacing another is no screen change, and it can take the control holding the
 		// caret with it: Give and Authorize go to a wait that paints no primary, and the address
-		// block leaves with whatever Copy held it. taken back only from inside the takeover — a resume
-		// boots onto one and is replaced by its outcome with the caret still on the host page. the
-		// caret is read before the patch hides anything, because a hidden node gives it up
+		// block leaves with whatever Copy held it. taken back only from inside the takeover, but for a
+		// pledge's screens (`caretIsOurs` below) — a resume boots onto one and is replaced by its
+		// outcome with the caret still on the host page. the caret is read before the patch hides
+		// anything, because a hidden node gives it up
 		// (`takes the caret off a control the moment it is hidden` in ./element.browser.spec.ts).
 		const within = step === 'takeover' && shownBefore === 'takeover';
 		const caretInTakeover = within && holdsCaret(takeover);
@@ -4039,18 +4057,24 @@ export function createCard(
 		// a pledge saved again is news at the top of the screen, over a card's height from the press
 		// on a phone, so the caret goes to the heading there and brings it into view.
 		const savedAgain = api.state.step === 'pledged' && api.state.resave === 'done';
+		// safari focuses no button that is clicked or tapped: the caret goes to the nearest focusable
+		// box around the card, such as a page's `<main tabindex="-1">`, or to nothing. a pledge's screen
+		// changes on a press in this card alone, so the caret is this card's to place then too.
+		const caretIsOurs =
+			caretInTakeover ||
+			(within && relabelledInPlace && caretAroundCard(takeover.getRootNode() as ShadowRoot));
 		const replaced =
-			caretInTakeover &&
+			caretIsOurs &&
 			(newHeading ||
 				(savedAgain && !drawnSavedAgain) ||
 				(!relabelledInPlace && (screen.primary?.label ?? null) !== drawnPrimary));
 		// a new heading the caret does not arrive on is read by nobody, so the region says it: the
-		// caret already on the heading, where focusing it again says nothing, or off the takeover,
-		// where nothing moves it — unless it is in another card on the page, whose donor is busy
-		// with that one.
+		// caret already on the heading, where focusing it again says nothing, or not this card's to
+		// place, where nothing moves it — unless it is in another card on the page, whose donor is
+		// busy with that one.
 		const retitled =
 			newHeading &&
-			(caretInTakeover
+			(caretIsOurs
 				? holdsCaret(takeoverHeading)
 				: !caretInAnotherCard(takeover.getRootNode() as ShadowRoot));
 		const arrived = screen.arrival !== '' && (shownBefore !== 'takeover' || newHeading);
@@ -5282,8 +5306,9 @@ export function createSkeleton(doc: Document): HTMLElement {
  * nothing here is a live region, and that is the fix rather than an omission. a `role="alert"`
  * inserted already holding its sentence is the case assistive technology drops, and the sentence
  * cannot be written after insertion by a node that is built before it. the message reaches a reader
- * one of two ways instead, never both: on the caret, where this card replaced one that was holding
- * it, and otherwise through the region that outlives every card (`createAnnouncer` below). the
+ * one of two ways instead, never both: on the caret, where the element is taking it for this boot
+ * (`#reboot` in ./element.ts), and otherwise through the region that outlives every card
+ * (`createAnnouncer` below). the
  * `fix` goes neither way — `#showUnavailable` in ./element.ts says why it stays visible here.
  *
  * `retry` is the way back onto the form, where there is one. a read that failed is not the same as

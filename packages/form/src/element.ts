@@ -42,6 +42,7 @@ import { readFormConfig } from './config';
 import { minorUnitDigits } from './money';
 import { CARD_THEME, SLOT_NAMES } from './parts';
 import {
+	caretAroundCard,
 	createAnnouncer,
 	createCard,
 	createSkeleton,
@@ -997,17 +998,20 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * take the money again off details nobody re-entered. ./views.ts holds the control that asks
 		 * for this and says what it offers.
 		 *
-		 * the element takes the caret back if and only if it already had it, and that is decided here
-		 * rather than by each caller. a press of ours is what took the node holding focus off the
+		 * the element takes the caret back if it already had it, and that is decided here rather than by
+		 * each caller. a press of ours is what took the node holding focus off the
 		 * page, and that node was inside this shadow root — Try again, Give again and the deadline
-		 * firing over a loading card that took the caret when it went up are all the one condition. a
-		 * boot a changed attribute or a first connection asked for moved nobody's caret and must not
-		 * move one on a page this element does not own. it is read before `#show` replaces the tree,
-		 * because that is what takes the node being read off the document.
+		 * firing over a loading card that took the caret when it went up are all the one condition.
+		 * safari focuses no button that is clicked or tapped, so a donor's own press (`pressed`) also
+		 * takes a caret that is on nothing they could be using. a boot a changed attribute or a first
+		 * connection asked for moved nobody's caret and must not move one on a page this element does
+		 * not own. it is read before `#show` replaces the tree, because that is what takes the node
+		 * being read off the document.
 		 */
-		#reboot(asked: Boot): void {
+		#reboot(asked: Boot, pressed = false): void {
 			const root = this.#root();
-			this.#taking = root !== null && root.activeElement !== null;
+			this.#taking =
+				root !== null && (root.activeElement !== null || (pressed && caretAroundCard(root)));
 			this.#stop();
 			this.#mount();
 			this.#live = bootKey(asked);
@@ -1299,11 +1303,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * the attribute is read rather than an id closed over, so the form a press boots for is named
 		 * the way `#bootIfNeeded` above names it.
 		 *
-		 * the caret is not decided here. the press that reaches this is a control in the shadow root
-		 * and is therefore holding focus, which is the condition `#reboot` reads for itself.
+		 * the caret is not decided here. `#reboot` reads where it is, and is told that a press asked.
 		 */
 		#bootAgain(): void {
-			this.#reboot(this.#asked());
+			this.#reboot(this.#asked(), true);
 		}
 
 		/**
@@ -1697,7 +1700,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				checkout.offerIra?.(pledgeIsOffered(snapshot, 'ira_qcd'));
 				checkout.show?.(paymentReading(snapshot));
 				const { step } = api.state;
-				if (previous === null || step === previous) view.update(api);
+				// a pledge's screens are one step: its thank-you and a pledge saved again are drawn over
+				// the pending screen, whose press is a card's height under the heading they move the caret to.
+				if (previous === null || (step === previous && step !== 'pledged')) view.update(api);
 				else {
 					const before = this.#caret();
 					const release = this.#holdHeight();
@@ -1792,7 +1797,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 			release();
 			// after the first patch: the heading the caret lands on is inside the step that patch
 			// un-hid, and a heading inside a `hidden` subtree is not focusable.
-			if (this.#taking) view.focus();
+			if (this.#taking) {
+				view.focus();
+				this.#reveal(this.#caret());
+			}
 			// last, because a host's listener runs inside this call and may set the `form` attribute
 			// or take the element off the page, and either one stops this boot.
 			this.#tell(DONATE_FORM_EVENTS.ready, { formId: config.formId });
