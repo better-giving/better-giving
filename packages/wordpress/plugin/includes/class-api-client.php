@@ -232,17 +232,18 @@ class Better_Giving_API_Client {
 	 * @return array{id:string,name:string}|WP_Error|null
 	 */
 	public static function find_by_name( $forms, $name ) {
-		$names  = array( $name, trim( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
-		$lower  = static function ( $value ) {
-			return function_exists( 'mb_strtolower' ) ? mb_strtolower( $value, 'UTF-8' ) : strtolower( $value );
-		};
-		$folded = array_map( $lower, $names );
-		$exact  = array();
-		$other  = array();
+		$names = array( $name, trim( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$exact = array();
+		$other = array();
 		foreach ( $forms as $form ) {
 			if ( in_array( $form['name'], $names, true ) ) {
 				$exact[] = $form;
-			} elseif ( in_array( $lower( $form['name'] ), $folded, true ) ) {
+				continue;
+			}
+
+			// lowercasing leaves ς and σ distinct, so it can miss a second match.
+			$pattern = '/\A' . preg_quote( $form['name'], '/' ) . '\z/iu';
+			if ( preg_grep( $pattern, $names ) ) {
 				$other[] = $form;
 			}
 		}

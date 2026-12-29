@@ -330,9 +330,12 @@ $forms = array(
 	array( 'id' => 'frm_conflict', 'name' => 'frm_deleted' ),
 	array( 'id' => 'other_id', 'name' => 'Other' ),
 	array( 'id' => 'frm_collision', 'name' => 'other_id' ),
+	array( 'id' => 'frm_final', 'name' => 'Κόσμος' ),
+	array( 'id' => 'frm_medial', 'name' => 'Κόσμοσ' ),
+	array( 'id' => 'frm_school', 'name' => 'École (A+B) / #1' ),
 );
 set_transient( Better_Giving_API_Client::cache_key( 'https://give.example.org' ), $forms, 60 );
-foreach ( array( 'General Fund', 'GENERAL FUND', 'ANNUAL', 'frm_deleted' ) as $ambiguous ) {
+foreach ( array( 'General Fund', 'GENERAL FUND', 'ANNUAL', 'ΚΌΣΜΟΣ', 'frm_deleted' ) as $ambiguous ) {
 	assert_same( '', $selection->render_shortcode( array( 'form' => $ambiguous ) ), 'refuses ambiguous names and missing IDs: ' . $ambiguous );
 }
 assert_same( '', $selection->render_block( array( 'formName' => 'General Fund' ) ), 'duplicate name alone cannot pick a block form' );
@@ -345,6 +348,8 @@ foreach ( array(
 	'frm_second'         => 'frm_second',
 	'other_id'           => 'other_id',
 	'Annual'             => 'frm_exact',
+	'Κόσμοσ'             => 'frm_medial',
+	'éCOLE (a+b) / #1'   => 'frm_school',
 	'Food &amp; Water'   => 'frm_amp',
 	'food &#038; water'  => 'frm_amp',
 	'Food &#x26; Water'  => 'frm_amp',

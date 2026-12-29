@@ -576,13 +576,14 @@ describe('Gutenberg block editor script', () => {
 	});
 
 	it.each([
-		['General Fund', 'General Fund'],
-		['GENERAL FUND', 'general fund']
+		['General Fund', 'General Fund', 'General Fund'],
+		['GENERAL FUND', 'General Fund', 'general fund'],
+		['ΚΌΣΜΟΣ', 'Κόσμος', 'Κόσμοσ']
 	])(
 		'asks the editor to choose between ambiguous matches for "%s"',
-		async (formName, secondName) => {
+		async (formName, firstName, secondName) => {
 			const siteUrl = 'https://give.example.org';
-			const first = { id: 'frm_a', name: 'General Fund' };
+			const first = { id: 'frm_a', name: firstName };
 			const harness = mountEditor({
 				initialAttributes: { formName },
 				apiFetch: vi
@@ -610,7 +611,7 @@ describe('Gutenberg block editor script', () => {
 				Array.from(picker.options, (option) => ({ label: option.textContent, value: option.value }))
 			).toEqual([
 				{ label: 'Select a donation form', value: '' },
-				{ label: 'General Fund (ID frm_a)', value: 'frm_a' },
+				{ label: `${firstName} (ID frm_a)`, value: 'frm_a' },
 				{ label: secondLabel, value: 'frm_b' }
 			]);
 			picker.value = 'frm_b';
@@ -634,6 +635,35 @@ describe('Gutenberg block editor script', () => {
 			expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')[0]?.props.form).toBe(
 				'frm_b'
 			);
+			harness.unmount();
+		}
+	);
+
+	it.each([
+		['Κόσμοσ', 'Κόσμος', 'Κόσμοσ'],
+		['GENERAL  FUND', 'General Fund', 'General  Fund']
+	])(
+		'resolves "%s" and shows IDs for both similar labels',
+		async (formName, firstName, secondName) => {
+			const harness = mountEditor({
+				initialAttributes: { formName },
+				apiFetch: vi.fn().mockResolvedValue({
+					configured: true,
+					siteUrl: 'https://give.example.org',
+					forms: [
+						{ id: 'frm_a', name: firstName },
+						{ id: 'frm_b', name: secondName }
+					]
+				})
+			});
+			const picker = await vi.waitFor(() => findFormSelect(harness.getTree()));
+			expect(harness.getAttributes()).toEqual({ formId: 'frm_b', formName: secondName });
+			expect(picker.props.options).toEqual([
+				{ label: 'Select a donation form', value: '' },
+				{ label: `${firstName} (ID frm_a)`, value: 'frm_a' },
+				{ label: `${secondName} (ID frm_b)`, value: 'frm_b' }
+			]);
+			expect(harness.canvasDoc.body.textContent).toContain('ID frm_b');
 			harness.unmount();
 		}
 	);
@@ -697,21 +727,25 @@ describe('Gutenberg block editor script', () => {
 		exactCase.unmount();
 
 		const caseInsensitive = mountEditor({
-			initialAttributes: { formId: '', formName: '  general fund  ' },
+			initialAttributes: { formId: '', formName: '  éCOLE (a+b) / #1  ' },
 			config: { siteUrl: 'https://give.example.org' },
 			apiFetch: vi.fn().mockResolvedValue({
 				configured: true,
 				siteUrl: 'https://give.example.org',
-				forms: [{ id: 'frm_general', name: 'General Fund' }],
+				forms: [
+					{ id: 'frm_ten', name: 'École (A+B) / #10' },
+					{ id: 'frm_one', name: 'École (A+B) / #1' }
+				],
 				error: null
 			})
 		});
 		await vi.waitFor(() => {
 			expect(caseInsensitive.getAttributes()).toEqual({
-				formId: 'frm_general',
-				formName: 'General Fund'
+				formId: 'frm_one',
+				formName: 'École (A+B) / #1'
 			});
 		});
+		caseInsensitive.unmount();
 	});
 
 	it.each([true, false])(

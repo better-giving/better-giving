@@ -79,8 +79,16 @@
 		if (exact.length) {
 			return exact;
 		}
-		const folded = names.map((value) => value.toLowerCase());
-		return forms.filter((form) => folded.includes(form.name.trim().toLowerCase()));
+		const patterns = names.map((value) => {
+			const literal = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			return new RegExp(`^${literal}$`, 'iu');
+		});
+		return forms.filter((form) => patterns.some((pattern) => pattern.test(form.name.trim())));
+	}
+
+	// options collapse spaces. grouping ς with σ can add an ID to a label but must never pick a form.
+	function displayNameKey(form) {
+		return form.name.trim().replace(/ {2,}/g, ' ').toLowerCase().toUpperCase();
 	}
 
 	function notice(status, message, action) {
@@ -166,7 +174,7 @@
 							(prev.siteUrl
 								? sprintf(
 										/* translators: %s: Better Giving site address */
-										__('Could not reach %s.', 'better-giving-donation-form'),
+										__('Could not load donation forms for %s.', 'better-giving-donation-form'),
 										prev.siteUrl
 									)
 								: __(
@@ -230,12 +238,12 @@
 
 		const nameCounts = new Map();
 		for (const form of state.forms) {
-			const key = form.name.trim().toLowerCase();
+			const key = displayNameKey(form);
 			nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
 		}
 
 		function hasDuplicateName(form) {
-			return nameCounts.get(form.name.trim().toLowerCase()) > 1;
+			return nameCounts.get(displayNameKey(form)) > 1;
 		}
 
 		function formLabel(form) {
@@ -391,11 +399,11 @@
 						label: __('Better Giving Donation Form', 'better-giving-donation-form'),
 						instructions: config.canManageSettings
 							? __(
-									'Save your site address in Better Giving settings, then select Refresh forms.',
+									'Save your Better Giving site address, then select Refresh forms.',
 									'better-giving-donation-form'
 								)
 							: __(
-									'Ask a site administrator to save your site address in Better Giving settings, then select Refresh forms.',
+									'Ask a site administrator to save the Better Giving site address in WordPress, then select Refresh forms.',
 									'better-giving-donation-form'
 								)
 					},
