@@ -41,12 +41,9 @@ function fixture(hasEdits = false, suggested = ['25']): Loaded {
 				programs: [],
 				retired: null,
 				boxes: {
-					open_on_monthly: false,
-					dedication_on: false,
 					program_mode: 'none',
 					program_id: ''
-				},
-				monthlyOff: null
+				}
 			},
 			videos: { videos: [], count: 0, cap: 6 }
 		}
@@ -142,7 +139,7 @@ function button(name: string): HTMLButtonElement {
 
 const held = (press: HTMLElement) => press.getAttribute('aria-disabled') === 'true';
 const headings = () =>
-	[...document.querySelectorAll('section.ds-card h2, section.adm-card h2')].map(
+	[...document.querySelectorAll('section.adm-edit-card h2, section.adm-card h2')].map(
 		(one) => one.textContent
 	);
 
@@ -292,6 +289,38 @@ describe('the Home page edit page', () => {
 		expect(posted.map((body) => body[WHICH_FORM])).toEqual([VIDEO_FORMS.move]);
 		expect(document.body.textContent).toContain('Moved “The pantry crew” down, now 2 of 2.');
 		expect(await toasts()).toEqual([]);
+	});
+
+	it('sends gifts to the one program picked', async () => {
+		drawn.seeds.settings = {
+			...drawn.seeds.settings,
+			programs: [
+				{ value: 'prg_coats', label: 'Winter coats' },
+				{ value: 'prg_meals', label: 'Hot meals' }
+			]
+		};
+		await screen();
+		const pick = (name: string, value: string) =>
+			act(async () => {
+				const select = document.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
+				if (select === null) throw new Error(`no ${name} select`);
+				select.value = value;
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			});
+
+		await pick('program_mode', 'pinned');
+		await pick('program_id', 'prg_meals');
+		await act(async () => button('Save changes').click());
+		await settle();
+
+		expect(posted).toEqual([
+			{
+				[WHICH_FORM]: 'donation-page-settings',
+				[RECORD_VERSION]: '1',
+				program_mode: 'pinned',
+				program_id: 'prg_meals'
+			}
+		]);
 	});
 
 	it('posts only its edited card, then clears the confirmation without moving focus', async () => {

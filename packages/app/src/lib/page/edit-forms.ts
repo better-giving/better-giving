@@ -21,7 +21,6 @@ import {
 	FORM_BENEFIT_FIELDS,
 	FORM_GIVING_FIELDS,
 	FORM_PROGRAM_FIELDS,
-	PAGE_SWITCH_FIELDS,
 	pinnedProgramRule,
 	readGoal,
 	REQUIRED,
@@ -40,7 +39,6 @@ import {
 	STATEMENT_MAX
 } from './catalog';
 import type { PageState } from './keys';
-import type { MonthlyOff } from './settings-form';
 
 export { AMOUNT_LABEL_MAX, CAMPAIGN_AMOUNTS_MAX };
 
@@ -109,8 +107,6 @@ export const EDIT_BOXES = {
 	benefitDescription: 'benefit_description',
 	benefitValue: 'benefit_value_minor',
 	suggestedAmounts: 'suggested_amounts',
-	openOnMonthly: 'open_on_monthly',
-	dedicationOn: 'dedication_on',
 	shareMessage: 'share_message',
 	endDate: 'end_date',
 	timeZone: 'time_zone',
@@ -233,7 +229,7 @@ export const CAMPAIGN_GIVING_INPUT = z
 	});
 
 export const CAMPAIGN_SETTINGS_INPUT = z
-	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS, ...FORM_CHOICE_FIELDS })
+	.object({ ...FORM_PROGRAM_FIELDS, ...FORM_CHOICE_FIELDS })
 	.check(pinnedProgramRule)
 	.check(formChoiceRule);
 
@@ -292,9 +288,7 @@ export const DONATION_PAGE_GIVING_INPUT = z
 	.check(boundsRule)
 	.check(suggestedAmountsRule);
 
-export const DONATION_PAGE_SETTINGS_INPUT = z
-	.object({ ...FORM_PROGRAM_FIELDS, ...PAGE_SWITCH_FIELDS })
-	.check(pinnedProgramRule);
+export const DONATION_PAGE_SETTINGS_INPUT = z.object(FORM_PROGRAM_FIELDS).check(pinnedProgramRule);
 
 /** what a card's Save answers once its write lands: the card it was. */
 export type SectionSaved = { readonly saved: EditFormId };
@@ -376,11 +370,7 @@ export type DonationPageSettingsSeed = ProgramChoices & {
 	readonly boxes: {
 		readonly program_mode: ProgramMode;
 		readonly program_id: string;
-		readonly open_on_monthly: boolean;
-		readonly dedication_on: boolean;
 	};
-	/** why the whole site takes no monthly gift now, or null. the checkbox is saved either way. */
-	readonly monthlyOff: MonthlyOff | null;
 };
 
 export type CampaignSettingsSeed = DonationPageSettingsSeed & {

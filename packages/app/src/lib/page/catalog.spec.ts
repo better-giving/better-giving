@@ -13,7 +13,6 @@ import {
 // node pool, no database: the rule is a pure function of the page type and the document.
 
 const IMAGE = '0b8a2f9e-2c4f-4f7a-9f55-0f2d6c3a9e11';
-const switches = { openOnMonthly: false, dedicationOn: false };
 const blank = { type: 'doc', content: [{ type: 'paragraph' }] };
 const words = (text: string) => ({
 	type: 'doc',
@@ -21,7 +20,7 @@ const words = (text: string) => ({
 });
 
 function page(rest: Record<string, unknown> = {}) {
-	return { heading: '', switches, ...rest };
+	return { heading: '', ...rest };
 }
 
 describe('what a campaign holds', () => {

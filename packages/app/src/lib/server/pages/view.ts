@@ -44,9 +44,6 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // ../donations/quote.ts) — a donor page is on no form's `allowed_origins`, so removing a site never
 // takes one down.
 //
-// the page sets the monthly giving and dedication defaults. when monthly gifts are unavailable,
-// the box opens on a one-time gift even if the page requests monthly giving.
-//
 // the stored document is read under ./document.ts's policy. one the rule now refuses draws the
 // plain page — the donation box alone — so a page broken by a narrowed rule still takes gifts while
 // somebody repairs it.
@@ -77,9 +74,6 @@ export type PageSource = {
 	readonly address: string;
 };
 
-/** where a page opens its gift: only the flags its switches turn on. */
-export type PageOpening = { readonly monthly?: true; readonly dedication?: true };
-
 /** what a donor page's chrome and the gift form it mounts are handed, every field serializable. */
 export type PageViewData = {
 	readonly type: PageType;
@@ -100,8 +94,6 @@ export type PageViewData = {
 	readonly config: FormConfig;
 	/** the height the page holds for the gift form until it mounts (./reserve.ts). */
 	readonly reserve: GiftFormReserve;
-	/** absent where neither switch is on. */
-	readonly opening?: PageOpening;
 	readonly preview: boolean;
 	/** set by `withFundraiserEntry`: whether the entry card that starts a fundraiser is drawn. */
 	readonly fundraiserEntry?: boolean;
@@ -157,11 +149,7 @@ export async function loadPageView(
 		return {
 			kind: 'plain',
 			config,
-			// the plain page opens nothing (../../donate/plain-page.tsx)
-			reserve: giftFormReserve(config, {
-				openTribute: false,
-				openMonthly: false
-			}),
+			reserve: giftFormReserve(config),
 			look: { brandColour }
 		};
 	}
@@ -170,9 +158,6 @@ export async function loadPageView(
 	const pageName = source.name;
 	const orgName = config.orgLegalName;
 	const money = { locale: config.locale, currency: giftCurrency(config).code };
-	// handed to the page, which mounts `open-tribute` off it (../../donate/page-with-card.tsx), and
-	// read for the reserve below, so the box holds the dedication open exactly where it opens.
-	const opens = openingOf(page.switches);
 	const [goal, statements, messages] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
 		isDonationPage ? page : readStatements(db),
@@ -208,12 +193,8 @@ export async function loadPageView(
 			goal,
 			money,
 			config,
-			reserve: giftFormReserve(config, {
-				openTribute: opens.opening?.dedication === true,
-				openMonthly: opens.opening?.monthly === true
-			}),
-			preview,
-			...opens
+			reserve: giftFormReserve(config),
+			preview
 		},
 		profile:
 			messages === null
@@ -338,11 +319,7 @@ export async function loadFundraiserFrame(
 	const { config } = result;
 	return {
 		config,
-		// a fundraiser has no switches, and its page opens nothing
-		reserve: giftFormReserve(config, {
-			openTribute: false,
-			openMonthly: false
-		}),
+		reserve: giftFormReserve(config),
 		org: { name: config.orgLegalName, taxId: config.ein, logo },
 		look: { brandColour: profile?.brandColour ?? null },
 		money: { locale: config.locale, currency: giftCurrency(config).code },
@@ -387,11 +364,8 @@ export async function loadProgramFrame(
 	const { program: _ownProgram, ...config } = result.config;
 	return {
 		config,
-		// the page credits its own program, so its config offers no choice of one, and it opens nothing
-		reserve: giftFormReserve(config, {
-			openTribute: false,
-			openMonthly: false
-		}),
+		// the page credits its own program, so its config offers no choice of one
+		reserve: giftFormReserve(config),
 		money: { locale: config.locale, currency: giftCurrency(config).code },
 		org: { name: config.orgLegalName, info: orgInfo(config, profile) },
 		logo,
@@ -417,19 +391,6 @@ export function readServedConfig(
 		() => cachedCoins(processors, origin),
 		options
 	);
-}
-
-/** where the page's switches open the box: only the flags that are on, and nothing when neither is. */
-function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
-	opening?: PageOpening;
-} {
-	if (!openOnMonthly && !dedicationOn) return {};
-	return {
-		opening: {
-			...(openOnMonthly ? { monthly: true } : {}),
-			...(dedicationOn ? { dedication: true } : {})
-		}
-	};
 }
 
 /**

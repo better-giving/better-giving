@@ -121,12 +121,10 @@ function donationBox(
 	return {
 		boxes: {
 			program_mode: read.boxes.program_mode,
-			program_id: read.boxes.program_id,
-			...read.switches
+			program_id: read.boxes.program_id
 		},
 		programs: read.programs,
-		retired: read.retired,
-		monthlyOff: read.monthlyOff
+		retired: read.retired
 	};
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Page } from './catalog';
 import { defaultCampaign } from './defaults';
-import { campaignShape, FEATURE_EXTRAS, STORY_THRESHOLD, thresholdLayout } from './shape';
+import { campaignShape, thresholdLayout } from './shape';
 
 // node pool, no database: the shape is a pure function of the page and the organisation.
 
@@ -31,10 +31,6 @@ const video = {
 };
 
 describe('the layout two measures pick', () => {
-	it('is 320 characters of story and 4 extras', () => {
-		expect([STORY_THRESHOLD, FEATURE_EXTRAS]).toEqual([320, 4]);
-	});
-
 	it.each([
 		[319, 'card'],
 		[320, 'card'],

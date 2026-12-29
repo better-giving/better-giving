@@ -19,9 +19,6 @@ import { readTarget } from './queries';
 // its own: nothing stands over the donation box, and a share says "Donate to" the organisation's name.
 // - the donation settings stay: they are the owned settings row's, which is not written, and a page
 //   whose program follows the active programs goes on following them (./donation-page.ts).
-// - the two switches stay, except from content the read rule refuses (./document.ts), which takes
-//   the default's: Reset is how that page is repaired, and what the operator chose there cannot be
-//   read.
 // - the page's id and its owned row stay, so a gift already made on the page still names both.
 // - a page with no edits (`hasEditsToReset`) is refused: a Reset there would only move its version.
 // - a photo, video poster or banner the page placed is freed in the same `batch()`, where nothing
@@ -35,17 +32,17 @@ export type ResetOutcome =
 	| { readonly kind: 'stale' }
 	| { readonly kind: 'gone' };
 
-/** the Donation page reset to the default, keeping its donation settings and switches. */
+/** the Donation page reset to the default, keeping its donation settings. */
 export async function resetDonationPage(db: Db, version: PageVersion): Promise<ResetOutcome> {
 	const row = await readTarget(db, { type: 'donation_page' });
 	if (row === null) return { kind: 'gone' };
 	if (!hasEditsToReset(row)) return { kind: 'nothing' };
-	const held = readContent(row);
-	const fresh = defaultDonationPage();
-	const written = await replaceContent(db, row, version === 'current' ? row.updatedAt : version, {
-		...fresh,
-		switches: held.ok ? held.page.switches : fresh.switches
-	});
+	const written = await replaceContent(
+		db,
+		row,
+		version === 'current' ? row.updatedAt : version,
+		defaultDonationPage()
+	);
 	return { kind: written === null ? 'stale' : 'reset' };
 }
 

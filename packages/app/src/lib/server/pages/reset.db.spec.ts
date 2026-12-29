@@ -60,17 +60,14 @@ describe('Reset to default', () => {
 });
 
 describe('the donation settings through a Reset', () => {
-	const SWITCHED = { openOnMonthly: true, dedicationOn: true };
-
-	it('keeps the settings row and the switches as they were', async () => {
-		const pageId = await insertPage(db, 'donation_page', { ...EDITED, switches: SWITCHED });
+	it('keeps the settings row as it was', async () => {
+		const pageId = await insertPage(db, 'donation_page', EDITED);
 		const formId = (await stored(pageId)).formId;
 		const row = await readForm(db, formId);
 
 		await resetDonationPage(db, (await stored(pageId)).updatedAt);
 
 		expect(await readForm(db, formId)).toEqual(row);
-		expect(documentOf((await stored(pageId)).content).switches).toEqual(SWITCHED);
 	});
 });
 
@@ -162,15 +159,4 @@ describe('a Donation page’s edits', () => {
 			expect(documentOf((await stored(pageId)).content)[key]).toBeUndefined();
 		}
 	);
-
-	it('leave out a switch change alone, which Reset keeps', async () => {
-		const pageId = await insertPage(db, 'donation_page', {
-			...defaultDonationPage(),
-			switches: { openOnMonthly: true, dedicationOn: false }
-		});
-
-		const outcome = await resetDonationPage(db, (await stored(pageId)).updatedAt);
-
-		expect(outcome).toEqual({ kind: 'nothing' });
-	});
 });

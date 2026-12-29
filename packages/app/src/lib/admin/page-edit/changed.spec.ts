@@ -5,8 +5,7 @@ import {
 	originsChanged,
 	programChanged,
 	storyKey,
-	textsChanged,
-	ticksChanged
+	textsChanged
 } from './changed';
 
 // a card offers its Save only where its save would write something: each box is compared as the
@@ -56,15 +55,6 @@ describe('the amounts with what each does', () => {
 	])('is a change where the save stores another: %s', (_what, amounts, labels, changed) => {
 		const held = { suggested_amounts: amounts, amount_labels: labels };
 		expect(labelledAmountsChanged(seed, held, 'USD')).toBe(changed);
-	});
-});
-
-describe('a checkbox', () => {
-	it('reads conform’s `on` and a seed’s boolean alike', () => {
-		expect(ticksChanged({ dedication_on: true }, { dedication_on: 'on' }, ['dedication_on'])).toBe(
-			false
-		);
-		expect(ticksChanged({ dedication_on: true }, {}, ['dedication_on'])).toBe(true);
 	});
 });
 

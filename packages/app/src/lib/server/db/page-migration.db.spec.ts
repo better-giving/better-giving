@@ -35,6 +35,8 @@ const settings = (over: object = {}) => ({
 	...over
 });
 const document = (heading: string, over: object = {}) => ({ heading, switches, ...over });
+/** what of it a page holds once every migration has run: 0014 takes the switches out. */
+const kept = (heading: string, over: object = {}) => ({ heading, ...over });
 
 type Old = {
 	key: string;
@@ -235,7 +237,7 @@ describe('a page donors could open', () => {
 		expect(await page('home')).toMatchObject({
 			name: null,
 			slug: null,
-			content: document('Home'),
+			content: kept('Home'),
 			published: 1,
 			first_published_at: CREATED,
 			follows_programs: 1
@@ -244,7 +246,7 @@ describe('a page donors could open', () => {
 		expect(await page('live')).toMatchObject({
 			name: 'live as published',
 			slug: 'live',
-			content: document('Live words', { hero: { imageId: PLACED, alt: null }, goalMinor: 5000 }),
+			content: kept('Live words', { hero: { imageId: PLACED, alt: null }, goalMinor: 5000 }),
 			published: 1,
 			first_published_at: CREATED,
 			follows_programs: 0
@@ -257,7 +259,7 @@ describe('a campaign taken down', () => {
 	it('keeps its published page, not published, and that it once was', async () => {
 		expect(await page('closed')).toMatchObject({
 			slug: 'closed',
-			content: document('Closed words'),
+			content: kept('Closed words'),
 			published: 0,
 			first_published_at: CREATED
 		});
@@ -285,7 +287,7 @@ describe('a campaign ended by End campaign', () => {
 	])('ends %s', async (_, key, slug, endsAt, endsZone) => {
 		expect(await page(key)).toMatchObject({
 			slug,
-			content: document('Ended words', { endsAt, endsZone }),
+			content: kept('Ended words', { endsAt, endsZone }),
 			published: 1,
 			first_published_at: CREATED
 		});
@@ -298,7 +300,7 @@ describe('a campaign never published', () => {
 		expect(await page('new')).toMatchObject({
 			name: 'renamed in its draft',
 			slug: 'drafted-link',
-			content: document('New words'),
+			content: kept('New words'),
 			published: 0,
 			first_published_at: null
 		});

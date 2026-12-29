@@ -14,8 +14,8 @@ import { PageWithCard, type PageWithCardProps } from './page-with-card';
 import type { DonateProfile } from './profile';
 
 // the Donation page's gift form, through `PageWithCard` in ./page-with-card.tsx: the one form the
-// page mounts and where it opens, the preview's own definition of it over the draft, and the program
-// left to the form's own Program select.
+// page mounts, the preview's own definition of it over the draft, and the program left to the
+// form's own Program select.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -157,16 +157,6 @@ describe('the Donation page’s gift form', () => {
 		expect(element.defineDonateForm).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		[{ monthly: true }, ['open-monthly']],
-		[{ dedication: true }, ['open-tribute']],
-		[{ monthly: true, dedication: true }, ['open-monthly', 'open-tribute']]
-	] as const)('opens where the page’s switches say: %o', (opening, on) => {
-		const root = donationPage(NO_PROGRAM, { opening });
-		for (const name of ['open-monthly', 'open-tribute'])
-			expect(form(root).getAttribute(name)).toBe(on.includes(name as never) ? '' : null);
-	});
-
 	it('defines the form over the draft’s config in the preview, inert', async () => {
 		const root = donationPage(CONFIG, { preview: true });
 		expect(form(root).closest('[inert]')).not.toBeNull();
@@ -180,9 +170,7 @@ describe('the Donation page’s gift form', () => {
 	});
 
 	it('hydrates over the server’s html with no mismatch, and leaves the program to the form', async () => {
-		const { served, host, recovered, complained } = await hydrateUpgraded(
-			donationPageTree(CONFIG, { opening: { monthly: true } })
-		);
+		const { served, host, recovered, complained } = await hydrateUpgraded(donationPageTree(CONFIG));
 		expect(served.querySelector('bg-donate-form')).toBeNull();
 		expect(served.querySelector(`[data-area="box"] ${RESERVE}`)?.getAttribute('role')).toBe(
 			'status'
@@ -190,9 +178,6 @@ describe('the Donation page’s gift form', () => {
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
-		expect(elementAttributes(form(host))).toEqual([
-			['form', CONFIG.formId],
-			['open-monthly', '']
-		]);
+		expect(elementAttributes(form(host))).toEqual([['form', CONFIG.formId]]);
 	});
 });

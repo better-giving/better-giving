@@ -8,13 +8,10 @@ import { parseRichText, type RichTextDocument } from '$lib/rich-text/document';
 //
 // pure, so the comparisons are specified without a dom (./changed.spec.ts).
 
-/** a box's value as conform's `form.value` or a seed holds it: a string, a list, a tick or nothing. */
+/** a box's value as conform's `form.value` or a seed holds it: a string, a list or nothing. */
 type Held = unknown;
 
 const text = (held: Held): string => (typeof held === 'string' ? held : '');
-
-/** a tick as conform holds a checkbox (`on`, or nothing) and a seed holds it (a boolean). */
-const ticked = (held: Held): boolean => held === true || held === 'on';
 
 /** an amount box as its minor units, the text itself where it reads as no amount. */
 function amountOf(held: Held, currency: string): number | string {
@@ -64,15 +61,6 @@ export function labelledAmountsChanged(
 	currency: string
 ): boolean {
 	return labelledOf(seed, currency) !== labelledOf(held, currency);
-}
-
-/** whether the checkboxes named `names` stand differently on the two sides. */
-export function ticksChanged(
-	seed: Readonly<Record<string, Held>>,
-	held: Readonly<Record<string, Held>>,
-	names: readonly string[]
-): boolean {
-	return names.some((name) => ticked(seed[name]) !== ticked(held[name]));
 }
 
 /** whether the text boxes named `names` read differently on the two sides, trimmed. */

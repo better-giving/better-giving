@@ -667,10 +667,4 @@ export const FORM_ORIGINS_INPUT = z.object(FORM_ORIGINS_FIELDS).check(newSiteRul
 /** the sites group as a member saves it, without `new_site`: `FORM_MEMBER_ORIGINS_FIELDS` says why. */
 export const FORM_ORIGINS_MEMBER_INPUT = z.object(FORM_MEMBER_ORIGINS_FIELDS);
 
-/** where a page's donation box opens, one checkbox each, absent when unticked. */
-export const PAGE_SWITCH_FIELDS = {
-	open_on_monthly: z.boolean().default(false),
-	dedication_on: z.boolean().default(false)
-} as const;
-
 export type FormOriginsInput = z.infer<typeof FORM_ORIGINS_INPUT>;

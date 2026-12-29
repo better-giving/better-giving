@@ -254,27 +254,6 @@ describe('a section’s Save', () => {
 		});
 	});
 
-	it('loads the saved benefit with the monthly choice hidden but preserved', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
-		await post(pageId, 'campaign-settings', {
-			program_mode: 'none',
-			program_id: '',
-			giving_choice: 'site',
-			open_on_monthly: 'on'
-		});
-		const saved = await post(pageId, 'campaign-benefit', {
-			benefit_description: 'A scarf',
-			benefit_value_minor: '1'
-		});
-		expect(saved.status).toBe(200);
-		expect(await (await open(pageId)).json()).toMatchObject({
-			seeds: {
-				benefit: { boxes: { benefit_description: 'A scarf', benefit_value_minor: '1' } },
-				settings: { hasBenefit: true, boxes: { open_on_monthly: true } }
-			}
-		});
-	});
-
 	it('refuses a save drawn before another save landed, writing nothing', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 		const drawn = await version(pageId);

@@ -1,5 +1,5 @@
 import { giftCurrency, openingCurrency } from '@better-giving/form/currency';
-import { firstStepHeight, type PageChoices } from '@better-giving/form/embed/reservation';
+import { firstStepHeight } from '@better-giving/form/embed/reservation';
 import type { FormConfig } from '@better-giving/form/v1';
 
 // the height a donor page holds for its gift form before the element mounts, reckoned here on the
@@ -49,16 +49,15 @@ const SCAN_PX = 4;
 /** how close a step's `from` is found to the width its height starts at. */
 const EDGE_PX = 1 / 64;
 
-/**
- * the first step `config` draws on a donor page, at every card width. `openTribute` is set where the
- * page mounts the element with `open-tribute`, and `openMonthly` where it does with `open-monthly`,
- * as the page's two switches say (`opening` in ./view.ts).
- */
-export function giftFormReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
-	const key = reserveKey(config, choices);
+/** a donor page mounts the element with neither `open-tribute` nor `open-monthly`. */
+const AS_MOUNTED = { openTribute: false, openMonthly: false };
+
+/** the first step `config` draws on a donor page, at every card width. */
+export function giftFormReserve(config: FormConfig): GiftFormReserve {
+	const key = reserveKey(config);
 	const held = RESERVES.get(key);
 	if (held !== undefined) return held;
-	const reserve = reckonReserve(config, choices);
+	const reserve = reckonReserve(config);
 	const [oldest] = RESERVES.keys();
 	if (RESERVES.size >= RESERVES_HELD && oldest !== undefined) RESERVES.delete(oldest);
 	RESERVES.set(key, reserve);
@@ -73,12 +72,12 @@ export const RESERVES_HELD = 256;
 const RESERVES = new Map<string, GiftFormReserve>();
 
 /**
- * every part of `config` and `choices` `firstStepHeight` reads
+ * every part of `config` `firstStepHeight` reads
  * (packages/form/src/embed/reservation.ts), and nothing else, so a value it ignores, such as a
  * processor's key, never splits one form's reserve in two. a field the reckoning comes to read
  * joins this list, or two forms that differ in it share a reserve.
  */
-function reserveKey(config: FormConfig, choices: PageChoices): string {
+function reserveKey(config: FormConfig): string {
 	const opening = openingCurrency(config);
 	return JSON.stringify([
 		config.frequencies,
@@ -93,14 +92,12 @@ function reserveKey(config: FormConfig, choices: PageChoices): string {
 		config.program?.mode ?? null,
 		config.paymentMethods,
 		config.methodFrequencies ?? null,
-		(config.coins?.length ?? 0) > 0,
-		choices.openTribute,
-		choices.openMonthly
+		(config.coins?.length ?? 0) > 0
 	]);
 }
 
-function reckonReserve(config: FormConfig, choices: PageChoices): GiftFormReserve {
-	const at = (card: number) => firstStepHeight(config, choices, card);
+function reckonReserve(config: FormConfig): GiftFormReserve {
+	const at = (card: number) => firstStepHeight(config, AS_MOUNTED, card);
 	const narrowest = at(NARROWEST_CARD_PX);
 	const steps: ReserveStep[] = [{ from: NARROWEST_CARD_PX, height: narrowest }];
 	// every change between `narrow`, drawn at `before`, and `wide`, drawn at `after`, halving the gap

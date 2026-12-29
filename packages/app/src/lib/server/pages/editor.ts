@@ -7,16 +7,14 @@ import { type Page, program } from '../db/schema';
 import { readSiteOffer } from '../payments/site-offer';
 import type { StoredForm } from '../forms/queries';
 import { readActivePrograms } from '../programs/queries';
-import { readableContent, readContent } from './document';
+import { readContent } from './document';
 import { readOwnedRow } from './queries';
 
 // what a page's edit screen reads beside its cards' seeds (./section-seeds.ts): whether the page
 // reads at all, and its donation settings.
 //
 // **the donation settings** are the owned settings row's, drawn as a form's program and giving
-// groups are drawn, with the page's two switches beside them, which are the document's `switches`
-// and never the row's: where the box opens is a fact about the page, and a form has no such
-// setting.
+// groups are drawn.
 
 /** whether the read rule refuses `row`'s content, so its editor is a notice in place of its cards. */
 export function isUnreadable(row: Page): boolean {
@@ -24,9 +22,8 @@ export function isUnreadable(row: Page): boolean {
 }
 
 /**
- * the donation settings as the edit screen's cards are seeded with them. `monthlyOff` is the whole
- * site's, never one campaign's: what the site can take, off `origin`, the origin the request arrived
- * on, less what staff left out under Payments.
+ * the donation settings as the edit screen's cards are seeded with them. what the site can take is
+ * read off `origin`, the origin the request arrived on.
  */
 export async function readEditorSettings(
 	db: Db,
@@ -49,25 +46,13 @@ export async function readEditorSettings(
 			.where(eq(program.id, pinned));
 		retired = held ?? null;
 	}
-	const offered = siteOffers(offer);
 	return {
 		boxes: settingsBoxes(settings),
-		giving: { offered, wallets: offer.wallets, own: settings.givingChoice },
+		giving: { offered: siteOffers(offer), wallets: offer.wallets, own: settings.givingChoice },
 		currency: settings.currency,
 		programs,
-		retired,
-		switches: switchBoxes(row),
-		monthlyOff: !offer.frequencies.includes('monthly')
-			? 'no_account'
-			: offered.some(({ frequencies }) => frequencies.includes('monthly'))
-				? null
-				: 'not_chosen'
+		retired
 	};
-}
-
-function switchBoxes(row: Page): SettingsSeed['switches'] {
-	const { openOnMonthly, dedicationOn } = readableContent(row).switches;
-	return { open_on_monthly: openOnMonthly, dedication_on: dedicationOn };
 }
 
 function settingsBoxes(settings: StoredForm): SettingsSeed['boxes'] {

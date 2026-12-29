@@ -12,7 +12,7 @@ import { useFetcher, useSubmit } from 'react-router';
 import { BENEFIT_LIMITS } from '../forms/benefit-fields';
 import { benefitLock } from '../forms/benefit-lock';
 import { FormWaysToGive } from '../forms/form-ways-to-give';
-import { Counter, DonationBox, ShareMessage } from './page-fields';
+import { Counter, ProgramPair, ShareMessage } from './page-fields';
 import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
@@ -45,7 +45,7 @@ import { imageSrc } from '$lib/page/image-src';
 import { plainText, type RichTextDocument } from '$lib/rich-text/document';
 import { RichTextEditor } from '../rich-text/rich-text-editor';
 import { AffixedField } from './affixed-field';
-import { amountsChanged, programChanged, storyKey, textsChanged, ticksChanged } from './changed';
+import { amountsChanged, programChanged, storyKey, textsChanged } from './changed';
 import { MoneyField } from './money-field';
 import { postPhoto, type UploadAnswer } from './photo-upload';
 import { ReplacePhotoControl, replaceRefusal } from './replace-photo';
@@ -596,34 +596,29 @@ function SettingsCardFields({ seed, version }: CardProps<CampaignSettingsSeed>) 
 	const [form, fields] = useAdminForm(SETTINGS, answer, { defaultValue: { ...seed.boxes } });
 	const held = form.value ?? {};
 	const [givingChanged, setGivingChanged] = useState(false);
-	const { offered, own } = seed.giving;
-	const [monthly, setMonthly] = useState(
-		(choiceOnForm(offered, own) ?? offered).some(({ frequencies }) =>
-			frequencies.includes('monthly')
-		)
-	);
-	// with no benefit, the checkbox stays where the whole site takes no monthly gift, and says why.
-	const hideMonthly = seed.hasBenefit || (!monthly && seed.monthlyOff === null);
-	const changed =
-		givingChanged ||
-		programChanged(seed.boxes, held) ||
-		ticksChanged(
-			seed.boxes,
-			held,
-			hideMonthly ? [EDIT_BOXES.dedicationOn] : [EDIT_BOXES.openOnMonthly, EDIT_BOXES.dedicationOn]
-		);
+	const changed = givingChanged || programChanged(seed.boxes, held);
 	return (
-		<SectionCard form={getFormProps(form)} title="Donation box" version={version} changed={changed}>
+		<SectionCard
+			form={getFormProps(form)}
+			title="Donation box"
+			bare
+			version={version}
+			changed={changed}
+		>
 			<FormWaysToGive
 				giving={seed.giving}
 				givesBack={seed.hasBenefit}
 				error={fields.ways_to_give.errors?.[0]}
 				answer={resultFor(SETTINGS, answer)}
 				onChanged={setGivingChanged}
-				onMonthly={setMonthly}
 				onAnswered={() => form.validate({ name: fields.ways_to_give.name })}
 			/>
-			<DonationBox fields={fields} seed={seed} hideMonthly={hideMonthly} />
+			<ProgramPair
+				mode={fields.program_mode}
+				program={fields.program_id}
+				programs={seed.programs}
+				retired={seed.retired}
+			/>
 		</SectionCard>
 	);
 }

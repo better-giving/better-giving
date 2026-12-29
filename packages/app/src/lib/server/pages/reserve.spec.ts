@@ -24,7 +24,7 @@ const PROGRAMS: FormConfig['program'] = {
 	]
 };
 
-/** a page that opens neither the dedication nor a monthly gift. */
+/** how a donor page mounts the form: neither the dedication open nor a monthly gift. */
 const PLAIN = { openTribute: false, openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
@@ -76,7 +76,7 @@ const WIDTHS = Array.from(
 
 describe('the gift form’s reserve', () => {
 	it.each(SHAPES)('holds the first step %s draws, at every card width', (_, config) => {
-		const reserve = giftFormReserve(config, PLAIN);
+		const reserve = giftFormReserve(config);
 		const missed = WIDTHS.filter(
 			(card) => heldAt(reserve, card) !== firstStepHeight(config, PLAIN, card)
 		);
@@ -84,7 +84,7 @@ describe('the gift form’s reserve', () => {
 	});
 
 	it.each(SHAPES)('starts each step of %s where its height starts', (_, config) => {
-		const { steps } = giftFormReserve(config, PLAIN);
+		const { steps } = giftFormReserve(config);
 		expect(steps[0]?.from).toBe(NARROWEST_CARD_PX);
 		for (const [at, step] of steps.entries()) {
 			expect(firstStepHeight(config, PLAIN, step.from)).toBe(step.height);
@@ -102,40 +102,26 @@ describe('the gift form’s reserve', () => {
 	// of their own, so no step stands where the words alone fit (`triggerHeight` in
 	// packages/form/src/embed/reservation.ts).
 	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
-		const { steps } = giftFormReserve(FOUR, PLAIN);
+		const { steps } = giftFormReserve(FOUR);
 		expect(steps.map((step) => step.height)).toEqual([431, 411, 427]);
 		expect(steps[1]?.from).toBe(315);
 		expect(steps[2]?.from).toBe(416);
 	});
 
 	it('steps three cadences where their track stops wrapping as well', () => {
-		const { steps } = giftFormReserve(
-			{ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] },
-			PLAIN
-		);
+		const { steps } = giftFormReserve({ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] });
 		expect(steps.map((step) => step.height)).toEqual([584, 564, 512, 528]);
 		expect(steps[2]?.from).toBeGreaterThan(331);
 		expect(steps[2]?.from).toBeLessThanOrEqual(332);
-	});
-
-	it('holds the dedication’s opened body where the page opens it', () => {
-		const choices = { ...PLAIN, openTribute: true };
-		const opened = giftFormReserve(FOUR, choices);
-		expect(
-			WIDTHS.filter((card) => heldAt(opened, card) !== firstStepHeight(FOUR, choices, card))
-		).toEqual([]);
-		const closed = giftFormReserve(FOUR, PLAIN);
-		for (const { from, height } of opened.steps)
-			expect(height).toBeGreaterThan(heldAt(closed, from) ?? Number.POSITIVE_INFINITY);
 	});
 });
 
 describe('the reserve a page request reuses', () => {
 	it('hands the same steps back for the same form and page, whatever else the config carries', () => {
-		const first = giftFormReserve(FOUR, PLAIN);
-		expect(giftFormReserve({ ...FOUR }, { ...PLAIN })).toBe(first);
+		const first = giftFormReserve(FOUR);
+		expect(giftFormReserve({ ...FOUR })).toBe(first);
 		expect(
-			giftFormReserve({ ...FOUR, orgLegalName: 'Another name', turnstileSiteKey: 'key' }, PLAIN)
+			giftFormReserve({ ...FOUR, orgLegalName: 'Another name', turnstileSiteKey: 'key' })
 		).toBe(first);
 	});
 
@@ -159,26 +145,23 @@ describe('the reserve a page request reuses', () => {
 	};
 
 	it.each([
-		['another cadence', FOUR, { ...FOUR, frequencies: ['one_time', 'monthly'] }, PLAIN],
+		['another cadence', FOUR, { ...FOUR, frequencies: ['one_time', 'monthly'] }],
 		[
 			'a second currency',
 			FOUR,
-			{ ...FOUR, currencies: [FOUR.currencies[0], { ...FOUR.currencies[0], code: 'EUR' }] },
-			PLAIN
+			{ ...FOUR, currencies: [FOUR.currencies[0], { ...FOUR.currencies[0], code: 'EUR' }] }
 		],
 		[
 			'another gift currency',
 			FOUR,
-			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], code: 'EUR' }] },
-			PLAIN
+			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], code: 'EUR' }] }
 		],
 		[
 			'the code alone of the currency the form opens on',
 			WITH_TWIN,
-			{ ...WITH_TWIN, openingCurrency: 'CHF' },
-			PLAIN
+			{ ...WITH_TWIN, openingCurrency: 'CHF' }
 		],
-		['a currency the form opens on', WITH_YEN, { ...WITH_YEN, openingCurrency: 'JPY' }, PLAIN],
+		['a currency the form opens on', WITH_YEN, { ...WITH_YEN, openingCurrency: 'JPY' }],
 		[
 			'the methods the opening currency takes',
 			{ ...WITH_YEN, openingCurrency: 'JPY' },
@@ -186,8 +169,7 @@ describe('the reserve a page request reuses', () => {
 				...WITH_YEN,
 				openingCurrency: 'JPY',
 				currencies: [FOUR.currencies[0], { ...YEN, methods: { card: {} } }]
-			},
-			PLAIN
+			}
 		],
 		[
 			'captions of the opening currency’s own',
@@ -199,25 +181,18 @@ describe('the reserve a page request reuses', () => {
 					FOUR.currencies[0],
 					{ ...YEN, amountLabels: { '4100': 'A bag of groceries for a family' } }
 				]
-			},
-			PLAIN
+			}
 		],
 		[
 			'other suggestions',
 			FOUR,
-			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], suggestedAmountsMinor: [1000, 2000] }] },
-			PLAIN
+			{ ...FOUR, currencies: [{ ...FOUR.currencies[0], suggestedAmountsMinor: [1000, 2000] }] }
 		],
-		[
-			'a caption',
-			FOUR,
-			{ ...FOUR, amountLabels: { '2500': 'A bag of groceries for a family' } },
-			PLAIN
-		],
-		['a cause to pick', FOUR, { ...FOUR, program: PROGRAMS }, PLAIN],
-		['a goal', FOUR, { ...FOUR, goal: { goalMinor: 500_000, raisedMinor: 125_000 } }, PLAIN],
-		['other ways to give', FOUR, { ...FOUR, paymentMethods: ['card'] }, PLAIN],
-		['a coin to pay in', CRYPTO, { ...CRYPTO, coins: [COIN] }, PLAIN],
+		['a caption', FOUR, { ...FOUR, amountLabels: { '2500': 'A bag of groceries for a family' } }],
+		['a cause to pick', FOUR, { ...FOUR, program: PROGRAMS }],
+		['a goal', FOUR, { ...FOUR, goal: { goalMinor: 500_000, raisedMinor: 125_000 } }],
+		['other ways to give', FOUR, { ...FOUR, paymentMethods: ['card'] }],
+		['a coin to pay in', CRYPTO, { ...CRYPTO, coins: [COIN] }],
 		[
 			'a card taken only monthly',
 			{ ...CRYPTO, frequencies: ['one_time', 'monthly'], coins: [COIN] },
@@ -226,23 +201,15 @@ describe('the reserve a page request reuses', () => {
 				frequencies: ['one_time', 'monthly'],
 				coins: [COIN],
 				methodFrequencies: { card: ['monthly'] }
-			},
-			PLAIN
-		],
-		['an opened dedication', FOUR, FOUR, { ...PLAIN, openTribute: true }],
-		[
-			'monthly in place of a coin',
-			{ ...CRYPTO, paymentMethods: ['crypto', 'card'], coins: [COIN] },
-			{ ...CRYPTO, paymentMethods: ['crypto', 'card'], coins: [COIN] },
-			{ ...PLAIN, openMonthly: true }
+			}
 		]
-	] as const)('reckons afresh for %s', (_, base, changed, choices) => {
-		const held = giftFormReserve(base, PLAIN);
-		const reserve = giftFormReserve(changed as FormConfig, choices);
+	] as const)('reckons afresh for %s', (_, base, changed) => {
+		const held = giftFormReserve(base);
+		const reserve = giftFormReserve(changed as FormConfig);
 		expect(reserve).not.toBe(held);
 		expect(
 			WIDTHS.filter(
-				(card) => heldAt(reserve, card) !== firstStepHeight(changed as FormConfig, choices, card)
+				(card) => heldAt(reserve, card) !== firstStepHeight(changed as FormConfig, PLAIN, card)
 			)
 		).toEqual([]);
 	});
@@ -252,10 +219,10 @@ describe('the reserve a page request reuses', () => {
 			...CONFIG,
 			amountLabels: { '2500': `bounded ${at}` }
 		});
-		const oldest = giftFormReserve(captioned(0), PLAIN);
-		for (let at = 1; at <= RESERVES_HELD; at += 1) giftFormReserve(captioned(at), PLAIN);
-		const newest = giftFormReserve(captioned(RESERVES_HELD), PLAIN);
-		expect(giftFormReserve(captioned(RESERVES_HELD), PLAIN)).toBe(newest);
-		expect(giftFormReserve(captioned(0), PLAIN)).not.toBe(oldest);
+		const oldest = giftFormReserve(captioned(0));
+		for (let at = 1; at <= RESERVES_HELD; at += 1) giftFormReserve(captioned(at));
+		const newest = giftFormReserve(captioned(RESERVES_HELD));
+		expect(giftFormReserve(captioned(RESERVES_HELD))).toBe(newest);
+		expect(giftFormReserve(captioned(0))).not.toBe(oldest);
 	});
 });

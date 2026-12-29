@@ -200,10 +200,9 @@ describe('GET / on a fresh deployment', () => {
 			options: [{ name: 'Food bank' }, { name: 'Winter shelter' }]
 		});
 		const { program: _offered, ...unasked } = config;
-		const opensNothing = { openTribute: false, openMonthly: false };
-		expect(reserve).toEqual(giftFormReserve(config, opensNothing));
+		expect(reserve).toEqual(giftFormReserve(config));
 		expect(reserve.steps[0]?.height).toBeGreaterThan(
-			giftFormReserve(unasked, opensNothing).steps[0]?.height ?? Infinity
+			giftFormReserve(unasked).steps[0]?.height ?? Infinity
 		);
 		const box = area(markup(answered.data), 'box');
 		for (const { height } of reserve.steps) expect(box).toContain(`--donate-reserve: ${height}px;`);
@@ -915,15 +914,6 @@ describe('/ after the editor’s presses', () => {
 		expect(view.page.heading).toBe(defaultDonationPage().heading);
 		expect(view.look).toEqual({ brandColour: '#225588' });
 		expect(view.sharing.message).toBe('Donate to Hope Foundation');
-	});
-
-	it.each([
-		['Open on monthly', 'open_on_monthly', { monthly: true }],
-		['Dedication on by default', 'dedication_on', { dedication: true }]
-	])('opens the box with “%s” from the save that ticks it', async (_, box, opening) => {
-		expect((await drawn()).opening).toBeUndefined();
-		await press('donation-page-settings', { program_mode: 'none', program_id: '', [box]: 'on' });
-		expect((await drawn()).opening).toEqual(opening);
 	});
 
 	it('checks a gift against the settings / serves, before a save and after it', async () => {

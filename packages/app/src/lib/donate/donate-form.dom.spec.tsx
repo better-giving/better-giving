@@ -93,9 +93,7 @@ function mount(props: DonateFormProps) {
 
 describe('the server’s first html', () => {
 	it('writes the reserved box and no element in the form’s column, with the loader', () => {
-		const html = renderToString(
-			<DonateForm {...BOX} programId="prog-food" openMonthly openTribute />
-		);
+		const html = renderToString(<DonateForm {...BOX} programId="prog-food" />);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).toContain('<script src="/embed.js" async="">');
 		const holder = document.createElement('div');
@@ -136,7 +134,7 @@ describe('the server’s first html', () => {
 describe('hydrating the server’s html', () => {
 	it('meets no mismatch where the element upgraded first, and mounts the element after', async () => {
 		const { host, recovered, complained } = await hydrateUpgraded(
-			<DonateForm {...BOX} programId="prog-food" openMonthly openTribute />
+			<DonateForm {...BOX} programId="prog-food" />
 		);
 		expect(recovered).toEqual([]);
 		expect(complained).not.toHaveBeenCalled();
@@ -144,9 +142,7 @@ describe('hydrating the server’s html', () => {
 		expect(forms).toHaveLength(1);
 		expect(elementAttributes(forms[0])).toEqual([
 			['form', CONFIG.formId],
-			['program-id', 'prog-food'],
-			['open-monthly', ''],
-			['open-tribute', '']
+			['program-id', 'prog-food']
 		]);
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(host.querySelector('[role="status"]')).toBeNull();

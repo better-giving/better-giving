@@ -49,14 +49,12 @@ import * as copy from './copy';
 // stands at the same `--donate-reserve`. the sheet is a plain `<style>`, as ./page-root.tsx's brand
 // scale is: the donor policy's style-src allows inline sheets (../../document-policy.ts).
 //
-// the attributes are strings, an absent one standing for "not set" and an empty one for a boolean
-// that is on: react 19 sets a custom element's attribute from a string.
+// the attributes are strings, an absent one standing for "not set": react 19 sets a custom
+// element's attribute from a string.
 
 type DonateFormAttributes = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
 	readonly form: string;
 	readonly 'program-id'?: string | undefined;
-	readonly 'open-monthly'?: '' | undefined;
-	readonly 'open-tribute'?: '' | undefined;
 };
 
 declare module 'react' {
@@ -128,15 +126,11 @@ export type DonateFormProps = {
 	/**
 	 * the height of the first step `config` draws on this page, at every card width: the loader's
 	 * `giftFormReserve` ($lib/server/pages/reserve.ts), reckoned with the program select where
-	 * `config` offers a choice, and with the dedication open where `openTribute` opens it.
+	 * `config` offers a choice.
 	 */
 	readonly reserve: GiftFormReserve;
 	/** the program a program page was drawn for, credited whatever the form's program setting says. */
 	readonly programId?: string | undefined;
-	/** open on a monthly gift, where the config offers monthly. */
-	readonly openMonthly?: boolean | undefined;
-	/** open with the dedication open. */
-	readonly openTribute?: boolean | undefined;
 	/**
 	 * an editor's preview: the element is defined with `config` in place of its own read, and with
 	 * no spam check. nothing in it is there to be pressed, so the caller holds it `inert`.
@@ -144,14 +138,7 @@ export type DonateFormProps = {
 	readonly preview?: boolean | undefined;
 };
 
-export function DonateForm({
-	config,
-	reserve,
-	programId,
-	openMonthly = false,
-	openTribute = false,
-	preview = false
-}: DonateFormProps) {
+export function DonateForm({ config, reserve, programId, preview = false }: DonateFormProps) {
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 	const name = useId();
 
@@ -192,12 +179,7 @@ export function DonateForm({
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
 			<style>{reserveSheet(name, reserve)}</style>
 			{hydrated ? (
-				<bg-donate-form
-					form={config.formId}
-					program-id={programId}
-					open-monthly={openMonthly ? '' : undefined}
-					open-tribute={openTribute ? '' : undefined}
-				/>
+				<bg-donate-form form={config.formId} program-id={programId} />
 			) : (
 				<div data-gift-form-reserve="" role="status">
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>

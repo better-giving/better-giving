@@ -10,8 +10,8 @@
 // document.
 //
 // a campaign holds every key but the Donation page's own: the organisation's `mission`, `vision` and
-// `bannerImageId`. the Donation page holds only those, its heading, its videos, its share message
-// and its switches, so a key only the other holds is refused on each. a section with nothing in it
+// `bannerImageId`. the Donation page holds only those, its heading, its videos and its share message,
+// so a key only the other holds is refused on each. a section with nothing in it
 // — no tiers, a blank story, no goal — is accepted and leaves itself out at render. top-level keys
 // the database reads are ./keys.ts's; `$lib/server/db/schema.ts` checks the same names. a page's
 // donation settings, a campaign's name and its link are not here: they are the owned form row's
@@ -207,7 +207,6 @@ const pageDocument = (type: PageType) =>
 				})
 				.optional(),
 			amountLabels: amountLabels.optional(),
-			switches: z.strictObject({ openOnMonthly: z.boolean(), dedicationOn: z.boolean() }),
 			[PAGE_KEYS.goalMinor]: z.int({ error: GOAL }).positive({ error: GOAL }).optional(),
 			/** the goal moves up as gifts come in, in place of `goalMinor`: `$lib/server/pages/goal.ts`. */
 			goalSmart: z.literal(true).optional(),

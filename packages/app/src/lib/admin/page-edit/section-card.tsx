@@ -140,6 +140,8 @@ type SectionCardProps = {
 	readonly title: string;
 	/** the title is read and not drawn: the first field names this card. */
 	readonly titleHidden?: boolean | undefined;
+	/** the fields stand on the page with no card round them, and the title is read and not drawn. */
+	readonly bare?: boolean | undefined;
 	/** the page's version the screen was drawn at. */
 	readonly version: number;
 	/** the card holds something its save would write. */
@@ -158,6 +160,7 @@ export function SectionCard({
 	form,
 	title,
 	titleHidden = false,
+	bare = false,
 	version,
 	changed,
 	held = false,
@@ -240,15 +243,18 @@ export function SectionCard({
 		<Form method="post" {...form} onSubmit={submit} preventScrollReset>
 			<input {...whichForm(form.id)} />
 			<input {...recordVersion(version)} />
-			<section className="ds-card adm-edit-card" aria-labelledby={`${form.id}-title`}>
+			<section
+				className={bare ? 'adm-edit-card adm-edit-card--bare' : 'ds-card adm-edit-card'}
+				aria-labelledby={`${form.id}-title`}
+			>
 				<h2
 					id={`${form.id}-title`}
-					className={titleHidden ? 'adm-vh' : 'ds-card-header adm-cardtitle'}
+					className={titleHidden || bare ? 'adm-vh' : 'ds-card-header adm-cardtitle'}
 				>
 					{title}
 				</h2>
 				{locked === undefined ? (
-					<div className="ds-card-body adm-stack" {...focus}>
+					<div className={bare ? 'adm-stack' : 'ds-card-body adm-stack'} {...focus}>
 						{hint ? <p className="adm-hint">{hint}</p> : null}
 						{children}
 					</div>

@@ -25,10 +25,9 @@ function parsed(type: PageType, input: unknown): Page {
 	return result.page;
 }
 
-const switches = { openOnMonthly: false, dedicationOn: false };
-const donationPage = () => parsed('donation_page', { heading: '', switches });
+const donationPage = () => parsed('donation_page', { heading: '' });
 const campaign = (content: Record<string, unknown> = {}) =>
-	parsed('campaign', { heading: 'Coats', switches, ...content });
+	parsed('campaign', { heading: 'Coats', ...content });
 
 function props(type: PageType, shown: Page, over: Partial<PageViewProps> = {}): PageViewProps {
 	return {
