@@ -142,4 +142,44 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		expect(plain).toBeLessThan(base);
 		expect(both - base).toBe(15);
 	});
+
+	it('adds the open free entry box height when openAmountMinor does not match a preset', () => {
+		const base = firstStepHeight(NEW_FORM, ALONE, 480);
+		const preset = firstStepHeight(NEW_FORM, { ...ALONE, openAmountMinor: 5000 }, 480);
+		const custom = firstStepHeight(NEW_FORM, { ...ALONE, openAmountMinor: 3750 }, 480);
+
+		expect(preset).toBe(base);
+		// 8px tile gap + 44px entry box inside the tray.
+		expect(custom - base).toBe(52);
+	});
+
+	it('uses openFrequency ahead of openMonthly when picking the opening rail', () => {
+		const cryptoFirst: FormConfig = {
+			...NEW_FORM,
+			frequencies: ['one_time', 'monthly', 'yearly'],
+			paymentMethods: ['crypto', 'card'],
+			coins: [{ coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false }]
+		};
+		const monthly = firstStepHeight(cryptoFirst, { openTribute: false, openMonthly: true }, 480);
+		const once = firstStepHeight(
+			cryptoFirst,
+			{ openTribute: false, openMonthly: true, openFrequency: 'one_time' },
+			480
+		);
+		const yearly = firstStepHeight(
+			cryptoFirst,
+			{ openTribute: false, openMonthly: false, openFrequency: 'yearly' },
+			480
+		);
+		const unoffered = firstStepHeight(
+			{ ...cryptoFirst, frequencies: ['one_time', 'monthly'] },
+			{ openTribute: false, openMonthly: true, openFrequency: 'yearly' },
+			480
+		);
+
+		// crypto opens on the single quantity box under the pill; card opens on the tiled grid.
+		expect(once).toBeLessThan(monthly);
+		expect(yearly).toBe(monthly);
+		expect(unoffered).toBe(monthly);
+	});
 });

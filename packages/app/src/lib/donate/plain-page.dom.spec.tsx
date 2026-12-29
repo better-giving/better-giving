@@ -196,4 +196,22 @@ describe('the plain donation page', () => {
 			CONFIG
 		);
 	});
+
+	it('forwards prefill to the gift form as open-amount and open-frequency', () => {
+		const root = mount(
+			<PlainDonationPage
+				config={CONFIG}
+				reserve={RESERVE_HEIGHTS}
+				look={{ brandColour: null }}
+				prefill={{ amount: '35', amountMinor: 3500, frequency: 'yearly' }}
+			/>
+		);
+		expect(
+			elementAttributes(root.querySelector('main.stage > [data-gift-form] > bg-donate-form'))
+		).toEqual([
+			['form', CONFIG.formId],
+			['open-amount', '35'],
+			['open-frequency', 'yearly']
+		]);
+	});
 });

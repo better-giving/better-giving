@@ -1,6 +1,6 @@
 import { data } from 'react-router';
 import { DonateNotice } from '$lib/donate/notice';
-import { usePreviewStill } from '$lib/donate/page-view';
+import { PageView, usePreviewStill } from '$lib/donate/page-view';
 import { PageWithCard, type PageWithCardProps } from '$lib/donate/page-with-card';
 import {
 	donorPageLinks,
@@ -12,6 +12,7 @@ import {
 	STORED_PAGE_SHEETS,
 	WAYS_SHEETS
 } from '$lib/donate/plain-page';
+import { EndedCampaignCard } from '$lib/donate/sections/ended-card';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { StaffMarkerContext } from '$lib/donate/staff-marker-context';
 import { staffGate } from '$lib/server/auth/gate';
@@ -59,7 +60,21 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	if (page === null) throw data(null, { status: 404 });
 	const now = Date.now();
 	if (page.type === 'campaign' && hasEnded(page, now)) {
-		return loadEndedCampaign(db, campaignName(page));
+		return data(
+			await loadEndedCampaign(
+				db,
+				{
+					id: page.id,
+					formId: page.formId,
+					name: campaignName(page),
+					content: page.content,
+					address: page.slug === null ? '/' : `/${page.slug}`
+				},
+				request,
+				{ preview: true }
+			),
+			{ headers: { 'cache-control': 'no-store' } }
+		);
 	}
 	const loaded = await loadPageView(
 		db,
@@ -78,11 +93,14 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	);
 	if (loaded.kind === 'refused') return refusedPage();
 	// the instant donor messages' ages are counted from, as the donation page's loader hands it.
-	return { ...(await withFundraiserEntry(db, loaded)), now: new Date(now).toISOString() };
+	return data(
+		{ ...(await withFundraiserEntry(db, loaded)), now: new Date(now).toISOString() },
+		{ headers: { 'cache-control': 'no-store' } }
+	);
 }
 
-export function headers(): Headers {
-	return new Headers({ 'cache-control': 'no-store' });
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+	return loaderHeaders;
 }
 
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
@@ -102,10 +120,21 @@ export default function PagePreview(props: Route.ComponentProps) {
 }
 
 function PreviewBody({ loaderData }: Route.ComponentProps) {
-	usePreviewStill(loaderData.kind === 'ended');
+	usePreviewStill(loaderData.kind === 'ended' && loaderData.view === null);
 	switch (loaderData.kind) {
 		case 'ended':
-			return <EndedCampaignPage {...loaderData} />;
+			return loaderData.view !== null ? (
+				<PageView
+					type="campaign"
+					{...loaderData.view}
+					ended
+					donationBox={
+						<EndedCampaignCard endedOn={loaderData.endedOn} orgName={loaderData.orgName} />
+					}
+				/>
+			) : (
+				<EndedCampaignPage {...loaderData} />
+			);
 		case 'page':
 			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
 		case 'plain':

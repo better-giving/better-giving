@@ -32,12 +32,18 @@ export function campaignEnded(name: string): string {
 	return `Ended: ${name}`;
 }
 
+/** an ended campaign's notice heading inside its full page, naming the closing day when known. */
+export function campaignEndedOn(day: string | null): string {
+	return day === null ? 'This campaign has ended' : `This campaign ended on ${day}`;
+}
+
 /** the ended screen's one line, which says what neither the heading nor the way on says. */
 export const CAMPAIGN_ENDED_THANKS = 'Thank you to everyone who gave.';
 
 /** the way on from an ended campaign to the Donation page, naming the organisation where set. */
 export function donateTo(orgName: string | null): string {
-	return orgName === null ? 'Donate' : `Donate to ${orgName}`;
+	const trimmed = orgName?.trim();
+	return trimmed ? `Donate to ${trimmed}` : 'Donate';
 }
 
 /** the heading over what `/` lists beside its own gift, and what its Show all counts. */

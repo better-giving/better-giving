@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createStaticHandler } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
@@ -14,13 +15,16 @@ import { createImage } from '$lib/server/images/image.testing';
 import { saveCampaignMedia } from '$lib/server/pages/section-saves';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { readPage } from '$lib/server/pages/queries';
+import { giftFormReserve } from '$lib/server/pages/reserve';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { putLogo } from '$lib/server/org/logo.testing';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
-import { mountRoutes } from '../route-request.testing';
+import { requestContext } from '../request-context';
+import { mountRoutes, queryDocument } from '../route-request.testing';
 import type { Route } from './+types/preview.$pageId';
 import * as donatePage from './_index';
 import * as donateMessagesRoute from './donate_.messages';
@@ -123,13 +127,39 @@ type LoaderData = Route.ComponentProps['loaderData'];
 type DrawnPage = Extract<LoaderData, { kind: 'page' }>['view'];
 
 /** what the preview's loader answers one signed-in request with. */
-async function load(pageId: string): Promise<LoaderData> {
+async function load(pageId: string, search = ''): Promise<LoaderData> {
 	const answered = await request(
-		new Request(`${ORIGIN}/preview/${pageId}`, { headers: { cookie: session } }),
+		new Request(`${ORIGIN}/preview/${pageId}${search}`, { headers: { cookie: session } }),
 		{ env: DEPLOYED }
 	);
 	expect(answered.status).toBe(200);
 	return (await answered.json()) as LoaderData;
+}
+
+/** the loader's own headers for one signed-in document request, forwarded through `headers()`. */
+async function loadHeaders(pageId: string): Promise<Headers> {
+	const handler = createStaticHandler([
+		{
+			id: 'preview',
+			path: 'preview/:pageId',
+			middleware: preview.middleware,
+			loader: preview.loader
+		} as never
+	]);
+	const drawn = await queryDocument(
+		handler,
+		new Request(`${ORIGIN}/preview/${pageId}`, { headers: { cookie: session } }),
+		requestContext({ env: DEPLOYED, deferred: createDeferredWork(), client })
+	);
+	const loaderHeaders = drawn.loaderHeaders.preview ?? new Headers();
+	return new Headers(
+		preview.headers({
+			loaderHeaders,
+			parentHeaders: new Headers(),
+			actionHeaders: new Headers(),
+			errorHeaders: new Headers()
+		})
+	);
 }
 
 /** the page the preview draws; a preview drawing anything else fails. */
@@ -148,6 +178,15 @@ describe('the preview of a page', () => {
 		const view = await open(page.id);
 		expect(view.page.heading).toBe('Coats before the first frost');
 		expect(view.preview).toBe(true);
+		expect((await loadHeaders(page.id)).get('cache-control')).toBe('no-store');
+	});
+
+	it('ignores amount and frequency query params in live preview', async () => {
+		const page = await ensureDonationPage(db);
+		const loaded = await load(page.id, '?amount=50&frequency=yearly');
+		if (loaded.kind !== 'page') throw new Error(`the preview drew ${loaded.kind}`);
+		expect(loaded.view.prefill).toBeUndefined();
+		expect(loaded.view.reserve).toEqual(giftFormReserve(loaded.view.config));
 	});
 });
 
@@ -191,23 +230,52 @@ describe('the donation box in a preview', () => {
 		'shows the ended page past the end date (published %s)',
 		async (published) => {
 			const campaign = await neverPublishedCampaign(defaultCampaign());
-			const content = { ...defaultCampaign(), endsAt: Date.now() - 1_000, endsZone: 'UTC' };
-			await db.batch([
-				db
-					.update(pageTable)
-					.set({
-						published,
-						firstPublishedAt: new Date(),
-						content: JSON.stringify(content)
-					})
-					.where(eq(pageTable.id, campaign.id)),
-				db
-					.update(form)
-					.set({ status: published ? 'live' : 'draft' })
-					.where(eq(form.id, campaign.formId))
-			]);
+			const endsAt = Date.parse('2027-01-01T04:59:59.999Z');
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(endsAt);
+			try {
+				const content = {
+					...defaultCampaign(),
+					goalMinor: 100_000,
+					endsAt,
+					endsZone: 'America/New_York'
+				};
+				await db.batch([
+					db
+						.update(pageTable)
+						.set({
+							published,
+							firstPublishedAt: new Date(),
+							content: JSON.stringify(content)
+						})
+						.where(eq(pageTable.id, campaign.id)),
+					db
+						.update(form)
+						.set({ status: published ? 'live' : 'draft' })
+						.where(eq(form.id, campaign.formId))
+				]);
 
-			expect(await load(campaign.id)).toMatchObject({ kind: 'ended', name: 'Winter coat drive' });
+				const loaded = await load(campaign.id, '?amount=50&frequency=yearly');
+				expect(loaded).toMatchObject({
+					kind: 'ended',
+					name: 'Winter coat drive',
+					endedOn: 'Dec 31, 2026',
+					view: {
+						pageName: 'Winter coat drive',
+						preview: true,
+						goal: { endsAt: null },
+						sharing: { url: `${ORIGIN}/winter-coat-drive` }
+					}
+				});
+				expect('prefill' in loaded).toBe(false);
+				if (loaded.kind !== 'ended' || loaded.view === null) {
+					throw new Error('expected ended preview view');
+				}
+				expect('prefill' in loaded.view).toBe(false);
+				expect((await loadHeaders(campaign.id)).get('cache-control')).toBe('no-store');
+			} finally {
+				vi.useRealTimers();
+			}
 		}
 	);
 

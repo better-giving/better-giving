@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { DonorMessagesWiring } from '$lib/donate/sections/messages';
+import { defaultCampaign } from '$lib/page/defaults';
 import PagePreview from './preview.$pageId';
 
 // the preview's Show more messages as the route wires it: the same read / asks
@@ -118,12 +119,53 @@ it('keeps the ended message readable without following the donation link in prev
 			website: null,
 			email: null,
 			socialLinks: []
-		}
+		},
+		endedOn: null,
+		view: null
 	});
 	const heading = host.querySelector('main h1');
 	expect(heading?.textContent).toContain('Coat drive');
 	expect(heading?.closest('[inert]')).toBeNull();
 	const link = host.querySelector<HTMLAnchorElement>('main a[href="/"]');
+	expect(link?.tabIndex).toBe(-1);
+	expect(link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(
+		false
+	);
+});
+
+it('keeps the ended card readable and inerted in the full campaign preview', async () => {
+	const footer = {
+		legalName: 'Harbor Light',
+		ein: null,
+		addressLines: [],
+		website: null,
+		email: null,
+		socialLinks: []
+	};
+	const { host } = await preview({
+		kind: 'ended',
+		name: 'Coat drive',
+		orgName: 'Harbor Light',
+		look: { brandColour: null },
+		logo: null,
+		footer,
+		endedOn: 'Dec 31, 2026',
+		view: {
+			page: defaultCampaign(),
+			pageName: 'Coat drive',
+			org: { name: 'Harbor Light', mission: null, vision: null, info: footer },
+			logo: null,
+			look: { brandColour: null },
+			sharing: { message: 'Coat drive', url: 'https://give.example/coat-drive' },
+			goal: null,
+			money: { locale: 'en-US', currency: 'USD' },
+			preview: true
+		}
+	});
+	const card = host.querySelector('.page-ended-card');
+	expect(card).not.toBeNull();
+	expect(card?.closest('[inert]')).toBeNull();
+	const link = card?.querySelector<HTMLAnchorElement>('a[href="/"]');
 	expect(link?.tabIndex).toBe(-1);
 	expect(link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(
 		false

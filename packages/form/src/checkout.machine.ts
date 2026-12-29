@@ -142,6 +142,7 @@ import {
 import { minorUnitDigits } from './money';
 import { employerAnswer, giftToken } from './employer';
 import { isChariotRail, isPledgeRail } from './embed/rails';
+import { parseOpeningAmountMinor, parseOpeningFrequency } from './opening';
 import { pledgeIsUsable } from './pledge';
 import {
 	DONATION_STATES,
@@ -175,7 +176,12 @@ export type CheckoutInput = {
 	readonly ports: CheckoutPorts;
 	readonly resume?: { readonly paymentToken: string };
 	/** where the card starts when the page hosting it asks: `openingDraft` below reads it. */
-	readonly opening?: { readonly monthly?: boolean; readonly dedication?: boolean };
+	readonly opening?: {
+		readonly monthly?: boolean;
+		readonly dedication?: boolean;
+		readonly amount?: string;
+		readonly frequency?: string;
+	};
 	/**
 	 * the program the hosting program page was drawn for, sent on every quote as `pageProgramId`
 	 * (./v1.ts). the page's, not the donor's: it is no draft value and no event changes it.
@@ -229,14 +235,17 @@ function settledDraft(config: FormConfig): AmountDraft {
 /**
  * the draft a flow starts on: `settledDraft`, with the page's `opening` laid over it.
  *
- * monthly is taken only where the form offers it, because a cadence the deployment cannot charge is
- * never offered (CLAUDE.md, repeating gifts) — so the flag is dropped rather than seeding a chip the
- * card does not draw. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
- * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
- * (`restingRail` in ./value.ts) is a coin or stock, it opens as the drawer's pick of it would leave
- * the step (`onUnpicked`), since either is counted in a box of its own, but for the pick, which is
- * the donor's to make (`cadenceIsOpen` in ./value.ts). each is a starting point the donor changes with the
- * same events as ever, and nothing past this step can tell it from their own choice.
+ * an explicit `frequency` is mapped and taken only where `config.frequencies` offers it — a
+ * cadence the deployment cannot charge is never offered, so an unoffered cadence is dropped rather
+ * than seeding a chip the card does not draw — before falling back to `monthly` (where offered) or
+ * `settledDraft`'s cadence. `amount` is parsed strictly in the opening currency and held to bounds
+ * and the opening money rail's constraints; anything invalid or unoffered is dropped so the flow
+ * opens on its default. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on `OPENED_TRIBUTE` with nothing typed. where the rail the step
+ * rests on at that cadence (`restingRail` in ./value.ts) is a coin or stock, it opens as the
+ * drawer's pick of it would leave the step (`onUnpicked`), since either is counted in a box of its
+ * own, but for the pick, which is the donor's to make (`cadenceIsOpen` in ./value.ts). each is a
+ * starting point the donor changes with the same events as ever, and nothing past this step can
+ * tell it from their own choice.
  *
  * a resumed flow takes it the same as a fresh one: the page load a bank returns to remembers
  * neither the donor's choice nor the page's, so a declined return that hands them the card again
@@ -247,15 +256,22 @@ function settledDraft(config: FormConfig): AmountDraft {
 function openingDraft(input: CheckoutInput): AmountDraft {
 	const { config, opening } = input;
 	const settled = settledDraft(config);
-	const monthly = opening?.monthly === true && config.frequencies.includes('monthly');
+	const frequency =
+		parseOpeningFrequency(opening?.frequency, config.frequencies) ??
+		(opening?.monthly === true && config.frequencies.includes('monthly')
+			? 'monthly'
+			: settled.frequency);
+	const offeredUnits = unitsOffered(input);
+	const amountMinor = parseOpeningAmountMinor(opening?.amount, config, frequency, offeredUnits);
 	const draft: AmountDraft = {
 		...settled,
-		...(monthly ? { frequency: 'monthly' } : {}),
+		...(frequency === undefined ? {} : { frequency }),
+		...(amountMinor === undefined ? {} : { amountMinor }),
 		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
 	};
 	return onUnpicked(
 		{ config, draft },
-		restingRail(config, draft.frequency, unitsOffered(input), currencyGivenIn(config, draft))
+		restingRail(config, draft.frequency, offeredUnits, currencyGivenIn(config, draft))
 	);
 }
 

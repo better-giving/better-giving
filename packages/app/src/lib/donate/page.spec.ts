@@ -368,6 +368,13 @@ describe('an ended page’s way on to the Donation page', () => {
 		expect(declared(page, '.page-ground a').color).toBe('var(--page-accent)');
 		expect(specificity(own)).toBeGreaterThan(specificity('.page-ground a'));
 	});
+
+	it('draws the ended campaign card’s action label in the fill’s ink, over the link rule', () => {
+		const own = '.page-ground a.page-ended-act';
+		expect(declared(page, own).color).toBe('var(--_on-p)');
+		expect(declared(page, '.page-ground a').color).toBe('var(--page-accent)');
+		expect(specificity(own)).toBeGreaterThan(specificity('.page-ground a'));
+	});
 });
 
 describe('the donation box, a letter’s questions and a wide logo', () => {

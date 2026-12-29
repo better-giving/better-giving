@@ -330,7 +330,16 @@ describe('the published manifest', () => {
 		const published = (element?.attributes ?? []).map((attribute) => attribute.name);
 
 		expect(published.sort()).toEqual(
-			['form', 'variant', 'program', 'program-id', 'open-monthly', 'open-tribute'].sort()
+			[
+				'form',
+				'variant',
+				'program',
+				'program-id',
+				'open-monthly',
+				'open-tribute',
+				'open-amount',
+				'open-frequency'
+			].sort()
 		);
 	});
 

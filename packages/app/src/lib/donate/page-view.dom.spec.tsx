@@ -6,8 +6,11 @@ import type { Page } from '../page/catalog';
 import { defaultCampaign, defaultDonationPage } from '../page/defaults';
 import type { PageType } from '../page/keys';
 import type { RichTextDocument } from '../rich-text/document';
+import { elementAttributes, RESERVE_HEIGHTS, servedConfig } from './hydrate-form.testing';
 import { brandScopeSelector, PageRoot } from './page-root';
 import { initials, PageView, type PageViewProps, TITLE_LONG } from './page-view';
+import { PageWithCard } from './page-with-card';
+import { EndedCampaignCard } from './sections/ended-card';
 
 // the page's renderer, mounted: which whole layout a campaign is drawn in, which sections each
 // layout draws and in what order, that a section with nothing in it is left out, and that the
@@ -555,5 +558,105 @@ describe('the preview', () => {
 		expect(share).not.toBeNull();
 		act(() => share?.click());
 		expect(root.querySelector('dialog')).toBeNull();
+	});
+});
+
+describe('an ended campaign rendered inside PageView', () => {
+	const videos = [video('9bZkp7q19f0', 'Second filmed')];
+
+	it.each([
+		['card', CARD],
+		['letter', campaign({ ...LETTER, tiers: [], videos })],
+		['feature', campaign({ ...FEATURE, videos })]
+	] as const)(
+		'keeps the %s layout and content while replacing the form landing with the ended notice',
+		(layout, page) => {
+			const root = mount(
+				<PageView
+					{...props('campaign', page, {
+						ended: true,
+						donationBox: <EndedCampaignCard endedOn="December 31" orgName="Northside Neighbors" />
+					})}
+				/>
+			);
+			expect(layoutOf(root)).toBe(layout);
+			expect(root.querySelector('[data-area="cover"] img')).not.toBeNull();
+			expect(root.querySelector('[data-area="story"]')).not.toBeNull();
+			expect(root.querySelector('[data-area="goal"]')).not.toBeNull();
+			if (layout !== 'card') {
+				expect(root.querySelector('[data-area="videos"] figcaption')?.textContent).toBe(
+					'Second filmed'
+				);
+			}
+			expect(shareButton(root)).not.toBeNull();
+			expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
+			expect(root.querySelector('#donate')).toBeNull();
+			const card = root.querySelector('.page-ended-card');
+			expect(card?.querySelector('h2')?.textContent).toBe('This campaign ended on December 31');
+			expect(card?.querySelector('p')?.textContent).toBe('Thank you to everyone who gave.');
+			const action = card?.querySelector('a');
+			expect(action?.getAttribute('href')).toBe('/');
+			expect(action?.textContent).toBe('Donate to Northside Neighbors');
+		}
+	);
+
+	it('falls back cleanly when endedOn and org.name are null', () => {
+		const base = props('campaign', CARD);
+		const root = mount(
+			<PageView
+				{...base}
+				ended
+				org={{ ...base.org, name: null, info: { ...base.org.info, legalName: null } }}
+				donationBox={<EndedCampaignCard endedOn={null} orgName={null} />}
+			/>
+		);
+		expect(root.querySelector('.ds-site-nav-brand')).toBeNull();
+		expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
+		expect(root.querySelector('#donate')).toBeNull();
+		expect(root.querySelector('.page-ended-card h2')?.textContent).toBe('This campaign has ended');
+		expect(root.querySelector('.page-ended-card a')?.textContent).toBe('Donate');
+		expect(root.querySelector('footer.ds-site-footer-compact')).not.toBeNull();
+	});
+
+	it('keeps the ended campaign notice readable in preview while removing tab stops and blocking clicks', () => {
+		const root = mount(
+			<PageView
+				{...props('campaign', CARD, {
+					ended: true,
+					preview: true,
+					donationBox: <EndedCampaignCard endedOn="December 31" orgName="Northside Neighbors" />
+				})}
+			/>
+		);
+		const card = root.querySelector('.page-ended-card');
+		expect(card).not.toBeNull();
+		expect(card?.closest('[inert]')).toBeNull();
+		const action = card?.querySelector('a[href="/"]');
+		expect(action?.getAttribute('tabindex')).toBe('-1');
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+		act(() => {
+			action?.dispatchEvent(click);
+		});
+		expect(click.defaultPrevented).toBe(true);
+	});
+});
+
+describe('PageWithCard prefill forwarding', () => {
+	it('forwards prefill to the gift form as open-amount and open-frequency', () => {
+		const { donationBox: _box, ...page } = props('donation_page', defaultDonationPage());
+		const config = servedConfig('ff000000-0000-4000-8000-000000000001');
+		const root = mount(
+			<PageWithCard
+				{...page}
+				config={config}
+				reserve={RESERVE_HEIGHTS}
+				prefill={{ amount: '50', amountMinor: 5000, frequency: 'monthly' }}
+			/>
+		);
+		expect(elementAttributes(root.querySelector('bg-donate-form'))).toEqual([
+			['form', config.formId],
+			['open-amount', '50'],
+			['open-frequency', 'monthly']
+		]);
 	});
 });

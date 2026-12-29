@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { GiftFormReserve } from '../server/pages/reserve';
 import * as copy from './copy';
+import type { FormPrefill } from './prefill';
 
 // the gift form on a donor page: the `<bg-donate-form>` element packages/form ships, the one an
 // integrator pastes, mounted by react. every donor page mounts it here and nowhere else.
@@ -55,6 +56,8 @@ import * as copy from './copy';
 type DonateFormAttributes = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
 	readonly form: string;
 	readonly 'program-id'?: string | undefined;
+	readonly 'open-amount'?: string | undefined;
+	readonly 'open-frequency'?: string | undefined;
 };
 
 declare module 'react' {
@@ -131,6 +134,8 @@ export type DonateFormProps = {
 	readonly reserve: GiftFormReserve;
 	/** the program a program page was drawn for, credited whatever the form's program setting says. */
 	readonly programId?: string | undefined;
+	/** validated query-param prefill passed to `<bg-donate-form>` as `open-amount` and `open-frequency`. */
+	readonly prefill?: FormPrefill | undefined;
 	/**
 	 * an editor's preview: the element is defined with `config` in place of its own read, and with
 	 * no spam check. nothing in it is there to be pressed, so the caller holds it `inert`.
@@ -138,7 +143,13 @@ export type DonateFormProps = {
 	readonly preview?: boolean | undefined;
 };
 
-export function DonateForm({ config, reserve, programId, preview = false }: DonateFormProps) {
+export function DonateForm({
+	config,
+	reserve,
+	programId,
+	prefill,
+	preview = false
+}: DonateFormProps) {
 	const hydrated = useSyncExternalStore(noChange, inBrowser, onServer);
 	const name = useId();
 
@@ -179,7 +190,12 @@ export function DonateForm({ config, reserve, programId, preview = false }: Dona
 			{/* plain children: react's server renderer leaves quotes in a `<style>` as they are. */}
 			<style>{reserveSheet(name, reserve)}</style>
 			{hydrated ? (
-				<bg-donate-form form={config.formId} program-id={programId} />
+				<bg-donate-form
+					form={config.formId}
+					program-id={programId}
+					open-amount={prefill?.amount}
+					open-frequency={prefill?.frequency}
+				/>
 			) : (
 				<div data-gift-form-reserve="" role="status">
 					<span className="vh">{copy.GIFT_FORM_LOADING}</span>

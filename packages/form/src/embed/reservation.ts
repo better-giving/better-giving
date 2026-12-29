@@ -14,7 +14,7 @@ import { conditionsOf, declarations, declared, firstOf, px } from '../styles/len
 import partSheet from '../styles/parts.css?raw';
 import seamSheet from '../styles/seams.css?raw';
 import tokenSheet from '../styles/tokens.css?raw';
-import { type FormConfig, FREQUENCIES, type PaymentMethod } from '../v1';
+import { type FormConfig, FREQUENCIES, type Frequency, type PaymentMethod } from '../v1';
 import { frequenciesOn, restingRail } from '../value';
 import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidth } from './face';
 
@@ -134,6 +134,16 @@ export type PageChoices = {
 	 * the first rail that repeats: the amount's tiles, where a coin or stock is listed first.
 	 */
 	readonly openMonthly: boolean;
+	/**
+	 * the cadence `open-frequency` names, where the form offers it; takes precedence over
+	 * `openMonthly`.
+	 */
+	readonly openFrequency?: Frequency | undefined;
+	/**
+	 * the amount `open-amount` resolves to in minor units; a valid amount outside the presets opens
+	 * the free entry box under the tiles.
+	 */
+	readonly openAmountMinor?: number | undefined;
 };
 
 /**
@@ -172,7 +182,7 @@ export function firstStepHeight(
 		...(config.frequencies.length > 1
 			? [cadenceHeight(sheet, config.frequencies.length, card.content)]
 			: []),
-		amountHeight(sheet, config, card.content, opening),
+		amountHeight(sheet, config, card.content, opening, choices.openAmountMinor),
 		...(config.program?.mode === 'choice' ? [sheet.program] : []),
 		sheet.check,
 		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
@@ -434,7 +444,8 @@ function amountHeight(
 	sheet: SheetLengths,
 	config: FormConfig,
 	content: number,
-	opening: PaymentMethod | undefined
+	opening: PaymentMethod | undefined,
+	openAmountMinor?: number
 ): number {
 	// a coin or stock listed first opens on the box it is counted in, under the pill that names it.
 	if (opening === 'crypto' || opening === 'stock') {
@@ -445,13 +456,20 @@ function amountHeight(
 	const currency = openingCurrency(config);
 	const presets = currency.suggestedAmountsMinor;
 	if (presets.length < 2) return head + sheet.groupGap + sheet.entry;
-	// the presets in order, then other, which carries no caption. the card opens on the smallest
-	// preset (`settledDraft` in ../checkout.machine.ts), and a chosen tile's words are heavier.
-	const smallest = Math.min(...presets);
+	const opensOther = openAmountMinor !== undefined && !presets.includes(openAmountMinor);
+	// the presets in order, then other, which carries no caption. the card opens on the chosen
+	// preset, or the smallest when none is given (`openingDraft` in ../checkout.machine.ts), and a
+	// chosen tile's words are heavier; a non-preset amount selects other and opens the free entry
+	// box below the tiles.
+	const chosen = opensOther
+		? undefined
+		: openAmountMinor !== undefined
+			? openAmountMinor
+			: Math.min(...presets);
 	const captions = [
 		...presets.map((minor) => ({
 			words: amountLabelIn(config, currency, minor),
-			weight: minor === smallest ? sheet.chosenWeight : sheet.tileWeight
+			weight: minor === chosen ? sheet.chosenWeight : sheet.tileWeight
 		})),
 		{ words: undefined, weight: sheet.tileWeight }
 	];
@@ -480,7 +498,8 @@ function amountHeight(
 		sheet.groupGap +
 		sheet.trayChrome +
 		rows.reduce((sum, row) => sum + row, 0) +
-		(rows.length - 1) * sheet.tileGap
+		(rows.length - 1) * sheet.tileGap +
+		(opensOther ? sheet.tileGap + sheet.entry : 0)
 	);
 }
 
@@ -525,11 +544,16 @@ function captionLines(words: string, room: number, size: number, weight: FaceWei
  * the rail the card opens on: the one the step rests on at the cadence it opens at (`openingDraft`
  * in ../checkout.machine.ts).
  */
-function openingRail(config: FormConfig, { openMonthly }: PageChoices): PaymentMethod | undefined {
+function openingRail(
+	config: FormConfig,
+	{ openMonthly, openFrequency }: PageChoices
+): PaymentMethod | undefined {
 	const frequency =
-		openMonthly && config.frequencies.includes('monthly')
-			? 'monthly'
-			: FREQUENCIES.find((offered) => config.frequencies.includes(offered));
+		openFrequency !== undefined && config.frequencies.includes(openFrequency)
+			? openFrequency
+			: openMonthly && config.frequencies.includes('monthly')
+				? 'monthly'
+				: FREQUENCIES.find((offered) => config.frequencies.includes(offered));
 	const oneTime = frequency === 'one_time';
 	return restingRail(
 		config,

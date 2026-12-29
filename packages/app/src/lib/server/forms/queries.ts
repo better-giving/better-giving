@@ -705,6 +705,16 @@ export async function readFormOrigins(db: Db, id: string): Promise<readonly stri
 	return row ? decodeAllowedOrigins(row.allowedOrigins) : [];
 }
 
+/** one form's currency code, or `null` when no row has that id. */
+export async function readFormCurrency(db: Db, id: string): Promise<string | null> {
+	const [row] = await db
+		.select({ currency: form.currency })
+		.from(form)
+		.where(eq(form.id, id))
+		.limit(1);
+	return row?.currency ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // the writes a form's settings are saved by: `updateFormSettings` and `updateFormOrigins` for the
 // editor's two cards, and the name, giving and program writes the connector saves one at a time.
