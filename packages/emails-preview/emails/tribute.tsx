@@ -8,6 +8,7 @@ export default function Tribute() {
 		legalName: 'Hope Foundation',
 		notifyName: 'Margaret Chen',
 		donorName: 'Ada Lovelace',
-		tribute: { label: 'In memory of', honoree: 'Grace Hopper' }
+		tribute: { label: 'In memory of', honoree: 'Grace Hopper' },
+		message: 'Thinking of Grace today.\nSending love to you and your family.'
 	}).node;
 }

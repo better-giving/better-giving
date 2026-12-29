@@ -181,8 +181,72 @@ describe('completeAmount', () => {
 		).toEqual({
 			kind: 'honor',
 			honoree: 'Margaret Chen',
-			notify: { name: 'James Okonkwo', email: 'james@example.org' }
+			notify: { name: 'James Okonkwo', email: 'james@example.org', message: null }
 		});
+	});
+
+	it('trims a notify message, preserves internal newlines, and omits a blank one', () => {
+		expect(
+			amount({
+				amountMinor: 2500,
+				frequency: 'one_time',
+				tribute: {
+					...OPENED_TRIBUTE,
+					honoree: 'Margaret Chen',
+					notifyName: 'James Okonkwo',
+					notifyEmail: 'james@example.org',
+					notifyMessage: '  Thinking of you.\r\nWith love,\rAda  '
+				}
+			}).tribute
+		).toEqual({
+			kind: 'honor',
+			honoree: 'Margaret Chen',
+			notify: {
+				name: 'James Okonkwo',
+				email: 'james@example.org',
+				message: 'Thinking of you.\nWith love,\nAda'
+			}
+		});
+		expect(
+			amount({
+				amountMinor: 2500,
+				frequency: 'one_time',
+				tribute: {
+					...OPENED_TRIBUTE,
+					honoree: 'Margaret Chen',
+					notifyName: 'James Okonkwo',
+					notifyEmail: 'james@example.org',
+					notifyMessage: '  \r\n\t  '
+				}
+			}).tribute
+		).toEqual({
+			kind: 'honor',
+			honoree: 'Margaret Chen',
+			notify: { name: 'James Okonkwo', email: 'james@example.org', message: null }
+		});
+	});
+
+	it('accepts a 250-character message with CRLF endings and refuses 251', () => {
+		// 125 pairs of "a\r\n" normalize to 250 characters even though raw length is 375.
+		const fits = 'a\r\n'.repeat(125);
+		const over = `${'a'.repeat(250)}b`;
+		const base = {
+			amountMinor: 2500,
+			frequency: 'one_time',
+			tribute: {
+				...OPENED_TRIBUTE,
+				honoree: 'Margaret Chen',
+				notifyName: 'James Okonkwo',
+				notifyEmail: 'james@example.org'
+			}
+		} as const;
+
+		expect(
+			completeAmount({ ...base, tribute: { ...base.tribute, notifyMessage: fits } }, CONFIG)
+		).not.toBeNull();
+		expect(
+			completeAmount({ ...base, tribute: { ...base.tribute, notifyMessage: over } }, CONFIG)
+		).toBeNull();
 	});
 
 	it('refuses a draft whose tribute was opened and never named', () => {
@@ -299,6 +363,81 @@ describe('missingAmountDecisions', () => {
 		} as const;
 
 		expect(missingAmountDecisions(named, CONFIG)).toEqual(['tribute-notify-email']);
+	});
+
+	it('requires a name and email when only a notify message is written', () => {
+		const named = {
+			amountMinor: 2500,
+			frequency: 'one_time',
+			tribute: { ...OPENED_TRIBUTE, honoree: 'Margaret Chen' }
+		} as const;
+
+		expect(
+			missingAmountDecisions(
+				{ ...named, tribute: { ...named.tribute, notifyMessage: '   \n\t' } },
+				CONFIG
+			)
+		).toEqual([]);
+		expect(
+			missingAmountDecisions(
+				{ ...named, tribute: { ...named.tribute, notifyMessage: 'Happy birthday!' } },
+				CONFIG
+			)
+		).toEqual(['tribute-notify-name', 'tribute-notify-email']);
+	});
+
+	it('refuses a notify message over 250 normalized characters after name and email', () => {
+		const named = {
+			amountMinor: 2500,
+			frequency: 'one_time',
+			tribute: {
+				...OPENED_TRIBUTE,
+				honoree: 'Margaret Chen',
+				notifyName: 'James Okonkwo',
+				notifyEmail: 'james@example.org'
+			}
+		} as const;
+
+		expect(
+			missingAmountDecisions(
+				{ ...named, tribute: { ...named.tribute, notifyMessage: 'a\r\n'.repeat(125) } },
+				CONFIG
+			)
+		).toEqual([]);
+		expect(
+			missingAmountDecisions(
+				{ ...named, tribute: { ...named.tribute, notifyMessage: 'a'.repeat(251) } },
+				CONFIG
+			)
+		).toEqual(['tribute-notify-message']);
+		expect(
+			missingAmountDecisions(
+				{
+					...named,
+					tribute: {
+						...named.tribute,
+						notifyName: '',
+						notifyEmail: '',
+						notifyMessage: 'x'.repeat(251)
+					}
+				},
+				CONFIG
+			)
+		).toEqual(['tribute-notify-name', 'tribute-notify-email', 'tribute-notify-message']);
+		expect(
+			missingAmountDecisions(
+				{
+					...named,
+					tribute: {
+						...named.tribute,
+						notifyName: '',
+						notifyEmail: '',
+						notifyMessage: ' '.repeat(251)
+					}
+				},
+				CONFIG
+			)
+		).toEqual(['tribute-notify-message']);
 	});
 
 	it('names the tribute’s decisions after the note, in the order the controls sit', () => {

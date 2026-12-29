@@ -192,7 +192,7 @@ export type RecordDonationInput = {
 	/**
 	 * the person this gift honors or remembers, or `null` where the donor marked none.
 	 *
-	 * required rather than optional, and that is the point of it: the four columns behind it are
+	 * required rather than optional, and that is the point of it: the five columns behind it are
 	 * nullable, so `NewDonation` makes every one of them optional and a caller that quietly stopped
 	 * passing a tribute would compile and store nulls. a required key makes the omission a type error
 	 * at `mintQuote` in ./quote.ts, which is the only caller that has one.
@@ -357,7 +357,7 @@ export type AuthorizedGiftInput = {
 	 */
 	readonly noteOnPage?: { readonly shown: NoteOnPage; readonly typedName: NameParts } | undefined;
 	/**
-	 * the dedication, all four columns of it.
+	 * the dedication, all five columns of it.
 	 *
 	 * required for the reason `RecordDonationInput.tribute` is, and it carries more here: the person
 	 * the donor asked us to tell is written on this row and on no other row of the series, so a
@@ -516,22 +516,24 @@ export async function recordAuthorizedGift(
 }
 
 /**
- * the four columns a tribute occupies, spelled with every key required.
+ * the five columns a tribute occupies, spelled with every key required.
  *
- * `NewDonation` types all four as optional, because the columns are nullable — so the compiler has
+ * `NewDonation` types all five as optional, because the columns are nullable — so the compiler has
  * nothing to say about a value produced by `parseTribute` (./quote-input.ts) and dropped on the way
- * to the row. this type is what gives it something to say: both branches below must name all four,
+ * to the row. this type is what gives it something to say: both branches below must name all five,
  * and the annotation on `donationRow` makes leaving the spread out an error too.
  *
- * the `notify` pair collapses to two nulls together or two strings together, which is the pairing
- * `Tribute` holds and `donation`'s columns cannot; `pledge`'s hold it too, by
- * `pledge_tribute_notify_check` (../db/schema.ts).
+ * the `notify` name and email collapse to two nulls together or two strings together (with
+ * `tributeNotifyMessage` null when nobody is told or no message was written), which is the
+ * pairing `Tribute` holds and `donation`'s columns cannot; `pledge`'s hold the name/email pair too,
+ * by `pledge_tribute_notify_check` (../db/schema.ts).
  */
 type TributeColumns = {
 	tributeKind: TributeKind | null;
 	tributeHonoree: string | null;
 	tributeNotifyName: string | null;
 	tributeNotifyEmail: string | null;
+	tributeNotifyMessage: string | null;
 };
 
 export function tributeColumns(tribute: Tribute | null): TributeColumns {
@@ -540,14 +542,16 @@ export function tributeColumns(tribute: Tribute | null): TributeColumns {
 			tributeKind: null,
 			tributeHonoree: null,
 			tributeNotifyName: null,
-			tributeNotifyEmail: null
+			tributeNotifyEmail: null,
+			tributeNotifyMessage: null
 		};
 	}
 	return {
 		tributeKind: tribute.kind,
 		tributeHonoree: tribute.honoree,
 		tributeNotifyName: tribute.notify?.name ?? null,
-		tributeNotifyEmail: tribute.notify?.email ?? null
+		tributeNotifyEmail: tribute.notify?.email ?? null,
+		tributeNotifyMessage: tribute.notify?.message ?? null
 	};
 }
 

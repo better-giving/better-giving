@@ -171,8 +171,8 @@ export type DafAuthorization = {
  * enforcement: `donation.tribute_kind` and `donation.tribute_honoree` are two nullable columns
  * carrying no constraint between them, and this type is where "a kind names somebody" and "the
  * person to tell is told about somebody" stop being possible to get wrong downstream. the wire
- * stays flat — CLAUDE.md refuses a body naming a value inside another — so the four submitted
- * fields become this shape here and nowhere else.
+ * stays flat — AGENTS.md refuses a body naming a value inside another — so the five
+ * submitted fields become this shape here and nowhere else.
  */
 export type Tribute = {
 	readonly kind: TributeKind;
@@ -181,11 +181,16 @@ export type Tribute = {
 	/**
 	 * the person to tell, or `null` where the donor asked for nobody to be told.
 	 *
-	 * both halves or neither: an address with no name has nobody to greet, and a name with no
-	 * address reaches no one. the two columns behind it are nullable and independent, so this is
-	 * the only place the pair is held together.
+	 * name and email arrive together or not at all: an address with no name has nobody to greet,
+	 * and a name with no address reaches no one. an optional message rides only beside that pair.
+	 * the three columns behind it are nullable and independent, so this is the only place the
+	 * grouping is held together.
 	 */
-	readonly notify: { readonly name: string; readonly email: string } | null;
+	readonly notify: {
+		readonly name: string;
+		readonly email: string;
+		readonly message: string | null;
+	} | null;
 };
 
 /**
@@ -209,6 +214,9 @@ export type QuoteInputResult = { readonly ok: true; readonly value: ParsedQuoteR
  * constraint added to a table that already exists (../db/schema.ts).
  */
 export const MAX_NOTE = 2_000;
+
+/** the longest personal message addressed to the person a dedication notice is sent to. */
+export const MAX_TRIBUTE_MESSAGE = 250;
 
 /**
  * the body itself: a JSON object, and not an array.
@@ -624,15 +632,15 @@ function tributeText(
 }
 
 /**
- * the four submitted tribute fields as one value, or the first thing wrong with them.
+ * the five submitted tribute fields as one value, or the first thing wrong with them.
  *
- * every rule here is one the database does not hold. the four columns are nullable, independent and
- * unconstrained, so a kind naming nobody, a person to tell about nobody, and a `tribute_kind`
- * spelled some third way are all rows `donation` accepts — see the columns in ../db/schema.ts for
- * why none of it can be a CHECK.
+ * every rule here is one the database does not hold. the five columns are nullable, independent and
+ * unconstrained, so a kind naming nobody, a person to tell about nobody, a message with nobody to
+ * tell, and a `tribute_kind` spelled some third way are all rows `donation` accepts — see the
+ * columns in ../db/schema.ts for why none of it can be a CHECK.
  *
- * the three text fields are checked before the kind is looked at, so a body that got a field's type
- * or length wrong is told which field rather than told to send a `tributeKind` it already sent.
+ * the text fields are checked before the kind is looked at, so a body that got a field's type or
+ * length wrong is told which field rather than told to send a `tributeKind` it already sent.
  */
 function parseTribute(
 	posted: Record<string, unknown>
@@ -649,12 +657,25 @@ function parseTribute(
 		singleLine: false
 	});
 	if (!notifyEmail.ok) return notifyEmail;
+	// line endings normalize before the cap so CRLF counts as one break, and whitespace still counts
+	// toward the cap before trimming (consistent with `note` and `tributeNotifyEmail`).
+	const notifyMessage = tributeText(
+		typeof posted.tributeNotifyMessage === 'string'
+			? posted.tributeNotifyMessage.replace(/\r\n?/g, '\n')
+			: posted.tributeNotifyMessage,
+		'tributeNotifyMessage',
+		MAX_TRIBUTE_MESSAGE,
+		{ singleLine: false }
+	);
+	if (!notifyMessage.ok) return notifyMessage;
 
 	if (posted.tributeKind === undefined) {
 		// a name with no kind is a gift no screen can put a sentence to, and a person to tell about
 		// nobody is a stranger we would be mailing for no stated reason. neither is refused by
 		// anything downstream, so both are refused here.
-		const orphan = [honoree, notifyName, notifyEmail].some((field) => field.value !== '');
+		const orphan = [honoree, notifyName, notifyEmail, notifyMessage].some(
+			(field) => field.value !== ''
+		);
 		if (orphan) {
 			return refusal(
 				'A tribute field was sent without `tributeKind`.',
@@ -675,6 +696,13 @@ function parseTribute(
 	}
 
 	if (notifyName.value === '' && notifyEmail.value === '') {
+		if (notifyMessage.value !== '') {
+			return refusal(
+				'`tributeNotifyMessage` was sent without `tributeNotifyName` and `tributeNotifyEmail`.',
+				'Send `tributeNotifyName` and `tributeNotifyEmail` alongside `tributeNotifyMessage`, or ' +
+					'leave all three out when the donor asked for nobody to be told.'
+			);
+		}
 		return { ok: true, value: { kind: kind.data, honoree: honoree.value, notify: null } };
 	}
 	if (notifyName.value === '' || notifyEmail.value === '') {
@@ -699,7 +727,11 @@ function parseTribute(
 		value: {
 			kind: kind.data,
 			honoree: honoree.value,
-			notify: { name: notifyName.value, email: notifyEmail.value }
+			notify: {
+				name: notifyName.value,
+				email: notifyEmail.value,
+				message: notifyMessage.value === '' ? null : notifyMessage.value
+			}
 		}
 	};
 }

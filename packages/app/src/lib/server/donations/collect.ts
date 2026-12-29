@@ -1132,7 +1132,8 @@ async function receiptFor(
 		tributeKind: charge.tribute?.kind ?? null,
 		tributeHonoree: charge.tribute?.honoree ?? null,
 		notifyName: charge.notifyName,
-		notifyEmail: charge.notifyEmail
+		notifyEmail: charge.notifyEmail,
+		notifyMessage: charge.notifyMessage
 	});
 
 	return { donor, donorName, outcome };
@@ -1218,8 +1219,8 @@ type WrittenCharge = {
 	/** what the row just written says the gift was dedicated to, or null where it says nothing. */
 	readonly tribute: Dedication | null;
 	/**
-	 * the person the donor asked us to tell, off the row just written — both null on every charge
-	 * but the one that opened the series, because that is what `chargeWrites` writes.
+	 * the person the donor asked us to tell, off the row just written — all three null on every
+	 * charge but the one that opened the series, because that is what `chargeWrites` writes.
 	 *
 	 * they are on this type rather than read back because ./tribute-notice.ts's null-guard is what
 	 * makes "one family told once" hold, and a read would be a second answer to a question the write
@@ -1227,6 +1228,7 @@ type WrittenCharge = {
 	 */
 	readonly notifyName: string | null;
 	readonly notifyEmail: string | null;
+	readonly notifyMessage: string | null;
 	/** `donation.note`, and null on a collection: nobody was at a browser to write one. */
 	readonly note: string | null;
 	/**
@@ -1414,10 +1416,11 @@ function chargeWrites(
 			contactId,
 			donorName: opening.donorName,
 			tribute: dedication,
-			// the two columns the gift row above leaves null, said back rather than read: a later
+			// the notify columns the gift row above leaves null, said back rather than read: a later
 			// collection names nobody to tell, which is what stops a family being mailed every month.
 			notifyName: null,
 			notifyEmail: null,
+			notifyMessage: null,
 			// this path writes no note. a note is what a donor typed at a browser, and nobody was at
 			// one — the opening charge kept theirs and `claimWrites` says it back.
 			note: null,
@@ -1529,9 +1532,10 @@ function claimWrites(
 			donorName: gift.donorName,
 			tribute: dedication,
 			// the charge that opens a series is the one row of it that names anybody to tell, and the
-			// correction above leaves all three of these standing.
+			// correction above leaves all four of these standing.
 			notifyName: gift.tributeNotifyName,
 			notifyEmail: gift.tributeNotifyEmail,
+			notifyMessage: gift.tributeNotifyMessage,
 			note: gift.note,
 			// the cause the donor gave to, read with the row this is correcting: `program_id` is in no
 			// `set` above, for the reason the note and the dedication are in none — it is what the
@@ -1728,7 +1732,7 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
  * foreign key, so a value in it names a row, and the join is what reads that row's name for the
  * receipt at no extra round trip.
  *
- * the two notify columns are not read and are not copied. they name the person the donor asked us to
+ * the notify columns are not read and are not copied. they name the person the donor asked us to
  * tell, telling a family is one act, and the opening charge is the only row of the series that names
  * anybody — which is the failure `donation.tribute_notified_at` in ../db/schema.ts is written
  * against.

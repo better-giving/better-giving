@@ -801,7 +801,7 @@ describe('settleDelivery() — a first collection claiming the gift the donor au
 			tribute: {
 				kind: 'honor',
 				honoree: 'Carol Smith',
-				notify: { name: 'Carol Smith', email: 'carol@example.org' }
+				notify: { name: 'Carol Smith', email: 'carol@example.org', message: null }
 			}
 		});
 		const openingMail = mailer();
@@ -1079,7 +1079,11 @@ describe('settleDelivery() — a dedication a donor made on a repeating gift', (
 	const DEDICATION = {
 		kind: 'memory',
 		honoree: 'Grace Hopper',
-		notify: { name: 'Mary Hopper', email: 'mary@example.org' }
+		notify: {
+			name: 'Mary Hopper',
+			email: 'mary@example.org',
+			message: 'Thinking of Grace always.'
+		}
 	} as const;
 
 	/** the first collection, and then the second a month later, both under that commitment. */
@@ -1141,9 +1145,14 @@ describe('settleDelivery() — a dedication a donor made on a repeating gift', (
 		// that names anybody, so there is nothing for a later collection to find.
 		expect(gifts[0]).toMatchObject({
 			tributeNotifyName: 'Mary Hopper',
-			tributeNotifyEmail: 'mary@example.org'
+			tributeNotifyEmail: 'mary@example.org',
+			tributeNotifyMessage: 'Thinking of Grace always.'
 		});
-		expect(gifts[1]).toMatchObject({ tributeNotifyName: null, tributeNotifyEmail: null });
+		expect(gifts[1]).toMatchObject({
+			tributeNotifyName: null,
+			tributeNotifyEmail: null,
+			tributeNotifyMessage: null
+		});
 	});
 
 	it('tells that person once across the whole series', async () => {
@@ -1152,7 +1161,9 @@ describe('settleDelivery() — a dedication a donor made on a repeating gift', (
 		// two collections, one notice: the second finds no name on its own row and answers without a
 		// query (./tribute-notice.ts). the stamp is on the opening gift and there is no second row
 		// for one to land on.
-		expect(mail.sent.filter((m) => m.to === 'mary@example.org')).toHaveLength(1);
+		const notices = mail.sent.filter((m) => m.to === 'mary@example.org');
+		expect(notices).toHaveLength(1);
+		expect(notices[0]?.text).toContain('Thinking of Grace always.');
 		expect(gifts[0]?.tributeNotifiedAt).not.toBeNull();
 		expect(gifts[1]?.tributeNotifiedAt).toBeNull();
 	});
@@ -1163,6 +1174,7 @@ describe('settleDelivery() — a dedication a donor made on a repeating gift', (
 		const receipts = mail.sent.filter((m) => m.to === 'ada@example.org');
 		expect(receipts).toHaveLength(2);
 		expect(receipts[1]?.text).toContain('In memory of Grace Hopper');
+		expect(receipts[1]?.text).not.toContain('Thinking of Grace always.');
 	});
 
 	it('records none where the opening gift was dedicated to nobody', async () => {

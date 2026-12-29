@@ -17,8 +17,9 @@
  *     floor is what stops the compounding, and the token is what the size still follows above it.
  *     the fee's and the contribution's lines, the press, the pledge's detail labels and the benefits
  *     panel's fine print compound against nothing and take the floor for the clamp band alone. the
- *     registry's badge text (`.ds-badge`) and its floated field label (`.ds-float-label`) take the
- *     same floor over their own step off the root, for the same band.
+ *     registry's badge text (`.ds-badge`), its floated field label (`.ds-float-label`) and its
+ *     field counter (`.ds-field-counter`) take the same floor over their own step off the root,
+ *     for the same band.
  *   - `min-block-size: 5em` on the textarea. how many lines the box opens at, which is a shape of
  *     that box and not a measure anything else on the card shares.
  *   - `overflow-clip-margin: 6px` on `.disclosure-inner`. the room a focus ring painted outside a
@@ -113,14 +114,15 @@
 
 /*
  * the registry's controls draw off the card's clamped root through its `--ds-rem` (./tokens.css), so
- * nothing here restates their spacing step or type sizes. the extra-small step on `.ds-badge` and
- * `.ds-float-label` is the one figure taken back: `0.75` of the base drops to 11.25px at the clamp's
- * 15px floor, under the 12px floor the card's small print and visible field labels keep
- * (`max(12px, var(--_t-xs))`, this file's header). this sheet is adopted after the registry's, so
- * the rule takes the size by order at the registry's own weight.
+ * nothing here restates their spacing step or type sizes. the extra-small step on `.ds-badge`,
+ * `.ds-float-label` and `.ds-field-counter` is the one figure taken back: `0.75` of the base drops
+ * to 11.25px at the clamp's 15px floor, under the 12px floor the card's small print and visible
+ * field labels keep (`max(12px, var(--_t-xs))`, this file's header). this sheet is adopted after
+ * the registry's, so the rule takes the size by order at the registry's own weight.
  */
 .ds-badge,
-.ds-float-label {
+.ds-float-label,
+.ds-field-counter {
 	/* raw-length-ok: the floor, for that reason. */
 	--ds-text-xs: max(12px, calc(var(--ds-rem, 1rem) * 0.75));
 }

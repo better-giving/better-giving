@@ -43,7 +43,8 @@ const PERSONAL = [
 	'tribute_kind',
 	'tribute_honoree',
 	'tribute_notify_name',
-	'tribute_notify_email'
+	'tribute_notify_email',
+	'tribute_notify_message'
 ] as const;
 
 const CLEARED = {
@@ -55,7 +56,8 @@ const CLEARED = {
 	tribute_kind: null,
 	tribute_honoree: null,
 	tribute_notify_name: null,
-	tribute_notify_email: null
+	tribute_notify_email: null,
+	tribute_notify_message: null
 };
 
 let db: Db;
@@ -103,16 +105,16 @@ beforeEach(async () => {
 			`insert into pledge (id, method, contact_id, currency, reference, ticker, shares_millionths,
 			                     custodian, amount_minor, form_id, note, note_public, note_anonymous,
 			                     note_shown_name, tribute_kind, tribute_honoree, tribute_notify_name,
-			                     tribute_notify_email, created_at, donor_name)
+			                     tribute_notify_email, created_at, donor_name, tribute_notify_message)
 			 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, null, null, ?,
 			         'For my mother', 1, 0, 'Maya O.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000, 'Maya Okafor'),
+			         'ben.okafor@example.org', 1794000000000, 'Maya Okafor', 'Thinking of Ada always.'),
 			        (?, 'ira_qcd', ?, 'USD', 'CFCP-IRA-3K9P', null, null, 'Fidelity', 500000, ?,
 			         'From the IRA', 1, 1, 'Anonymous', 'honor', 'Grace Lin', null, null,
-			         1794000000000, 'Maya Okafor'),
+			         1794000000000, 'Maya Okafor', null),
 			        (?, 'stock', ?, 'USD', 'CFCP-MSFT-8H4T', 'MSFT', 10000000, null, null, ?,
 			         'For my mother', 1, 0, 'James W.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000, 'James Whitfield')`,
+			         'ben.okafor@example.org', 1794000000000, 'James Whitfield', 'Thinking of Ada always.')`,
 			NAMED,
 			MAYA,
 			FORM_ID,
@@ -146,7 +148,8 @@ describe('erasing a donor’s pledges', () => {
 			note: 'For my mother',
 			note_shown_name: 'Maya O.',
 			tribute_honoree: 'Ada Okafor',
-			tribute_notify_email: 'ben.okafor@example.org'
+			tribute_notify_email: 'ben.okafor@example.org',
+			tribute_notify_message: 'Thinking of Ada always.'
 		});
 	});
 
@@ -163,7 +166,8 @@ describe('erasing a donor’s pledges', () => {
 				id: OTHER,
 				donor_name: 'James Whitfield',
 				note: 'For my mother',
-				tribute_honoree: 'Ada Okafor'
+				tribute_honoree: 'Ada Okafor',
+				tribute_notify_message: 'Thinking of Ada always.'
 			})
 		]);
 
@@ -175,7 +179,8 @@ describe('erasing a donor’s pledges', () => {
 					tributeKind: null,
 					tributeHonoree: null,
 					tributeNotifyName: null,
-					tributeNotifyEmail: null
+					tributeNotifyEmail: null,
+					tributeNotifyMessage: null
 				}
 			});
 			expect(await giftOf(id)).toEqual(CLEARED);

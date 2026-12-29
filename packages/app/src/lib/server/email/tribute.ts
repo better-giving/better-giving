@@ -34,6 +34,8 @@ export interface TributeNoticeInput {
 	 * this is required rather than nullable and the caller returns before it gets here.
 	 */
 	readonly tribute: { readonly kind: TributeKind; readonly honoree: string };
+	/** optional personal message addressed to the notified person (`donation.tribute_notify_message`). */
+	readonly message: string | null;
 }
 
 /** the rendered notice, or the one thing that stops it being written. */
@@ -71,7 +73,8 @@ export async function renderTributeNotice(input: TributeNoticeInput): Promise<Tr
 				tribute: {
 					label: TRIBUTE_KIND_LABELS[input.tribute.kind],
 					honoree: input.tribute.honoree
-				}
+				},
+				message: input.message
 			})
 		)
 	};

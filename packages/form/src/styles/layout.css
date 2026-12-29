@@ -600,13 +600,20 @@ form {
 }
 
 /*
- * the tribute's notify pair (`#tribute-notify` in ../views.ts): recipient name and email, stacked
- * on a phone and sharing one 2-column row from 24em up.
+ * the tribute's notify fields (`#tribute-notify` in ../views.ts): recipient name and email,
+ * stacked on a phone and sharing one 2-column row from 24em up, with the optional message spanning
+ * both columns beneath them.
  */
 .names {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--_sp3);
+}
+
+/* the message's `.ds-field-meta` carries its own 4px top margin, so the row drops its gap. */
+.names > .notify-message {
+	grid-column: 1 / -1;
+	gap: 0;
 }
 
 /*

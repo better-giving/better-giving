@@ -57,6 +57,7 @@ export type ReceivedPledge = {
 	readonly tributeHonoree: string | null;
 	readonly tributeNotifyName: string | null;
 	readonly tributeNotifyEmail: string | null;
+	readonly tributeNotifyMessage: string | null;
 };
 
 /**
@@ -133,7 +134,8 @@ export async function receivePledge(db: Db, arrival: PledgeArrival): Promise<Rec
 		tributeKind: row.tributeKind,
 		tributeHonoree: row.tributeHonoree,
 		tributeNotifyName: row.tributeNotifyName,
-		tributeNotifyEmail: row.tributeNotifyEmail
+		tributeNotifyEmail: row.tributeNotifyEmail,
+		tributeNotifyMessage: row.tributeNotifyMessage
 	};
 
 	try {
@@ -213,7 +215,8 @@ function giftOf(row: Pledge, recorded: Recorded): Omit<ReceivedPledge, 'donorNam
 		tributeKind: row.tributeKind,
 		tributeHonoree: row.tributeHonoree,
 		tributeNotifyName: row.tributeNotifyName,
-		tributeNotifyEmail: row.tributeNotifyEmail
+		tributeNotifyEmail: row.tributeNotifyEmail,
+		tributeNotifyMessage: row.tributeNotifyMessage
 	};
 }
 
@@ -294,7 +297,8 @@ export async function sendReceivedPledgeMail(
 		tributeKind: gift.tributeKind,
 		tributeHonoree: gift.tributeHonoree,
 		notifyName: gift.tributeNotifyName,
-		notifyEmail: gift.tributeNotifyEmail
+		notifyEmail: gift.tributeNotifyEmail,
+		notifyMessage: gift.tributeNotifyMessage
 	});
 	return receipt;
 }
