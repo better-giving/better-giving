@@ -1,21 +1,25 @@
-import { PageLinks } from './home-page-links';
+import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useId } from 'react';
 import { useSubmit } from 'react-router';
+import { ScreenHeading } from '$lib/admin/crumbs';
 import { Refusal } from '$lib/admin/refusal';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { PageStatus } from '$lib/page/edit-forms';
 import { PUBLISHED, PUBLISHED_FORM_ID } from '$lib/page/publish-form';
+import { PageLinks } from './home-page-links';
 import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 
-// a campaign's Published switch, over its edit screen's tabs: whether donors can open its page, and the link that opens it.
+// the head of a campaign's edit screen, over its tabs: the campaign's name, and at the row's end the
+// Published switch, which says whether donors can open its page, beside the link that opens it.
 //
 // the switch posts at once, the value wanted against the version drawn
 // ($lib/server/pages/published.ts), and shows that value while it is on its way. a press that did
-// not land leaves the switch where the campaign stands. why is said beneath it, in the switch's own
-// column, and the switch is described by it. the switch is held while any write from the screen is
+// not land leaves the switch where the campaign stands. why is said under the row, clear of the
+// controls, and the switch is described by it. the switch is held while any write from the screen is
 // in flight, and keeps the focus throughout.
 
-type PublishedSwitchProps = {
+type CampaignHeadingProps = {
+	readonly name: string;
 	readonly status: PageStatus;
 	/** the page's version the screen was drawn at. */
 	readonly version: number;
@@ -23,7 +27,7 @@ type PublishedSwitchProps = {
 	readonly origin: string;
 };
 
-export function PublishedSwitch({ status, version, origin }: PublishedSwitchProps) {
+export function CampaignHeading({ name, status, version, origin }: CampaignHeadingProps) {
 	const id = useId();
 	const submit = useSubmit();
 	const { writing, posted, body } = useScreenWrite();
@@ -40,28 +44,25 @@ export function PublishedSwitch({ status, version, origin }: PublishedSwitchProp
 		submit(next, { method: 'post', preventScrollReset: true });
 	};
 
-	return (
+	const controls = (
 		<div className="adm-edit-actions">
-			<div className="adm-edit-published">
-				<label className="ds-switch-field ds-switch-field-inline">
-					<span className="ds-switch-label" id={`${id}-label`}>
-						Published
-					</span>
-					<input
-						type="checkbox"
-						// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
-						role="switch"
-						className="ds-switch"
-						aria-labelledby={`${id}-label`}
-						aria-describedby={`${id}-refusal`}
-						aria-busy={moving || undefined}
-						aria-disabled={writing || undefined}
-						checked={on}
-						onChange={(event) => press(event.currentTarget.checked)}
-					/>
-				</label>
-				<Refusal id={`${id}-refusal`}>{moving ? null : refusal}</Refusal>
-			</div>
+			<label className="ds-switch-field ds-switch-field-inline">
+				<span className="ds-switch-label" id={`${id}-label`}>
+					Published
+				</span>
+				<input
+					type="checkbox"
+					// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its checked state itself, and the registry's switch writes no `aria-checked` (switch-css.usage.md).
+					role="switch"
+					className="ds-switch"
+					aria-labelledby={`${id}-label`}
+					aria-describedby={`${id}-refusal`}
+					aria-busy={moving || undefined}
+					aria-disabled={writing || undefined}
+					checked={on}
+					onChange={(event) => press(event.currentTarget.checked)}
+				/>
+			</label>
 			{status.published && status.address !== null ? (
 				<PageLinks
 					key={status.address}
@@ -78,6 +79,17 @@ export function PublishedSwitch({ status, version, origin }: PublishedSwitchProp
 					Preview
 				</a>
 			)}
+		</div>
+	);
+
+	return (
+		<div className="adm-edit-header">
+			<ScreenHeading
+				title={name}
+				status={status.ended ? <StatusWord tone="note">Ended</StatusWord> : undefined}
+				primary={controls}
+			/>
+			<Refusal id={`${id}-refusal`}>{moving ? null : refusal}</Refusal>
 		</div>
 	);
 }

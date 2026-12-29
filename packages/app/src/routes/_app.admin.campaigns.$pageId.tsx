@@ -1,7 +1,6 @@
-import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { href } from 'react-router';
-import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import type { CrumbHandle } from '$lib/admin/crumbs';
 import {
 	GeneralCard,
 	GivingCard,
@@ -12,7 +11,7 @@ import {
 	SettingsCard
 } from '$lib/admin/page-edit/campaign-cards';
 import { EditTabs } from '$lib/admin/page-edit/edit-tabs';
-import { PublishedSwitch } from '$lib/admin/page-edit/published-switch';
+import { CampaignHeading } from '$lib/admin/page-edit/published-switch';
 import { DeleteCard, EndCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
@@ -142,13 +141,7 @@ export default function CampaignEditPage({ loaderData }: Route.ComponentProps) {
 	) : null;
 	return (
 		<Column>
-			<div className="adm-edit-header">
-				<ScreenHeading
-					title={name}
-					status={status.ended ? <StatusWord tone="note">Ended</StatusWord> : undefined}
-				/>
-				<PublishedSwitch status={status} version={version} origin={origin} />
-			</div>
+			<CampaignHeading name={name} status={status} version={version} origin={origin} />
 			{loaderData.unreadable ? (
 				<>
 					<UnreadablePage noun="campaign" />

@@ -5339,58 +5339,62 @@
 		inline-size: 100%;
 		max-inline-size: none;
 	}
-	.adm-edit-header > header {
-		/* a publish refusal can otherwise take the whole row from the campaign name. */
-		flex: 0 0 50%;
-		min-inline-size: 0;
-	}
-	.adm-edit-header > .adm-edit-actions {
-		flex: 1 1 0;
-		min-inline-size: 0;
-	}
-	@media (width > 48rem) {
-		.adm-edit-header > header {
-			padding-block: var(--admin-space-4);
-		}
-	}
 	@media (min-width: 48rem) {
 		.adm-tabs {
 			gap: var(--admin-space-7);
 		}
 	}
+	/* the head of a campaign's edit screen (packages/app/src/lib/admin/page-edit/published-switch.tsx):
+	   the page header, its controls one group at the row's end, and under it the reason a press of the
+	   switch did not land, ending where the group does. */
+	.adm-edit-header > [role='alert']:not(:empty) {
+		margin-block-start: var(--admin-space-2);
+		justify-self: end;
+	}
 	.adm-edit-header {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--admin-space-8);
+		display: grid;
+	}
+	@media (width > 48rem) {
+		/* a name's first line on the controls' line, however far the name wraps. */
+		.adm-edit-header .ds-page-header-text {
+			padding-block: var(--admin-space-4);
+		}
+		.adm-edit-header .ds-page-header-row > * {
+			align-self: flex-start;
+		}
+		/* the copy mark, and not the press around it, ends on the cards' edge. */
+		.adm-edit-actions .adm-edit-links button {
+			margin-inline-end: calc(-1 * var(--admin-space-2));
+		}
 	}
 	.adm-edit-actions,
 	.adm-edit-links {
 		display: flex;
 		align-items: center;
-		gap: var(--admin-space-8);
-		justify-content: space-between;
 	}
+	/* from the top, so the box a blocked copy opens under its link leaves the switch on the link's
+	   line. the switch's row ends in the registry's own 8px, which this gap adds to. */
 	.adm-edit-actions {
-		flex-wrap: wrap;
-		align-items: baseline;
-		row-gap: var(--admin-space-4);
+		align-items: flex-start;
+		gap: var(--admin-space-4);
 	}
-	/* a refusal stands under the switch it answers, in the switch's column, so it is never nearer
-	   the links beside them. */
-	.adm-edit-published {
-		flex: 1 1 0;
-		min-inline-size: 0;
-	}
-	.adm-edit-published > label {
+	.adm-edit-actions > label {
 		padding-block: var(--admin-space-4);
 		align-items: center;
+	}
+	.adm-edit-actions > a,
+	.adm-edit-actions .adm-edit-links {
+		min-block-size: calc(1.25rem + 2 * var(--admin-space-4));
 	}
 	.adm-edit-actions [role='switch'] {
 		order: -1;
 	}
+	/* the switch's own line height, so their words share a baseline. */
+	.adm-edit-actions a {
+		line-height: 1.25rem;
+	}
 	.adm-edit-links {
-		gap: var(--admin-space-4);
-		justify-content: flex-start;
+		gap: var(--admin-space-2);
 	}
 	.adm-edit-links a,
 	.adm-edit-actions > a {
@@ -5487,10 +5491,8 @@
 		.adm-edit-card .adm-videoadd .adm-actions > .adm-btn {
 			min-block-size: var(--admin-touch-min);
 		}
-		.adm-edit-header {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--admin-space-4);
+		.adm-edit-header > [role='alert']:not(:empty) {
+			justify-self: start;
 		}
 		/* drawn at the floor here, so the sides go up with the height. */
 		.adm-edit-card .adm-choicechips:not(.adm-choicechips--cards) > .adm-choicechip {
@@ -5504,12 +5506,12 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		.adm-edit-published > label {
+		.adm-edit-actions > label {
 			min-block-size: var(--admin-touch-min);
 		}
-		.adm-edit-actions {
-			width: 100%;
-			gap: var(--admin-space-4);
+		/* the copy press is already wider than its mark here. */
+		.adm-edit-actions .adm-edit-links {
+			gap: 0;
 		}
 		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
 		.adm-edit-links a,
