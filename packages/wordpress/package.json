@@ -7,7 +7,7 @@
 		"build": "node scripts/build-zip.mjs",
 		"check": "tsc --noEmit",
 		"test": "vitest --run",
-		"test:php": "php tests/php/PluginTest.php"
+		"test:php": "php tests/php/PluginTest.php && php tests/php/RestContextTest.php && php tests/php/UninstallTest.php"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

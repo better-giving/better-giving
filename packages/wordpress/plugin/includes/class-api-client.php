@@ -60,7 +60,7 @@ class Better_Giving_API_Client {
 	 *
 	 * @param string $site_url      Site address.
 	 * @param bool   $force_refresh Bypass transient caches when true.
-	 * @return array{ok:bool, forms:array<int,array{id:string,name:string}>, code?:string, message?:string}
+	 * @return array{ok:bool, forms:array<int,array{id:string,name:string}>, code?:string, message?:string, action?:string}
 	 */
 	public function get_forms( $site_url, $force_refresh = false ) {
 		$origin = Better_Giving_Settings::normalize_site_url( $site_url );
@@ -92,6 +92,7 @@ class Better_Giving_API_Client {
 					'forms'   => array(),
 					'code'    => (string) $cached_error['code'],
 					'message' => (string) $cached_error['message'],
+					'action'  => $cached_error['action'] ?? '',
 				);
 			}
 		}
@@ -111,58 +112,46 @@ class Better_Giving_API_Client {
 		if ( is_wp_error( $response ) ) {
 			$error = array(
 				'code'    => 'unreachable',
+				'action'  => __( 'Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
 				'message' => sprintf(
 					/* translators: %s: site address */
-					__( 'Could not reach %s. Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
+					__( 'Could not reach %s.', 'better-giving-donation-form' ),
 					$origin
 				),
 			);
 			set_transient( $fail_key, $error, self::FAIL_TTL );
-			return array(
-				'ok'      => false,
-				'forms'   => array(),
-				'code'    => $error['code'],
-				'message' => $error['message'],
-			);
+			return array( 'ok' => false, 'forms' => array() ) + $error;
 		}
 
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		if ( in_array( $status, array( 301, 302, 303, 307, 308 ), true ) ) {
 			$error = array(
 				'code'    => 'redirect',
+				'action'  => __( 'Enter the final address in Better Giving under Settings.', 'better-giving-donation-form' ),
 				'message' => sprintf(
 					/* translators: 1: site address, 2: HTTP status code */
-					__( '%1$s redirected with HTTP %2$d. Enter the final https:// address in Better Giving under Settings.', 'better-giving-donation-form' ),
+					__( '%1$s redirected with HTTP %2$d.', 'better-giving-donation-form' ),
 					$origin,
 					$status
 				),
 			);
 			set_transient( $fail_key, $error, self::FAIL_TTL );
-			return array(
-				'ok'      => false,
-				'forms'   => array(),
-				'code'    => $error['code'],
-				'message' => $error['message'],
-			);
+			return array( 'ok' => false, 'forms' => array() ) + $error;
 		}
 
 		if ( 200 !== $status ) {
 			$error = array(
 				'code'    => 'http_error',
+				'action'  => __( 'Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
 				'message' => sprintf(
 					/* translators: 1: site address, 2: HTTP status code */
-					__( '%1$s returned HTTP %2$d when loading donation forms. Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
+					__( '%1$s returned HTTP %2$d when loading donation forms.', 'better-giving-donation-form' ),
 					$origin,
 					$status
 				),
 			);
 			set_transient( $fail_key, $error, self::FAIL_TTL );
-			return array(
-				'ok'      => false,
-				'forms'   => array(),
-				'code'    => $error['code'],
-				'message' => $error['message'],
-			);
+			return array( 'ok' => false, 'forms' => array() ) + $error;
 		}
 
 		$body       = wp_remote_retrieve_body( $response );
@@ -172,6 +161,7 @@ class Better_Giving_API_Client {
 		if ( ! $is_indexed ) {
 			$error = array(
 				'code'    => 'invalid_response',
+				'action'  => __( 'Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
 				'message' => sprintf(
 					/* translators: %s: site address */
 					__( '%s did not return a valid Better Giving forms list.', 'better-giving-donation-form' ),
@@ -179,12 +169,7 @@ class Better_Giving_API_Client {
 				),
 			);
 			set_transient( $fail_key, $error, self::FAIL_TTL );
-			return array(
-				'ok'      => false,
-				'forms'   => array(),
-				'code'    => $error['code'],
-				'message' => $error['message'],
-			);
+			return array( 'ok' => false, 'forms' => array() ) + $error;
 		}
 
 		$forms = self::parse_forms_list( $forms_raw );
@@ -223,38 +208,56 @@ class Better_Giving_API_Client {
 	}
 
 	/**
-	 * Finds a form by ID or name (exact match first, then case-insensitive name match).
+	 * A saved ID never becomes a name, even when its form is gone.
 	 *
-	 * @param array<int,array{id:string,name:string}> $forms      Active forms list.
-	 * @param string                                  $identifier Form ID or form name.
+	 * @param array<int,array{id:string,name:string}> $forms Active list.
+	 * @param string $id Saved form ID.
 	 * @return array{id:string,name:string}|null
 	 */
-	public static function find_form( $forms, $identifier ) {
-		$needle = trim( (string) $identifier );
-		if ( '' === $needle ) {
-			return null;
-		}
-
+	public static function find_by_id( $forms, $id ) {
 		foreach ( $forms as $form ) {
-			if ( $form['id'] === $needle ) {
+			if ( $form['id'] === $id ) {
 				return $form;
 			}
 		}
-
-		foreach ( $forms as $form ) {
-			if ( $form['name'] === $needle ) {
-				return $form;
-			}
-		}
-
-		$lower_needle = function_exists( 'mb_strtolower' ) ? mb_strtolower( $needle, 'UTF-8' ) : strtolower( $needle );
-		foreach ( $forms as $form ) {
-			$lower_name = function_exists( 'mb_strtolower' ) ? mb_strtolower( $form['name'], 'UTF-8' ) : strtolower( $form['name'] );
-			if ( $lower_name === $lower_needle ) {
-				return $form;
-			}
-		}
-
 		return null;
+	}
+
+	/**
+	 * WordPress can encode ampersands in both shortcode and block attributes
+	 * on save. If both spellings exist, only an ID identifies the form safely.
+	 *
+	 * @param array<int,array{id:string,name:string}> $forms Active list.
+	 * @param string $name Saved form name.
+	 * @return array{id:string,name:string}|WP_Error|null
+	 */
+	public static function find_by_name( $forms, $name ) {
+		$names  = array( $name, trim( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$lower  = static function ( $value ) {
+			return function_exists( 'mb_strtolower' ) ? mb_strtolower( $value, 'UTF-8' ) : strtolower( $value );
+		};
+		$folded = array_map( $lower, $names );
+		$exact  = array();
+		$other  = array();
+		foreach ( $forms as $form ) {
+			if ( in_array( $form['name'], $names, true ) ) {
+				$exact[] = $form;
+			} elseif ( in_array( $lower( $form['name'] ), $folded, true ) ) {
+				$other[] = $form;
+			}
+		}
+
+		$matches = $exact ?: $other;
+		if ( count( $matches ) > 1 ) {
+			return new WP_Error(
+				'ambiguous_form',
+				sprintf(
+					/* translators: %s: donation form name */
+					__( 'More than one active form matches "%s".', 'better-giving-donation-form' ),
+					$name
+				)
+			);
+		}
+		return $matches[0] ?? null;
 	}
 }

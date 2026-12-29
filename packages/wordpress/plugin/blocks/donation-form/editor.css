@@ -33,13 +33,25 @@
 	pointer-events: none;
 }
 
+.better-giving-block-preview__surface bg-donate-form:not(:defined) {
+	display: block;
+	min-height: var(--donate-reserve, 528px);
+}
+
+/* Gutenberg hides the setup instructions in narrow blocks, including the steps for non-admins. */
+.components-placeholder.better-giving-block-placeholder:is(.is-medium, .is-small)
+.components-placeholder__instructions {
+	display: block;
+}
+
 .better-giving-block-placeholder .components-base-control {
 	width: 100%;
 	max-width: 360px;
 }
 
 .better-giving-block-placeholder .components-notice {
-	margin: 0 0 12px;
+	margin: 0;
+	overflow-wrap: anywhere;
 	width: 100%;
 }
 
@@ -50,9 +62,16 @@
 	margin-top: 12px;
 }
 
+.better-giving-block-placeholder .better-giving-block-inspector-actions {
+	margin-top: 0;
+}
+
+.better-giving-block-placeholder .better-giving-block-inspector-actions .components-button {
+	margin: 0;
+}
+
 .better-giving-editor-notice {
 	padding: 12px 16px;
-	border-left: 4px solid #d63638;
 	background: #fcf0f1;
 	color: #1d2327;
 	font-size: 14px;

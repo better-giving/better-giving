@@ -31,7 +31,7 @@ const DOS_TIME = 0;
 const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
 
 /**
- * collects all non-hidden files under `rootDir` in locale-independent code-point order.
+ * Visits each directory in UTF-16 code unit order and skips hidden entries.
  *
  * @param {string} rootDir
  * @param {string} [currentDir]
@@ -173,11 +173,7 @@ export function buildPluginZip(options = {}) {
 	};
 }
 
-/**
- * runs the CLI entry point when invoked directly.
- *
- * @param {string[]} argv
- */
+/** @param {string[]} argv */
 function runCli(argv) {
 	if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
 		console.log('Usage: node scripts/build-zip.mjs');

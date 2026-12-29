@@ -56,8 +56,38 @@ function mountEditor(options: {
 	}> = [];
 
 	const canvasDoc = document.implementation.createHTMLDocument('editor-canvas');
-	const previewContainer = canvasDoc.createElement('div');
-	canvasDoc.body.appendChild(previewContainer);
+	const canvasBlock = canvasDoc.createElement('div');
+	canvasBlock.tabIndex = -1;
+	canvasDoc.body.appendChild(canvasBlock);
+
+	function mountCanvas(node: VNode, parent: HTMLElement) {
+		if (node.type === 'InspectorControls') return;
+		const tag =
+			node.type === 'SelectControl' ? 'select' : node.type === 'Button' ? 'button' : node.type;
+		const element = node.props.isBlock
+			? canvasBlock
+			: canvasDoc.createElement(typeof tag === 'string' ? tag : 'div');
+		if (element !== canvasBlock) parent.appendChild(element);
+		const ref = node.props.ref;
+		if (typeof ref === 'function') ref(element);
+		else if (ref && typeof ref === 'object' && 'current' in ref) ref.current = element;
+		if (typeof node.props.onClick === 'function')
+			element.onclick = node.props.onClick as () => void;
+		if (typeof node.props.onChange === 'function') {
+			const change = node.props.onChange as (value: string) => void;
+			element.onchange = () => change((element as HTMLSelectElement).value);
+			for (const option of node.props.options as Array<{ value: string; label: string }>) {
+				const item = canvasDoc.createElement('option');
+				item.value = option.value;
+				item.textContent = option.label;
+				element.appendChild(item);
+			}
+		}
+		for (const child of node.children) {
+			if (child && typeof child === 'object') mountCanvas(child as VNode, element);
+			else if (typeof child === 'string') element.append(child);
+		}
+	}
 
 	const wpMock = {
 		blocks: {
@@ -75,14 +105,6 @@ function mountEditor(options: {
 				props: Record<string, unknown> | null,
 				...children: unknown[]
 			): VNode => {
-				if (
-					props &&
-					typeof props.ref === 'object' &&
-					props.ref !== null &&
-					'current' in props.ref
-				) {
-					(props.ref as { current: unknown }).current = previewContainer;
-				}
 				return {
 					type,
 					props: props ?? {},
@@ -115,7 +137,7 @@ function mountEditor(options: {
 		},
 		blockEditor: {
 			InspectorControls: 'InspectorControls',
-			useBlockProps: () => ({ className: 'wp-block-better-giving-donation-form' })
+			useBlockProps: (props = {}) => ({ isBlock: true, ...props })
 		},
 		components: {
 			Button: 'Button',
@@ -124,6 +146,13 @@ function mountEditor(options: {
 			Placeholder: 'Placeholder',
 			SelectControl: 'SelectControl',
 			Spinner: 'Spinner'
+		},
+		htmlEntities: {
+			decodeEntities: (text: string) => {
+				const field = canvasDoc.createElement('textarea');
+				field.innerHTML = text;
+				return field.textContent;
+			}
 		},
 		i18n: {
 			__: (text: string) => text,
@@ -157,6 +186,8 @@ function mountEditor(options: {
 		pendingEffects = [];
 
 		lastTree = registeredEdit({ attributes, setAttributes });
+		canvasBlock.replaceChildren();
+		mountCanvas(lastTree, canvasBlock);
 
 		const toRun = pendingEffects;
 		pendingEffects = [];
@@ -290,6 +321,41 @@ describe('Gutenberg block editor script', () => {
 		nonAdmin.unmount();
 	});
 
+	it.each([true, false])(
+		'refreshes the canvas after setup without reloading (admin %s)',
+		async (canManageSettings) => {
+			const apiFetch = vi
+				.fn()
+				.mockResolvedValueOnce({ configured: false, forms: [] })
+				.mockResolvedValueOnce({
+					configured: true,
+					siteUrl: 'https://give.example.org',
+					forms: [{ id: 'frm_new', name: 'Spring Drive' }]
+				});
+			const harness = mountEditor({ config: { canManageSettings }, apiFetch });
+			const doc = harness.canvasDoc;
+			await vi.waitFor(() =>
+				expect(findAll(harness.getTree(), (n) => n.type === 'Spinner')).toHaveLength(0)
+			);
+			const refresh = Array.from(doc.querySelectorAll('button')).find(
+				(button) => button.textContent === 'Refresh forms'
+			);
+			if (!refresh) throw new Error('Missing Refresh forms button');
+			refresh.focus();
+			refresh.click();
+			await vi.waitFor(() => expect(doc.querySelector('select')).not.toBeNull());
+			expect(apiFetch).toHaveBeenLastCalledWith({ path: '/better-giving/v1/forms?refresh=1' });
+			const selector = doc.querySelector('select');
+			expect(doc.activeElement).toBe(selector);
+			if (!selector) throw new Error('Missing form picker');
+			selector.value = 'frm_new';
+			selector.dispatchEvent(new Event('change'));
+			expect(doc.activeElement?.contains(doc.querySelector('bg-donate-form'))).toBe(true);
+			expect(doc.activeElement).not.toBe(doc.body);
+			harness.unmount();
+		}
+	);
+
 	it('reports an error when wp.apiFetch is unavailable', () => {
 		const harness = mountEditor({
 			config: { siteUrl: 'https://give.example.org' },
@@ -308,8 +374,8 @@ describe('Gutenberg block editor script', () => {
 				configured: true,
 				siteUrl: 'https://give.example.org',
 				forms: [],
-				error:
-					'Could not reach https://give.example.org. Check the address in Better Giving under Settings.'
+				error: 'Could not reach https://give.example.org.',
+				action: 'Check the address in Better Giving under Settings.'
 			})
 			.mockRejectedValueOnce({ message: 'Sorry, you are not allowed to do that.' });
 
@@ -323,6 +389,9 @@ describe('Gutenberg block editor script', () => {
 			expect(notices).toHaveLength(1);
 			expect(notices[0]?.props.status).toBe('error');
 			expect(textContent(notices[0])).toContain('https://give.example.org');
+			expect(textContent(notices[0])).toContain(
+				'Check the address in Better Giving under Settings.'
+			);
 		});
 		expect(document.head.querySelectorAll('script')).toHaveLength(0);
 
@@ -331,7 +400,7 @@ describe('Gutenberg block editor script', () => {
 
 		await vi.waitFor(() => {
 			const notices = findAll(harness.getTree(), (n) => n.type === 'Notice');
-			expect(textContent(notices[0])).toContain('Sorry, you are not allowed to do that.');
+			expect(textContent(notices[0]).trim()).toBe('Sorry, you are not allowed to do that.');
 		});
 		expect(apiFetch).toHaveBeenLastCalledWith({ path: '/better-giving/v1/forms?refresh=1' });
 	});
@@ -405,37 +474,27 @@ describe('Gutenberg block editor script', () => {
 		const formElements = findAll(harness.getTree(), (n) => n.type === 'bg-donate-form');
 		expect(formElements).toHaveLength(1);
 		expect(formElements[0]?.props.form).toBe('frm_general');
-		const previewSurface = findAll(
-			harness.getTree(),
-			(n) => n.props.className === 'better-giving-block-preview__surface'
-		)[0];
-		expect(previewSurface?.props.inert).toBe(true);
+		expect(harness.canvasDoc.body.querySelector('[inert] bg-donate-form')).not.toBeNull();
 
-		// embed loader script and reservation CSS inject into the iframe canvas document, not outer document.
+		// Gutenberg loads the embed script in the iframe canvas document.
 		expect(document.head.querySelectorAll('script')).toHaveLength(0);
 		const scripts = Array.from(harness.canvasDoc.head.querySelectorAll('script'));
 		expect(scripts).toHaveLength(1);
 		expect(scripts[0]?.getAttribute('src')).toBe('https://give.example.org/embed.js');
 		expect(scripts[0]?.async).toBe(true);
-		expect(
-			harness.canvasDoc.head.querySelectorAll('style[data-better-giving-reserve="true"]')
-		).toHaveLength(1);
-
-		// switching forms reuses the already-injected embed loader script.
 		(findFormSelect(harness.getTree()).props.onChange as (value: string) => void)('frm_annual');
 		expect(harness.canvasDoc.head.querySelectorAll('script')).toHaveLength(1);
 		expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')[0]?.props.form).toBe(
 			'frm_annual'
 		);
 
-		// clearing selection resets attributes and returns to the picker placeholder.
 		(findFormSelect(harness.getTree()).props.onChange as (value: string) => void)('');
 		expect(harness.getAttributes()).toEqual({ formId: '', formName: '' });
 		expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')).toHaveLength(0);
 		harness.unmount();
 	});
 
-	it('syncs a renamed form name automatically and reports a missing form without rendering the element', async () => {
+	it('syncs a renamed form by ID', async () => {
 		const renamed = mountEditor({
 			initialAttributes: { formId: 'frm_general', formName: 'Old General Name' },
 			config: { siteUrl: 'https://give.example.org' },
@@ -453,27 +512,38 @@ describe('Gutenberg block editor script', () => {
 			});
 		});
 		renamed.unmount();
-
-		const missing = mountEditor({
-			initialAttributes: { formId: 'frm_retired', formName: 'Old Campaign' },
-			config: { siteUrl: 'https://give.example.org' },
-			apiFetch: vi.fn().mockResolvedValue({
-				configured: true,
-				siteUrl: 'https://give.example.org',
-				forms: [{ id: 'frm_general', name: 'General Fund' }],
-				error: null
-			})
-		});
-		await vi.waitFor(() => {
-			const notices = findAll(missing.getTree(), (n) => n.type === 'Notice');
-			expect(notices).toHaveLength(1);
-			expect(notices[0]?.props.status).toBe('error');
-			expect(textContent(notices[0])).toContain(
-				'No form named "Old Campaign" on https://give.example.org.'
-			);
-		});
-		expect(findAll(missing.getTree(), (n) => n.type === 'bg-donate-form')).toHaveLength(0);
 	});
+
+	it.each([
+		['frm_retired', 'Old Campaign', 'Old Campaign', 'frm_retired'],
+		['', 'Old Campaign', 'General Fund', 'Old Campaign'],
+		['', 'Food &amp;amp; Water', 'Food & Water', 'Food &amp;amp; Water']
+	])(
+		'leaves the missing selection unchanged for ID "%s" and name "%s"',
+		async (formId, formName, activeName, expected) => {
+			const missing = mountEditor({
+				initialAttributes: { formId, formName },
+				config: { siteUrl: 'https://give.example.org' },
+				apiFetch: vi.fn().mockResolvedValue({
+					configured: true,
+					siteUrl: 'https://give.example.org',
+					forms: [{ id: 'frm_replacement', name: activeName }],
+					error: null
+				})
+			});
+			await vi.waitFor(() => {
+				const notices = findAll(missing.getTree(), (n) => n.type === 'Notice');
+				expect(notices).toHaveLength(1);
+				expect(notices[0]?.props.status).toBe('error');
+				expect(textContent(notices[0])).toContain(
+					`No active form matches "${expected}" on https://give.example.org.`
+				);
+			});
+			expect(missing.getAttributes()).toEqual({ formId, formName });
+			expect(findAll(missing.getTree(), (n) => n.type === 'bg-donate-form')).toHaveLength(0);
+			missing.unmount();
+		}
+	);
 
 	it('discards an older out-of-order response after Refresh forms completes', async () => {
 		let resolveFirst!: (value: unknown) => void;
@@ -520,9 +590,88 @@ describe('Gutenberg block editor script', () => {
 		]);
 	});
 
+	it.each([
+		['General Fund', 'General Fund'],
+		['GENERAL FUND', 'general fund']
+	])(
+		'asks the editor to choose between ambiguous matches for "%s"',
+		async (formName, secondName) => {
+			const harness = mountEditor({
+				initialAttributes: { formName },
+				apiFetch: vi.fn().mockResolvedValue({
+					configured: true,
+					siteUrl: 'https://give.example.org',
+					forms: [
+						{ id: 'frm_a', name: 'General Fund' },
+						{ id: 'frm_b', name: secondName }
+					]
+				})
+			});
+			await vi.waitFor(() => expect(findFormSelect(harness.getTree())).toBeDefined());
+			expect(harness.getAttributes()).toEqual({ formId: '', formName });
+			expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')).toHaveLength(0);
+			const notice = findAll(harness.getTree(), (n) => n.type === 'Notice')[0];
+			expect(textContent(notice)).toContain(`More than one active form matches "${formName}"`);
+			const picker = harness.canvasDoc.querySelector('select');
+			if (!picker) throw new Error('Missing canvas picker');
+			const secondLabel = `${secondName} (ID frm_b)`;
+			expect(
+				Array.from(picker.options, (option) => ({ label: option.textContent, value: option.value }))
+			).toEqual([
+				{ label: 'Select a donation form', value: '' },
+				{ label: 'General Fund (ID frm_a)', value: 'frm_a' },
+				{ label: secondLabel, value: 'frm_b' }
+			]);
+			picker.value = 'frm_b';
+			picker.dispatchEvent(new Event('change'));
+			expect(harness.getAttributes()).toEqual({ formId: 'frm_b', formName: secondName });
+			expect(harness.canvasDoc.body.textContent).toContain(secondLabel);
+			expect(findAll(harness.getTree(), (n) => n.type === 'bg-donate-form')[0]?.props.form).toBe(
+				'frm_b'
+			);
+			harness.unmount();
+		}
+	);
+
+	it.each(['Food &amp; Water', 'Food &#038; Water'])(
+		'resolves the saved name "%s" after WordPress escapes it',
+		async (formName) => {
+			const harness = mountEditor({
+				initialAttributes: { formName },
+				apiFetch: vi.fn().mockResolvedValue({
+					configured: true,
+					siteUrl: 'https://give.example.org',
+					forms: [{ id: 'frm_food', name: 'Food & Water' }]
+				})
+			});
+			await vi.waitFor(() => expect(findFormSelect(harness.getTree())).toBeDefined());
+			expect(harness.getAttributes()).toEqual({ formId: 'frm_food', formName: 'Food & Water' });
+			harness.unmount();
+		}
+	);
+
+	it('requires an explicit choice if the literal and decoded names refer to different forms', async () => {
+		const harness = mountEditor({
+			initialAttributes: { formName: 'Food &amp; Water' },
+			apiFetch: vi.fn().mockResolvedValue({
+				configured: true,
+				siteUrl: 'https://give.example.org',
+				forms: [
+					{ id: 'frm_literal', name: 'Food &amp; Water' },
+					{ id: 'frm_decoded', name: 'Food & Water' }
+				]
+			})
+		});
+		await vi.waitFor(() => expect(findFormSelect(harness.getTree())).toBeDefined());
+		expect(harness.getAttributes().formId).toBe('');
+		expect(harness.canvasDoc.querySelector('bg-donate-form')).toBeNull();
+		expect(textContent(harness.getTree())).toContain('More than one active form matches');
+		harness.unmount();
+	});
+
 	it('matches saved formName with exact-case priority, case-insensitive fallback, and syncs formId', async () => {
 		const exactCase = mountEditor({
-			initialAttributes: { formId: 'frm_stale', formName: 'Annual Appeal' },
+			initialAttributes: { formName: 'Annual Appeal' },
 			config: { siteUrl: 'https://give.example.org' },
 			apiFetch: vi.fn().mockResolvedValue({
 				configured: true,
