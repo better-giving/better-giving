@@ -171,7 +171,7 @@
    ring meets an edge on its own step wherever it hugs a hovered control; the exception under
    legibility below is where that would read as one edge.
 
-   so a panel and a text box's face are step 1, and the page and a card's face are step 2. a
+   so a group's face and a text box's are step 1, and the page and a card's face are step 2. a
    control rests on 3, answers a pointer on 4 and is pressed or selected on 5. every rule, and the
    edge of everything that is not a control, is 6. a control's own edge is 7 at rest
    and 8 under a pointer, and the focus ring is the registry's `--ring`: the accent's 8 in light
@@ -298,8 +298,8 @@
 
 		/* ---- surfaces and ink --------------------------------------------------------
 
-		   a page on step 2 and, on it, planes on step 1 — a panel, a group, a status
-		   section, the sign-in panel — each with a step-6 edge and no shadow. a card, a record and a
+		   a page on step 2 and, on it, planes on step 1 — a group, a status
+		   section — each with a step-6 edge and no shadow. a card, a record and a
 		   table are planes on the registry's card fill, with the same edge. a plane inside another
 		   plane is drawn the same way, edge and all.
 
@@ -720,7 +720,7 @@
 		   two radii wherever a corner is rounded at all, and both stay small, because a fully
 		   rounded control reads as a tag and a control is not a tag. `--admin-radius` is a
 		   control's and a field's corner.
-		   `--admin-radius-plane` is the corner of a plane on the page — a card, a panel, a record, a
+		   `--admin-radius-plane` is the corner of a plane on the page — a card, a record, a
 		   table's plane, a group, a status panel — and of a choice drawn as a card,
 		   twice the control's because a plane is the larger object and a corner keeps its proportion
 		   to what it rounds.

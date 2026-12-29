@@ -106,6 +106,7 @@ export function WaysToGiveList({
 	held,
 	available,
 	wallets,
+	plain = false,
 	placed,
 	holds,
 	onChange
@@ -120,6 +121,8 @@ export function WaysToGiveList({
 	/** the boxes to draw. */
 	readonly available: GivingChoice;
 	readonly wallets: readonly Wallet[];
+	/** draws the list without an outer box, when it is the only group on its screen. */
+	readonly plain?: boolean | undefined;
 	/** `SortableChecks`' own. */
 	readonly placed?: number;
 	/** what stops one box from changing, beside its being the last one ticked. */
@@ -182,6 +185,7 @@ export function WaysToGiveList({
 				id={id}
 				labelledBy={labelledBy}
 				errorId={says === undefined ? undefined : errorId}
+				plain={plain}
 				placed={placed}
 				columns={FREQUENCIES.filter((frequency) =>
 					available.some(({ frequencies }) => frequencies.includes(frequency))

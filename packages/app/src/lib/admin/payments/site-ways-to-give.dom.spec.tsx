@@ -539,3 +539,36 @@ it('sends a change made while a save was failing to get there, with that save’
 	expect(rows(root).slice(2)).toEqual([['Venmo'], ['Crypto']]);
 	expect(root.textContent).not.toContain(UNREACHED);
 });
+
+describe('when the list stands alone on its screen (plain)', () => {
+	it('shows the self-hosted note by default and omits it when plain, keeping the list named and saving changes', async () => {
+		const defaultMounted = screen(OFFER, () => saved());
+		expect(defaultMounted.root.textContent).toContain(
+			'Only payment methods set up above show here.'
+		);
+
+		const posted: FormData[] = [];
+		const Stub = createRoutesStub([
+			{
+				path: '/admin/payments',
+				action: async ({ request }) => {
+					posted.push(await request.formData());
+					return { choice: 'saved' as const };
+				},
+				Component: () => createElement(SiteWaysToGive, { offer: OFFER, forms: [], plain: true })
+			}
+		]);
+		const { root } = mount(Stub);
+
+		expect(root.textContent).not.toContain('Only payment methods set up above show here.');
+		const heading = root.querySelector('h2');
+		expect(heading?.textContent).toBe('Ways to give');
+		expect(heading?.id).toBeTruthy();
+		expect(root.querySelector('section')?.getAttribute('aria-labelledby')).toBe(heading?.id);
+		expect(root.querySelector('ul')?.getAttribute('aria-labelledby')).toBe(heading?.id);
+
+		await tick(root, 'Venmo');
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(sent(posted[0])).not.toContain('venmo:one_time');
+	});
+});

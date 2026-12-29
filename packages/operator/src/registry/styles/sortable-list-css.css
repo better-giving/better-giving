@@ -8,7 +8,8 @@
    `SortableList` beside it and asserts the same computed look in light and
    dark, for the default and example themes. `.ds-sortable-cols`, which the
    React item doesn't have, lays the same rows out with one to three ticks each,
-   in columns under a heading row.
+   in columns under a heading row; `.ds-sortable-plain` on the same element
+   drops the wide box when the list is alone on its screen.
 
    the spacing step, the type sizes and the easings live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
@@ -254,6 +255,33 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
 /* the list measures its own room, not the screen's */
 .ds-sortable:has(> .ds-sortable-cols) {
   container: ds-sortable / inline-size;
+}
+
+/* the only card on its screen: no box. a card sets a group apart from the ones
+   beside it, and here there are none. the marks start on the root's own edge,
+   under the page's title. the rows reach 12px past it, so a held row's fill
+   keeps clear of its mark and nothing moves when it is picked up */
+@container ds-sortable (width >= 26rem) {
+  .ds-sortable-plain {
+    max-inline-size: calc(100% + var(--ds-spacing) * 3);
+    margin-inline-start: calc(var(--ds-spacing) * -3);
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    overflow: visible;
+  }
+  .ds-sortable-plain > .ds-sortable-head {
+    padding-block-start: 0;
+  }
+  .ds-sortable-plain > .ds-sortable-list {
+    padding-block-end: 0;
+  }
+  .ds-sortable-plain .ds-sortable-row:not([data-ds-dragging]) {
+    background-color: transparent;
+  }
+  .ds-sortable-plain .ds-sortable-row[data-ds-dragging] {
+    outline-offset: -1px;
+  }
 }
 
 /* a narrow place, a phone: no heading row and no box. each row is a card, and the

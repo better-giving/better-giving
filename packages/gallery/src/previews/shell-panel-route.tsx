@@ -11,9 +11,6 @@ import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute'
  * with a strip at each edge the panel is centred in what they leave. the second specimen carries
  * both, because the strips are tracked together and a route showing one says nothing about the rows
  * the other takes.
- *
- * `bare` is a state rather than a strip: the route stands its one control on the page's own ground
- * with no panel around it, drawn after the panel it drops so the pair says what the box was doing.
  */
 export default function ShellPanelRoutePreview() {
 	return (
@@ -48,10 +45,6 @@ export default function ShellPanelRoutePreview() {
 				<h1>Sign in</h1>
 				<Field id="shell-panel-route-barred-password" type="password" label="Staff password" />
 				<Button variant="primary">Sign in</Button>
-			</PanelRoute>
-
-			<PanelRoute bare>
-				<Button variant="primary">Continue to the dashboard</Button>
 			</PanelRoute>
 		</div>
 	);

@@ -28,28 +28,80 @@ function backToQuickBooks(held: HTMLElement): HTMLAnchorElement | undefined {
 }
 
 it.each([
-	['connected', { outcome: 'connected', companyName: 'Riverbank Trust' }],
-	['switched', { outcome: 'switched', previousCompanyName: 'Old Books', companyName: 'New Books' }],
-	['refused: state', { outcome: 'refused', refusal: 'state' }],
-	['refused: cancelled', { outcome: 'refused', refusal: 'cancelled' }],
-	['refused: unavailable', { outcome: 'refused', refusal: 'unavailable' }],
-	['refused: request', { outcome: 'refused', refusal: 'request' }],
-	['refused: exchange', { outcome: 'refused', refusal: 'exchange' }]
-])('ends the callback’s %s page with the way back to QuickBooks', (_, data) => {
-	const held = page(QuickbooksCallback as ComponentType<never>, data);
+	[
+		'connected',
+		{ outcome: 'connected', companyName: 'Riverbank Trust' },
+		'Riverbank Trust is connected',
+		[]
+	],
+	[
+		'connected (unnamed)',
+		{ outcome: 'connected', companyName: null },
+		'QuickBooks is connected',
+		[]
+	],
+	[
+		'switched',
+		{ outcome: 'switched', previousCompanyName: 'Old Books', companyName: 'New Books' },
+		'QuickBooks is connected to a different company',
+		[
+			'The connection moved from Old Books to New Books.',
+			'Sync is paused until you choose the accounts again.'
+		]
+	],
+	[
+		'refused: state',
+		{ outcome: 'refused', refusal: 'state' },
+		'This link has already been used or has expired',
+		[]
+	],
+	[
+		'refused: cancelled',
+		{ outcome: 'refused', refusal: 'cancelled' },
+		'QuickBooks isn’t connected',
+		['You cancelled at Intuit.']
+	],
+	[
+		'refused: unavailable',
+		{ outcome: 'refused', refusal: 'unavailable' },
+		'QuickBooks isn’t connected',
+		['Intuit is having trouble.', 'Try again in a few minutes.']
+	],
+	[
+		'refused: request',
+		{ outcome: 'refused', refusal: 'request' },
+		'QuickBooks isn’t connected',
+		['Intuit turned the connection down.']
+	],
+	[
+		'refused: exchange',
+		{ outcome: 'refused', refusal: 'exchange' },
+		'QuickBooks isn’t connected',
+		['Intuit turned the connection down.']
+	]
+])(
+	'draws the callback’s %s page with its heading, explanation, and way back to QuickBooks',
+	(_, data, heading, paragraphs) => {
+		const held = page(QuickbooksCallback as ComponentType<never>, data);
 
-	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
-});
+		expect(held.querySelector('h1')?.textContent).toBe(heading);
+		expect([...held.querySelectorAll('p')].map((p) => p.textContent)).toEqual(paragraphs);
+		expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
+	}
+);
 
-it('links back to QuickBooks when the sign-in link is refused', () => {
+it('draws the expired-link heading and links back to QuickBooks when the sign-in link is refused', () => {
 	const held = page(QuickbooksConnect as ComponentType<never>, { refusal: 'link' });
 
+	expect(held.querySelector('h1')?.textContent).toBe('This link has expired');
+	expect([...held.querySelectorAll('p')]).toHaveLength(0);
 	expect(backToQuickBooks(held)?.getAttribute('href')).toBe('/admin/integrations/quickbooks');
 });
 
 it('says the server’s Intuit settings are missing or wrong in one sentence, and leaves the steps to the QuickBooks page', () => {
 	const held = page(QuickbooksConnect as ComponentType<never>, { refusal: 'setup' });
 
+	expect(held.querySelector('h1')?.textContent).toBe('QuickBooks can’t be connected');
 	expect([...held.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
 		'Some of the server’s Intuit settings are missing or incorrect.'
 	]);

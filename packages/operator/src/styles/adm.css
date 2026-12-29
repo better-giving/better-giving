@@ -700,7 +700,7 @@
 	   own, with a third track at the trailing edge for the caret.
 
 	   it is a box, which is the boundary the ledger above draws none of: a plane standing on the
-	   page's wash with the step-6 edge round it, which is the recipe `.adm-panel` takes. so the
+	   page's wash with the step-6 edge round it. so the
 	   summary is inset the way a box's contents are, and a section that is shut is that inset and
 	   nothing else. */
 	.adm-status--section {
@@ -809,8 +809,8 @@
 	   holds the contents to the band is that they stand directly under it.
 
 	   **inside a box the heading says it and nothing is drawn around it** — `.adm-named` first.
-	   an entry of `.adm-ledger--sections` is a plane and so is `.adm-panel`, so a group
-	   inside either is a box inside a box: two edges a step apart, and the inner one says nothing
+	   an entry of `.adm-ledger--sections` is a plane, so a group
+	   inside one is a box inside a box: two edges a step apart, and the inner one says nothing
 	   the outer one has not. what is left doing the work there is the heading and the step under
 	   it, and a ledger below draws no edge of its own for either to compete with.
 
@@ -2150,7 +2150,7 @@
 	   that is exactly what each half covers — one flat colour would match one of them and read as a
 	   patch on the other. the lower stop reads the box's fill rather than naming it, so that a box
 	   an operator cannot answer knocks out in the fill it is actually drawn in, and the upper stop
-	   reads `--_ground`, which every plane states beside its own fill — a card, a panel, a record,
+	   reads `--_ground`, which every plane states beside its own fill — a card, a record,
 	   a status panel, the dialog and the sheets — and which falls back to the
 	   page a box drawn straight on the main column stands on.
 
@@ -2819,8 +2819,7 @@
 
 	/* a taken row's edge is the accent's 7 at rest and 8 under a pointer, and the ring is the accent's
 	   8 as well, one hue that abutting would read as one heavier edge, so the ring stands outside a
-	   band of the ground the row stands on (`--_ground`, which every plane states;
-	   ./plane-ground.spec.ts). */
+	   band of the ground the row stands on (`--_ground`, which every plane states). */
 	.adm-check--boxed:has(input:checked:focus-visible),
 	.adm-check--boxed:has(input:checked.is-focus) {
 		box-shadow:
@@ -6158,41 +6157,26 @@
 		min-block-size: 100dvh;
 		display: grid;
 		place-items: center;
+		row-gap: var(--admin-space-8);
 		padding-block: var(--admin-space-8);
 		background: var(--admin-page-wash);
 		background-attachment: fixed;
 	}
 
+	/* the panel is the page's one column, and it stands on the page with no box drawn: a box
+	   separates a group from its siblings, and nothing else is on the page. */
 	.adm-panel {
-		--_ground: var(--admin-surface);
 		display: grid;
 		gap: var(--admin-space-6);
 		inline-size: 100%;
 		max-inline-size: var(--admin-measure-panel);
-		padding: var(--admin-space-8);
-		background: var(--admin-surface);
-		border: var(--admin-rule);
-		border-radius: var(--admin-radius-plane);
 	}
 
-	/* the panel's share of the route's inset. it is a bound and not a margin: the box is
-	   `inline-size: 100%` of the row it is centred in, and a margin on that is a box wider than the
+	/* the panel's share of the route's inset. it is a bound and not a margin: the panel is
+	   `inline-size: 100%` of the row it is centred in, and a margin on that is wider than the
 	   track it stands in. */
 	.adm-panelroute > .adm-panel {
 		max-inline-size: min(var(--admin-measure-panel), 100% - 2 * var(--admin-space-6));
-	}
-
-	/* the same row with no panel in it: one control standing on the page's own ground. what
-	   qualifies a route for it is written at `bare` in
-	   ../components/shell/PanelRoute.jsx — there is nothing for a box to hold together.
-
-	   the measure is the panel's, because a face here still reports at its control: a sentence under
-	   a lone press reads at the width the panel would have given it rather than at the width of the
-	   window. the box is as wide as what stands in it up to that, so a press alone is a press and
-	   not a band, and the route's `place-items` is what centres it on both axes. */
-	.adm-panelroute__bare {
-		max-inline-size: var(--admin-measure-panel);
-		padding-inline: var(--admin-space-6);
 	}
 
 	/* the strips a route may carry at its two edges, and the tracks that keep the panel centred
@@ -6762,15 +6746,6 @@
 
 	.adm-connect > .adm-panel {
 		gap: var(--admin-space-8);
-		/* raw-length-ok: a card of one short question, narrower than any panel measure. */
-		max-inline-size: 28rem;
-		padding-inline: var(--admin-space-6);
-	}
-
-	@media (min-width: 44rem) {
-		.adm-connect > .adm-panel {
-			padding-inline: var(--admin-space-8);
-		}
 	}
 
 	.adm-connect__head {
@@ -6781,7 +6756,7 @@
 	}
 
 	.adm-connect__head > h1 {
-		/* type-ok: a question on a narrow card, between a page's title and a section's. */
+		/* type-ok: a question on a narrow panel, between a page's title and a section's. */
 		font-size: 1.25rem;
 	}
 
@@ -6861,6 +6836,30 @@
 
 	.adm-connect__answers > * {
 		min-block-size: var(--admin-touch-min);
+	}
+
+	/* a standalone status screen outside the shell (QuickBooks connect/callback, photo link done
+	   or expired): brand or status mark over the heading, short prose, and the action centred below. */
+	.adm-status-page {
+		display: grid;
+		justify-items: center;
+		gap: var(--admin-space-8);
+		text-align: center;
+	}
+
+	.adm-status-page > .adm-connect__head {
+		gap: var(--admin-space-5);
+	}
+
+	.adm-status-page__done {
+		color: var(--admin-tone-done-mark);
+	}
+
+	.adm-status-page__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--admin-space-4);
 	}
 
 	/* a donation form's page (packages/app/src/routes/admin.forms.$id.tsx), outside the sidebar: the

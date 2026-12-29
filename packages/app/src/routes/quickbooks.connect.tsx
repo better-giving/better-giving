@@ -1,6 +1,5 @@
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { PanelRoute } from '@better-giving/operator/components/shell/PanelRoute';
-import { data, href, redirect } from 'react-router';
+import { data, redirect } from 'react-router';
+import { QuickbooksStatus } from '$lib/admin/accounting/quickbooks-status';
 import { operatorLinks } from '$lib/admin/operator-links';
 import {
 	carriesConnectLink,
@@ -113,9 +112,6 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	return redirect(started.value, { headers: { 'set-cookie': connectStateCookie(state) } });
 }
 
-/** where every page of the round trip leads back to: the QuickBooks page in Integrations. */
-const QUICKBOOKS_PAGE = href('/admin/integrations/quickbooks');
-
 /**
  * the page a browser that was not sent on is left looking at, and the way back to QuickBooks — where
  * the press that starts the trip is.
@@ -125,32 +121,11 @@ export default function QuickbooksConnect({ loaderData }: Route.ComponentProps) 
 		// reached only where the server's Intuit values changed within a start link's life: the press
 		// that mints one is drawn once every value is usable, and the QuickBooks page is where the server steps are.
 		return (
-			<PanelRoute>
-				<h1>QuickBooks can’t be connected</h1>
+			<QuickbooksStatus mark="unplug" title="QuickBooks can’t be connected">
 				<p className="adm-prose">Some of the server’s Intuit settings are missing or incorrect.</p>
-				<BackToQuickBooks />
-			</PanelRoute>
+			</QuickbooksStatus>
 		);
 	}
 
-	return (
-		<PanelRoute>
-			<h1>This link has expired</h1>
-			<BackToQuickBooks />
-		</PanelRoute>
-	);
-}
-
-/**
- * the one control every page of the round trip carries: a whole-document load, since this page
- * stands outside the dashboard's layout and its session.
- */
-function BackToQuickBooks() {
-	return (
-		<div className="adm-actions">
-			<Button as="a" href={QUICKBOOKS_PAGE}>
-				Back to QuickBooks
-			</Button>
-		</div>
-	);
+	return <QuickbooksStatus mark="clock" title="This link has expired" />;
 }

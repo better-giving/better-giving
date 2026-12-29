@@ -21,7 +21,7 @@ import type { ConnectorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/admin.connector.allow';
 
 // the Allow screen: where Better Giving's connector sends an operator who asked an AI assistant to
-// connect to this deployment. it is one card on a page of its own, so it is outside ./_app.tsx, whose
+// connect to this deployment. it is one question on a page of its own, so it is outside ./_app.tsx, whose
 // frame would be drawn around it, and mounts that layout's session gate itself: a signed-out operator
 // is sent to sign in and back here, so the deployment's sign-in is the only login there is. Allow
 // issues a single-use code ($lib/server/connector/keys.ts) and sends the browser to the

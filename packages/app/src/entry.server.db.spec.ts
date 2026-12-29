@@ -47,6 +47,7 @@ import * as donations from './routes/api.v1.forms.$id.donations';
 import * as startFundraiser from './routes/fundraise._index';
 import * as giftPage from './routes/gift.$token';
 import * as login from './routes/login';
+import * as photoLink from './routes/photo.$token';
 import * as previewPage from './routes/preview.$pageId';
 import * as programPage from './routes/programs.$id';
 import { insertProgram } from './program-routes.testing';
@@ -193,6 +194,7 @@ const handle = createRequestHandler(
 			module: allowScreen
 		},
 		{ id: 'routes/login', parentId: 'root', path: 'login', module: login },
+		{ id: 'routes/photo.$token', parentId: 'root', path: 'photo/:token', module: photoLink },
 		{ id: 'routes/_index', parentId: 'root', index: true, module: donorPage },
 		{
 			id: 'routes/preview.$pageId',
@@ -857,6 +859,20 @@ describe('a screen of the supporter’s dashboard', () => {
 		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`, TURNSTILE]);
 		expect(policy.get('frame-src')).toEqual([TURNSTILE]);
 		expect(policy.has('connect-src')).toBe(false);
+		expect(response.headers.get('referrer-policy')).toBe('same-origin');
+		await expectLocked(response, policy, nonce);
+	});
+});
+
+describe('the chat’s photo link', () => {
+	it('draws the chosen photo’s `blob:` preview, and loads turnstile nowhere', async () => {
+		const response = await send('/photo/expired-token', undefined, TURNSTILE_KEYS);
+		expect(response.status).toBe(200);
+		const policy = directives(response.headers.get('content-security-policy'));
+		const nonce = policyNonce(policy);
+		expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
+		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`]);
+		expect(policy.has('frame-src')).toBe(false);
 		expect(response.headers.get('referrer-policy')).toBe('same-origin');
 		await expectLocked(response, policy, nonce);
 	});
