@@ -17,7 +17,7 @@ File headers still hold the argument for a rule about that file.
 
 ## Stack
 
-- `package.json` `engines` is `>=22`. `@react-router/*` requires `>=22.22.0`, and `.npmrc` sets `engine-strict`, so a 22 below that fails install.
+- The root `package.json` sets `engines.node` to the range React Router and Vite+ both support. Check both packages when changing it.
 - The donation form is a custom element. Browser specs use Playwright in `packages/form`.
 - The app is a Node server (`packages/app/server/index.ts`) in one container (`Dockerfile`, `compose.yaml`) against one libSQL database file.
 - Payments and books each sit behind their own port. Chariot, NOWPayments, and QuickBooks use `fetch`.
@@ -62,7 +62,7 @@ Run from the repo root. These are the commands CI runs (`.github/workflows/ci.ym
 - `pnpm design:check` runs in CI's test job after `pnpm test`, on Node 24, and needs the network: it fetches the registry's CLI and fails when a copied file was edited or is missing, and warns when one is behind the registry.
 - `pnpm test` does not run `test:browser`.
 - A full `pnpm test` is about five minutes on a 4-core machine. A one-file run is `pnpm --filter @better-giving/app exec vitest --run <path>`.
-- `pnpm build` builds the app: `packages/form` into its `dist/`, `packages/app/scripts/stage-embed.js` copies that into `packages/app/static/`, then `vite build`. Drop or reorder the middle step and the build stays green while `/embed.js` 404s.
+- Keep the order in `packages/app/package.json` for `pnpm build`. Build the form, stage its output in `packages/app/static/` with `packages/app/scripts/stage-embed.js`, then run `vp build`. The app build can succeed without staging and leave `/embed.js` missing or stale.
 - `pnpm db:migrate`, `pnpm db:seed` and `pnpm db:backup <file>` act on the file `DATABASE_URL` names. Run from the root, they read `packages/app/.env`.
 - Dev, when asked: `CONTRIBUTING.md` → Setup.
 
@@ -77,7 +77,7 @@ If `node_modules` is missing, run `bash .cursor/install.sh` from the repo root b
 - `install` runs when Cursor builds a snapshot. Builds use the default branch (`main`). Until this file is on `main` and a build succeeds, a snapshot does not contain this install. An agent that boots from that snapshot (`reuse_then_checkout`) checks the branch out on top and does not run `install` again.
 - `start` runs on every boot, after that checkout, including while the snapshot is still the one built from `main`. It is not waited on. If `node_modules` is still missing when you begin, the fallback under Commands applies.
 
-The image PATH lists `/exec-daemon/node` (v22.14, below the 22.22 floor) before nvm. `.cursor/install.sh` puts a Node that meets the floor ahead of it, including for the agent command shell, which sources no profile. `node -p process.versions.node` should be at least 22.22.0.
+The agent command shell sources no profile. `.cursor/install.sh` puts a supported Node ahead of `/exec-daemon/node` on PATH. If install fails, check `node -p process.versions.node` in that shell against the root `package.json`'s `engines.node`.
 
 ## Boundaries
 

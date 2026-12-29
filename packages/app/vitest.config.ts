@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vite-plus';
 import { routeFiles } from './vite/route-files';
 import { versionDefine } from './version-define';
 
