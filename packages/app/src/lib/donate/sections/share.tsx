@@ -26,7 +26,8 @@ import type { PageSharing } from './types';
 // announced too.
 //
 // a network's mark is that network's own file (packages/operator's BrandMark.jsx), drawn in that
-// network's colour; Email and Copy link draw the form's own glyphs.
+// network's colour; X draws its mark alone while keeping its accessible name. Email and Copy link
+// draw the form's own glyphs.
 
 /** what the dialog and card call the page, in their title and in the address's name. */
 export type ShareSubject = 'program' | 'campaign' | 'page';
@@ -210,7 +211,7 @@ function NetworkRow({
 			aria-label={`${SHARE_CHANNEL_LABELS[network]}, opens in a new tab`}
 		>
 			<BrandMark platform={network} className="page-share-mark" />
-			{SHARE_CHANNEL_LABELS[network]}
+			{network === 'x' ? null : SHARE_CHANNEL_LABELS[network]}
 		</a>
 	);
 }

@@ -77,37 +77,58 @@ function card(subject: 'campaign' | 'page' = 'campaign') {
 }
 
 const EXPECTED_LINKS = [
-	[
-		'Email',
-		'mailto:?body=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
-		null,
-		null
-	],
-	[
-		'Facebook, opens in a new tab',
-		'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.example.org%2Fcoats',
-		'_blank',
-		'noopener noreferrer'
-	],
-	[
-		'WhatsApp, opens in a new tab',
-		'https://wa.me/?text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
-		'_blank',
-		'noopener noreferrer'
-	],
-	[
-		'LinkedIn, opens in a new tab',
-		'https://www.linkedin.com/feed/?shareActive=true&text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
-		'_blank',
-		'noopener noreferrer'
-	],
-	[
-		'X, opens in a new tab',
-		'https://x.com/intent/tweet?text=Help%20us%20get%20every%20kid%20a%20coat.&url=https%3A%2F%2Fgive.example.org%2Fcoats',
-		'_blank',
-		'noopener noreferrer'
-	]
+	{
+		ariaLabel: null,
+		text: 'Email',
+		href: 'mailto:?body=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		target: null,
+		rel: null,
+		mark: false
+	},
+	{
+		ariaLabel: 'Facebook, opens in a new tab',
+		text: 'Facebook',
+		href: 'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.example.org%2Fcoats',
+		target: '_blank',
+		rel: 'noopener noreferrer',
+		mark: true
+	},
+	{
+		ariaLabel: 'WhatsApp, opens in a new tab',
+		text: 'WhatsApp',
+		href: 'https://wa.me/?text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		target: '_blank',
+		rel: 'noopener noreferrer',
+		mark: true
+	},
+	{
+		ariaLabel: 'LinkedIn, opens in a new tab',
+		text: 'LinkedIn',
+		href: 'https://www.linkedin.com/feed/?shareActive=true&text=Help%20us%20get%20every%20kid%20a%20coat.%20https%3A%2F%2Fgive.example.org%2Fcoats',
+		target: '_blank',
+		rel: 'noopener noreferrer',
+		mark: true
+	},
+	{
+		ariaLabel: 'X, opens in a new tab',
+		text: '',
+		href: 'https://x.com/intent/tweet?text=Help%20us%20get%20every%20kid%20a%20coat.&url=https%3A%2F%2Fgive.example.org%2Fcoats',
+		target: '_blank',
+		rel: 'noopener noreferrer',
+		mark: true
+	}
 ];
+
+function describeLink(a: Element) {
+	return {
+		ariaLabel: a.getAttribute('aria-label'),
+		text: a.textContent,
+		href: a.getAttribute('href'),
+		target: a.getAttribute('target'),
+		rel: a.getAttribute('rel'),
+		mark: Boolean(a.querySelector('img')?.getAttribute('src'))
+	};
+}
 
 /** a pointer going down on `from` and up on `to`, which is a click on what holds both. */
 function drag(from: Element, to: Element, at: { clientX: number; clientY: number }) {
@@ -184,14 +205,7 @@ describe('the dialog', () => {
 		const { dialog, press } = share();
 		await press('Share');
 		const links = [...(dialog()?.querySelectorAll('a') ?? [])];
-		expect(
-			links.map((a) => [
-				a.getAttribute('aria-label') ?? a.textContent,
-				a.getAttribute('href'),
-				a.getAttribute('target'),
-				a.getAttribute('rel')
-			])
-		).toEqual(EXPECTED_LINKS);
+		expect(links.map(describeLink)).toEqual(EXPECTED_LINKS);
 	});
 });
 
@@ -299,16 +313,7 @@ describe('the inline share card', () => {
 		const controls = [...(section()?.querySelectorAll('button, a') ?? [])];
 		expect(controls[0]?.tagName).toBe('BUTTON');
 		expect(controls[0]?.textContent).toBe('Copy link');
-		expect(
-			controls
-				.slice(1)
-				.map((a) => [
-					a.getAttribute('aria-label') ?? a.textContent,
-					a.getAttribute('href'),
-					a.getAttribute('target'),
-					a.getAttribute('rel')
-				])
-		).toEqual(EXPECTED_LINKS);
+		expect(controls.slice(1).map(describeLink)).toEqual(EXPECTED_LINKS);
 	});
 
 	it('names the heading and refusal address label for the page subject', async () => {
