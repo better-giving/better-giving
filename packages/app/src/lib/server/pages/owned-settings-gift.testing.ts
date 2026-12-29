@@ -28,6 +28,7 @@ function gift(through: string): RecordDonationInput {
 	return {
 		donationId: `019fc700-0000-7000-8000-${String(sequence).padStart(12, '0')}`,
 		donor: donor.value,
+		donorAddress: null,
 		formId: through,
 		origin: null,
 		currency: 'USD',

@@ -158,6 +158,7 @@ async function recordedGift(): Promise<void> {
 	const result = await recordDonation(createDb(client), {
 		donationId: DONATION_ID,
 		donor: donor.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

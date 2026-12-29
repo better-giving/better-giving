@@ -10,6 +10,7 @@ const gift = (over: Partial<DonationListRow> = {}): DonationListRow =>
 		id: '019fb300-0000-7000-8000-000000000001',
 		donorName: 'Maya Reyes',
 		donorEmail: 'maya@example.org',
+		donorAddress: null,
 		totalMinor: 123_450,
 		feeMinor: 0,
 		currency: 'USD',
@@ -44,7 +45,7 @@ describe('giftsFile()', () => {
 	it('opens with a byte order mark and the headings, over no gifts', () => {
 		expect(giftsFile([])).toBe(
 			'\uFEFFid,date,currency,amount,usd_value,program,payment method,frequency,donation origin,' +
-				'form id,form tag,donor name,donor email,' +
+				'form id,form tag,donor name,donor email,donor street,donor city,donor state,donor postal code,donor country,' +
 				'match,status,dedication,message\r\n'
 		);
 	});
@@ -55,6 +56,13 @@ describe('giftsFile()', () => {
 				gift({
 					programName: 'Clean water',
 					interval: 'monthly',
+					donorAddress: {
+						street: '123 Oak St',
+						city: 'Austin',
+						state: 'TX',
+						postalCode: '78701',
+						country: 'United States'
+					},
 					match: { status: null, employer: null },
 					tribute: { kind: 'memory', honoree: 'Margaret Chen' },
 					note: 'For the well'
@@ -63,7 +71,7 @@ describe('giftsFile()', () => {
 		).toBe(
 			'019fb300-0000-7000-8000-000000000001,2026-11-12T16:12:00.000Z,USD,1234.50,1234.50,' +
 				'Clean water,Card,Monthly,Donation form,frm_yearend,Year-end appeal,Maya Reyes,' +
-				'maya@example.org,,Completed,In memory of Margaret Chen,For the well'
+				'maya@example.org,123 Oak St,Austin,TX,78701,United States,,Completed,In memory of Margaret Chen,For the well'
 		);
 	});
 
@@ -124,6 +132,36 @@ describe('giftsFile()', () => {
 		['form tag', { formName: '=1+1' }],
 		['donor name', { donorName: '=1+1' }],
 		['donor email', { donorEmail: '=1+1' }],
+		[
+			'donor street',
+			{
+				donorAddress: { street: '=1+1', city: null, state: null, postalCode: null, country: null }
+			}
+		],
+		[
+			'donor city',
+			{
+				donorAddress: { street: null, city: '=1+1', state: null, postalCode: null, country: null }
+			}
+		],
+		[
+			'donor state',
+			{
+				donorAddress: { street: null, city: null, state: '=1+1', postalCode: null, country: null }
+			}
+		],
+		[
+			'donor postal code',
+			{
+				donorAddress: { street: null, city: null, state: null, postalCode: '=1+1', country: null }
+			}
+		],
+		[
+			'donor country',
+			{
+				donorAddress: { street: null, city: null, state: null, postalCode: null, country: '=1+1' }
+			}
+		],
 		['message', { note: '=1+1' }]
 	])('keeps a formula typed as the %s as words', (heading, over) => {
 		expect(under(over)[heading]).toBe("'=1+1");

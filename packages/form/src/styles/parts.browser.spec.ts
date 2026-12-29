@@ -692,7 +692,9 @@ describe('the sizes the card draws its type at', () => {
 			document.documentElement.style.fontSize = root;
 			const { shadow } = await mount();
 			const boxes = Array.from(
-				shadow.querySelectorAll("[part~='field']:not(.ds-float-input), .ds-field-input")
+				shadow.querySelectorAll(
+					"[part~='field']:not(.ds-float-input):not(.ds-float-select), .ds-field-input"
+				)
 			) as HTMLElement[];
 
 			expect(
@@ -716,9 +718,11 @@ describe('the sizes the card draws its type at', () => {
 	describe('the grouped boxes a donor types in', () => {
 		function groupedBoxes(shadow: ShadowRoot, iraHost: HTMLElement): HTMLElement[] {
 			return [
-				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
+				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input, .ds-float-select')),
 				...Array.from(
-					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
+					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>(
+						'.ds-float-input, .ds-float-select'
+					)
 				)
 			];
 		}
@@ -862,7 +866,7 @@ describe('the sizes the card draws its type at', () => {
 		const { shadow } = await mount();
 		const boxes = Array.from(
 			shadow.querySelectorAll(
-				"input[part~='field']:not(.ds-float-input), select[part~='field'], [part~='amount-input'] input"
+				"input[part~='field']:not(.ds-float-input), select[part~='field']:not(.ds-float-select), [part~='amount-input'] input"
 			)
 		) as HTMLElement[];
 
@@ -875,7 +879,9 @@ describe('the sizes the card draws its type at', () => {
 			expect(block, box.id).toBeLessThanOrEqual(parseFloat(style.paddingInlineEnd));
 		}
 
-		const grouped = Array.from(shadow.querySelectorAll('.ds-float-input')) as HTMLElement[];
+		const grouped = Array.from(
+			shadow.querySelectorAll('.ds-float-input, .ds-float-select')
+		) as HTMLElement[];
 		expect(grouped.length).toBeGreaterThanOrEqual(2);
 		for (const box of grouped) {
 			const style = getComputedStyle(box);

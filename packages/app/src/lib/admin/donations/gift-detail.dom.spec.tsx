@@ -35,6 +35,7 @@ function props(over: Partial<GiftDetailProps> = {}): GiftDetailProps {
 		gift: {
 			donorName: 'Maya Reyes',
 			donorEmail: 'maya.reyes@example.com',
+			donorAddress: null,
 			amountMinor: 15_000,
 			currency: 'USD',
 			benefit: null,
@@ -402,6 +403,22 @@ describe('the gift card', () => {
 		const { root } = screen({ gift: { ...props().gift, receiptSentAt: null } });
 
 		expect(value(root, 'Receipt').textContent).toBe('Not sent');
+	});
+
+	it('shows Address under Email when present, and omits it when null', () => {
+		const address = '123 Congress Ave, Austin, TX 78701, United States';
+		const { root } = screen({
+			gift: { ...props().gift, donorAddress: address }
+		});
+		const labels = [...root.querySelectorAll('section[aria-labelledby="gift-card-title"] dt')].map(
+			(dt) => dt.textContent
+		);
+
+		expect(labels.indexOf('Address')).toBe(labels.indexOf('Email') + 1);
+		expect(value(root, 'Address').textContent).toBe(address);
+
+		const { root: empty } = screen({ gift: { ...props().gift, donorAddress: null } });
+		expect([...empty.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Address');
 	});
 });
 

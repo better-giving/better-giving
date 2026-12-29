@@ -1,6 +1,7 @@
 import { formatMoney } from '../format';
 import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/layout';
 import type { EmailTemplate } from '../template';
+import { type PostalAddress, postalAddressLine } from './address';
 import { Facts, FOOTER } from './admin-alert';
 
 // the mail that tells the organisation a donor has asked their broker or IRA custodian to send a
@@ -28,6 +29,8 @@ export interface PledgeToldData {
 	readonly donorName: string;
 	/** null where the donor's record holds no address. */
 	readonly donorEmail: string | null;
+	/** null where no postal address was collected with the pledge. */
+	readonly donorAddress: PostalAddress | null;
 	/** what the donor quotes on the transfer: `CFCP-AAPL-7Q2D`. */
 	readonly reference: string;
 	readonly pledged: PledgedGift;
@@ -38,6 +41,7 @@ export function template(data: PledgeToldData): EmailTemplate {
 	const what = pledgedWords(data.pledged);
 	const coming = `${what} ${isOne(data.pledged) ? 'is' : 'are'} on the way`;
 	const subject = `${data.donorName} says ${coming}`;
+	const donorAddress = data.donorAddress === null ? null : postalAddressLine(data.donorAddress);
 	return {
 		subject,
 		node: (
@@ -47,7 +51,8 @@ export function template(data: PledgeToldData): EmailTemplate {
 				<Facts
 					facts={[
 						{ label: 'Reference', value: data.reference },
-						...(data.donorEmail === null ? [] : [{ label: 'Donor email', value: data.donorEmail }])
+						...(data.donorEmail === null ? [] : [{ label: 'Donor email', value: data.donorEmail }]),
+						...(donorAddress === null ? [] : [{ label: 'Donor address', value: donorAddress }])
 					]}
 					emphasised={['Reference']}
 				/>

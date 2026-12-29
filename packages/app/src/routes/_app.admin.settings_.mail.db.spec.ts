@@ -32,7 +32,13 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-	for (const table of ['auth_member_invitation', 'auth_session', 'auth_user', 'org_profile']) {
+	for (const table of [
+		'auth_member_invitation',
+		'auth_session',
+		'auth_user',
+		'donor_address_setting',
+		'org_profile'
+	]) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
@@ -50,6 +56,24 @@ function post(cookie: string, to: string, env: Env = deployed()): Promise<Respon
 	const body = new FormData();
 	body.set('__form_id__', 'settings-test-email');
 	body.set('to', to);
+	return request(
+		new Request(`${ORIGIN}${SCREEN}`, {
+			method: 'POST',
+			headers: { cookie, origin: ORIGIN },
+			body
+		}),
+		{ env }
+	);
+}
+
+function postDonorAddress(
+	cookie: string,
+	enabled: string,
+	env: Env = deployed()
+): Promise<Response> {
+	const body = new FormData();
+	body.set('__form_id__', 'settings-donor-address');
+	body.set('enabled', enabled);
 	return request(
 		new Request(`${ORIGIN}${SCREEN}`, {
 			method: 'POST',
@@ -92,6 +116,31 @@ describe('a member’s session', () => {
 		const response = await post(member, 'ops@hope.example', withoutMail());
 
 		expect(response.status).toBe(404);
+	});
+
+	it('gets not-found when toggling the donor address setting', async () => {
+		const member = await signInAsMember(db, DEPLOYMENT);
+
+		const response = await postDonorAddress(member, 'true');
+
+		expect(response.status).toBe(404);
+		expect((await drawn()).askDonorAddress).toBe(false);
+	});
+});
+
+describe('the donor address setting', () => {
+	it('defaults to false and lets the deployer toggle it on and off', async () => {
+		expect((await drawn()).askDonorAddress).toBe(false);
+
+		const on = await postDonorAddress(deployer, 'true');
+		expect(on.status).toBe(200);
+		expect(await on.json()).toEqual({ donorAddress: { enabled: true } });
+		expect((await drawn()).askDonorAddress).toBe(true);
+
+		const off = await postDonorAddress(deployer, 'false');
+		expect(off.status).toBe(200);
+		expect(await off.json()).toEqual({ donorAddress: { enabled: false } });
+		expect((await drawn()).askDonorAddress).toBe(false);
 	});
 });
 
@@ -139,6 +188,7 @@ describe('sending a test email', () => {
 });
 
 type Drawn = {
+	askDonorAddress: boolean;
 	mail: { from: string; host: string; delivers: boolean } | null;
 };
 

@@ -80,6 +80,7 @@ function gift(over: Partial<RecordDonationInput> = {}): RecordDonationInput {
 	return {
 		donationId: `019fb200-0000-7000-8000-${String(sequence).padStart(12, '0')}`,
 		donor: donor(`donor${sequence}@example.org`),
+		donorAddress: null,
 		formId,
 		origin: 'https://example.org',
 		currency: 'USD',
@@ -583,6 +584,7 @@ describe('recordAuthorizedGift() — the gift a repeating commitment was authori
 			donationId: `019fb400-0000-7000-8000-${String(authorizedSequence).padStart(12, '0')}`,
 			contactId: await committed(`repeating${authorizedSequence}@example.org`),
 			donorName: 'Ada Okafor',
+			donorAddress: null,
 			formId,
 			origin: 'https://example.org',
 			currency: 'USD',

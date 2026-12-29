@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { ParsedContact } from '../contacts/contact-input';
 import { readContactSummaries } from '../contacts/queries';
@@ -6,6 +7,7 @@ import { sqliteResultCode } from '../db/rejection';
 import { donation, pledge } from '../db/schema';
 import { supporterPageOf } from '../supporters/gifts';
 import { resolveDonor } from './donor';
+import { donorAddressColumns, donorAddressOf } from './donor-address';
 import type { NoteOnPage, PledgedInput, Tribute } from './quote-input';
 import { noteOnPageColumns, tributeColumns } from './record';
 
@@ -125,6 +127,7 @@ export type PledgeToSave = {
 	readonly currency: string;
 	readonly pledged: PledgedInput;
 	readonly donor: ParsedContact;
+	readonly donorAddress: PostalAddress | null;
 	readonly consentedToContact: boolean | null;
 	readonly note: string | undefined;
 	readonly noteOnPage: NoteOnPage | undefined;
@@ -197,7 +200,8 @@ export async function savePledge(
 					programId: input.programId,
 					note: input.note ?? null,
 					...noteOnPageColumns(input.noteOnPage, input.donor),
-					...tributeColumns(input.tribute)
+					...tributeColumns(input.tribute),
+					...donorAddressColumns(input.donorAddress)
 				})
 			]);
 			return {
@@ -321,6 +325,7 @@ export type ToldPledge = {
 	readonly pledged: Pledged;
 	readonly donorName: string;
 	readonly donorEmail: string | null;
+	readonly donorAddress: PostalAddress | null;
 };
 
 export type MarkToldResult =
@@ -368,7 +373,8 @@ export async function markPledgeTold(
 				reference: claimed.reference,
 				pledged: pledgedOf(claimed),
 				donorName: claimed.donorName ?? donor?.displayName ?? 'Unknown donor',
-				donorEmail: donor?.primaryEmail ?? null
+				donorEmail: donor?.primaryEmail ?? null,
+				donorAddress: donorAddressOf(claimed)
 			}
 		};
 	} catch (error) {

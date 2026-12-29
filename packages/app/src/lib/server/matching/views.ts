@@ -210,6 +210,7 @@ export type StaffMatchView = {
 		MatchGift,
 		| 'donorName'
 		| 'donorEmail'
+		| 'donorAddress'
 		| 'currency'
 		| 'benefit'
 		| 'receivedAt'
@@ -242,6 +243,7 @@ export async function readStaffMatch(db: Db, donationId: string): Promise<StaffM
 		gift: {
 			donorName: gift.donorName,
 			donorEmail: gift.donorEmail,
+			donorAddress: gift.donorAddress,
 			amountMinor: giftMinor(gift),
 			currency: gift.currency,
 			benefit: gift.benefit,

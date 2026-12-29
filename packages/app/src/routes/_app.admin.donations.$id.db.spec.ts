@@ -142,6 +142,7 @@ type Loaded = {
 	gift: {
 		donorName: string;
 		donorEmail: string | null;
+		donorAddress: string | null;
 		amountMinor: number;
 		currency: string;
 		benefit: { description: string; valueMinor: number } | null;
@@ -196,6 +197,7 @@ describe('the gift and its match, as the page is handed them', () => {
 		expect(gift).toEqual({
 			donorName: 'Maya Reyes',
 			donorEmail: 'maya@example.org',
+			donorAddress: null,
 			amountMinor: 15000,
 			currency: 'USD',
 			benefit: null,
@@ -211,6 +213,22 @@ describe('the gift and its match, as the page is handed them', () => {
 		await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, GIFT_ID));
 
 		expect((await load(deployer)).gift.donorName).toBe('Bob Smith');
+	});
+
+	it('passes the formatted donor postal address when stored on the gift', async () => {
+		await run(
+			stmt(
+				`update donation
+				 set donor_street = '123 Oak St', donor_city = 'Austin', donor_state = 'TX',
+				     donor_postal_code = '78701', donor_country = 'United States'
+				 where id = ?`,
+				GIFT_ID
+			)
+		);
+
+		expect((await load(deployer)).gift.donorAddress).toBe(
+			'123 Oak St, Austin, TX 78701, United States'
+		);
 	});
 
 	it('states the gift without the fee the donor covered', async () => {

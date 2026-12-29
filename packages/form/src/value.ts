@@ -34,6 +34,15 @@
 // re-answering a question the projection has already answered for it, which is the second copy the
 // pair above exists to prevent.
 
+import {
+	isUsStateCode,
+	matchCountryName,
+	MAX_CITY,
+	MAX_POSTAL_CODE,
+	MAX_STATE,
+	MAX_STREET,
+	UNITED_STATES
+} from './address';
 import { type AmountBounds, boundsIn, currencyGivenIn, methodInCurrency } from './currency';
 import {
 	WALLET_METHODS,
@@ -396,6 +405,11 @@ export type PayerDraft = {
 	readonly email?: string | undefined;
 	readonly firstName?: string | undefined;
 	readonly lastName?: string | undefined;
+	readonly country?: string | undefined;
+	readonly street?: string | undefined;
+	readonly city?: string | undefined;
+	readonly state?: string | undefined;
+	readonly postalCode?: string | undefined;
 	readonly coversFee?: boolean | undefined;
 	readonly consentedToContact?: boolean | undefined;
 };
@@ -417,6 +431,11 @@ export type Payer = {
 	readonly email: string;
 	readonly firstName: string;
 	readonly lastName: string;
+	readonly country?: string;
+	readonly street?: string;
+	readonly city?: string;
+	readonly state?: string;
+	readonly postalCode?: string;
 	readonly coversFee: boolean;
 	readonly consentedToContact: boolean;
 };
@@ -701,8 +720,16 @@ export function methodIsChargeable(draft: PayerDraft, config: FormConfig): boole
 	return method !== undefined && config.paymentMethods.includes(method);
 }
 
-/** the three fields the details step asks for, in the order they sit on the card. */
-export type PayerField = 'email' | 'firstName' | 'lastName';
+/** the fields the details step asks for, in the order they sit on the card. */
+export type PayerField =
+	| 'email'
+	| 'firstName'
+	| 'lastName'
+	| 'country'
+	| 'street'
+	| 'city'
+	| 'state'
+	| 'postalCode';
 
 /**
  * the rule a name field carries as an `<input pattern>`, so the control refuses what this file
@@ -732,12 +759,36 @@ export const NAME_PATTERN = '.*\\S.*';
  * ./styles/validity.browser.spec.ts is where a divergence is chosen against a real engine rather
  * than against a rule someone remembered.
  */
-export function missingPayerFields(draft: PayerDraft): readonly PayerField[] {
+export function missingPayerFields(
+	draft: PayerDraft,
+	askDonorAddress = false
+): readonly PayerField[] {
 	const missing: PayerField[] = [];
 
 	if (!looksLikeAnAddress((draft.email ?? '').trim())) missing.push('email');
 	if ((draft.firstName ?? '').trim().length === 0) missing.push('firstName');
 	if ((draft.lastName ?? '').trim().length === 0) missing.push('lastName');
+	if (!askDonorAddress) return missing;
+
+	const canonicalCountry = matchCountryName(draft.country ?? '');
+	if (canonicalCountry === null) missing.push('country');
+
+	const street = (draft.street ?? '').trim();
+	if (street.length === 0 || street.length > MAX_STREET) missing.push('street');
+
+	const city = (draft.city ?? '').trim();
+	if (city.length === 0 || city.length > MAX_CITY) missing.push('city');
+
+	const state = (draft.state ?? '').trim();
+	if (canonicalCountry === UNITED_STATES) {
+		if (!isUsStateCode(state)) missing.push('state');
+	} else if (state.length > MAX_STATE) {
+		missing.push('state');
+	}
+
+	const postalCode = (draft.postalCode ?? '').trim();
+	if (postalCode.length === 0 || postalCode.length > MAX_POSTAL_CODE) missing.push('postalCode');
+
 	return missing;
 }
 
@@ -755,15 +806,16 @@ export function missingPayerFields(draft: PayerDraft): readonly PayerField[] {
 export function completePayer(draft: PayerDraft, config: FormConfig): Payer | null {
 	const { method } = draft;
 	if (method === undefined || !methodIsChargeable(draft, config)) return null;
+	const askAddress = config.askDonorAddress === true;
 	if (method === 'ira_qcd') {
 		if (custodianIsMissing(draft)) return null;
-		const payer = payerOn(method, draft);
+		const payer = payerOn(method, draft, askAddress);
 		return payer === null ? null : { ...payer, custodian: (draft.custodian ?? '').trim() };
 	}
-	if (method !== 'crypto') return payerOn(method, draft);
+	if (method !== 'crypto') return payerOn(method, draft, askAddress);
 	const coin = config.coins?.find((offered) => offered.coin === draft.coin)?.coin;
 	if (coin === undefined) return null;
-	const payer = payerOn(method, draft);
+	const payer = payerOn(method, draft, askAddress);
 	return payer === null ? null : { ...payer, coin };
 }
 
@@ -787,23 +839,38 @@ export function completeFundPayer(draft: PayerDraft, config: FormConfig): Payer 
 	if (method === undefined || !isChariotRail(method) || !config.paymentMethods.includes(method)) {
 		return null;
 	}
-	return payerOn(method, draft);
+	return payerOn(method, draft, config.askDonorAddress === true);
 }
 
-function payerOn(method: PaymentMethod, draft: PayerDraft): Payer | null {
-	if (missingPayerFields(draft).length > 0) return null;
+function payerOn(method: PaymentMethod, draft: PayerDraft, askDonorAddress: boolean): Payer | null {
+	if (missingPayerFields(draft, askDonorAddress).length > 0) return null;
 
 	const email = (draft.email ?? '').trim();
 	const firstName = (draft.firstName ?? '').trim();
 	const lastName = (draft.lastName ?? '').trim();
-
-	return {
+	const base: Payer = {
 		method,
 		email,
 		firstName,
 		lastName,
 		coversFee: payerCoversFee(draft),
 		consentedToContact: draft.consentedToContact ?? false
+	};
+	if (!askDonorAddress) return base;
+
+	const country = matchCountryName(draft.country ?? '') ?? '';
+	const street = (draft.street ?? '').trim();
+	const city = (draft.city ?? '').trim();
+	const state = (draft.state ?? '').trim();
+	const postalCode = (draft.postalCode ?? '').trim();
+
+	return {
+		...base,
+		country,
+		street,
+		city,
+		...(state.length > 0 ? { state } : {}),
+		postalCode
 	};
 }
 

@@ -76,6 +76,7 @@ async function authorize(
 	const recorded = await recordDonation(db, {
 		donationId,
 		donor: donor(),
+		donorAddress: null,
 		formId,
 		origin: null,
 		currency: 'USD',

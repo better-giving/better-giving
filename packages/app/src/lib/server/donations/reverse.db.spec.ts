@@ -150,6 +150,7 @@ async function settledGift(options: GiftOptions = {}) {
 	const recorded = await recordDonation(db, {
 		donationId,
 		donor: donor.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

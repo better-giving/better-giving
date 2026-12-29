@@ -135,6 +135,7 @@ async function recordedGift(): Promise<void> {
 	const result = await recordDonation(createDb(client), {
 		donationId: crypto.randomUUID(),
 		donor: donor.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

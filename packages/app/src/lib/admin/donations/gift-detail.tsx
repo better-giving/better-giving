@@ -67,6 +67,8 @@ export type GiftDetailProps = {
 	readonly gift: Received & {
 		readonly donorName: string;
 		readonly donorEmail: string | null;
+		/** formatted postal address from the gift, or `null` where none was stored. */
+		readonly donorAddress: string | null;
 		readonly amountMinor: number;
 		readonly currency: string;
 		/** what the donor got back for the gift, or `null` where they got nothing. */
@@ -192,6 +194,11 @@ export function GiftDetail({
 					<dl>
 						<Row label="Donor">{gift.donorName}</Row>
 						<Row label="Email">{gift.donorEmail ?? 'None'}</Row>
+						{gift.donorAddress === null ? null : (
+							<Row label="Address" wrap>
+								{gift.donorAddress}
+							</Row>
+						)}
 						<Row label="Amount">
 							<span className="adm-num">{amount}</span>
 						</Row>

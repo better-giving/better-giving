@@ -1048,3 +1048,181 @@ describe('parsePledgeRequest() — a contribution, which a pledge cannot take ei
 		);
 	});
 });
+
+describe('parseQuoteRequest() and parsePledgeRequest() — donor postal address', () => {
+	const ASKING: FormConfig = { ...CONFIG, askDonorAddress: true };
+	const US_ADDRESS = {
+		country: '  united states ',
+		street: '  123 Oak St ',
+		city: ' Austin ',
+		state: 'texas',
+		postalCode: ' 78701 '
+	};
+
+	it('requires a valid address when askDonorAddress is true and normalizes country and US state', () => {
+		const missing = parseQuoteRequest(body(), ASKING);
+		expect(missing.ok).toBe(false);
+
+		const parsed = parseQuoteRequest(body({ donorAddress: US_ADDRESS }), ASKING);
+		expect(parsed.ok && parsed.value.donorAddress).toEqual({
+			country: 'United States',
+			street: '123 Oak St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701'
+		});
+
+		const pledge = parsePledgeRequest(stockBody({ donorAddress: US_ADDRESS }), ASKING);
+		expect(pledge.ok && pledge.value.giver.donorAddress).toEqual({
+			country: 'United States',
+			street: '123 Oak St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701'
+		});
+	});
+
+	it('requires US state, allows omitting state outside the US, and refuses unknown countries', () => {
+		const noState = parseQuoteRequest(body({ donorAddress: { ...US_ADDRESS, state: '' } }), ASKING);
+		expect(noState.ok).toBe(false);
+
+		const uk = parseQuoteRequest(
+			body({
+				donorAddress: {
+					country: 'United Kingdom',
+					street: '10 Downing St',
+					city: 'London',
+					postalCode: 'SW1A 2AA'
+				}
+			}),
+			ASKING
+		);
+		expect(uk.ok && uk.value.donorAddress).toEqual({
+			country: 'United Kingdom',
+			street: '10 Downing St',
+			city: 'London',
+			state: null,
+			postalCode: 'SW1A 2AA'
+		});
+
+		const unknown = parseQuoteRequest(
+			body({ donorAddress: { ...US_ADDRESS, country: 'Atlantis' } }),
+			ASKING
+		);
+		expect(unknown.ok).toBe(false);
+	});
+
+	it('rejects non-object donorAddress, non-string fields, and values over BGP-670 max lengths', () => {
+		expect(parseQuoteRequest(body({ donorAddress: ['123 Oak St'] }), ASKING).ok).toBe(false);
+		expect(
+			parseQuoteRequest(body({ donorAddress: { ...US_ADDRESS, street: 123 } }), ASKING).ok
+		).toBe(false);
+		expect(
+			parseQuoteRequest(body({ donorAddress: { ...US_ADDRESS, street: 'a'.repeat(201) } }), ASKING)
+				.ok
+		).toBe(false);
+		expect(
+			parseQuoteRequest(
+				body({ donorAddress: { ...US_ADDRESS, postalCode: '1'.repeat(33) } }),
+				ASKING
+			).ok
+		).toBe(false);
+	});
+
+	it('treats donorAddress as optional when askDonorAddress is off', () => {
+		const absent = parseQuoteRequest(body(), CONFIG);
+		expect(absent.ok && absent.value.donorAddress).toBeNull();
+
+		const blank = parseQuoteRequest(
+			body({
+				donorAddress: { street: '  ', city: '', state: '\t', postalCode: '\n', country: '  ' }
+			}),
+			CONFIG
+		);
+		expect(blank.ok && blank.value.donorAddress).toBeNull();
+
+		const partial = parseQuoteRequest(
+			body({
+				donorAddress: {
+					country: 'united states',
+					state: 'texas',
+					postalCode: '78701'
+				}
+			}),
+			CONFIG
+		);
+		expect(partial.ok && partial.value.donorAddress).toEqual({
+			street: null,
+			city: null,
+			state: 'TX',
+			postalCode: '78701',
+			country: 'United States'
+		});
+
+		const present = parseQuoteRequest(
+			body({
+				donorAddress: {
+					street: '123 Oak St',
+					city: 'Austin',
+					state: 'texas',
+					postalCode: '78701',
+					country: 'united states'
+				}
+			}),
+			CONFIG
+		);
+		expect(present.ok && present.value.donorAddress).toEqual({
+			street: '123 Oak St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701',
+			country: 'United States'
+		});
+
+		expect(parseQuoteRequest(body({ donorAddress: { city: 'a'.repeat(101) } }), CONFIG).ok).toBe(
+			false
+		);
+		expect(
+			parseQuoteRequest(
+				body({ donorAddress: { street: '123 Oak St', country: 'Atlantis' } }),
+				CONFIG
+			).ok
+		).toBe(false);
+		expect(
+			parseQuoteRequest(
+				body({ donorAddress: { country: 'United States', state: 'Narnia' } }),
+				CONFIG
+			).ok
+		).toBe(false);
+	});
+
+	it('measures max length on raw input before trimming and folds embedded newlines', () => {
+		const padded = parseQuoteRequest(
+			body({
+				donorAddress: { ...US_ADDRESS, street: `${' '.repeat(3)}${'a'.repeat(198)}` }
+			}),
+			ASKING
+		);
+		expect(padded.ok).toBe(false);
+
+		const folded = parseQuoteRequest(
+			body({
+				donorAddress: {
+					country: 'United\n  States',
+					street: '410 Congress Ave\n\tSuite 200',
+					city: 'Austin\r\nWest',
+					state: 'TX',
+					postalCode: '78701'
+				}
+			}),
+			ASKING
+		);
+		expect(folded.ok && folded.value.donorAddress).toEqual({
+			country: 'United States',
+			street: '410 Congress Ave Suite 200',
+			city: 'Austin West',
+			state: 'TX',
+			postalCode: '78701'
+		});
+	});
+});

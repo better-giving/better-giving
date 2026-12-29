@@ -221,7 +221,7 @@
  * registry class; the two `.ds-field-input` rules after it are what the form changes on the
  * standalone registry box, and its ring is in the focus block at the end of this sheet.
  */
-[part~='field']:where(:not(.ds-field-input, .ds-float-input)) {
+[part~='field']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select)) {
 	inline-size: 100%;
 	min-block-size: var(--_row-min);
 	padding: var(--_sp2) var(--_sp3);
@@ -265,7 +265,7 @@
 	border-color: var(--_edge-control);
 }
 
-[part~='field']:where(:not(.ds-field-input, .ds-float-input)):hover {
+[part~='field']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select)):hover {
 	border-color: var(--_n8);
 }
 
@@ -542,6 +542,25 @@ textarea[part~='field'] {
  */
 .ds-checkbox {
 	border-radius: var(--_r-box);
+}
+
+.address-hint {
+	margin-block: 0 var(--_sp2);
+}
+
+.ds-float-box:has(> .address-country-input) > .ds-float-label {
+	inset-inline-end: calc(var(--ds-spacing) * 10);
+}
+
+.ds-float-input.address-country-input {
+	padding-inline-end: calc(var(--ds-spacing) * 10);
+}
+
+.address-country-empty {
+	margin: 0;
+	padding: var(--_sp2) var(--_sp3);
+	font-size: var(--_t-sm);
+	color: var(--_n11);
 }
 
 /*
@@ -1341,7 +1360,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * card opens with one chosen (`settledDraft` in ../checkout.machine.ts) and the track offers no way
  * back to none, so no press is refused for that group and no option on it ever carries the token.
  */
-[part~='field']:where(:not(.ds-field-input, .ds-float-input))[part~='invalid'],
+[part~='field']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select))[part~='invalid'],
 .bare > [part~='amount-input'][part~='invalid'],
 .tiles:not(.bare):has(> [part~='invalid']) {
 	border-color: var(--_bad-edge);
@@ -3041,7 +3060,15 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * the rule after it takes the engine's own outline back, which the exclusion alone would uncover.
  */
 :where(a[href], button, input, textarea, select, [tabindex]):where(
-	:not([tabindex='-1'], .ds-btn, .ds-icon-bare, .ds-checkbox, .ds-option-row, .ds-float-input)
+	:not(
+		[tabindex='-1'],
+		.ds-btn,
+		.ds-icon-bare,
+		.ds-checkbox,
+		.ds-option-row,
+		.ds-float-input,
+		.ds-float-select
+	)
 ):focus-visible,
 [part~='amount-option']:has(:focus-visible) {
 	outline: var(--_focus-width) solid transparent;
@@ -3061,7 +3088,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	box-shadow: none;
 }
 
-[part~='field']:where(:not(.ds-field-input, .ds-float-input)):focus-visible {
+[part~='field']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select)):focus-visible {
 	border-color: var(--_focus-ring);
 }
 
@@ -3069,7 +3096,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * a refused box keeps its red border under the ring rather than giving it to the rule above: a dark
  * border inside a red ring draws the edge as two lines of two colours.
  */
-[part~='field']:where(:not(.ds-field-input, .ds-float-input))[part~='invalid']:focus-visible {
+[part~='field']:where(
+	:not(.ds-field-input, .ds-float-input, .ds-float-select)
+)[part~='invalid']:focus-visible {
 	border-color: var(--_bad-edge);
 }
 
@@ -3276,7 +3305,7 @@ button.step-dot:focus-visible .step-mark {
  * ring spans its edge as the ordinary one does there, and the edge is already the danger, so the two
  * read as one mark.
  */
-[part~='invalid']:where(:not(.ds-float-input)):focus-visible {
+[part~='invalid']:where(:not(.ds-float-input, .ds-float-select)):focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);
 }
 

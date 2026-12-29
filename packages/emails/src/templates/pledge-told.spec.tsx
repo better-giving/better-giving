@@ -6,6 +6,7 @@ import type { PledgeToldData } from './pledge-told';
 const STOCK: PledgeToldData = {
 	donorName: 'Maya Okafor',
 	donorEmail: 'maya.okafor@example.org',
+	donorAddress: null,
 	reference: 'CFCP-AAPL-7Q2D',
 	pledged: { method: 'stock', ticker: 'AAPL', shares: '50' }
 };
@@ -13,6 +14,7 @@ const STOCK: PledgeToldData = {
 const IRA: PledgeToldData = {
 	donorName: 'James Whitfield',
 	donorEmail: 'j.whitfield@example.com',
+	donorAddress: null,
 	reference: 'CFCP-IRA-4K9M',
 	pledged: {
 		method: 'ira_qcd',
@@ -88,6 +90,42 @@ describe('pledgeTold.template — either rail', () => {
 		const message = await rendered({ ...STOCK, donorEmail: null });
 		expect(message.text).toContain('Maya Okafor');
 		expect(message.text).not.toContain('Donor email');
+		expect(message.text).not.toContain('Donor address');
+	});
+
+	it('includes the donor address right after Donor email when provided', async () => {
+		const message = await rendered({
+			...STOCK,
+			donorAddress: {
+				street: ' 410 Congress Ave ',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: 'United States'
+			}
+		});
+		const line = 'Donor address: 410 Congress Ave, Austin, TX 78701, United States';
+		expect(message.text).toContain(`Donor email: maya.okafor@example.org\n\n${line}`);
+		const htmlText = message.html.replace(/<!--[\s\S]*?-->|<[^>]*>/g, '');
+		const emailAt = htmlText.indexOf('Donor email: maya.okafor@example.org');
+		const addressAt = htmlText.indexOf(line);
+		expect(emailAt).toBeGreaterThan(-1);
+		expect(addressAt).toBeGreaterThan(emailAt);
+	});
+
+	it('omits the donor address when every part is null or blank', async () => {
+		const message = await rendered({
+			...STOCK,
+			donorAddress: {
+				street: '   ',
+				city: null,
+				state: '',
+				postalCode: null,
+				country: ' '
+			}
+		});
+		expect(message.text).not.toContain('Donor address');
+		expect(message.html).not.toContain('Donor address');
 	});
 
 	it('escapes what the donor typed in the HTML arm', async () => {

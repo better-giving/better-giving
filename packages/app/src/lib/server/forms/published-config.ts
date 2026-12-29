@@ -27,6 +27,10 @@ import { servedDeductibilityStatement } from '../org/deductibility';
 import { orgProfileOf, orgProfileStatement } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { paypalFeeRules, servedFeeRules } from '../payments/fees';
+import {
+	donorAddressEnabledOf,
+	donorAddressSettingStatement
+} from '../donations/donor-address-setting';
 import { tickersReplacedAtOf, tickersReplacedAtStatement } from '../donations/tickers';
 import { givingChoiceOf, givingChoiceStatement } from '../payments/giving-choice';
 import { pledgeRailsOf, pledgeRailsStatement } from '../payments/pledge-rails';
@@ -204,6 +208,8 @@ export interface PublishedConfigSources {
 	readonly pledgeRails?: readonly PledgeRail[];
 	/** the site's own choice, already read (`givingChoiceOf` in ../payments/giving-choice.ts). */
 	readonly siteChoice?: GivingChoice | null;
+	/** whether donation forms ask for a donor postal address. absent is `false`. */
+	readonly askDonorAddress?: boolean;
 }
 
 /**
@@ -276,15 +282,23 @@ export async function readPublishedConfig(
 	} = {}
 ): Promise<PublishedConfigResult> {
 	const env = readConfigEnv(source);
-	const [forms, fundraisers, pages, profiles, pledgeRailRows, tickerRows, choices] = await db.batch(
-		[
-			...formFillStatements(db, id),
-			orgProfileStatement(db),
-			pledgeRailsStatement(db),
-			tickersReplacedAtStatement(db),
-			givingChoiceStatement(db)
-		]
-	);
+	const [
+		forms,
+		fundraisers,
+		pages,
+		profiles,
+		pledgeRailRows,
+		tickerRows,
+		choices,
+		donorAddressRows
+	] = await db.batch([
+		...formFillStatements(db, id),
+		orgProfileStatement(db),
+		pledgeRailsStatement(db),
+		tickersReplacedAtStatement(db),
+		givingChoiceStatement(db),
+		donorAddressSettingStatement(db)
+	]);
 	const { form: stored, owner, fundraiser } = formFillOf([forms, fundraisers, pages], now);
 	if (stored === null) {
 		// no row, so nothing more is read and nothing is asked of the processor: this answers
@@ -324,7 +338,8 @@ export async function readPublishedConfig(
 		coins,
 		program,
 		pledgeRails: offeredPledgeRails(pledgeRailRows, tickerRows),
-		siteChoice: givingChoiceOf(choices)
+		siteChoice: givingChoiceOf(choices),
+		askDonorAddress: donorAddressEnabledOf(donorAddressRows)
 	});
 }
 
@@ -756,6 +771,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		// true only when this deployment can deliver mail (`mailDelivers` in ../email/delivers.ts).
 		// the placeholders `.env.example` ships count as set and still do not deliver.
 		receipts: mailDelivers(sources.env),
+		...(sources.askDonorAddress === true ? { askDonorAddress: true } : {}),
 		// omitted rather than sent empty: absent is the form's own thank-you screen.
 		...(form.landingUrl === null ? {} : { landingUrl: form.landingUrl }),
 		// the form's own colour, or the organisation's. absent is the design registry's own accent.

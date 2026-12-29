@@ -53,7 +53,7 @@ function ask(address: string, module: MountedRoute['module'], method = 'GET'): P
 
 it.each([
 	['/admin/settings', settings, 'open Settings'],
-	['/admin/settings/mail', mail, 'open Mail'],
+	['/admin/settings/mail', mail, 'open Settings'],
 	['/admin/settings/organisation', organisation, 'open Organization'],
 	['/admin/settings/nonprofits', nonprofits, 'look up an organization'],
 	['/admin/settings/nonprofits/530196605', nonprofit, 'look up an organization'],

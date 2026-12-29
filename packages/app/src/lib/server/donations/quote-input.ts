@@ -16,16 +16,19 @@ import {
 	type PaymentMethod,
 	type TributeKind
 } from '@better-giving/form/v1';
+import type { PostalAddress } from '@better-giving/emails';
 import { formatMinor } from '@better-giving/form/money';
 import { EMAIL, MAX_EMAIL, MAX_NAME } from '../../contacts/input-schema';
 import { MAX_SHARES, SHARE_DECIMALS, sharesFromText } from '../../donations/shares';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
+import { matchUsState } from '../../org/us-states';
 import {
 	parseContact,
 	WHITESPACE_RUN,
 	type ContactFormValues,
 	type ParsedContact
 } from '../contacts/contact-input';
+import { DONOR_ADDRESS_MAX, matchCountryName, UNITED_STATES } from './donor-address';
 import { asSecSymbol } from './tickers';
 
 // what a donor posted, checked against the form record rather than believed.
@@ -65,6 +68,8 @@ export type ParsedQuoteRequest = {
 	readonly contributionMinor: number;
 	/** the payer, through the same parser /admin's create form uses. */
 	readonly donor: ParsedContact;
+	/** the donor's postal address, normalized when valid, or `null` when absent/blank and optional. */
+	readonly donorAddress: PostalAddress | null;
 	/**
 	 * the donor's own answer about being written to, as they gave it — or `null` where the
 	 * integrator never asked.
@@ -133,6 +138,7 @@ export type ParsedQuoteRequest = {
 export type Giver = Pick<
 	ParsedQuoteRequest,
 	| 'donor'
+	| 'donorAddress'
 	| 'consentedToContact'
 	| 'note'
 	| 'noteOnPage'
@@ -1007,10 +1013,14 @@ function parseGiver(
 		);
 	}
 
+	const donorAddress = parseDonorAddress(posted.donorAddress, config);
+	if (!donorAddress.ok) return donorAddress;
+
 	return {
 		ok: true,
 		value: {
 			donor: parsedDonor.value,
+			donorAddress: donorAddress.value,
 			consentedToContact: consentedToContact.data,
 			note: message === '' ? undefined : message,
 			noteOnPage,
@@ -1019,6 +1029,145 @@ function parseGiver(
 			pageProgramId: pageProgram.data,
 			turnstileToken: turnstileToken.data,
 			altchaPayload: altchaPayload.data
+		}
+	};
+}
+
+const DONOR_ADDRESS_FIELDS = ['street', 'city', 'state', 'postalCode', 'country'] as const;
+
+const DONOR_ADDRESS_FIX =
+	'Send `donorAddress` as an object with `country`, `street`, `city`, `postalCode` (and `state` for United States).';
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== 'object' || value === null) return false;
+	const proto: unknown = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+function parseDonorAddress(
+	raw: unknown,
+	config: FormConfig
+): { readonly ok: true; readonly value: PostalAddress | null } | Refusal {
+	const required = config.askDonorAddress === true;
+	if (raw === undefined || raw === null) {
+		if (!required) return { ok: true, value: null };
+		return refusal(
+			'`donorAddress` is missing, and this form asks for a postal address.',
+			DONOR_ADDRESS_FIX
+		);
+	}
+	if (!isPlainObject(raw)) {
+		return refusal(
+			`\`donorAddress\` is ${describe(raw)}, which is not an object.`,
+			DONOR_ADDRESS_FIX
+		);
+	}
+
+	const values: Record<(typeof DONOR_ADDRESS_FIELDS)[number], string> = {
+		street: '',
+		city: '',
+		state: '',
+		postalCode: '',
+		country: ''
+	};
+	for (const field of DONOR_ADDRESS_FIELDS) {
+		const entry = raw[field];
+		if (entry === undefined) continue;
+		if (typeof entry !== 'string') {
+			return refusal(
+				`\`donorAddress.${field}\` is ${describe(entry)}, which is not a string.`,
+				`Send \`donorAddress.${field}\` as a string, or leave it out where optional.`
+			);
+		}
+		const max = DONOR_ADDRESS_MAX[field];
+		// measure raw length before folding/trimming so whitespace padding cannot bypass the cap.
+		if (entry.length > max) {
+			return refusal(
+				`\`donorAddress.${field}\` is ${entry.length} characters, over the ${max}-character maximum.`,
+				`Send at most ${max} characters for \`donorAddress.${field}\`.`
+			);
+		}
+		values[field] = entry.replace(WHITESPACE_RUN, ' ').trim();
+	}
+
+	const unknownCountry = () =>
+		refusal(
+			'`donorAddress.country` does not match a supported country name.',
+			'Send an English country name such as `United States`.'
+		);
+	const unknownUsState = () =>
+		refusal(
+			'`donorAddress.state` does not match a US state or District of Columbia.',
+			'Send a two-letter US state code such as `TX`, or the full state name.'
+		);
+
+	if (required) {
+		if (values.country === '') {
+			return refusal('`donorAddress.country` is required.', DONOR_ADDRESS_FIX);
+		}
+		const country = matchCountryName(values.country);
+		if (country === null) return unknownCountry();
+		if (values.street === '') {
+			return refusal('`donorAddress.street` is required.', DONOR_ADDRESS_FIX);
+		}
+		if (values.city === '') {
+			return refusal('`donorAddress.city` is required.', DONOR_ADDRESS_FIX);
+		}
+		let state: string | null;
+		if (country === UNITED_STATES) {
+			if (values.state === '') {
+				return refusal(
+					'`donorAddress.state` is required for United States addresses.',
+					'Send a two-letter US state code such as `TX`, or the full state name.'
+				);
+			}
+			const matched = matchUsState(values.state);
+			if (matched === null) return unknownUsState();
+			state = matched;
+		} else {
+			state = values.state === '' ? null : values.state;
+		}
+		if (values.postalCode === '') {
+			return refusal('`donorAddress.postalCode` is required.', DONOR_ADDRESS_FIX);
+		}
+		return {
+			ok: true,
+			value: {
+				street: values.street,
+				city: values.city,
+				state,
+				postalCode: values.postalCode,
+				country
+			}
+		};
+	}
+
+	if (
+		values.street === '' &&
+		values.city === '' &&
+		values.state === '' &&
+		values.postalCode === '' &&
+		values.country === ''
+	) {
+		return { ok: true, value: null };
+	}
+	const country = values.country === '' ? null : matchCountryName(values.country);
+	if (values.country !== '' && country === null) return unknownCountry();
+	const state =
+		values.state === ''
+			? null
+			: country === UNITED_STATES
+				? matchUsState(values.state)
+				: values.state;
+	if (country === UNITED_STATES && values.state !== '' && state === null) return unknownUsState();
+	return {
+		ok: true,
+		value: {
+			street: values.street === '' ? null : values.street,
+			city: values.city === '' ? null : values.city,
+			state,
+			postalCode: values.postalCode === '' ? null : values.postalCode,
+			country
 		}
 	};
 }

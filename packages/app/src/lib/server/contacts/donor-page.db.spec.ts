@@ -90,6 +90,13 @@ type GiftOver = {
 	provider?: PaymentProviderName;
 	method?: PaymentMethod;
 	fee?: number;
+	address?: {
+		street: string | null;
+		city: string | null;
+		state: string | null;
+		postalCode: string | null;
+		country: string | null;
+	};
 };
 
 async function gift(over: GiftOver = {}): Promise<string> {
@@ -104,7 +111,12 @@ async function gift(over: GiftOver = {}): Promise<string> {
 		feeMinor: over.cover ?? 0,
 		currency: 'USD',
 		receivedAt: at,
-		recurringId: over.planId ?? null
+		recurringId: over.planId ?? null,
+		donorStreet: over.address?.street ?? null,
+		donorCity: over.address?.city ?? null,
+		donorState: over.address?.state ?? null,
+		donorPostalCode: over.address?.postalCode ?? null,
+		donorCountry: over.address?.country ?? null
 	});
 	const attempt = { donationId: id, currency: 'USD', method, provider, occurredAt: at } as const;
 	const txn = (row: string) => (provider === 'manual' ? null : `txn_${row}`);
@@ -382,5 +394,45 @@ describe('the year of a plan', () => {
 		await plan({ ...stopped, startedAt: new Date('2025-03-02T09:00:00Z') });
 
 		expect((await page()).year.months[9]?.cancelledMinor).toBe(10_000);
+	});
+
+	it('returns the address from the most recent settled gift that has one, or null when none do', async () => {
+		expect((await page()).contact.address).toBeNull();
+
+		await gift({
+			at: '2026-08-01T09:00:00Z',
+			address: {
+				street: '10 First St',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: 'United States'
+			}
+		});
+		await gift({ at: '2026-09-01T09:00:00Z' });
+		await gift({
+			at: '2026-10-01T09:00:00Z',
+			status: 'pending',
+			address: {
+				street: '99 Pending Rd',
+				city: 'Dallas',
+				state: 'TX',
+				postalCode: '75201',
+				country: 'United States'
+			}
+		});
+		expect((await page()).contact.address).toBe('10 First St, Austin, TX 78701, United States');
+
+		await gift({
+			at: '2026-09-15T09:00:00Z',
+			address: {
+				street: '20 Newer Ave',
+				city: 'Houston',
+				state: 'TX',
+				postalCode: '77001',
+				country: 'United States'
+			}
+		});
+		expect((await page()).contact.address).toBe('20 Newer Ave, Houston, TX 77001, United States');
 	});
 });

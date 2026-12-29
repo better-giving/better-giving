@@ -11,6 +11,7 @@ import Mail from './_app.admin.settings_.mail';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Drawn = {
+	readonly askDonorAddress?: boolean;
 	readonly mail: {
 		readonly from: string;
 		readonly host: string;
@@ -18,15 +19,33 @@ type Drawn = {
 	} | null;
 };
 
-/** mounts the screen, keeping the address of each test send it posts in `sent`. */
-function mailScreen(drawn: Drawn, sent: unknown[] = []): HTMLElement {
+/** mounts the screen, keeping each test send's destination in `sent` and address toggles in `addressActions.posted`. */
+function mailScreen(
+	drawn: Drawn,
+	sent: unknown[] = [],
+	addressActions: { readonly posted: unknown[]; readonly refusal?: string } = { posted: [] }
+): HTMLElement {
+	const data = { askDonorAddress: false, ...drawn };
 	const Stub = createRoutesStub([
 		{
 			id: 'mail',
 			path: '/admin/settings/mail',
-			loader: () => drawn,
+			loader: () => data,
 			action: async ({ request }) => {
-				sent.push((await request.formData()).get('to'));
+				const form = await request.formData();
+				if (form.get('__form_id__') === 'settings-donor-address') {
+					addressActions.posted.push(form.get('enabled'));
+					if (addressActions.refusal !== undefined) {
+						return {
+							form: {
+								id: 'settings-donor-address',
+								result: { status: 'error', error: { '': [addressActions.refusal] } }
+							}
+						};
+					}
+					return { donorAddress: { enabled: form.get('enabled') === 'true' } };
+				}
+				sent.push(form.get('to'));
 				return null;
 			},
 			Component: () =>
@@ -45,7 +64,7 @@ function mailScreen(drawn: Drawn, sent: unknown[] = []): HTMLElement {
 		mounted.render(
 			createElement(Stub, {
 				initialEntries: ['/admin/settings/mail'],
-				hydrationData: { loaderData: { mail: drawn } }
+				hydrationData: { loaderData: { mail: data } }
 			})
 		)
 	);
@@ -54,7 +73,7 @@ function mailScreen(drawn: Drawn, sent: unknown[] = []): HTMLElement {
 		root.remove();
 	});
 	expect(root.querySelector('h1')?.textContent).toBe('Settings');
-	expect(root.querySelector('h2')?.textContent).toBe('Mail');
+	expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Donations', 'Mail']);
 	return root;
 }
 
@@ -87,7 +106,8 @@ const SET = {
 describe('the Mail screen', () => {
 	it('explains how to set up missing mail and omits the test send', () => {
 		const mail = mailScreen({ mail: null });
-		const notice = mail.querySelector('[role="status"]')?.textContent;
+		const mailCard = mail.querySelector('[aria-labelledby="settings-mail-title"]');
+		const notice = mailCard?.querySelector('[role="status"]')?.textContent;
 		expect(notice).toContain('Receipts and member alerts aren’t being sent');
 		expect(notice).toContain('Add the mail settings to .env');
 		expect(notice).toContain('docker compose up -d --force-recreate app');
@@ -98,7 +118,8 @@ describe('the Mail screen', () => {
 		const mail = mailScreen({
 			mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false }
 		});
-		const notice = mail.querySelector('[role="status"]')?.textContent;
+		const mailCard = mail.querySelector('[aria-labelledby="settings-mail-title"]');
+		const notice = mailCard?.querySelector('[role="status"]')?.textContent;
 		expect(notice).toContain('Receipts and member alerts aren’t being sent');
 		expect(notice).toContain('Replace the placeholders from .env.example');
 		expect(mail.textContent).toContain('donations@example.org');
@@ -142,5 +163,25 @@ describe('the Mail screen', () => {
 		expect(mail.textContent).not.toContain('Receipts and member alerts aren’t being sent');
 		expect(mail.querySelector('input[name="to"]')).not.toBeNull();
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
+	});
+
+	it('toggles the donor address switch and displays a refusal when saving fails', async () => {
+		const posted: unknown[] = [];
+		const root = mailScreen({ mail: SET, askDonorAddress: false }, [], {
+			posted,
+			refusal: 'Couldn’t save the donor address setting. Try again.'
+		});
+		const toggle = root.querySelector<HTMLInputElement>('input[role="switch"]');
+		if (toggle === null) throw new Error('no donor address switch');
+		expect(toggle.checked).toBe(false);
+
+		await act(async () => {
+			toggle.click();
+		});
+
+		await vi.waitFor(() => {
+			expect(posted).toEqual(['true']);
+			expect(root.textContent).toContain('Couldn’t save the donor address setting. Try again.');
+		});
 	});
 });

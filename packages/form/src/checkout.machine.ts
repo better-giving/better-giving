@@ -86,6 +86,7 @@ import {
 	type Actor,
 	type ActorRefFrom
 } from 'xstate';
+import { matchCountryName } from './address';
 import { CADENCES_WITHOUT_CONTRIBUTION, RAILS_WITHOUT_CONTRIBUTION } from './contribution-rails';
 import {
 	depositIsUsable,
@@ -146,6 +147,7 @@ import {
 	DONATION_STATES,
 	FREQUENCIES,
 	type DonationStatus,
+	type DonorAddress,
 	type FeeRule,
 	type FormConfig,
 	type FormCurrency,
@@ -806,6 +808,11 @@ export type CheckoutEvent =
 			readonly email?: string;
 			readonly firstName?: string;
 			readonly lastName?: string;
+			readonly country?: string;
+			readonly street?: string;
+			readonly city?: string;
+			readonly state?: string;
+			readonly postalCode?: string;
 	  }
 	| { readonly type: 'TOGGLE_FEE_COVERAGE' }
 	/**
@@ -1048,10 +1055,27 @@ function keepsFundApproval(error: unknown): boolean {
 	return maybeSentGrant(error) || errorCode(error) === 'challenge_failed';
 }
 
+function donorAddressOf(payer: Payer): DonorAddress | undefined {
+	const street = payer.street?.trim() ?? '';
+	const city = payer.city?.trim() ?? '';
+	const state = payer.state?.trim() ?? '';
+	const postalCode = payer.postalCode?.trim() ?? '';
+	const country = payer.country?.trim() ?? '';
+	const address: DonorAddress = {
+		...(street.length > 0 ? { street } : {}),
+		...(city.length > 0 ? { city } : {}),
+		...(state.length > 0 ? { state } : {}),
+		...(postalCode.length > 0 ? { postalCode } : {}),
+		...(country.length > 0 ? { country } : {})
+	};
+	return Object.keys(address).length === 0 ? undefined : address;
+}
+
 /** the request the quote port is handed, assembled from everything decided so far. */
 function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 	const fv = context.fv;
 	if (fv === null) throw new Error('unreachable: a quote is only requested past `completeAmount`');
+	const donorAddress = context.config.askDonorAddress === true ? donorAddressOf(payer) : undefined;
 	return {
 		formId: context.config.formId,
 		amountMinor: fv.amountMinor,
@@ -1065,6 +1089,7 @@ function quoteRequest(context: CheckoutContext, payer: Payer): QuoteRequest {
 		email: payer.email,
 		firstName: payer.firstName,
 		lastName: payer.lastName,
+		...(donorAddress === undefined ? {} : { donorAddress }),
 		consentedToContact: payer.consentedToContact,
 		...(payer.coin === undefined ? {} : { coin: payer.coin }),
 		...(fv.note === undefined ? {} : { note: fv.note }),
@@ -1833,7 +1858,9 @@ function awaitsOnlyItsPrice(context: CheckoutContext): boolean {
  * a Continue for the one thing the donor cannot yet have done.
  */
 function payerFieldsAreGiven(context: CheckoutContext): boolean {
-	return missingPayerFields(context.payerDraft).length === 0;
+	return (
+		missingPayerFields(context.payerDraft, context.config.askDonorAddress === true).length === 0
+	);
 }
 
 /** a stock pledge may be saved: the rail offered, and every field a receipt needs. */
@@ -2581,11 +2608,20 @@ export const checkoutMachine = setup({
 		setContact: assign({
 			payerDraft: ({ context, event }) => {
 				if (event.type !== 'SET_CONTACT') return context.payerDraft;
+				const countryChanged =
+					event.country !== undefined &&
+					matchCountryName(event.country) !== matchCountryName(context.payerDraft.country ?? '');
 				return {
 					...context.payerDraft,
 					...(event.email !== undefined ? { email: event.email } : {}),
 					...(event.firstName !== undefined ? { firstName: event.firstName } : {}),
-					...(event.lastName !== undefined ? { lastName: event.lastName } : {})
+					...(event.lastName !== undefined ? { lastName: event.lastName } : {}),
+					...(event.country !== undefined ? { country: event.country } : {}),
+					...(event.street !== undefined ? { street: event.street } : {}),
+					...(event.city !== undefined ? { city: event.city } : {}),
+					...(countryChanged ? { state: '' } : {}),
+					...(event.state !== undefined ? { state: event.state } : {}),
+					...(event.postalCode !== undefined ? { postalCode: event.postalCode } : {})
 				};
 			}
 		}),

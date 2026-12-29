@@ -25,6 +25,8 @@ import {
 } from './connect';
 import type { ContributionRefusal } from './checkout.machine';
 import { type AmountBounds, amountLabelIn, asPriced, openingCurrency } from './currency';
+import { isUnitedStates, US_STATES } from './address';
+import { createCountryCombobox, type CountryCombobox } from './country-combobox';
 import { createSelect } from './select';
 import { glyph } from './glyph';
 import { goalReading } from './goal';
@@ -1317,7 +1319,7 @@ function missingDecisions(api: DomApi): readonly AmountDecision[] {
  */
 type DetailsField = {
 	readonly key: PayerField;
-	readonly field: HTMLInputElement;
+	field: HTMLInputElement | HTMLSelectElement;
 	readonly message: HTMLElement;
 	readonly problemId: string;
 	readonly wording: (validity: ValidityState) => string;
@@ -3284,6 +3286,237 @@ export function createCard(
 		])
 	]);
 
+	const askAddress = config.askDonorAddress === true;
+	let countryCombobox: CountryCombobox | null = null;
+	let addressGroup: HTMLElement | null = null;
+	let streetField: HTMLInputElement | null = null;
+	let cityField: HTMLInputElement | null = null;
+	let stateSelect: HTMLSelectElement | null = null;
+	let stateChevron: SVGElement | null = null;
+	let stateInput: HTMLInputElement | null = null;
+	let stateLabel: HTMLLabelElement | null = null;
+	let stateBox: HTMLElement | null = null;
+	let stateEntry: DetailsField | null = null;
+	let stateIsUs: boolean | null = null;
+	let postalField: HTMLInputElement | null = null;
+	let postalLabel: HTMLLabelElement | null = null;
+
+	if (askAddress) {
+		countryCombobox = createCountryCombobox(doc, 'country', 'Country', {
+			onTyped: () => {
+				typedInto.add('country');
+			},
+			onBlur: () => {
+				if (!typedInto.has('country')) return;
+				left.add('country');
+				updateDetails(now());
+			}
+		});
+		const countryProblem = make(doc, 'p', {
+			class: 'ds-field-err message',
+			id: 'country-problem',
+			hidden: true
+		});
+		detailsFields.push({
+			key: 'country',
+			field: countryCombobox.input,
+			message: countryProblem,
+			problemId: 'country-problem',
+			wording: () => 'Choose a country from the list'
+		});
+		const countryItem = make(doc, 'div', { class: 'ds-group-item' }, [
+			countryCombobox.box,
+			countryCombobox.list,
+			countryCombobox.status,
+			countryProblem
+		]);
+
+		streetField = make(doc, 'input', { part: part('field'), id: 'street' });
+		const streetItem = textField(
+			'street',
+			streetField,
+			'Street',
+			'street-address',
+			(api) => api.streetField,
+			() => 'Enter your street address',
+			{ floating: true }
+		);
+
+		cityField = make(doc, 'input', { part: part('field'), id: 'city' });
+		const cityItem = textField(
+			'city',
+			cityField,
+			'City',
+			'address-level2',
+			(api) => api.cityField,
+			() => 'Enter your city',
+			{ floating: true }
+		);
+
+		stateSelect = make(
+			doc,
+			'select',
+			{
+				part: part('field'),
+				id: 'state',
+				class: 'ds-float-select',
+				autocomplete: 'address-level1',
+				'data-manual-invalid': ''
+			},
+			[
+				make(doc, 'option', { value: '' }),
+				...US_STATES.map((entry) => make(doc, 'option', { value: entry.code }, [entry.name]))
+			]
+		);
+		stateChevron = glyph(doc, 'chevron', 'ds-float-chevron');
+		stateInput = make(doc, 'input', {
+			part: part('field'),
+			id: 'state',
+			class: 'ds-float-input',
+			placeholder: ' ',
+			autocomplete: 'address-level1',
+			'data-manual-invalid': ''
+		});
+		const stateSelectEl = stateSelect;
+		const stateInputEl = stateInput;
+		stateSelectEl.addEventListener('change', () => {
+			typedInto.add('state');
+			now().stateField.onChange(stateSelectEl.value);
+		});
+		stateSelectEl.addEventListener('blur', () => {
+			if (!typedInto.has('state')) return;
+			left.add('state');
+			updateDetails(now());
+		});
+		stateInputEl.addEventListener('input', () => {
+			typedInto.add('state');
+			now().stateField.onChange(stateInputEl.value);
+		});
+		stateInputEl.addEventListener('blur', () => {
+			if (!typedInto.has('state')) return;
+			left.add('state');
+			updateDetails(now());
+		});
+		stateLabel = make(
+			doc,
+			'label',
+			{ part: part('label'), for: 'state', class: 'ds-float-label' },
+			['State']
+		);
+		const stateProblem = make(doc, 'p', {
+			class: 'ds-field-err message',
+			id: 'state-problem',
+			hidden: true
+		});
+		stateEntry = {
+			key: 'state',
+			field: stateInput,
+			message: stateProblem,
+			problemId: 'state-problem',
+			wording: () =>
+				stateIsUs === true ? 'Select a state' : 'Use at most 100 characters for your state'
+		};
+		detailsFields.push(stateEntry);
+		stateBox = make(doc, 'div', { class: 'ds-float-box' }, [stateInput, stateLabel]);
+		const stateItem = make(doc, 'div', { class: 'ds-group-item' }, [stateBox, stateProblem]);
+
+		postalField = make(doc, 'input', { part: part('field'), id: 'postal-code' });
+		const postalItem = textField(
+			'postalCode',
+			postalField,
+			'Postal code',
+			'postal-code',
+			(api) => api.postalCodeField,
+			() => (stateIsUs === true ? 'Enter your ZIP code' : 'Enter your postal code'),
+			{ floating: true }
+		);
+		postalLabel = postalItem.querySelector('label');
+
+		addressGroup = make(doc, 'fieldset', { class: 'ds-input-group-fieldset' }, [
+			make(doc, 'legend', { part: part('label'), class: 'ds-input-group-legend' }, [
+				'Your address'
+			]),
+			make(doc, 'p', { class: 'ds-field-hint address-hint' }, [
+				`So ${config.orgLegalName} can write to you.`
+			]),
+			make(doc, 'div', { class: 'ds-input-group' }, [
+				countryItem,
+				streetItem,
+				cityItem,
+				stateItem,
+				postalItem
+			])
+		]);
+	}
+
+	function updateAddressFields(api: DomApi): void {
+		if (
+			countryCombobox === null ||
+			streetField === null ||
+			cityField === null ||
+			stateSelect === null ||
+			stateChevron === null ||
+			stateInput === null ||
+			stateLabel === null ||
+			stateBox === null ||
+			stateEntry === null ||
+			postalField === null
+		) {
+			return;
+		}
+		countryCombobox.update(api.countryField);
+		setValue(streetField, api.streetField.value);
+		toggleAttribute(
+			streetField,
+			'maxlength',
+			api.streetField.maxLength === undefined ? null : String(api.streetField.maxLength)
+		);
+		setValue(cityField, api.cityField.value);
+		toggleAttribute(
+			cityField,
+			'maxlength',
+			api.cityField.maxLength === undefined ? null : String(api.cityField.maxLength)
+		);
+		setValue(postalField, api.postalCodeField.value);
+		toggleAttribute(
+			postalField,
+			'maxlength',
+			api.postalCodeField.maxLength === undefined ? null : String(api.postalCodeField.maxLength)
+		);
+
+		const us = isUnitedStates(api.countryField.value);
+		if (stateIsUs !== us) {
+			stateIsUs = us;
+			typedInto.delete('state');
+			left.delete('state');
+			if (us) {
+				stateBox.replaceChildren(stateSelect, stateLabel, stateChevron);
+				stateLabel.removeAttribute('data-required');
+				stateEntry.field = stateSelect;
+			} else {
+				stateBox.replaceChildren(stateInput, stateLabel);
+				stateLabel.setAttribute('data-required', 'false');
+				stateEntry.field = stateInput;
+			}
+			if (postalLabel !== null) setText(postalLabel, us ? 'ZIP code' : 'Postal code');
+		}
+		if (us) {
+			if (stateSelect.value !== api.stateField.value) stateSelect.value = api.stateField.value;
+			toggleAttribute(stateSelect, 'required', api.stateField.required === true ? '' : null);
+		} else {
+			setValue(stateInput, api.stateField.value);
+			toggleAttribute(stateInput, 'required', null);
+			toggleAttribute(
+				stateInput,
+				'maxlength',
+				api.stateField.maxLength === undefined ? null : String(api.stateField.maxLength)
+			);
+		}
+		toggleAttribute(streetField, 'required', api.streetField.required === true ? '' : null);
+		toggleAttribute(cityField, 'required', api.cityField.required === true ? '' : null);
+		toggleAttribute(postalField, 'required', api.postalCodeField.required === true ? '' : null);
+	}
+
 	const consentToggle = make(doc, 'input', {
 		part: part('checkbox'),
 		class: REGISTRY_CLASS.checkbox,
@@ -3365,6 +3598,7 @@ export function createCard(
 		detailsHead.head,
 		emailRow,
 		namesGroup,
+		...(addressGroup === null ? [] : [addressGroup]),
 		consentRow,
 		detailsContinue,
 		challenge
@@ -4292,6 +4526,7 @@ export function createCard(
 			drawer.close();
 			shutUnitPanel();
 		}
+		if (step !== 'details') countryCombobox?.close();
 		// a figure the flow holds that no preset equals is the other way already taken — a resume,
 		// or a donor coming back to this step — so the box holding it is not closed over it.
 		const typed = parseMinor(entryInput.value, locale, currency) !== null;
@@ -4367,6 +4602,7 @@ export function createCard(
 		setValue(emailField, api.emailField.value);
 		setValue(firstNameField, api.firstNameField.value);
 		setValue(lastNameField, api.lastNameField.value);
+		updateAddressFields(api);
 		if (consentToggle.checked !== (api.consentToggle.pressed ?? false)) {
 			consentToggle.checked = api.consentToggle.pressed ?? false;
 		}
@@ -5169,6 +5405,7 @@ export function createCard(
 		reattached() {
 			programSelect.reattached();
 			tributeKindSelect.reattached();
+			countryCombobox?.reattached();
 			// a move took an open panel out of the top layer, and the donor did not ask for it on the
 			// page the card now stands in.
 			shutUnitPanel();
@@ -5177,6 +5414,7 @@ export function createCard(
 			depositBlock.stop();
 			programSelect.stop();
 			tributeKindSelect.stop();
+			countryCombobox?.stop();
 			unitPanel.stop();
 			view?.removeEventListener('resize', rewrapped);
 			if (repositioning !== 0) view?.cancelAnimationFrame(repositioning);

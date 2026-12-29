@@ -72,6 +72,7 @@ type ServedConfig = {
 		readonly feeRules?: Partial<Record<PaymentMethod, FeeRule>>;
 	})[];
 	readonly openingCurrency?: string;
+	readonly askDonorAddress?: boolean;
 };
 
 /**
@@ -468,6 +469,13 @@ const CURRENCIES: ServedConfig = {
 	]
 };
 
+/** a form that asks for the donor's postal address on the details step. */
+const DONOR_ADDRESS: ServedConfig = {
+	...MANY,
+	formId: 'frm_donor_address',
+	askDonorAddress: true
+};
+
 /** the body the `slow` fixture answers with once it has finished being slow. */
 const SLOW: ServedConfig = { ...DEFAULT, formId: 'frm_slow' };
 
@@ -488,6 +496,7 @@ export const FIXTURE_NAMES = [
 	'minimal',
 	'settled',
 	'many',
+	'donor-address',
 	'appeal',
 	'pinned',
 	'choice',
@@ -533,6 +542,11 @@ export const FIXTURES: Readonly<Record<FixtureName, Fixture>> = {
 		formId: MANY.formId,
 		note: 'Every frequency and rail the config parser accepts, and four suggested amounts.',
 		load: async () => MANY
+	},
+	'donor-address': {
+		formId: DONOR_ADDRESS.formId,
+		note: 'Every frequency and rail, with the donor postal address fields shown on the details step.',
+		load: async () => DONOR_ADDRESS
 	},
 	appeal: {
 		formId: APPEAL.formId,

@@ -1368,3 +1368,91 @@ describe('the contribution projection', () => {
 		expect(dropped.get().confirmButton).toMatchObject({ totalMinor: 2606 });
 	});
 });
+
+describe('donor postal address projection', () => {
+	const ASKING: FormConfig = { ...CONFIG, askDonorAddress: true };
+
+	it('includes address fields in visual order only when askDonorAddress is true', () => {
+		const off = api((send) => {
+			send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
+			send({ type: 'CONTINUE' } as never);
+		});
+		expect(off.get().state).toMatchObject({
+			step: 'details',
+			missing: ['email', 'firstName', 'lastName']
+		});
+
+		const on = api(
+			(send) => {
+				send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
+				send({ type: 'CONTINUE' } as never);
+			},
+			{ config: ASKING }
+		);
+		expect(on.get().state).toMatchObject({
+			step: 'details',
+			missing: ['email', 'firstName', 'lastName', 'country', 'street', 'city', 'postalCode']
+		});
+	});
+
+	it('projects address field props with state required only for United States and never disabled', () => {
+		const { get, actor } = api(
+			(send) => {
+				send({ type: 'SET_AMOUNT', amountMinor: 2500 } as never);
+				send({ type: 'CONTINUE' } as never);
+				send({
+					type: 'SET_CONTACT',
+					country: 'United States',
+					street: '123 Main St',
+					city: 'Austin',
+					state: 'TX',
+					postalCode: '78701'
+				} as never);
+			},
+			{ config: ASKING }
+		);
+		const us = get();
+		expect(us.countryField).toMatchObject({
+			name: 'country',
+			required: true,
+			maxLength: 100,
+			value: 'United States'
+		});
+		expect(us.streetField).toMatchObject({
+			name: 'street',
+			required: true,
+			maxLength: 200,
+			value: '123 Main St'
+		});
+		expect(us.cityField).toMatchObject({
+			name: 'city',
+			required: true,
+			maxLength: 100,
+			value: 'Austin'
+		});
+		expect(us.stateField).toMatchObject({
+			name: 'state',
+			required: true,
+			maxLength: 100,
+			value: 'TX'
+		});
+		expect(us.postalCodeField).toMatchObject({
+			name: 'postalCode',
+			required: true,
+			maxLength: 32,
+			value: '78701'
+		});
+		for (const field of [
+			us.countryField,
+			us.streetField,
+			us.cityField,
+			us.stateField,
+			us.postalCodeField
+		]) {
+			expect(field).not.toHaveProperty('disabled');
+		}
+
+		actor.send({ type: 'SET_CONTACT', country: 'Canada' });
+		expect(get().stateField).toMatchObject({ required: false, value: '' });
+	});
+});

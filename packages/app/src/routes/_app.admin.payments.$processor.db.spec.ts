@@ -462,6 +462,7 @@ describe('a deployment set up on NOWPayments', () => {
 		const recorded = await recordDonation(db, {
 			donationId: crypto.randomUUID(),
 			donor: donor.value,
+			donorAddress: null,
 			formId: 'frm_paymentscrypto1',
 			origin: 'https://acme.org',
 			currency: 'USD',

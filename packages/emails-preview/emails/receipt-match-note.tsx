@@ -18,6 +18,7 @@ export default function ReceiptMatchNote() {
 		},
 		transactionId: '01a2b300-4c1e-7d52-9a36-5f0c81e2b7d4',
 		donorName: 'Maya Reyes',
+		donorAddress: null,
 		message: null,
 		contribution: {
 			totalMinor: 15_000,

@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
@@ -39,6 +40,7 @@ import {
 } from '../payments/provider';
 import { NO_RESEND, SEND_THIS_TO_WHOEVER_SET_IT_UP, TEST_THE_SMTP_SETTINGS } from '../email/alert';
 import { alert, alertMoney, processorLabel, type SettleDeps, type SettleResult } from './delivery';
+import { donorAddressColumns, donorAddressOf } from './donor-address';
 import { chargeEntry, feeEntry, missingFeeCorrection, unpostable } from './entries';
 import { sendReceipt, type ReceiptOutcome } from './receipt';
 import { recordReversal } from './reverse';
@@ -1027,6 +1029,7 @@ async function answerTo(
 					currency: about.settlement.currency,
 					donorName: receipt.donorName,
 					donorEmail: receipt.donor?.primaryEmail ?? null,
+					donorAddress: about.charge.donorAddress,
 					formName: about.announce.formName,
 					repeating: about.announce.repeating,
 					receipt: receipt.outcome,
@@ -1112,6 +1115,7 @@ async function receiptFor(
 		donationId: charge.donationId,
 		donorName,
 		donorEmail: donor?.primaryEmail ?? null,
+		donorAddress: charge.donorAddress,
 		contribution: charge.contribution,
 		// the row just written, said back rather than the commitment read a second time — the same
 		// rule `contribution` is under, so the document a donor files cannot disagree with the gift
@@ -1215,6 +1219,7 @@ type WrittenCharge = {
 	readonly donationId: string;
 	readonly contactId: string;
 	readonly donorName: string | null;
+	readonly donorAddress: PostalAddress | null;
 	/** what the row just written says the gift was dedicated to, or null where it says nothing. */
 	readonly tribute: Dedication | null;
 	/**
@@ -1288,6 +1293,7 @@ type OpeningGift = {
 	readonly donorName: string | null;
 	readonly dedication: Dedication | null;
 	readonly program: { readonly id: string; readonly name: string } | null;
+	readonly donorAddress: PostalAddress | null;
 };
 
 /**
@@ -1340,6 +1346,7 @@ function chargeWrites(
 		// emailed every month for a year.
 		tributeKind: dedication?.kind ?? null,
 		tributeHonoree: dedication?.honoree ?? null,
+		...donorAddressColumns(opening.donorAddress),
 		// the cause the donor gave to when they set the commitment up, on this charge as on every
 		// other in the series: a report of what one cause raised is wrong without it, and a form
 		// re-pinned next quarter must not rewrite what this series was given to.
@@ -1413,6 +1420,7 @@ function chargeWrites(
 			donationId,
 			contactId,
 			donorName: opening.donorName,
+			donorAddress: opening.donorAddress,
 			tribute: dedication,
 			// the two columns the gift row above leaves null, said back rather than read: a later
 			// collection names nobody to tell, which is what stops a family being mailed every month.
@@ -1527,6 +1535,7 @@ function claimWrites(
 			donationId: gift.id,
 			contactId: gift.contactId,
 			donorName: gift.donorName,
+			donorAddress: donorAddressOf(gift),
 			tribute: dedication,
 			// the charge that opens a series is the one row of it that names anybody to tell, and the
 			// correction above leaves all three of these standing.
@@ -1740,20 +1749,28 @@ async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 			kind: donation.tributeKind,
 			honoree: donation.tributeHonoree,
 			programId: donation.programId,
-			programName: program.name
+			programName: program.name,
+			donorStreet: donation.donorStreet,
+			donorCity: donation.donorCity,
+			donorState: donation.donorState,
+			donorPostalCode: donation.donorPostalCode,
+			donorCountry: donation.donorCountry
 		})
 		.from(donation)
 		.leftJoin(program, eq(donation.programId, program.id))
 		.where(eq(donation.recurringId, planId))
 		.orderBy(donation.receivedAt, donation.id)
 		.limit(1);
-	if (row === undefined) return { donorName: null, dedication: null, program: null };
+	if (row === undefined) {
+		return { donorName: null, dedication: null, program: null, donorAddress: null };
+	}
 	return {
 		donorName: row.donorName,
 		dedication: projectTribute(row.kind, row.honoree),
 		program:
 			row.programId === null || row.programName === null
 				? null
-				: { id: row.programId, name: row.programName }
+				: { id: row.programId, name: row.programName },
+		donorAddress: donorAddressOf(row)
 	};
 }

@@ -99,6 +99,7 @@ async function pendingCrypto(
 	const result = await recordDonation(db, {
 		donationId,
 		donor: parsed.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

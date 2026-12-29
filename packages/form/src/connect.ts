@@ -82,6 +82,14 @@ import {
 	type PayerField
 } from './value';
 import {
+	isUnitedStates,
+	MAX_CITY,
+	MAX_COUNTRY,
+	MAX_POSTAL_CODE,
+	MAX_STATE,
+	MAX_STREET
+} from './address';
+import {
 	type AmountBounds,
 	asPriced,
 	boundsIn,
@@ -667,6 +675,11 @@ export type CheckoutApi<
 	readonly emailField: T['field'];
 	readonly firstNameField: T['field'];
 	readonly lastNameField: T['field'];
+	readonly countryField: T['field'];
+	readonly streetField: T['field'];
+	readonly cityField: T['field'];
+	readonly stateField: T['field'];
+	readonly postalCodeField: T['field'];
 	/**
 	 * the IRA custodian an `ira_qcd` pledge names, required and held to the endpoint's cap. which box
 	 * a press was refused for is `custodianMissing` and `custodianRefused` on the review step's state.
@@ -1001,7 +1014,15 @@ export function toState(snapshot: CheckoutSnapshot): State {
 		case 'details':
 			return fv === null
 				? working('quoting')
-				: { step: 'details', fv, missing: missingPayerFields(context.payerDraft), solving: false };
+				: {
+						step: 'details',
+						fv,
+						missing: missingPayerFields(
+							context.payerDraft,
+							context.config.askDonorAddress === true
+						),
+						solving: false
+					};
 		case 'give':
 		// a press held for the challenge token is still the step it was made on, with its press busy:
 		// the review step's, or the details step's for a stock gift where it has no review step.
@@ -1010,7 +1031,7 @@ export function toState(snapshot: CheckoutSnapshot): State {
 				return {
 					step: 'details',
 					fv,
-					missing: missingPayerFields(context.payerDraft),
+					missing: missingPayerFields(context.payerDraft, context.config.askDonorAddress === true),
 					solving: context.challengeInteractive
 				};
 			}
@@ -1540,6 +1561,41 @@ export function connect<
 			pattern: NAME_PATTERN,
 			value: payerDraft.lastName ?? '',
 			onChange: (lastName: string) => send({ type: 'SET_CONTACT', lastName })
+		}),
+		countryField: normalize.field({
+			name: 'country',
+			required: true,
+			maxLength: MAX_COUNTRY,
+			value: payerDraft.country ?? '',
+			onChange: (country: string) => send({ type: 'SET_CONTACT', country })
+		}),
+		streetField: normalize.field({
+			name: 'street',
+			required: true,
+			maxLength: MAX_STREET,
+			value: payerDraft.street ?? '',
+			onChange: (street: string) => send({ type: 'SET_CONTACT', street })
+		}),
+		cityField: normalize.field({
+			name: 'city',
+			required: true,
+			maxLength: MAX_CITY,
+			value: payerDraft.city ?? '',
+			onChange: (city: string) => send({ type: 'SET_CONTACT', city })
+		}),
+		stateField: normalize.field({
+			name: 'state',
+			required: isUnitedStates(payerDraft.country ?? ''),
+			maxLength: MAX_STATE,
+			value: payerDraft.state ?? '',
+			onChange: (state: string) => send({ type: 'SET_CONTACT', state })
+		}),
+		postalCodeField: normalize.field({
+			name: 'postalCode',
+			required: true,
+			maxLength: MAX_POSTAL_CODE,
+			value: payerDraft.postalCode ?? '',
+			onChange: (postalCode: string) => send({ type: 'SET_CONTACT', postalCode })
 		}),
 
 		// unticked until the donor ticks it. pre-ticked consent is not consent under GDPR/UK

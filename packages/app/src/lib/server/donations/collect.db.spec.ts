@@ -777,6 +777,7 @@ async function authorizeGift(over: Partial<AuthorizedGiftInput> = {}): Promise<s
 		donationId,
 		contactId: CONTACT_ID,
 		donorName: 'Ada Okafor',
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

@@ -19,6 +19,13 @@ export default function Receipt() {
 		},
 		transactionId: '01a2b300-4c1e-7d52-9a36-5f0c81e2b7d4',
 		donorName: 'Ada Lovelace',
+		donorAddress: {
+			street: '410 Congress Ave',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701',
+			country: 'United States'
+		},
 		message:
 			'Thank you for standing with us this winter.\n\n' +
 			'Come and see the new well: we open the doors every first Saturday.',
