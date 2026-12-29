@@ -180,6 +180,24 @@ describe('parseOpeningAmountMinor', () => {
 		expect(parseOpeningAmountMinor('200.01', limited, 'monthly')).toBeUndefined();
 	});
 
+	it('derives the opening frequency from config.frequencies when frequency is omitted', () => {
+		const monthlyOnly: FormConfig = {
+			...BASE_CONFIG,
+			frequencies: ['monthly'],
+			currencies: [
+				{
+					...BASE_CONFIG.currencies[0],
+					methods: {
+						card: { maxTotalMinor: 100_000, maxRecurringTotalMinor: 20_000 }
+					}
+				}
+			]
+		};
+
+		expect(parseOpeningAmountMinor('200', monthlyOnly)).toBe(20_000);
+		expect(parseOpeningAmountMinor('200.01', monthlyOnly)).toBeUndefined();
+	});
+
 	it('rejects amounts off the opening money rail rounding step', () => {
 		const dafFirst: FormConfig = {
 			...BASE_CONFIG,
@@ -250,5 +268,25 @@ describe('parseOpeningAmountMinor', () => {
 		expect(
 			parseOpeningAmountMinor('50.25', stockFirst, 'one_time', { coin: false, stock: false })
 		).toBe(5025);
+	});
+
+	it('derives in-kind availability from config when inKind is omitted', () => {
+		const cryptoFirst: FormConfig = {
+			...BASE_CONFIG,
+			paymentMethods: ['crypto', 'card'],
+			coins: [{ coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false }]
+		};
+		const cryptoWithoutCoins: FormConfig = {
+			...BASE_CONFIG,
+			paymentMethods: ['crypto', 'card']
+		};
+		const stockFirst: FormConfig = {
+			...BASE_CONFIG,
+			paymentMethods: ['stock', 'card']
+		};
+
+		expect(parseOpeningAmountMinor('50.25', cryptoFirst)).toBeUndefined();
+		expect(parseOpeningAmountMinor('50.25', stockFirst)).toBeUndefined();
+		expect(parseOpeningAmountMinor('50.25', cryptoWithoutCoins)).toBe(5025);
 	});
 });

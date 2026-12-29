@@ -6,7 +6,7 @@
 import { boundsIn, mostOn, openingCurrency } from './currency';
 import { feeRuleIn } from './fee';
 import { minorUnitDigits } from './money';
-import type { FormConfig, Frequency } from './v1';
+import { FREQUENCIES, type FormConfig, type Frequency } from './v1';
 import { isWithinBounds, restingRail } from './value';
 
 const FREQUENCY_ALIASES: Readonly<Record<string, Frequency>> = {
@@ -57,10 +57,17 @@ export function parseOpeningAmountMinor(
 	const minor = Number(`${whole}${fraction.padEnd(digits, '0')}`);
 	if (!Number.isSafeInteger(minor) || minor <= 0) return undefined;
 	if (!isWithinBounds(minor, boundsIn(config, currency))) return undefined;
-	const rail = restingRail(config, frequency, inKind ?? { coin: false, stock: false }, currency);
+	const effectiveFrequency =
+		frequency ?? FREQUENCIES.find((offered) => config.frequencies.includes(offered));
+	const oneTime = config.frequencies.includes('one_time');
+	const effectiveInKind = inKind ?? {
+		coin: oneTime && config.paymentMethods.includes('crypto') && (config.coins?.length ?? 0) > 0,
+		stock: oneTime && config.paymentMethods.includes('stock')
+	};
+	const rail = restingRail(config, effectiveFrequency, effectiveInKind, currency);
 	if (rail === 'crypto' || rail === 'stock') return undefined;
 	if (rail !== undefined) {
-		if (minor > mostOn(currency, rail, frequency)) return undefined;
+		if (minor > mostOn(currency, rail, effectiveFrequency)) return undefined;
 		const rawStep = feeRuleIn(config.currencies, currency.code, rail)?.roundUpMinor;
 		const step = rawStep !== undefined && rawStep > 1 ? rawStep : 1;
 		if (minor % step !== 0) return undefined;

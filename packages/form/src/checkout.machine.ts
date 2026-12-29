@@ -240,8 +240,9 @@ function settledDraft(config: FormConfig): AmountDraft {
  * than seeding a chip the card does not draw — before falling back to `monthly` (where offered) or
  * `settledDraft`'s cadence. `amount` is parsed strictly in the opening currency and held to bounds
  * and the opening money rail's constraints; anything invalid or unoffered is dropped so the flow
- * opens on its default. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on `OPENED_TRIBUTE` with nothing typed. where the rail the step
- * rests on at that cadence (`restingRail` in ./value.ts) is a coin or stock, it opens as the
+ * opens on its default. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
+ * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
+ * (`restingRail` in ./value.ts) is a coin or stock, it opens as the
  * drawer's pick of it would leave the step (`onUnpicked`), since either is counted in a box of its
  * own, but for the pick, which is the donor's to make (`cadenceIsOpen` in ./value.ts). each is a
  * starting point the donor changes with the same events as ever, and nothing past this step can

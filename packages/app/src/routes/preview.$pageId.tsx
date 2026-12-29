@@ -43,10 +43,11 @@ import type { Route } from './+types/preview.$pageId';
 // has ended ($lib/server/pages/view.ts).
 //
 // **nothing in it acts.** the renderer's preview mode lets no press through outside the messages
-// from donors and Show all under the ways to help, and draws the donation box inert, so no gift can
-// start here ($lib/donate/page-view.tsx). a page the read rule refuses draws the box alone, inert
-// here too. Show more messages is a read, and asks the donation page's own
-// (./donate_.messages.ts).
+// from donors and Show all under the ways to help, and draws a live donation box inert so no gift
+// can start here ($lib/donate/page-view.tsx). an ended campaign preview leaves its ended notice
+// outside `inert` so screen readers read it while `usePreviewStill` removes its tab stops and
+// cancels its clicks. a page the read rule refuses draws the box alone, inert here too. Show more
+// messages is a read, and asks the donation page's own (./donate_.messages.ts).
 //
 // nobody may frame it (../document-policy.ts), and no cache keeps it: it is read under a session.
 
@@ -57,7 +58,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// off the context rather than returned: a loader's value is serialized into the document.
 	const { env } = context.get(platform);
 	const page = await readPage(db, params.pageId);
-	if (page === null) throw data(null, { status: 404 });
+	if (page === null) throw data(null, { status: 404, headers: { 'cache-control': 'no-store' } });
 	const now = Date.now();
 	if (page.type === 'campaign' && hasEnded(page, now)) {
 		return data(
@@ -99,8 +100,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	);
 }
 
-export function headers({ loaderHeaders }: Route.HeadersArgs) {
-	return loaderHeaders;
+export function headers(): Headers {
+	return new Headers({ 'cache-control': 'no-store' });
 }
 
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };

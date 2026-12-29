@@ -521,7 +521,8 @@ describe('an ended campaign at its address', () => {
 		expect(answered.status).toBe(200);
 		if (answered.data.kind !== 'ended') throw new Error(`drew ${answered.data.kind}`);
 		expect('prefill' in answered.data).toBe(false);
-		expect(answered.data.view !== null && 'prefill' in answered.data.view).toBe(false);
+		if (answered.data.view === null) throw new Error('expected ended campaign view');
+		expect('prefill' in answered.data.view).toBe(false);
 		const html = markup(answered.data);
 		expect(html).not.toContain('<bg-donate-form');
 		expect(html).not.toContain('data-gift-form-reserve');

@@ -136,8 +136,8 @@ async function load(pageId: string, search = ''): Promise<LoaderData> {
 	return (await answered.json()) as LoaderData;
 }
 
-/** the loader's own headers for one signed-in document request, forwarded through `headers()`. */
-async function loadHeaders(pageId: string): Promise<Headers> {
+/** one signed-in document request through `middleware` and `loader`. */
+async function loadDocument(pageId: string) {
 	const handler = createStaticHandler([
 		{
 			id: 'preview',
@@ -146,14 +146,21 @@ async function loadHeaders(pageId: string): Promise<Headers> {
 			loader: preview.loader
 		} as never
 	]);
-	const drawn = await queryDocument(
+	return queryDocument(
 		handler,
 		new Request(`${ORIGIN}/preview/${pageId}`, { headers: { cookie: session } }),
 		requestContext({ env: DEPLOYED, deferred: createDeferredWork(), client })
 	);
+}
+
+const routeHeaders: (args: Route.HeadersArgs) => HeadersInit = preview.headers;
+
+/** the loader's own headers for one signed-in document request, forwarded through `headers()`. */
+async function loadHeaders(pageId: string): Promise<Headers> {
+	const drawn = await loadDocument(pageId);
 	const loaderHeaders = drawn.loaderHeaders.preview ?? new Headers();
 	return new Headers(
-		preview.headers({
+		routeHeaders({
 			loaderHeaders,
 			parentHeaders: new Headers(),
 			actionHeaders: new Headers(),
@@ -187,6 +194,22 @@ describe('the preview of a page', () => {
 		if (loaded.kind !== 'page') throw new Error(`the preview drew ${loaded.kind}`);
 		expect(loaded.view.prefill).toBeUndefined();
 		expect(loaded.view.reserve).toEqual(giftFormReserve(loaded.view.config));
+	});
+
+	it('sends cache-control: no-store on a 404 preview response and when loaderHeaders are empty', async () => {
+		const drawn = await loadDocument('0198c1d2-0000-7000-8000-000000000999');
+		expect(drawn.statusCode).toBe(404);
+		expect(drawn.loaderHeaders.preview?.get('cache-control')).toBe('no-store');
+		expect(
+			new Headers(
+				routeHeaders({
+					loaderHeaders: new Headers(),
+					parentHeaders: new Headers(),
+					actionHeaders: new Headers(),
+					errorHeaders: new Headers()
+				})
+			).get('cache-control')
+		).toBe('no-store');
 	});
 });
 
