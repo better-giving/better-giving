@@ -4,7 +4,7 @@
 	"version": "0.0.1",
 	"type": "module",
 	"engines": {
-		"node": ">=22"
+		"node": "^22.22.0 || ^24.11.0 || >=26.0.0"
 	},
 	"packageManager": "pnpm@10.19.0",
 	"scripts": {
@@ -33,7 +33,9 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.9",
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plus": "catalog:"
 	},
 	"pnpm": {
 		"onlyBuiltDependencies": [

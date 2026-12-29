@@ -1,6 +1,6 @@
 import { reactRouter } from '@react-router/dev/vite';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vite-plus';
 import { routeFiles } from './vite/route-files';
 import { versionDefine } from './version-define';
 

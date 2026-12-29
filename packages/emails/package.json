@@ -11,7 +11,7 @@
 	},
 	"scripts": {
 		"check": "tsc --noEmit",
-		"test": "vitest --run"
+		"test": "vp test --run"
 	},
 	"dependencies": {
 		"@better-giving/operator": "workspace:*",
@@ -26,6 +26,8 @@
 		"@types/react-dom": "catalog:",
 		"react-dom": "catalog:",
 		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	}
 }

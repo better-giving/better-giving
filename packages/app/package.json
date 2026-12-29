@@ -7,7 +7,7 @@
 		"dev": "node --env-file-if-exists=.env server/index.ts --dev",
 		"start": "node server/index.ts",
 		"build:embed": "pnpm --filter @better-giving/form build",
-		"build": "pnpm run build:embed && node scripts/stage-embed.js && vite build",
+		"build": "pnpm run build:embed && node scripts/stage-embed.js && vp build",
 		"doctor": "node scripts/doctor.js",
 		"db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
 		"db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
@@ -18,7 +18,7 @@
 		"setup-webhook:stripe": "node --env-file-if-exists=.env scripts/setup-webhook.ts stripe",
 		"prepare": "react-router typegen",
 		"check": "tsc -p scripts/tsconfig.json && react-router typegen && tsc --noEmit",
-		"test": "vitest --run"
+		"test": "vp test --run"
 	},
 	"devDependencies": {
 		"@react-router/dev": "catalog:",
@@ -32,6 +32,7 @@
 		"happy-dom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	},
 	"dependencies": {
