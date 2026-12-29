@@ -167,8 +167,7 @@ describe('starting a fundraiser, as posted', () => {
 
 describe('editing a fundraiser, as posted', () => {
 	it('takes no address and no email', () => {
-		const { email: _email, ...edit } = START;
-		expect(SUPPORTER_EDIT_INPUT.parse({ ...edit, slug: 'elsewhere' })).toEqual({
+		expect(SUPPORTER_EDIT_INPUT.parse({ ...START, slug: 'elsewhere' })).toEqual({
 			title: 'Run for the shelter',
 			goal_mode: 'fixed',
 			goal: '500',

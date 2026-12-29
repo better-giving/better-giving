@@ -712,6 +712,16 @@ describe('an ended campaign', () => {
 		expect(root.querySelectorAll('button')).toHaveLength(0);
 		expect(one(root, '.ds-page-actions a').getAttribute('href')).toBe(BASE.page.address);
 		expect(one(root, '.adm-ownended').textContent).toContain('$3,240 raised of $5,000 goal');
+		expect(one(root, '.adm-ownended').textContent).not.toContain('Goal reached');
+	});
+
+	it('marks a fixed goal reached when the final amount equals the target', () => {
+		const { root } = edit({}, { status: 'ended', endedOn: '2027-03-01', raisedMinor: 500_000 });
+		expect(one(root, '.adm-ownended').textContent).toContain('Goal reached');
+		const bar = one(root, '[role="progressbar"]');
+		expect(bar.getAttribute('aria-label')).toBe('Amount raised');
+		expect(bar.getAttribute('aria-valuenow')).toBe('100');
+		expect(bar.getAttribute('aria-valuetext')).toBe('100% of goal');
 	});
 
 	it('shows only the raised figure and gift count when an ended campaign had no goal', () => {

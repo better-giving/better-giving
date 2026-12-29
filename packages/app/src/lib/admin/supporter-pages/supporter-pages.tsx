@@ -82,7 +82,9 @@ type RowLanding =
 	| { readonly landed: 'ended'; readonly endedAt: string; readonly endedOn: string | null };
 
 /** the route's answer to a row's last press: which way it landed, or why it was refused. */
-export type RowOutcome = RowLanding | { readonly refused: string };
+export type RowOutcome =
+	| RowLanding
+	| { readonly kind: keyof typeof SUPPORTER_PAGES_FORMS; readonly refused: string };
 
 /** one row's press: whether it is out, and the answer to the last one; null before any. */
 export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome | null };
@@ -185,9 +187,9 @@ export function SupporterPages({
 		const state = pressOf(id);
 		return state.pending ? null : state.outcome;
 	};
-	const refusalOf = (id: string) => {
+	const refusalOf = (id: string, kind: keyof typeof SUPPORTER_PAGES_FORMS) => {
 		const answer = settled(id);
-		return answer !== null && 'refused' in answer ? answer.refused : null;
+		return answer !== null && 'refused' in answer && answer.kind === kind ? answer.refused : null;
 	};
 	// a reopened dialog must not show the previous attempt's error. the updated row decides
 	// when to close it, including when the row disappears from the filtered list.
@@ -288,7 +290,7 @@ export function SupporterPages({
 									endPressId={endPressIdOf(p.id)}
 									busy={pressOf(p.id).pending}
 									landed={landings[p.id]?.landed ?? null}
-									refusal={confirming?.id === p.id ? null : refusalOf(p.id)}
+									refusal={p.hidden ? refusalOf(p.id, 'show') : null}
 									onHidePress={() => setConfirming({ kind: 'hide', id: p.id, pressed: false })}
 									onEndPress={() => setConfirming({ kind: 'end', id: p.id, pressed: false })}
 									onShow={(body) => onShow(p.id, body)}
@@ -330,7 +332,7 @@ export function SupporterPages({
 				<HideConfirm
 					page={openHide}
 					busy={pressOf(openHide.id).pending}
-					refusal={confirming?.pressed ? refusalOf(openHide.id) : null}
+					refusal={confirming?.pressed ? refusalOf(openHide.id, 'hide') : null}
 					cancelRef={cancel}
 					rowPress={pressIdOf(openHide.id)}
 					onHide={(body) => {
@@ -344,7 +346,7 @@ export function SupporterPages({
 				<EndConfirm
 					page={openEnd}
 					busy={pressOf(openEnd.id).pending}
-					refusal={confirming?.pressed ? refusalOf(openEnd.id) : null}
+					refusal={confirming?.pressed ? refusalOf(openEnd.id, 'end') : null}
 					cancelRef={cancel}
 					endPress={endPressIdOf(openEnd.id)}
 					filterBar={filterBar}

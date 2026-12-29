@@ -381,7 +381,10 @@ describe('Hide', () => {
 
 		rerender({
 			presses: {
-				'page-maya': { pending: false, outcome: { refused: 'Couldn’t hide this page. Try again.' } }
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'hide', refused: 'Couldn’t hide this page. Try again.' }
+				}
 			}
 		});
 		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
@@ -452,7 +455,7 @@ describe('Show again', () => {
 			presses: {
 				'page-jo': {
 					pending: false,
-					outcome: { refused: 'Couldn’t show this page again. Try again.' }
+					outcome: { kind: 'show', refused: 'Couldn’t show this page again. Try again.' }
 				}
 			}
 		});
@@ -532,7 +535,10 @@ describe('End', () => {
 		act(() => dialogButton('End campaign')?.click());
 		rerender({
 			presses: {
-				'page-maya': { pending: false, outcome: { refused: 'Couldn’t end this campaign.' } }
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' }
+				}
 			}
 		});
 		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
@@ -719,25 +725,30 @@ describe('End', () => {
 		expect(dialog()).not.toBeNull();
 	});
 
-	it('clears a stale refusal when a refused EndConfirm is cancelled and reopened', () => {
-		const { host, rerender } = mount();
-		act(() => endPress(host, 'Maya Reyes')?.click());
-		act(() => dialogButton('End campaign')?.click());
-		rerender({
-			presses: {
-				'page-maya': { pending: false, outcome: { refused: 'Couldn’t end this campaign.' } }
-			}
-		});
-		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
-			'Couldn’t end this campaign.'
-		);
+	it.each([MAYA, JO])(
+		'keeps a refused End off the row and clears it on reopen for $supporterName',
+		({ id, supporterName }) => {
+			const { host, rerender } = mount();
+			act(() => endPress(host, supporterName)?.click());
+			act(() => dialogButton('End campaign')?.click());
+			rerender({
+				presses: {
+					[id]: { pending: false, outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' } }
+				}
+			});
+			expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
+				'Couldn’t end this campaign.'
+			);
 
-		act(() => dialogButton('Cancel')?.click());
-		expect(dialog()).toBeNull();
+			act(() => dialogButton('Cancel')?.click());
+			expect(dialog()).toBeNull();
+			expect(row(host, supporterName)?.textContent).not.toContain('Couldn’t end this campaign.');
+			expect(press(host, supporterName)?.getAttribute('aria-describedby')).toBeNull();
 
-		act(() => endPress(host, 'Maya Reyes')?.click());
-		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe('');
-	});
+			act(() => endPress(host, supporterName)?.click());
+			expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe('');
+		}
+	);
 });
 
 describe('nothing listed', () => {

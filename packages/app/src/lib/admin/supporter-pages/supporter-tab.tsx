@@ -53,14 +53,16 @@ function rowOutcome(answer: AdminActionData): RowOutcome | null {
 	) {
 		return { landed, endedAt: answer.endedAt, endedOn: answer.endedOn };
 	}
-	const result = resultFor(HIDE, answer) ?? resultFor(SHOW, answer) ?? resultFor(END, answer);
+	const hide = resultFor(HIDE, answer);
+	const show = resultFor(SHOW, answer);
+	const result = hide ?? show ?? resultFor(END, answer);
 	const refused =
 		result?.error?.['']?.at(-1) ??
 		Object.values(result?.error ?? {})
 			.flat()
 			.filter((entry): entry is string => typeof entry === 'string')
 			.at(-1);
-	return refused === undefined ? null : { refused };
+	return refused === undefined ? null : { kind: hide ? 'hide' : show ? 'show' : 'end', refused };
 }
 
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });

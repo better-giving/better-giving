@@ -98,6 +98,8 @@ describe('NextCampaign', () => {
 			[...sending.root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
 		).toContain('Keep this tab open while we create your campaign.');
 		expect(press.getAttribute('aria-busy')).toBe('true');
+		boxLabelled(sending.root, 'Campaign name').value = 'Winter coat drive';
+		boxLabelled(sending.root, 'Story').value = 'Warm coats for neighbors this winter.';
 		await submit(one<HTMLFormElement>(sending.root, `form#${NEXT_START_FORM.id}`));
 		expect(sending.posted).toHaveLength(0);
 	});

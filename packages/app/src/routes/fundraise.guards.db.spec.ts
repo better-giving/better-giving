@@ -45,6 +45,7 @@ import {
 	visitFundraiser
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
+import * as adminLayout from './_app';
 import * as admin from './_app.admin.campaigns._index';
 import * as frame from './_supporter';
 import * as edit from './_supporter.fundraise.pages.$id._index';
@@ -106,6 +107,24 @@ function ownPages(cookie: string) {
 }
 
 describe('a supporter’s session at /admin', () => {
+	const adminEndpoint = mountRoutes([
+		{ path: undefined, module: adminLayout },
+		{ path: 'admin/campaigns', module: admin }
+	]);
+	const endWith = async (cookie: string, pageId: string, env: Env, message = '') => {
+		const deferred = createDeferredWork();
+		const res = await adminEndpoint(
+			new Request(`${ORIGIN}/admin/campaigns`, {
+				method: 'POST',
+				headers: { cookie, origin: ORIGIN },
+				body: formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message })
+			}),
+			{ env, deferred }
+		);
+		await deferred.settled();
+		return res;
+	};
+
 	it('opens neither Supporter campaigns nor its preview, and a press with it hides nothing', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const cookie = browser.header();
@@ -127,13 +146,13 @@ describe('a supporter’s session at /admin', () => {
 			formBody({ [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
 		);
 		expect(pressed.status).toBe(303);
-		const ended = await adminScreen.post(
-			'/admin/campaigns',
-			cookie,
-			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: 'No' })
-		);
+		mailed.length = 0;
+		const ended = await endWith(cookie, pageId, supporterEnv(), 'No');
 		expect(ended.status).toBe(303);
-		expect((await visitFundraiser(slug)).status).toBe(200);
+		const publicPage = await visitFundraiser(slug);
+		expect(publicPage.status).toBe(200);
+		expect(publicPage.data).toMatchObject({ kind: 'live' });
+		expect(mailed).toEqual([]);
 	});
 
 	it('refuses staff ending a pending campaign and mails nobody', async () => {
@@ -142,11 +161,7 @@ describe('a supporter’s session at /admin', () => {
 		const [pending] = await db.select({ id: supporterPage.id }).from(supporterPage);
 		if (!pending) throw new Error('the start wrote no page');
 		const member = await signInAsMember(db);
-		const refused = await adminScreen.post(
-			'/admin/campaigns',
-			member,
-			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pending.id, message: 'Closing' })
-		);
+		const refused = await endWith(member, pending.id, supporterEnv(), 'Closing');
 		expect(refused.status).toBe(400);
 		expect(await refused.json()).toMatchObject({
 			form: {
@@ -154,19 +169,18 @@ describe('a supporter’s session at /admin', () => {
 				result: { error: { '': ['Only a live campaign can be ended.'] } }
 			}
 		});
+		expect(
+			await db.select({ id: supporterPage.id, status: supporterPage.status }).from(supporterPage)
+		).toEqual([{ id: pending.id, status: 'pending' }]);
 		expect(mailed).toEqual([]);
 	});
 
 	it('returns pageId on 400 validation error and 404 for unknown page_id when ending', async () => {
-		const { pageId } = await liveFundraiser(db, mailed);
+		const { pageId, slug } = await liveFundraiser(db, mailed);
 		mailed.length = 0;
 		const member = await signInAsMember(db);
 
-		const tooLong = await adminScreen.post(
-			'/admin/campaigns',
-			member,
-			formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: 'x'.repeat(501) })
-		);
+		const tooLong = await endWith(member, pageId, supporterEnv(), 'x'.repeat(501));
 		expect(tooLong.status).toBe(400);
 		expect(await tooLong.json()).toMatchObject({
 			pageId,
@@ -176,15 +190,10 @@ describe('a supporter’s session at /admin', () => {
 			}
 		});
 
-		const missing = await adminScreen.post(
-			'/admin/campaigns',
-			member,
-			formBody({
-				[WHICH_FORM]: 'supporter-page-end',
-				page_id: '019fb600-0000-7000-8000-00000000dead',
-				message: ''
-			})
-		);
+		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'live' });
+		expect(mailed).toEqual([]);
+
+		const missing = await endWith(member, '019fb600-0000-7000-8000-00000000dead', supporterEnv());
 		expect(missing.status).toBe(404);
 		expect(await missing.json()).toMatchObject({
 			pageId: '019fb600-0000-7000-8000-00000000dead',
@@ -194,24 +203,6 @@ describe('a supporter’s session at /admin', () => {
 	});
 
 	it('falls back to APP_NAME, omits pageUrl and logs when BETTER_AUTH_URL is unset, and logs mail refusals', async () => {
-		const adminEndpoint = mountRoutes([
-			{ path: undefined, module: await import('./_app') },
-			{ path: 'admin/campaigns', module: admin }
-		]);
-		const endWith = async (cookie: string, pageId: string, env: Env) => {
-			const deferred = createDeferredWork();
-			const res = await adminEndpoint(
-				new Request(`${ORIGIN}/admin/campaigns`, {
-					method: 'POST',
-					headers: { cookie, origin: ORIGIN },
-					body: formBody({ [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: '' })
-				}),
-				{ env, deferred }
-			);
-			await deferred.settled();
-			return res;
-		};
-
 		const first = await liveFundraiser(db, mailed);
 		mailed.length = 0;
 		const member = await signInAsMember(db);
@@ -1636,6 +1627,7 @@ describe('Create campaign, opened by a supporter already signed in', () => {
 describe('Create campaign, opened by a visitor', () => {
 	it('writes nothing, and points the spam check at a challenge address', async () => {
 		expect(await db.$count(pageRow)).toBe(0);
+		expect(await db.$count(supporterPage)).toBe(0);
 		const drawn = await call(start.loader, request('/fundraise'));
 		expect(drawn.data).toMatchObject({
 			challenge: {
@@ -1643,6 +1635,7 @@ describe('Create campaign, opened by a visitor', () => {
 			}
 		});
 		expect(await db.$count(pageRow)).toBe(0);
+		expect(await db.$count(supporterPage)).toBe(0);
 	});
 });
 
