@@ -8,9 +8,9 @@ const SVG = 'http://www.w3.org/2000/svg';
  * lucide's icons (https://lucide.dev, ISC), by their key here and lucide's name beside it where the two
  * differ: `chevron` (`chevron-down`), `search`, `tick` (`check`), `close` (`x`), `copy`,
  * `alert` (`circle-alert`), `info`, `help` (`circle-help`), `done` (`circle-check`), `trending-up`,
- * `mail`, `link`, `share` (`share-2`), `play`, `card` (`credit-card`), `bank` (`landmark`), `qcd`
- * (`file-check`) and `pencil`, each drawn in `currentColor` at its source's own stroke. a circle or a
- * rect is written as the path it describes.
+ * `plus`, `minus`, `mail`, `link`, `share` (`share-2`), `play`, `card` (`credit-card`), `bank`
+ * (`landmark`), `qcd` (`file-check`) and `pencil`, each drawn in `currentColor` at its source's own
+ * stroke. a circle or a rect is written as the path it describes.
  *
  * exported as data as well as through `glyph` below: the deployment's donor page draws its blocks
  * in react, on the server, where there is no document to build a node in, and it takes its marks
@@ -40,6 +40,9 @@ export const GLYPHS = {
 	done: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', 'm9 12 2 2 4-4'],
 	// a stock's row in the unit list (../unit-panel.ts), which has no logo of its own.
 	'trending-up': ['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17'],
+	// the notify press, shut and open (`tributeNotifyOpen` in ./views.ts).
+	plus: ['M5 12h14', 'M12 5v14'],
+	minus: ['M5 12h14'],
 	// the next four are the donor page's (the share button and its dialog, and the video's press); the
 	// card draws none of them.
 	mail: [

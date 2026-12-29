@@ -73,6 +73,7 @@ function props(type: PageType, page: Page, over: Partial<PageViewProps> = {}): P
 				legalName: 'Northside Neighbors',
 				ein: '84-2913377',
 				addressLines: ['40 Elm Street', 'Easton, PA 18042', 'United States'],
+				website: null,
 				email: 'hello@northsideneighbors.org',
 				socialLinks: [{ platform: 'instagram', href: 'https://instagram.com/northside' }]
 			}

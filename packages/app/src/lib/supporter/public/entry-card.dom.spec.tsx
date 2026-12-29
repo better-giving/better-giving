@@ -50,6 +50,7 @@ function props(over: Partial<PageViewProps> = {}): PageViewProps {
 				legalName: 'Harbor Light',
 				ein: '84-1234567',
 				addressLines: [],
+				website: null,
 				email: null,
 				socialLinks: []
 			}
@@ -152,7 +153,7 @@ describe('a supporter’s fundraiser page', () => {
 				money={{ locale: 'en-US', currency: 'USD' }}
 				now={WIRING.now}
 				sharing={{ message: '', url: 'https://give.example.org/f/keep-the-pantry-trucks' }}
-				contact={{ addressLines: [], email: null, socialLinks: [] }}
+				contact={{ addressLines: [], website: null, email: null, socialLinks: [] }}
 				fundraiserEntry
 				donationBox={<div data-testid="box" />}
 				donorMessages={WIRING}

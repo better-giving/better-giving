@@ -4,7 +4,7 @@ import {
 	ORG_PROFILE_FIELDS,
 	parseOrgDetails,
 	parseOrgProfile,
-	parseOrgSocialLinks,
+	parseOrgLinks,
 	type OptionalOrgField,
 	type OrgProfileFieldErrors,
 	type OrgProfileFormValues,
@@ -408,14 +408,20 @@ describe('one block of Settings', () => {
 		return body;
 	};
 
-	it('reads the social boxes in one order, leaving out the blank ones', () => {
+	it('reads the website and the social boxes, these in one order, leaving out the blank ones', () => {
 		expect(
-			parseOrgSocialLinks(
-				boxes({ discord: 'discord.gg/hope', x: ' ', facebook: 'facebook.com/hope' })
+			parseOrgLinks(
+				boxes({
+					website: 'hope.example',
+					discord: 'discord.gg/hope',
+					x: ' ',
+					facebook: 'facebook.com/hope'
+				})
 			)
 		).toEqual({
 			ok: true,
 			value: {
+				website: 'https://hope.example',
 				socialLinks: [
 					{ platform: 'facebook', href: 'https://facebook.com/hope' },
 					{ platform: 'discord', href: 'https://discord.gg/hope' }
@@ -426,12 +432,18 @@ describe('one block of Settings', () => {
 
 	it('refuses every wrong address under its own box', () => {
 		expect(
-			parseOrgSocialLinks(
-				boxes({ facebook: 'https://x.com/hope', x: 'x.com/hope', tiktok: 'https://example.org' })
+			parseOrgLinks(
+				boxes({
+					website: 'hope',
+					facebook: 'https://x.com/hope',
+					x: 'x.com/hope',
+					tiktok: 'https://example.org'
+				})
 			)
 		).toEqual({
 			ok: false,
 			errors: {
+				website: 'Enter a web address, like example.org.',
 				facebook: 'https://x.com/hope is not an address on Facebook.',
 				tiktok: 'https://example.org is not an address on TikTok.'
 			}

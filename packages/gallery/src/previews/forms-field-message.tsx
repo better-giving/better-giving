@@ -36,11 +36,11 @@ export default function FormsFieldMessagePreview() {
 			</FieldMessage>
 			<FieldMessage>
 				Nothing was registered and nothing was stored. Turn the address back on, or attach a domain,
-				at{' '}
+				under Compute (Workers) at{' '}
 				<a href="https://dash.cloudflare.com" target="_blank" rel="noreferrer">
 					dash.cloudflare.com
-				</a>{' '}
-				&rarr; Compute (Workers), then press again.
+				</a>
+				, then press again.
 			</FieldMessage>
 			<FieldMessage>
 				Nothing was saved — the profile is stored whole or not at all, so no part of this press

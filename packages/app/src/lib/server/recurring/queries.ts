@@ -4,8 +4,8 @@ import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
 import { donation, recurringPlan, type RecurringPlan } from '../db/schema';
 
-// what a commitment's own screen and a donor's gift page read, the write that stops one, and the
-// dashboard's count.
+// what a commitment's own screen, a donor's gift page and their receipt read, the write that stops
+// one, and the dashboard's count.
 //
 // the same boundary ../donations/queries.ts and ../forms/queries.ts draw: the `recurringPlan` table
 // object leaves this module in the named places below, so a screen takes rows and never a query builder,

@@ -97,6 +97,7 @@ function orgProfile(overrides: Partial<OrgProfile> = {}): OrgProfile {
 		logoImageId: null,
 		bannerImageId: null,
 		receiptMessage: null,
+		website: null,
 		createdAt: new Date(0),
 		updatedAt: new Date(0),
 		...overrides

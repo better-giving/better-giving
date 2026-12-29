@@ -27,6 +27,7 @@ const INFO: SiteFooterInfo = {
 	legalName: 'Greenfield Food Bank',
 	ein: '84-2917453',
 	addressLines: ['410 Alder Street, Suite 2', 'Portland, OR 97214'],
+	website: 'https://www.greenfieldfoodbank.org/portland',
 	email: 'hello@greenfieldfoodbank.org',
 	socialLinks: [
 		{ platform: 'instagram', href: 'https://instagram.com/greenfieldfoodbank' },
@@ -68,34 +69,62 @@ it('draws no legal block where the organisation states no legal details', () => 
 });
 
 describe('the ways to reach the organisation', () => {
-	it('links the email, then each social link by its platform’s name, in a new tab', () => {
+	it('links the website by its host, the email, then each social link by its platform’s name', () => {
 		const links = [...(footer()?.querySelectorAll('nav[aria-label="Footer"] a') ?? [])];
 		expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+			['greenfieldfoodbank.org', 'https://www.greenfieldfoodbank.org/portland'],
 			['hello@greenfieldfoodbank.org', 'mailto:hello@greenfieldfoodbank.org'],
 			['Instagram', 'https://instagram.com/greenfieldfoodbank'],
 			['Facebook', 'https://facebook.com/greenfieldfoodbank']
 		]);
-		const social = links.slice(1);
-		expect(social.map((a) => a.getAttribute('target'))).toEqual(['_blank', '_blank']);
-		expect(social.map((a) => a.getAttribute('rel'))).toEqual([
-			'noopener noreferrer',
-			'noopener noreferrer'
-		]);
-		expect(social[0]?.getAttribute('aria-label')).toBe('Instagram, opens in a new tab');
+	});
+
+	it('opens the website and each social link in a new tab, and says so', () => {
+		const away = [...(footer()?.querySelectorAll('a[href^="https:"]') ?? [])];
+		expect(
+			away.map((a) => [
+				a.getAttribute('aria-label'),
+				a.getAttribute('target'),
+				a.getAttribute('rel')
+			])
+		).toEqual(
+			['greenfieldfoodbank.org', 'Instagram', 'Facebook'].map((name) => [
+				`${name}, opens in a new tab`,
+				'_blank',
+				'noopener noreferrer'
+			])
+		);
 	});
 
 	it('draws a link only where the organisation has one', () => {
-		const root = footer({ email: null, socialLinks: [{ platform: 'x', href: 'https://x.com/g' }] });
-		expect([...(root?.querySelectorAll('a') ?? [])].map((a) => a.textContent)).toEqual(['X']);
+		const names = (over: Partial<SiteFooterInfo>) =>
+			[...(footer(over)?.querySelectorAll('a') ?? [])].map((a) => a.textContent);
+		expect(
+			names({
+				website: null,
+				email: null,
+				socialLinks: [{ platform: 'x', href: 'https://x.com/g' }]
+			})
+		).toEqual(['X']);
+		expect(names({ email: null, socialLinks: [] })).toEqual(['greenfieldfoodbank.org']);
 	});
 
 	it('draws no list where there are none', () => {
-		expect(footer({ email: null, socialLinks: [] })?.querySelector('nav')).toBeNull();
+		expect(
+			footer({ website: null, email: null, socialLinks: [] })?.querySelector('nav')
+		).toBeNull();
 	});
 });
 
 describe('the console link', () => {
-	const NOTHING = { legalName: null, ein: null, addressLines: [], email: null, socialLinks: [] };
+	const NOTHING = {
+		legalName: null,
+		ein: null,
+		addressLines: [],
+		website: null,
+		email: null,
+		socialLinks: []
+	};
 	const asStaff = (over: Partial<SiteFooterInfo> = {}) =>
 		mount(
 			<StaffMarkerContext value={true}>
@@ -149,13 +178,14 @@ describe('every social platform', () => {
 		expect([...SOCIAL_PLATFORMS].sort()).toEqual(Object.keys(NAMES).sort());
 	});
 
-	it.each(SOCIAL_PLATFORMS)('draws %s by its name, in a new tab, labelled so', (platform) => {
+	it.each(SOCIAL_PLATFORMS)('draws %s by its name', (platform) => {
 		const href = `https://example.org/${platform}`;
-		const link = footer({ email: null, socialLinks: [{ platform, href }] })?.querySelector('a');
+		const link = footer({
+			website: null,
+			email: null,
+			socialLinks: [{ platform, href }]
+		})?.querySelector('a');
 		expect(link?.textContent).toBe(NAMES[platform]);
 		expect(link?.getAttribute('href')).toBe(href);
-		expect(link?.getAttribute('target')).toBe('_blank');
-		expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
-		expect(link?.getAttribute('aria-label')).toBe(`${NAMES[platform]}, opens in a new tab`);
 	});
 });
