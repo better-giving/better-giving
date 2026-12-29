@@ -2,7 +2,7 @@ import { receipt } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
-import type { OrgProfile } from '../db/schema';
+import type { OrgProfile, RecurringInterval } from '../db/schema';
 import { listFields, profileForReceipt, type ReceiptField } from '../org/receipt-fields';
 import type { RenderedEmail } from './provider';
 
@@ -23,32 +23,23 @@ import type { RenderedEmail } from './provider';
 export type CryptoReceived = receipt.CryptoReceived;
 export type PledgeReceived = receipt.PledgeReceived;
 
-/** the gift, as the `donation` row holds it. */
-export interface ReceiptContribution extends receipt.ReceiptContribution {
-	/**
-	 * `donation.fee_minor` — the processing fee the donor chose to add on top, quoted to them
-	 * before they pressed and included in `totalMinor`. zero on a gift where nobody covered one.
-	 *
-	 * nothing on the receipt prints it or anything derived from it. the document states the total
-	 * the donor paid, which is the figure their bank shows and the figure the books hold; how that
-	 * total was made up is this deployment's bookkeeping. it is on this model for the consistency
-	 * check below, which refuses a gift whose two amount columns contradict each other — which is
-	 * why it is here and not on the package's own model.
-	 *
-	 * it is the quoted fee and never the processor's settled one (`Settlement.feeMinor` in
-	 * ../payments/provider.ts). that number is what the processor that moved the money actually
-	 * took, off a settlement record the donor never saw and never agreed to. the two are separate columns for that
-	 * reason — ../donations/entries.ts says the same thing from the ledger's side.
-	 */
-	readonly coveredFeeMinor: number;
-}
+/**
+ * the gift, as the `donation` row holds it. its `coveredFeeMinor` is the fee quoted to the donor
+ * and never the processor's settled one (`Settlement.feeMinor` in ../payments/provider.ts), which
+ * the donor never saw and never agreed to: ../donations/entries.ts says the same thing from the
+ * ledger's side.
+ */
+export type ReceiptContribution = receipt.ReceiptContribution;
 
 export interface ReceiptInput {
 	/**
 	 * the row from `org_profile`, or `null` when nobody has filled the settings form in.
-	 * `null` is an expected input, not a caller error — see the refusal below.
+	 * `null` is an expected input, not a caller error — see the refusal below. its message to donors
+	 * is printed with it, where it holds one.
 	 */
 	readonly org: OrgProfile | null;
+	/** `donation.id`, printed as the receipt's transaction ID. */
+	readonly donationId: string;
 	/**
 	 * who to address it to: `contact.display_name`, one string a donor typed or a form derived,
 	 * untrimmed, which the database proves only is not blank. `null` prints a neutral greeting
@@ -87,15 +78,16 @@ export interface ReceiptInput {
 	readonly crypto: CryptoReceived | null;
 	/**
 	 * the stock or IRA (QCD) pledge a received gift was; absent on every other rail. a stock
-	 * receipt prints the shares and no dollar figure, `contribution.totalMinor` included.
+	 * receipt prints the shares over `contribution.totalMinor`, the value staff entered for them.
 	 */
 	readonly pledge?: PledgeReceived;
 	/**
-	 * the address of the donor's own page for this gift. given, the receipt closes on the employer
-	 * match note that links to it, except a stock receipt, which drops it; absent, it prints no
-	 * note.
+	 * the address of the donor's own page for this gift. given, the receipt carries the employer
+	 * match sentence that links to it; absent, it carries none.
 	 */
 	readonly giftPageUrl?: string;
+	/** how often the gift repeats, for the sentence on cancelling it; absent on a one-time gift. */
+	readonly repeats?: RecurringInterval;
 }
 
 /**
@@ -143,9 +135,10 @@ export type ReceiptResult =
 			readonly detail: string;
 	  }
 	/**
-	 * a covered fee larger than the payment it was added to. a separate reason from the two above
-	 * because it is a separate column and a separate correction: nothing about goods or services is
-	 * wrong on that gift, and an operator sent to the fair market value would find it right.
+	 * a covered fee as large as the payment it was added to, or larger. a separate reason from the
+	 * two above because it is a separate column and a separate correction: nothing about goods or
+	 * services is wrong on that gift, and an operator sent to the fair market value would find it
+	 * right.
 	 */
 	| {
 			readonly ok: false;
@@ -218,7 +211,7 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 
 	/**
 	 * more value received than money paid is not a contribution, and nothing else here refuses
-	 * it: the receipt prints a payment and a larger "value of what you received" beside it, with
+	 * it: the receipt prints a payment and a larger estimated fair market value under it, with
 	 * the disclosure explaining that the deductible part is the excess of one over the other —
 	 * an excess that is negative.
 	 */
@@ -233,35 +226,31 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 	}
 
 	/**
-	 * the same shape of nonsense as the check above, from the other column: a fee larger than the
-	 * payment it was added to is a gift whose record contradicts itself — the money taken cannot be
-	 * less than the part of it that was fee.
+	 * the same shape of nonsense as the check above, from the other column: a fee that is the whole
+	 * payment or more leaves no donation, and the receipt would print one of zero or less over it.
 	 *
 	 * nothing upstream prevents it. `donation_fee_minor_check` asserts only `>= 0`, and the schema
 	 * carries no cross-column amount check on purpose — see `donation` in ../db/schema.ts, where
 	 * the reason is that a two-column check blocks `DROP COLUMN` on both of them.
-	 *
-	 * neither figure reaches the document any more, so this refuses over what the row says rather
-	 * than over what would print: the receipt is what a correction gets checked against later, and a
-	 * corrupt row nobody was told about is a row nobody fixes. the caller's refusal path is the
-	 * telling — ../donations/receipt.ts leaves the gift unreceipted and alerts.
 	 */
-	if (input.contribution.coveredFeeMinor > input.contribution.totalMinor) {
+	const { coveredFeeMinor, totalMinor } = input.contribution;
+	if (coveredFeeMinor > 0 && coveredFeeMinor >= totalMinor) {
 		return {
 			ok: false,
 			reason: 'covered_fee_inconsistent',
 			detail:
 				'No receipt was rendered: the processing fee recorded against this gift ' +
-				'(`donation.fee_minor`) is larger than the payment itself (`donation.total_minor`), so ' +
+				'(`donation.fee_minor`) is as large as the payment (`donation.total_minor`) or larger, so ' +
 				'the record contradicts itself and no receipt printed from it could be true. Correct ' +
 				'the donation record.'
 		};
 	}
 
 	/**
-	 * the eight fields a receipt prints and nothing else off the row. `profile.org` is a whole
-	 * `OrgProfile` with its receipt fields proven, and the deductibility wording and the timestamps
-	 * come with it — none of which belongs on a document a donor files.
+	 * the eight fields that name the organisation on a receipt. the message to donors, passed below,
+	 * is the only other thing it prints off the row: `profile.org` is a whole `OrgProfile` with its
+	 * receipt fields proven, and the deductibility wording and the timestamps come with it — none
+	 * of which belongs on a document a donor files.
 	 */
 	const org: receipt.ReceiptOrg = {
 		legalName: profile.org.legalName,
@@ -279,6 +268,8 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 		message: await renderEmail(
 			receipt.template({
 				org,
+				transactionId: input.donationId,
+				message: profile.org.receiptMessage,
 				donorName: input.donorName,
 				contribution: input.contribution,
 				goodsOrServices: goods,
@@ -294,7 +285,8 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 				program: input.program,
 				crypto: input.crypto,
 				...(input.pledge === undefined ? {} : { pledge: input.pledge }),
-				...(input.giftPageUrl === undefined ? {} : { giftPageUrl: input.giftPageUrl })
+				...(input.giftPageUrl === undefined ? {} : { giftPageUrl: input.giftPageUrl }),
+				...(input.repeats === undefined ? {} : { repeats: input.repeats })
 			})
 		)
 	};

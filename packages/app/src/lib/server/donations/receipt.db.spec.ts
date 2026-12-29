@@ -162,12 +162,22 @@ describe('sendReceipt()', () => {
 		await sendReceipt(deps(mail.port), target());
 
 		const [given, plain] = mail.sent;
-		expect(given?.text).toContain('you received two gala tickets');
-		expect(given?.text).toContain('fair market value of what you received at USD 40.00');
-		expect(plain?.text).not.toContain('you received');
+		expect(given?.text).toContain('You received in exchange: two gala tickets');
+		expect(given?.text).toContain('Estimated fair market value: 40.00 USD');
+		expect(plain?.text).toContain('No goods or services were provided');
 	});
 
-	it('closes on the match note linking the gift page, where the gift has a match row', async () => {
+	it('carries the charity’s saved message and the gift’s own ID', async () => {
+		await run(stmt("update org_profile set receipt_message = 'Come in March.'"));
+		const mail = mailer();
+
+		await sendReceipt(deps(mail.port), target());
+
+		expect(mail.sent[0]?.text).toContain('\n\nCome in March.\n\n');
+		expect(mail.sent[0]?.text).toContain(`Transaction ID: ${DONATION_ID}`);
+	});
+
+	it('carries the match note linking the gift page, where the gift has a match row', async () => {
 		const [match] = await db.insert(giftMatch).values({ donationId: DONATION_ID }).returning();
 		const mail = mailer();
 

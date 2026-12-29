@@ -710,6 +710,26 @@ describe('campaign edits', () => {
 		expect(row?.published).toBe(false);
 	});
 
+	it.each([
+		['a fixed one', { amount: '5000', currency: 'USD' }, { amount: '5000.00', currency: 'USD' }],
+		['none', null, null]
+	])('puts %s in place of a smart goal', async (_, goal, stated) => {
+		const key = await connect();
+		const id = await made(key);
+		const [row] = await h.db.select().from(page).where(eq(page.id, id));
+		const content = JSON.stringify({ ...JSON.parse(row?.content ?? ''), goalSmart: true });
+		await h.db.update(page).set({ content }).where(eq(page.id, id));
+
+		const response = await call('settings', `/campaigns/${id}/settings`, {
+			method: 'PATCH',
+			key,
+			body: { goal }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ goal: stated });
+	});
+
 	it('asks for a time zone before it sets a first end date', async () => {
 		const key = await connect();
 		const id = await made(key);

@@ -321,15 +321,15 @@ describe('Mark received', () => {
 		]);
 	});
 
-	it('sends the donor their receipt once, naming the shares and the day, and no value', async () => {
+	it('sends the donor their receipt once, naming the shares, the day and the value staff recorded', async () => {
 		await markReceived(STOCK_RECEIVED);
 
 		expect(sent.map((m) => m.to)).toEqual(['maya.okafor@example.org']);
 		expect(sent[0]?.subject).toBe('Your donation receipt from Cedar Fork Community Pantry Inc.');
-		expect(sent[0]?.text).toContain('Shares received      50 shares of AAPL');
-		expect(sent[0]?.text).toMatch(/Date received {8}November \d+, 2026/);
+		expect(sent[0]?.text).toContain('Amount: 50 shares of AAPL');
+		expect(sent[0]?.text).toMatch(/Date received: November \d+, 2026/);
 		expect(sent[0]?.text).toContain('In memory of Ruth Hale');
-		expect(sent[0]?.text).not.toMatch(/USD|\$|9,512/);
+		expect(sent[0]?.text).toContain('approx. 9,512.40 USD');
 	});
 
 	it('tells the person the donor asked us to tell, once, and keeps who that was on the gift', async () => {
@@ -482,7 +482,7 @@ describe('Mark received', () => {
 		expect(await count('donation')).toBe(1);
 		expect(sent.map((m) => m.to)).toEqual(['j.whitfield@example.com']);
 		// the gift as the first press recorded it, not the figure the retry typed.
-		expect(sent[0]?.text).toContain('Amount      USD 4,800.00');
+		expect(sent[0]?.text).toContain('Amount: 4,800.00 USD');
 		expect(sent[0]?.text).toContain('November 17, 2026');
 	});
 
@@ -503,7 +503,7 @@ describe('Mark received', () => {
 		expect((await markReceived(STOCK_RECEIVED)).status).toBe(409);
 
 		expect(sent.map((m) => m.to)).toEqual(['maya.okafor@example.org']);
-		expect(sent[0]?.text).toContain('Shares received      50 shares of AAPL');
+		expect(sent[0]?.text).toContain('Amount: 50 shares of AAPL');
 	});
 
 	it('answers a press again before a slow transport sends the receipt it still owes, and sends it once', async () => {
@@ -579,7 +579,7 @@ describe('Mark received', () => {
 		]);
 		expect(sent.map((m) => m.to)).toEqual(['j.whitfield@example.com']);
 		expect(sent[0]?.subject).toBe('Your donation receipt from Cedar Fork Community Pantry Inc.');
-		expect(sent[0]?.text).toContain('Amount      USD 4,800.00');
+		expect(sent[0]?.text).toContain('Amount: 4,800.00 USD');
 		expect(sent[0]?.text).toContain('November 17, 2026');
 		expect(sent[0]?.text).toContain('No goods or services were provided in return for this gift.');
 	});

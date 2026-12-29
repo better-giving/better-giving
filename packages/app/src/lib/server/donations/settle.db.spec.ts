@@ -462,7 +462,11 @@ describe('settleDelivery() — a card that succeeded', () => {
 
 		await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
-		expect(mail.sent.map((m) => m.to)).toContain('ada@example.org');
+		// the fee on it is the part the donor added, never what the processor took.
+		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
+		expect(receipt?.text).toContain(
+			'Donation: 96.70 USD\nCovered processing fee: 3.30 USD\nTotal: 100.00 USD'
+		);
 		const [row] = await db.select().from(donation).where(eq(donation.id, gift.donationId));
 		expect(row?.receiptSentAt).not.toBeNull();
 	});
@@ -562,8 +566,8 @@ describe('settleDelivery() — the fund the gift lands in', () => {
 		await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toContain('you received two gala tickets');
-		expect(receipt?.text).toContain('fair market value of what you received at USD 40.00');
+		expect(receipt?.text).toContain('You received in exchange: two gala tickets');
+		expect(receipt?.text).toContain('Estimated fair market value: 40.00 USD');
 		expect(receipt?.text).not.toContain('No goods or services');
 	});
 
@@ -2019,7 +2023,7 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 		expect(charge?.lines.map((l) => l.amountMinor).sort((a, b) => a - b)).toEqual([-8_000, 8_000]);
 	});
 
-	it('receipts the coin by the name the donor picked it by, with its network, the amount received and its value', async () => {
+	it('receipts the coin by the name the donor picked it by, with its network, the amount received rounded and its value', async () => {
 		const usdt = { coin: 'usdttrc20', network: 'Tron' };
 		await pendingCrypto({
 			deposit: { ...usdt, validUntil: new Date('2026-08-08T09:00:00.000Z') }
@@ -2047,10 +2051,7 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 		);
 
 		const receipt = mail.sent.find((m) => m.to === 'ada@example.org');
-		expect(receipt?.text).toMatch(
-			/Coin +Tether USD\nNetwork +Tron\nAmount received +19\.36121163\n/
-		);
-		expect(receipt?.text).toContain('80.00');
+		expect(receipt?.text).toContain('Amount: 19.361 Tether USD on Tron\napprox. 80.00 USD\n');
 	});
 
 	it('names a coin the served list does not hold by its code', async () => {

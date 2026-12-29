@@ -76,7 +76,7 @@ export async function readCampaignEditSeeds(
 		},
 		goal: {
 			boxes: {
-				goal_mode: content.goalMinor === undefined ? 'none' : 'fixed',
+				goal_mode: content.goalSmart ? 'smart' : content.goalMinor === undefined ? 'none' : 'fixed',
 				goal_amount:
 					content.goalMinor === undefined ? '' : groupedEntry(content.goalMinor, read.currency)
 			},

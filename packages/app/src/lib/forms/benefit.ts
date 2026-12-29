@@ -16,7 +16,7 @@ export const MAX_BENEFIT_DESCRIPTION = 200;
 
 /** what the donor gets back, once both halves are known good. */
 export type Benefit = {
-	/** as the receipt prints it after "you received": "two gala tickets". */
+	/** as the receipt prints it after `You received in exchange:`, such as "two gala tickets". */
 	readonly description: string;
 	/** its fair market value in minor units, above zero. */
 	readonly valueMinor: number;

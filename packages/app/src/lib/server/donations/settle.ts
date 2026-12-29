@@ -1027,7 +1027,7 @@ function restatement(db: Db, target: Target, settlement: Settlement): BatchItem<
 }
 
 /**
- * the coin, network and amount a settled crypto payment received, as its receipt prints them, or null.
+ * the coin, network and exact amount a settled crypto payment received, for its receipt, or null.
  *
  * the coin is named off the list the donor picked it from (`SettleDeps.payableCoins`). a coin that
  * list does not hold — enabled since it was cached, or a deposit in a coin nobody picked — is named

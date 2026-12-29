@@ -82,6 +82,16 @@ export function formatMoney(minorUnits: number, currency: CurrencyUnit): string 
 }
 
 /**
+ * `formatMoney` with the unit after the number, `100.00 USD`, as a receipt writes every figure,
+ * so money reads like an amount of a coin or a count of shares, whose unit also comes last.
+ */
+export function formatFigure(minorUnits: number, currency: CurrencyUnit): string {
+	const money = formatMoney(minorUnits, currency);
+	const space = money.lastIndexOf(' ');
+	return `${money.slice(space + 1)} ${money.slice(0, space)}`;
+}
+
+/**
  * the business date of a gift, spelled out — `January 5, 2026`, never `01/05/2026`, which
  * reads as the 1st of May to most of the world. the month-first order is `LOCALE`'s, and the
  * specs assert it.

@@ -13,8 +13,9 @@ import {
 	TEXT_SMALL
 } from '../tokens';
 
-// the labelled block a mail states a record in — the receipt's gift, the match pack's filing
-// details, the crypto notice's payment — so two mails about one gift set their figures the same way.
+// the labelled block a mail states a record in — the match pack's filing details, the refund's
+// figures, the crypto notice's payment — so two mails about one gift set their figures the same
+// way. the receipt is a sheet of its own and has no block (../templates/receipt.tsx).
 
 /** one line of the block: a label, and a value already spelled. */
 export interface RecordRow {
@@ -22,11 +23,7 @@ export interface RecordRow {
 	readonly value: string;
 }
 
-/**
- * the ground the block sits on, carrying no border at all. ../templates/receipt.tsx keeps the
- * heavy treatment — a border, and a heading over it — for its statutory disclosure alone, and a
- * second block matching that rule would be two blocks competing for the same eye.
- */
+/** the ground the block sits on, carrying no border at all. */
 const PANEL_STYLE: CSSProperties = {
 	margin: box(0, 0, SPACE_6),
 	padding: SPACE_6,
@@ -34,7 +31,6 @@ const PANEL_STYLE: CSSProperties = {
 	borderRadius: RADIUS_PLANE
 };
 
-const LEAD_STYLE: CSSProperties = { margin: box(0, 0, SPACE_6) };
 const TABLE_STYLE: CSSProperties = { margin: 0, borderCollapse: 'collapse' };
 /* a label is smaller than body text and in the muted ink, so it does not read as part of the value
    beside it. it keeps to one line, so `Gift amount` never breaks in two, and both cells sit on the
@@ -119,17 +115,9 @@ function valueCell(below: number): CSSProperties {
  * separate them collapses into one line, where it reads as a single wrong number.
  * `role="presentation"` because it is a layout, not data with headers.
  */
-export function LabelledPanel({
-	lead,
-	rows
-}: {
-	/** a line over the rows, inside the panel, or `null` for none. */
-	readonly lead: string | null;
-	readonly rows: readonly PanelRow[];
-}) {
+export function LabelledPanel({ rows }: { readonly rows: readonly PanelRow[] }) {
 	return (
 		<div style={PANEL_STYLE}>
-			{lead === null ? null : <p style={LEAD_STYLE}>{lead}</p>}
 			<table role="presentation" cellPadding="0" cellSpacing="0" border={0} style={TABLE_STYLE}>
 				<tbody>
 					{rows.map((row, index) => {
@@ -158,18 +146,15 @@ export function LabelledPanel({
  * row wherever the order is edited.
  */
 export function RecordPanel({
-	lead,
 	rows,
 	emphasised
 }: {
-	readonly lead: string | null;
 	readonly rows: readonly RecordRow[];
 	/** the labels whose values are set in bold. */
 	readonly emphasised: readonly string[];
 }) {
 	return (
 		<LabelledPanel
-			lead={lead}
 			rows={rows.map(({ label, value }) => ({
 				label,
 				value: (
