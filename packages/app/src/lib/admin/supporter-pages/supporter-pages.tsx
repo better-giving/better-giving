@@ -770,13 +770,17 @@ function EndConfirm({
 				}}
 			>
 				<p className="adm-prose">
-					{page.title} stops taking gifts and can’t be reopened. We’ll email {page.supporterName}.
+					<strong>{page.title}</strong>
 				</p>
+				<p className="adm-prose">
+					This campaign won’t accept any more gifts and can’t be reopened.
+				</p>
+				<p className="adm-prose">We’ll email {page.supporterName}.</p>
 				<Field
 					as="textarea"
 					id={messageId}
 					name="message"
-					label={`Message to ${page.supporterName}`}
+					label="Message"
 					optional
 					value={message}
 					error={error}

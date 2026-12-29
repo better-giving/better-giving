@@ -680,7 +680,7 @@ describe('a supporter campaign with a planned end date', () => {
 			kind: 'ended',
 			fundraiser: { endedOn: '2026-12-30' }
 		});
-		expect(mailed[0]?.text).toContain('ended your campaign on December 30, 2026.');
+		expect(mailed[0]?.text).toContain('On December 30, 2026, Riverbank Trust ended your campaign.');
 		vi.setSystemTime(new Date('2026-12-31T06:00:00.000Z'));
 		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
 		expect(mailed).toHaveLength(1);

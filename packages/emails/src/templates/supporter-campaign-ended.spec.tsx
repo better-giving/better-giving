@@ -29,7 +29,7 @@ describe('supporterCampaignEnded.template', () => {
 		const message = await rendered();
 		expect(message.subject).toBe('Your campaign has ended: Run for the shelter');
 		for (const arm of [message.text, message.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign on November 11, 2026.`);
+			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 			expect(arm).not.toContain('sent you this message');
 			expect(arm).toContain('Your campaign takes no more gifts and can’t be reopened.');
 			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors for ${ORG}.`);
@@ -48,10 +48,10 @@ describe('supporterCampaignEnded.template', () => {
 			message: 'Thank you!\r\nVisit https://example.org/help or mail help@example.org.'
 		});
 		expect(message.text).toContain(
-			`${ORG} ended your campaign on November 11, 2026 and sent you this message:\n\nThank you!\nVisit https://example.org/help or mail help@example.org.`
+			`On November 11, 2026, ${ORG} ended your campaign and sent you this message:\n\nThank you!\nVisit https://example.org/help or mail help@example.org.`
 		);
 		expect(message.html).toContain(
-			`${ORG} ended your campaign on November 11, 2026 and sent you this message:`
+			`On November 11, 2026, ${ORG} ended your campaign and sent you this message:`
 		);
 		expect(message.html).toContain('Thank you!<br/>Visit https:\u2060//example\u2060.org/help');
 		expect(message.html).toContain('mail help@\u2060example\u2060.org.');
@@ -63,19 +63,19 @@ describe('supporterCampaignEnded.template', () => {
 		const at = new Date('2026-11-12T03:00:00.000Z');
 		const ny = await rendered({ endedAt: at, timeZone: 'America/New_York' });
 		for (const arm of [ny.text, ny.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign on November 11, 2026.`);
+			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 		}
 
 		const utcDefault = await rendered({ endedAt: at, timeZone: null });
 		for (const arm of [utcDefault.text, utcDefault.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign on November 12, 2026.`);
+			expect(arm).toContain(`On November 12, 2026, ${ORG} ended your campaign.`);
 		}
 	});
 
 	it('treats blank or whitespace-only message as absent', async () => {
 		const message = await rendered({ message: '   \r\n  ' });
 		for (const arm of [message.text, message.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign on November 11, 2026.`);
+			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 			expect(arm).not.toContain('sent you this message');
 		}
 	});

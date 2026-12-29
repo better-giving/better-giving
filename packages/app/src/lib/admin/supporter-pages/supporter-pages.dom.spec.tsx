@@ -505,10 +505,12 @@ describe('End', () => {
 
 		expect(dialog()?.getAttribute('role')).toBe('alertdialog');
 		expect(dialog()?.querySelector('h2')?.textContent).toBe('End this campaign?');
+		expect(dialog()?.textContent).toContain('Keep the pantry trucks running this winter');
 		expect(dialog()?.textContent).toContain(
-			'Keep the pantry trucks running this winter stops taking gifts and can’t be reopened. We’ll email Maya Reyes.'
+			'This campaign won’t accept any more gifts and can’t be reopened.'
 		);
-		expect(dialog()?.querySelector('label')?.textContent).toContain('Message to Maya Reyes');
+		expect(dialog()?.textContent).toContain('We’ll email Maya Reyes.');
+		expect(dialog()?.querySelector('label')?.textContent).toContain('Message');
 		expect(document.activeElement).toBe(dialogButton('Cancel'));
 
 		act(() => dialogButton('Cancel')?.click());

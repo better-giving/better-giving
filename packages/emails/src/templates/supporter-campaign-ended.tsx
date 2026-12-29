@@ -34,8 +34,8 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 	const endedOn = formatDate(data.endedAt, data.timeZone ?? 'UTC');
 	const opening =
 		message === null
-			? `${data.orgName} ended your campaign on ${endedOn}.`
-			: `${data.orgName} ended your campaign on ${endedOn} and sent you this message:`;
+			? `On ${endedOn}, ${data.orgName} ended your campaign.`
+			: `On ${endedOn}, ${data.orgName} ended your campaign and sent you this message:`;
 	const closed = 'Your campaign takes no more gifts and can’t be reopened.';
 	const summary = summaryLine(data);
 	const linkNote = 'Anyone with the link can still see it.';
