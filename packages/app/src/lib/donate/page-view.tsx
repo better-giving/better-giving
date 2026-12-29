@@ -4,6 +4,7 @@ import { imageSrc } from '../page/image-src';
 import type { PageType } from '../page/keys';
 import { type ProfileShape, profileShape } from '../page/profile-shape';
 import { type CampaignShape, campaignShape } from '../page/shape';
+import { shownVideos } from '../page/videos';
 import { isEmptyDocument } from '../rich-text/document';
 import { FundraiserEntryCard } from '../supporter/public/entry-card';
 import * as copy from './copy';
@@ -42,11 +43,11 @@ import { isWordmark, MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 //   cover, the title, the lede and the goal stand in one plane, then the box, then the story. wide,
 //   the box stands in a column of its own beside the words, under the cover.
 // - letter: the cover, the title, then a rail of the goal, the box and the tiers, then the
-//   lede, the story, the photos and the questions. wide, the rail is a column beside the reading
-//   column.
-// - feature: the cover, the title, the lede, the goal, then the box, then the story, the tiers as
-//   cards, a strip of photos, the questions folded, and About us. wide, the cover runs the page's
-//   width with the title, lede and goal over it and the box over its right side.
+//   lede, the story, the videos, the photos and the questions. wide, the rail is a column beside
+//   the reading column.
+// - feature: the cover, the title, the lede, the goal, then the box, then the story, the videos, the
+//   tiers as cards, a strip of photos, the questions folded, and About us. wide, the cover runs the
+//   page's width with the title, lede and goal over it and the box over its right side.
 // - the Donation page: the title, then the box; About us. wide, the box stands beside the title.
 // - the Donation page at `/`, and its preview, handed its profile head (`DonateProfile` in
 //   ./profile.ts): in place of its own layout, the letter or the feature, picked from the profile's
@@ -250,6 +251,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 				<Story doc={story} />
 			</div>
 		);
+	const videos = <Videos videos={shownVideos(page.videos)} campaign />;
 	const tiersSection = (shapeOf: 'list' | 'cards') =>
 		tiers.length === 0 ? null : (
 			<section className="page-section" {...area('tiers')}>
@@ -293,6 +295,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 					</div>
 					{lede}
 					{storySection}
+					{videos}
 					{photosSection('column')}
 					{faqSection(false)}
 				</div>
@@ -314,6 +317,7 @@ function CampaignLayout(props: PageViewProps & { readonly shape: CampaignShape }
 							{box}
 						</div>
 						{storySection}
+						{videos}
 						{tiersSection('cards')}
 						{photosSection('strip')}
 						{faqSection(true)}

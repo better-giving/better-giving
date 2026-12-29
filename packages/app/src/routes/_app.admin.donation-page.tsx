@@ -7,7 +7,7 @@ import {
 	DonationPageGivingCard,
 	DonationPageSettingsCard
 } from '$lib/admin/page-edit/donation-page-cards';
-import { DonationPageVideosCard } from '$lib/admin/page-edit/videos-card';
+import { VideosCard } from '$lib/admin/page-edit/videos-card';
 import { ResetCard, UnreadablePage } from '$lib/admin/page-edit/page-presses';
 import { PageLinks } from '$lib/admin/page-edit/home-page-links';
 import { screenTitle } from '$lib/admin/screen-title';
@@ -30,20 +30,20 @@ import { database, platform } from '../context';
 import type { Route } from './+types/_app.admin.donation-page';
 
 // the home page's edit page, reached from the rail's Home page row
-// ($lib/admin/destinations.ts): a plain form of section cards — Title, About us, Videos,
-// Gift amounts, Donation box — under the presses that open and copy the live page, and Reset to
-// default at the foot while there is something to reset. the page is always at the deployment's own
-// address (`/`) and always published, so it has no name, no link and no switch. its View page link
-// opens the live page in a new tab, the one press on this surface that does: the shell carries no
-// way to it (@better-giving/operator's Shell.jsx).
+// ($lib/admin/destinations.ts): a plain form of section cards — Title, About us, Videos, Gift
+// amounts — and Where a gift goes, with no card round it, under the presses that open and copy the
+// live page, and Reset to default at the foot while there is something to reset. the page is always
+// at the deployment's own address (`/`) and always published, so it has no name, no link and no
+// switch. its View page link opens the live page in a new tab, the one press on this surface that
+// does: the shell carries no way to it (@better-giving/operator's Shell.jsx).
 //
 // **the loader makes the page on first need** (`ensureDonationPage` in
 // $lib/server/pages/donation-page.ts), so on a fresh deployment the Home page row opens this page
 // rather than a 404, as `/` answers before anyone has opened it.
 //
 // **every Save writes the page**, a card at a time ($lib/server/pages/section-saves.ts, and the
-// Videos card's presses in $lib/server/pages/videos.ts), and donors see it at once. until Donation
-// box is saved, the program follows the active programs ($lib/server/pages/donation-page.ts).
+// Videos card's presses in $lib/server/pages/videos.ts), and donors see it at once. until Where a
+// gift goes is saved, the program follows the active programs ($lib/server/pages/donation-page.ts).
 //
 // **a page the read rule refuses** ($lib/server/pages/document.ts) opens on a notice in the cards'
 // place, with Reset to default, which repairs it ($lib/server/pages/reset.ts).
@@ -106,7 +106,14 @@ export async function action({ context, request }: Route.ActionArgs) {
 		case VIDEO_FORMS.add:
 		case VIDEO_FORMS.move:
 		case VIDEO_FORMS.remove:
-			return answerVideoPress(db, context.get(platform).env, pressed, body, NO_DONATION_PAGE);
+			return answerVideoPress(
+				db,
+				context.get(platform).env,
+				target,
+				pressed,
+				body,
+				NO_DONATION_PAGE
+			);
 		default:
 			return saveDonationPageSection(db, target, pressed, body, NO_DONATION_PAGE);
 	}
@@ -133,7 +140,7 @@ export default function DonationPageEditPage({ loaderData }: Route.ComponentProp
 				<>
 					<DonationPageGeneralCard seed={loaderData.seeds.general} version={version} />
 					<DonationPageAboutCard seed={loaderData.seeds.about} version={version} />
-					<DonationPageVideosCard seed={loaderData.seeds.videos} />
+					<VideosCard seed={loaderData.seeds.videos} />
 					<DonationPageGivingCard seed={loaderData.seeds.giving} version={version} />
 					<DonationPageSettingsCard seed={loaderData.seeds.settings} version={version} />
 				</>

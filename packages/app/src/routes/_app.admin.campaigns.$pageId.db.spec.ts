@@ -1,11 +1,14 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import { NEW_FORM } from '$lib/forms/new-form';
 import type { Page } from '$lib/page/catalog';
 import { defaultCampaign } from '$lib/page/defaults';
+import { imageSrc } from '$lib/page/image-src';
 import { createDb, type Db } from '$lib/server/db/client';
 import { form as formTable, page } from '$lib/server/db/schema';
+import { jpegHeader, pngHeader } from '$lib/server/images/headers.testing';
+import { putLogo } from '$lib/server/org/logo.testing';
 import { createCampaign, readServedCampaign } from '$lib/server/pages/campaign';
 import { insertPage } from '$lib/server/pages/page-row.testing';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
@@ -44,7 +47,8 @@ beforeEach(async () => {
 	await client.batch([
 		stmt('delete from page'),
 		stmt('delete from form'),
-		stmt('delete from program')
+		stmt('delete from program'),
+		stmt('update org_profile set logo_image_id = null')
 	]);
 });
 
@@ -250,27 +254,6 @@ describe('a section’s Save', () => {
 		});
 	});
 
-	it('loads the saved benefit with the monthly choice hidden but preserved', async () => {
-		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
-		await post(pageId, 'campaign-settings', {
-			program_mode: 'none',
-			program_id: '',
-			giving_choice: 'site',
-			open_on_monthly: 'on'
-		});
-		const saved = await post(pageId, 'campaign-benefit', {
-			benefit_description: 'A scarf',
-			benefit_value_minor: '1'
-		});
-		expect(saved.status).toBe(200);
-		expect(await (await open(pageId)).json()).toMatchObject({
-			seeds: {
-				benefit: { boxes: { benefit_description: 'A scarf', benefit_value_minor: '1' } },
-				settings: { hasBenefit: true, boxes: { open_on_monthly: true } }
-			}
-		});
-	});
-
 	it('refuses a save drawn before another save landed, writing nothing', async () => {
 		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
 		const drawn = await version(pageId);
@@ -466,6 +449,124 @@ describe('End campaign and Delete campaign', () => {
 			expect(await stored(pageId)).toEqual(before);
 		}
 	);
+});
+
+describe('the QR code', () => {
+	const qrOf = async (pageId: string) =>
+		((await (await open(pageId)).json()) as { qr: unknown }).qr;
+
+	it.each(['live', 'ended'] as const)(
+		'is for the campaign’s own address, its file named for it, while it is %s',
+		async (state) => {
+			const pageId = await campaign('Winter Coat Drive 2026!', 'coats', state);
+
+			expect(await qrOf(pageId)).toEqual({
+				address: `${ORIGIN}/coats`,
+				fileId: 'winter-coat-drive-2026',
+				logo: null
+			});
+		}
+	);
+
+	it('carries the organization’s logo', async () => {
+		const id = await putLogo(
+			db,
+			{ contentType: 'image/png', width: 100, height: 100 },
+			pngHeader(100, 100)
+		);
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+
+		expect(await qrOf(pageId)).toMatchObject({ logo: imageSrc(id) });
+	});
+
+	it.each(['never_published', 'unpublished'] as const)(
+		'is not offered while the campaign is %s, whose address answers nobody',
+		async (state) => {
+			expect(
+				await qrOf(await campaign('Winter coat drive', 'winter-coat-drive', state))
+			).toBeNull();
+		}
+	);
+
+	it('names the file for the address where the name has no Latin letter', async () => {
+		const pageId = await campaign('冬のコート', 'fuyu', 'live');
+
+		expect(await qrOf(pageId)).toMatchObject({ fileId: 'fuyu' });
+	});
+
+	it('is for the pinned address over the one the page was opened on, as the page’s link is', async () => {
+		bindings = { ...bindings, BETTER_AUTH_URL: 'https://donate.example.org' };
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+
+		expect(await (await open(pageId)).json()).toMatchObject({
+			host: 'donate.example.org/',
+			origin: 'https://donate.example.org',
+			qr: { address: 'https://donate.example.org/winter-coat-drive' }
+		});
+	});
+});
+
+describe('the Videos card', () => {
+	const RENT = 'dQw4w9WgXcQ';
+	const FOOD = '9bZkp7q19f0';
+
+	// the card's refusals and races are ./_app.admin.donation-page.videos.db.spec.ts's. no case here
+	// reaches YouTube.
+	beforeEach(() => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: string | URL | Request) =>
+				new URL(String(input)).pathname === '/oembed'
+					? Response.json({ title: 'A video' })
+					: new Response(new Uint8Array(jpegHeader(1280, 720)))
+			)
+		);
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	const add = (pageId: string, videoId: string) =>
+		post(pageId, 'page-video-add', { video_link: `https://youtu.be/${videoId}` });
+
+	/** the videos donors are served with the campaign at `slug`. */
+	const served = async (slug: string) => {
+		const row = await readServedCampaign(db, slug, Date.now());
+		const { videos = [] } = JSON.parse(row?.content ?? '{}') as Pick<Page, 'videos'>;
+		return videos;
+	};
+
+	it('adds, moves and removes the campaign’s own videos, on its page at once', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		const homePage = await insertPage(db, 'donation_page');
+		const before = await stored(homePage);
+
+		expect((await add(pageId, RENT)).status).toBe(200);
+		expect((await add(pageId, FOOD)).status).toBe(200);
+		expect(await served('winter-coat-drive')).toMatchObject([{ videoId: RENT }, { videoId: FOOD }]);
+
+		await post(pageId, 'page-video-move', { video_id: FOOD, direction: 'up' });
+		expect(await served('winter-coat-drive')).toMatchObject([{ videoId: FOOD }, { videoId: RENT }]);
+		expect(await (await open(pageId)).json()).toMatchObject({
+			seeds: { videos: { videos: [{ videoId: FOOD }, { videoId: RENT }], count: 2, cap: 6 } }
+		});
+
+		await post(pageId, 'page-video-remove', { video_id: FOOD });
+		expect(await served('winter-coat-drive')).toMatchObject([{ videoId: RENT }]);
+		expect(await stored(homePage)).toEqual(before);
+	});
+
+	it('keeps them through the campaign’s end', async () => {
+		const pageId = await campaign('Winter coat drive', 'winter-coat-drive', 'live');
+		await add(pageId, RENT);
+
+		await post(pageId, 'page-end', { time_zone: 'UTC' });
+
+		expect(await (await open(pageId)).json()).toMatchObject({
+			status: { state: 'ended' },
+			seeds: { videos: { videos: [{ videoId: RENT }] } }
+		});
+	});
 });
 
 describe('content the page rule refuses', () => {

@@ -151,7 +151,7 @@ function youtube(
 	return calls;
 }
 
-const add = (link: string) => post('donation-page-video-add', { video_link: link });
+const add = (link: string) => post('page-video-add', { video_link: link });
 
 describe('Add video', () => {
 	it('adds the video to the page with its title and poster, and lists it on the card', async () => {
@@ -160,7 +160,7 @@ describe('Add video', () => {
 		const added = await add(`https://youtu.be/${RENT}`);
 
 		expect(added.status).toBe(200);
-		expect(await added.json()).toEqual({ saved: 'donation-page-video-add', videoId: RENT });
+		expect(await added.json()).toEqual({ saved: 'page-video-add', videoId: RENT });
 		const [video] = await storedVideos();
 		expect(video).toEqual({
 			videoId: RENT,
@@ -386,8 +386,8 @@ async function added(...ids: string[]) {
 
 const order = async () => (await storedVideos()).map((video) => video.videoId);
 const move = (videoId: string, direction: string) =>
-	post('donation-page-video-move', { video_id: videoId, direction });
-const remove = (videoId: string) => post('donation-page-video-remove', { video_id: videoId });
+	post('page-video-move', { video_id: videoId, direction });
+const remove = (videoId: string) => post('page-video-remove', { video_id: videoId });
 
 describe('Move up and Move down', () => {
 	it('moves a video one place, writing the page at once and saying where it stands', async () => {
@@ -397,7 +397,7 @@ describe('Move up and Move down', () => {
 
 		expect(moved.status).toBe(200);
 		expect(await moved.json()).toEqual({
-			saved: 'donation-page-video-move',
+			saved: 'page-video-move',
 			videoId: 'aaaaaaaaaa3',
 			position: 2,
 			count: 3
@@ -425,7 +425,7 @@ describe('Move up and Move down', () => {
 		const drawn = (await open()).version;
 		const press = () => {
 			const body = new FormData();
-			body.set(WHICH_FORM, 'donation-page-video-move');
+			body.set(WHICH_FORM, 'page-video-move');
 			body.set(RECORD_VERSION, String(drawn));
 			body.set('video_id', 'aaaaaaaaaa3');
 			body.set('direction', 'up');
@@ -463,7 +463,7 @@ describe('Remove', () => {
 		const removed = await remove(RENT);
 
 		expect(removed.status).toBe(200);
-		expect(await removed.json()).toEqual({ saved: 'donation-page-video-remove', videoId: RENT });
+		expect(await removed.json()).toEqual({ saved: 'page-video-remove', videoId: RENT });
 		expect(await order()).toEqual([FOOD]);
 		expect(await stored(db, rent?.posterImageId ?? '')).toEqual({ row: false, bytes: false });
 		expect(await stored(db, food?.posterImageId ?? '')).toEqual({ row: true, bytes: true });

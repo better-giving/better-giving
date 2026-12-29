@@ -106,9 +106,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * the route has no action and one settings row, so a re-read — a same-address navigation, a search
  * parameter, a submission, a `revalidate()` — reads nothing a donor asked for. what it can do is
  * charge the address another view (`meterDonorPage`) and redraw the page around the
- * `<bg-donate-form>` holding a gift in progress: an edited page's open-monthly or open-tribute
- * re-boots the element, and the rate limit's notice or a refusal drawn in the page's place takes it
- * off the document, which stops its flow (`disconnectedCallback` in packages/form/src/element.ts).
+ * `<bg-donate-form>` holding a gift in progress: the rate limit's notice or a refusal drawn in the
+ * page's place takes it off the document, which stops its flow (`disconnectedCallback` in
+ * packages/form/src/element.ts).
  *
  * the resume stamp is a search parameter and re-reads nothing either: the element scrubs it with
  * `history.replaceState` (packages/form/src/embed/resume.ts), out of react router's sight.

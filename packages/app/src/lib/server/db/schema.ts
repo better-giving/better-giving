@@ -3304,9 +3304,8 @@ const noCampaignSettings = (doc: SQLiteColumn) =>
  * says it, so a `form` row is page-owned exactly when a page names it.
  *
  * **one document, in the page format.** `content` is what the editor saves and what donors are
- * served: the page's words and photos, its share message, its monthly giving and
- * dedication defaults, the labels beside its suggested amounts, and a campaign's goal and end
- * date. ../pages/page-writer.ts handles every write.
+ * served: the page's words, photos and videos, its share message, the labels beside its suggested
+ * amounts, and a campaign's goal and end date. ../pages/page-writer.ts handles every write.
  *
  * **published is one fact**: `published` is whether donors may open the page, and nothing else.
  * `first_published_at` is when a campaign was first published, null where it never was, and stays

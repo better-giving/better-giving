@@ -1,7 +1,7 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Section } from '@better-giving/operator/components/shell/Layout';
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ColourPicker } from '../colour-picker';
 import buildingMark from './org-building.svg';
 import { qrPng, qrShape } from './qr-png';
@@ -14,6 +14,8 @@ export type QrCodeProps = {
 	readonly fileId: string;
 	/** the organization's logo, or null for the building mark. */
 	readonly logo: string | null;
+	/** drawn as an edit page's section card; otherwise the page places it (./assets.css). */
+	readonly boxed?: boolean | undefined;
 };
 
 /** a break point after each `/`, so a long address wraps between its parts. */
@@ -30,7 +32,7 @@ const wrapped = (address: string) =>
 	));
 
 /** the "QR code" card: one address's code, its color and logo, and its download. */
-export function QrCode({ name, address, fileId, logo }: QrCodeProps) {
+export function QrCode({ name, address, fileId, logo, boxed = false }: QrCodeProps) {
 	const id = useId();
 	const [color, setColor] = useState('#000000');
 	const [showLogo, setShowLogo] = useState(true);
@@ -55,11 +57,11 @@ export function QrCode({ name, address, fileId, logo }: QrCodeProps) {
 	};
 
 	return (
-		<Section card labelledBy={`${id}-title`}>
-			<h2 className="adm-cardtitle" id={`${id}-title`}>
+		<Frame boxed={boxed} labelledBy={`${id}-title`}>
+			<h2 className={boxed ? 'ds-card-header adm-cardtitle' : 'adm-cardtitle'} id={`${id}-title`}>
 				QR code
 			</h2>
-			<div className="adm-stack">
+			<div className={boxed ? 'ds-card-body adm-stack' : 'adm-stack'}>
 				<div className="adm-qr__code">
 					<div className="adm-qr__plate">
 						<svg viewBox={`0 0 ${shape.size} ${shape.size}`} aria-hidden="true">
@@ -114,6 +116,26 @@ export function QrCode({ name, address, fileId, logo }: QrCodeProps) {
 					</Button>
 				</div>
 			</div>
+		</Frame>
+	);
+}
+
+function Frame({
+	boxed,
+	labelledBy,
+	children
+}: {
+	readonly boxed: boolean;
+	readonly labelledBy: string;
+	readonly children: ReactNode;
+}) {
+	return boxed ? (
+		<section className="ds-card adm-edit-card" aria-labelledby={labelledBy}>
+			{children}
+		</section>
+	) : (
+		<Section card labelledBy={labelledBy}>
+			{children}
 		</Section>
 	);
 }

@@ -10,9 +10,9 @@ import {
 	type VideoCardSeed,
 	VIDEOS_MAX
 } from '$lib/page/videos';
-import { DonationPageVideosCard } from './videos-card';
+import { VideosCard } from './videos-card';
 
-// the Videos card on the Donation page's edit screen, mounted under a route stub whose action the
+// the Videos card on a page's edit screen, mounted under a route stub whose action the
 // spec answers: the list and its empty and full states, Add video through its refusals, its busy
 // press and its landing, and Move and Remove with the line they say and where they leave focus.
 // what the real action writes is ../../../routes/_app.admin.donation-page.videos.db.spec.ts's.
@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 function Screen() {
-	return createElement(DonationPageVideosCard, { seed: useLoaderData<VideoCardSeed>() });
+	return createElement(VideosCard, { seed: useLoaderData<VideoCardSeed>() });
 }
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -128,23 +128,11 @@ const alerts = (host: HTMLElement) =>
 		.filter((said) => said !== '');
 
 describe('the Videos card', () => {
-	it('stands Add video on the link box’s row, inside the form adm.css widens it in under the middle breakpoint', async () => {
-		const host = await mount();
-		const add = named(host, 'Add video');
-		// `.adm-videoadd .adm-actions > .adm-btn` in packages/operator/src/styles/adm.css: full width
-		// under the box below 44rem, beside it from there.
-		expect(add.closest('form')?.classList.contains('adm-videoadd')).toBe(true);
-		expect(add.classList.contains('adm-btn')).toBe(true);
-		const row = add.parentElement;
-		expect(row?.classList.contains('adm-actions')).toBe(true);
-		expect(row?.firstElementChild?.contains(linkBox(host))).toBe(true);
-		expect(row?.lastElementChild).toBe(add);
-	});
 	it('lists the videos in order, each with its poster, title, length where known and a link out', async () => {
 		const host = await mount();
 		expect(host.querySelector('h2')?.textContent).toBe('Videos');
 		const list = host.querySelector('ol');
-		expect(list?.getAttribute('aria-label')).toBe('Videos on your Home page');
+		expect(list?.getAttribute('aria-label')).toBe('Videos on your page');
 		const rows = [...(list?.querySelectorAll('li') ?? [])];
 		expect(
 			rows.map((row) => row.querySelector('.adm-video__title a')?.firstChild?.textContent)

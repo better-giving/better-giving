@@ -4,18 +4,14 @@
 //
 // each is a page `parsePage` accepts for its own type, held by ./defaults.spec.ts. both headings
 // are empty, which draws the campaign's name, and nothing over the donation box on the Donation page
-// (`SECTION_DATA.heading` in ./catalog.ts). a fresh campaign holds no story, photo, tier or question,
-// so ./shape.ts draws it as the card.
-//
-// a fresh object per call: the editor changes what it is handed.
+// (`SECTION_DATA.heading` in ./catalog.ts). a fresh campaign holds no story, photo, video, tier or
+// question, so ./shape.ts draws it as the card.
 import type { Page } from './catalog';
 
-const switchesOff = () => ({ openOnMonthly: false, dedicationOn: false });
-
 export function defaultDonationPage(): Page {
-	return { heading: '', switches: switchesOff() };
+	return { heading: '' };
 }
 
 export function defaultCampaign(): Page {
-	return { heading: '', switches: switchesOff() };
+	return { heading: '' };
 }

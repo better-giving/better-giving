@@ -1,4 +1,4 @@
-import { DonationBox, ShareMessage } from './page-fields';
+import { ProgramPair, ShareMessage } from './page-fields';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { getFormProps } from '@conform-to/react';
 import { useId, useState } from 'react';
@@ -23,7 +23,7 @@ import {
 	type PlacedPhoto
 } from '$lib/page/edit-forms';
 import { imageSrc } from '$lib/page/image-src';
-import { amountsChanged, programChanged, textsChanged, ticksChanged } from './changed';
+import { amountsChanged, programChanged, textsChanged } from './changed';
 import { postPhoto, type UploadAnswer } from './photo-upload';
 import {
 	editableCard,
@@ -34,10 +34,10 @@ import {
 } from './section-card';
 
 // the Donation page's section cards on its edit screen (../../../routes/_app.admin.donation-page.tsx),
-// all but Videos (./videos-card.tsx): title, About us, Gift amounts, Donation box. each posts its
-// own form ($lib/page/edit-forms.ts) and its Save writes the page, which donors see at once
-// ($lib/server/pages/section-saves.ts). the boxes are plain, so conform's own reading of them is compared with the
-// seed as the save stores each (./changed.ts).
+// all but Videos (./videos-card.tsx): title, About us, Gift amounts, and Where a gift goes, which
+// has no card round it. each posts its own form ($lib/page/edit-forms.ts) and its Save writes the
+// page, which donors see at once ($lib/server/pages/section-saves.ts). the boxes are plain, so
+// conform's own reading of them is compared with the seed as the save stores each (./changed.ts).
 
 const GENERAL = defineForm({
 	id: EDIT_FORMS.donationPageGeneral,
@@ -236,13 +236,21 @@ function DonationPageSettingsCardFields({ seed, version }: CardProps<DonationPag
 	const [form, fields] = useAdminForm(SETTINGS, useScreenAnswer(), {
 		defaultValue: { ...seed.boxes }
 	});
-	const held = form.value ?? {};
-	const changed =
-		programChanged(seed.boxes, held) ||
-		ticksChanged(seed.boxes, held, [EDIT_BOXES.openOnMonthly, EDIT_BOXES.dedicationOn]);
+	const changed = programChanged(seed.boxes, form.value ?? {});
 	return (
-		<SectionCard form={getFormProps(form)} title="Donation box" version={version} changed={changed}>
-			<DonationBox fields={fields} seed={seed} />
+		<SectionCard
+			form={getFormProps(form)}
+			title="Donation box"
+			bare
+			version={version}
+			changed={changed}
+		>
+			<ProgramPair
+				mode={fields.program_mode}
+				program={fields.program_id}
+				programs={seed.programs}
+				retired={seed.retired}
+			/>
 		</SectionCard>
 	);
 }

@@ -1,6 +1,5 @@
 import type { FormConfig } from '@better-giving/form/v1';
 import type { GiftFormReserve } from '../server/pages/reserve';
-import type { PageOpening } from '../server/pages/view';
 import { DonateForm } from './donate-form';
 import { PageView, type PageViewProps } from './page-view';
 
@@ -17,28 +16,17 @@ export type PageWithCardProps = Omit<PageViewProps, 'donationBox' | 'donorMessag
 	readonly config: FormConfig;
 	/** the height the page holds for the form until it mounts, reckoned by the loader. */
 	readonly reserve: GiftFormReserve;
-	/** where the form opens: only the flags the page's switches turn on. */
-	readonly opening?: PageOpening | undefined;
 };
 
 export function PageWithCard({
 	config,
 	reserve,
-	opening,
 	...page
 }: PageWithCardProps & Pick<PageViewProps, 'donorMessages'>) {
 	return (
 		<PageView
 			{...page}
-			donationBox={
-				<DonateForm
-					config={config}
-					reserve={reserve}
-					openMonthly={opening?.monthly === true}
-					openTribute={opening?.dedication === true}
-					preview={page.preview === true}
-				/>
-			}
+			donationBox={<DonateForm config={config} reserve={reserve} preview={page.preview === true} />}
 		/>
 	);
 }
