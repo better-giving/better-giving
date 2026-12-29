@@ -6818,7 +6818,7 @@
 	.adm-status-page {
 		display: grid;
 		justify-items: center;
-		gap: var(--admin-space-7);
+		gap: var(--admin-space-8);
 		text-align: center;
 	}
 

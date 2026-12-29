@@ -169,13 +169,9 @@ function PhotoForm({
 
 	const hold = (file: File | null) => {
 		if (postedRef.current !== null) {
-			if (file === null) {
-				postedRef.current.value = '';
-			} else if (typeof DataTransfer !== 'undefined') {
-				const transfer = new DataTransfer();
-				transfer.items.add(file);
-				postedRef.current.files = transfer.files;
-			}
+			const transfer = new DataTransfer();
+			if (file !== null) transfer.items.add(file);
+			postedRef.current.files = transfer.files;
 		}
 		setSelected(file === null ? null : { file, url: URL.createObjectURL(file) });
 	};
@@ -187,7 +183,6 @@ function PhotoForm({
 	};
 
 	const acceptFile = (file: File) => {
-		setDismissedAction(actionData ?? null);
 		if (!takesLogo(file)) {
 			refuse(LOGO_REFUSED['not-a-logo-type']);
 			return;
@@ -196,6 +191,7 @@ function PhotoForm({
 			refuse(TOO_LARGE);
 			return;
 		}
+		setDismissedAction(actionData ?? null);
 		setLocalError('');
 		hold(file);
 		setStatus(`Selected ${file.name}.`);
@@ -258,7 +254,7 @@ function PhotoForm({
 	return (
 		<Form method="post" encType="multipart/form-data" onSubmit={onSubmit}>
 			<input ref={postedRef} type="file" name="file" hidden tabIndex={-1} aria-hidden="true" />
-			<Stack tight>
+			<Stack>
 				<div className="ds-field">
 					{selected === null ? (
 						// biome-ignore lint/a11y/useSemanticElements: the registry dropzone is a `div` (file-dropzone-css.usage.md).

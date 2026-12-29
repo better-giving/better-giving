@@ -27,8 +27,8 @@ export function QuickbooksStatus({ mark, tone = 'muted', title, children }: Quic
 			<div className="adm-status-page">
 				<header className="adm-connect__head">
 					<div className="adm-connect__apps" aria-hidden="true">
-						<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square ds-avatar-logo">
-							<img className="ds-avatar-img adm-connect__inset" src={quickbooksMark} alt="" />
+						<span className="ds-avatar ds-avatar-lg-plus">
+							<img className="ds-avatar-img" src={quickbooksMark} alt="" />
 						</span>
 						<Mark name={mark} className={tone === 'done' ? 'adm-status-page__done' : undefined} />
 						<span className="ds-avatar ds-avatar-lg-plus ds-avatar-square ds-avatar-logo">

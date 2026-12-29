@@ -81,7 +81,7 @@ it('refuses an empty submit inline and posts once a photo is chosen, locking con
 
 	let release: (() => void) | undefined;
 	const posted = vi.fn(
-		() =>
+		(_body: FormData) =>
 			new Promise<null>((resolve) => {
 				release = () => resolve(null);
 			})
@@ -108,6 +108,9 @@ it('refuses an empty submit inline and posts once a photo is chosen, locking con
 		submitButton()?.click();
 	});
 	await vi.waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+	const uploaded = posted.mock.calls[0]?.[0]?.get('file');
+	expect(uploaded).toBeInstanceOf(File);
+	expect((uploaded as File).name).toBe('pantry.png');
 	expect(submitButton()?.getAttribute('aria-busy')).toBe('true');
 	expect(submitButton()?.getAttribute('aria-disabled')).toBe('true');
 	const replace = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
@@ -203,12 +206,15 @@ it('handles drag-and-drop selection, preview replacement, and refuses multiple, 
 	expect(root.querySelector('img[alt="garden.png"]')?.getAttribute('src')).toBe('blob:drop-2');
 });
 
-it('shows a server refusal banner while live and clears it once a new photo is picked', () => {
+it('shows a server refusal banner while live, keeps it on an invalid pick, and clears it once a valid photo is picked', () => {
 	vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:retry');
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
 	const root = screen(true, { placed: false, error: 'That file could not be read.' });
 	expect(root.textContent).toContain('Not added');
+	expect(root.textContent).toContain('That file could not be read.');
+
+	chooseFile(root, new File(['pdf'], 'flyer.pdf', { type: 'application/pdf' }));
 	expect(root.textContent).toContain('That file could not be read.');
 
 	chooseFile(root, new File(['retry'], 'retry.png', { type: 'image/png' }));
