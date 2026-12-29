@@ -17,8 +17,9 @@
  *     floor is what stops the compounding, and the token is what the size still follows above it.
  *     the fee's and the contribution's lines, the press, the pledge's detail labels and the benefits
  *     panel's fine print compound against nothing and take the floor for the clamp band alone. the
- *     registry's badge text (`.ds-badge`) and its floated field label (`.ds-float-label`) take the
- *     same floor over their own step off the root, for the same band.
+ *     registry's badge text (`.ds-badge`), its floated field label (`.ds-float-label`) and its
+ *     field counter (`.ds-field-counter`) take the same floor over their own step off the root,
+ *     for the same band.
  *   - `min-block-size: 5em` on the textarea. how many lines the box opens at, which is a shape of
  *     that box and not a measure anything else on the card shares.
  *   - `overflow-clip-margin: 6px` on `.disclosure-inner`. the room a focus ring painted outside a
@@ -113,14 +114,15 @@
 
 /*
  * the registry's controls draw off the card's clamped root through its `--ds-rem` (./tokens.css), so
- * nothing here restates their spacing step or type sizes. the extra-small step on `.ds-badge` and
- * `.ds-float-label` is the one figure taken back: `0.75` of the base drops to 11.25px at the clamp's
- * 15px floor, under the 12px floor the card's small print and visible field labels keep
- * (`max(12px, var(--_t-xs))`, this file's header). this sheet is adopted after the registry's, so
- * the rule takes the size by order at the registry's own weight.
+ * nothing here restates their spacing step or type sizes. the extra-small step on `.ds-badge`,
+ * `.ds-float-label` and `.ds-field-counter` is the one figure taken back: `0.75` of the base drops
+ * to 11.25px at the clamp's 15px floor, under the 12px floor the card's small print and visible
+ * field labels keep (`max(12px, var(--_t-xs))`, this file's header). this sheet is adopted after
+ * the registry's, so the rule takes the size by order at the registry's own weight.
  */
 .ds-badge,
-.ds-float-label {
+.ds-float-label,
+.ds-field-counter {
 	/* raw-length-ok: the floor, for that reason. */
 	--ds-text-xs: max(12px, calc(var(--ds-rem, 1rem) * 0.75));
 }
@@ -214,10 +216,10 @@
 }
 
 /*
- * a text box the form draws itself, where neither registry input class applies: every standalone
+ * a text box the form draws itself, where no registry control class applies: every standalone
  * box on the element is `.ds-field-input` (../registry/styles/field-css.css), and every grouped
- * floating-label box is `.ds-float-input` inside `.ds-float-box`
- * (../registry/styles/input-group-css.css). this fallback stays for any `field` part without either
+ * floating-label control is `.ds-float-input` or `.ds-float-select` inside `.ds-float-box`
+ * (../registry/styles/input-group-css.css). this fallback stays for any `field` part without those
  * registry class; the two `.ds-field-input` rules after it are what the form changes on the
  * standalone registry box, and its ring is in the focus block at the end of this sheet.
  */
@@ -3044,11 +3046,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * transparent outline are the ones whose ring *is* an outline, and each says so where it stands. the
  * amount box's input draws no ring at all: its box's layer carries the transparent outline.
  *
- * the registry's button, icon button, tick box, option row and floating-label input — `.ds-btn`,
- * `.ds-icon-bare`, `.ds-checkbox`, `.ds-option-row`, `.ds-float-input` — ring themselves in the
- * registry's way (`:focus-visible` in ../registry/styles/button-css.css, bare-icon-button-css.css,
- * checkbox-css.css, option-row-css.css and input-group-css.css, where `.ds-float-box` draws the 2px
- * ring around the whole box) and are taken out of the rule below inside its `:where()`. the
+ * the registry's button, icon button, tick box, option row and floating-label controls — `.ds-btn`,
+ * `.ds-icon-bare`, `.ds-checkbox`, `.ds-option-row`, `.ds-float-input`, `.ds-float-select` — ring
+ * themselves in the registry's way (`:focus-visible` in ../registry/styles/button-css.css,
+ * bare-icon-button-css.css, checkbox-css.css, option-row-css.css and input-group-css.css, where
+ * `.ds-float-box` draws the 2px ring around the whole box) and are taken out of the rule below
+ * inside its `:where()`. the
  * registry's standalone text box (field-css.css) stays in the rule below so it takes this card's ring
  * like every box this sheet draws, and a refused one the refused ring below.
  *

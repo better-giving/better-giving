@@ -660,9 +660,9 @@ export type CheckoutApi<
 	 */
 	readonly programSelect: T['select'];
 	/**
-	 * the tribute block: whether the donor asked for one, and the four boxes inside it.
+	 * the tribute block: whether the donor asked for one, and the five boxes inside it.
 	 *
-	 * five getters rather than one nested record, because a getter is what a renderer mounts on a
+	 * six getters rather than one nested record, because a getter is what a renderer mounts on a
 	 * control — a record would make a layout destructure a shape this seam invented, which is the
 	 * one thing the file's header says a layout must never be handed.
 	 */
@@ -671,6 +671,7 @@ export type CheckoutApi<
 	readonly tributeHonoreeField: T['field'];
 	readonly tributeNotifyNameField: T['field'];
 	readonly tributeNotifyEmailField: T['field'];
+	readonly tributeNotifyMessageField: T['field'];
 	readonly continueButton: T['button'];
 	readonly emailField: T['field'];
 	readonly firstNameField: T['field'];
@@ -1507,6 +1508,13 @@ export function connect<
 			maxLength: MAX_TRIBUTE_EMAIL,
 			value: draft.tribute?.notifyEmail ?? '',
 			onChange: (notifyEmail: string) => send({ type: 'SET_TRIBUTE', notifyEmail })
+		}),
+		// no `maxLength`: leaving it off lets a paste past `MAX_TRIBUTE_MESSAGE` show the live
+		// counter and error instead of truncating silently.
+		tributeNotifyMessageField: normalize.field({
+			name: 'tributeNotifyMessage',
+			value: draft.tribute?.notifyMessage ?? '',
+			onChange: (notifyMessage: string) => send({ type: 'SET_TRIBUTE', notifyMessage })
 		}),
 
 		custodianField: normalize.field({

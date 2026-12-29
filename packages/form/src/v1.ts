@@ -926,25 +926,27 @@ export type QuoteRequest = {
 	 */
 	readonly pageProgramId?: string;
 	/**
-	 * the gift given for someone else, as four flat fields.
+	 * the gift given for someone else, as five flat fields.
 	 *
 	 * flat rather than one nested object, and it is the same rule the element's attributes are
-	 * under: the endpoint parses these four names and nothing else, and a shape carried inside a
-	 * fifth field would be a second encoding for one fact. the nesting that makes the two pairings
+	 * under: the endpoint parses these five names and nothing else, and a shape carried inside a
+	 * sixth field would be a second encoding for one fact. the nesting that makes the pairings
 	 * unrepresentable is `Tribute` in ./value.ts and `ParsedQuoteRequest` on the server; the wire
 	 * between them stays flat, and each end assembles or refuses it.
 	 *
-	 * all four are optional and travel as a set. **an absent `tributeKind` is the whole of how a
+	 * all five are optional and travel as a set. **an absent `tributeKind` is the whole of how a
 	 * gift says it carries no tribute** — the endpoint reads it that way — so a donor who never
-	 * opened the disclosure sends none of the four rather than four empty strings, which is the
-	 * distinction `note` above is under for the same reason. the two pairings the endpoint enforces
-	 * are that a kind requires an honoree, and that the two notify fields arrive together or not at
-	 * all; `completeAmount` in ./value.ts is what keeps this client from sending a body they refuse.
+	 * opened the disclosure sends none of the five rather than empty strings, which is the
+	 * distinction `note` above is under for the same reason. the pairings the endpoint enforces
+	 * are that a kind requires an honoree, that the notify name and email arrive together or not at
+	 * all, and that `tributeNotifyMessage` rides only beside that pair; `completeAmount` in
+	 * ./value.ts is what keeps this client from sending a body they refuse.
 	 */
 	readonly tributeKind?: TributeKind;
 	readonly tributeHonoree?: string;
 	readonly tributeNotifyName?: string;
 	readonly tributeNotifyEmail?: string;
+	readonly tributeNotifyMessage?: string;
 	/**
 	 * the Turnstile token the page collected.
 	 *

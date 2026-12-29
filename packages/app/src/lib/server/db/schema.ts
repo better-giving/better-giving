@@ -1362,8 +1362,8 @@ export const donation = sqliteTable(
 		 * a repeating gift names somebody to tell on exactly one row, and the guard for that is
 		 * structural rather than this column. every charge in a series is its own `donation` row (see
 		 * `recurring_id` above); the charge that opens the series is the gift the donor authorized,
-		 * carrying all four columns as ../donations/record.ts wrote them, and ../donations/collect.ts
-		 * writes both notify columns null on every later collection. so there is nobody on any other
+		 * carrying all five columns as ../donations/record.ts wrote them, and ../donations/collect.ts
+		 * writes all three notify columns null on every later collection. so there is nobody on any other
 		 * row of the series for a send to find, which is what stops a monthly gift given in someone's
 		 * memory mailing the family every month for a year — the failure being designed against, and
 		 * the one ../donations/settled-notice.ts already answers for the organisation's own notice.
@@ -1446,6 +1446,14 @@ export const donation = sqliteTable(
 		 * refuses blank names before the write.
 		 */
 		donorName: text('donor_name'),
+
+		/**
+		 * optional personal message addressed to the notified person, and null where the donor wrote
+		 * none. distinct from `note`, which is addressed to the organisation. no check constraint:
+		 * arrives by additive `ADD COLUMN` without rebuilding `donation`, and `parseTribute` /
+		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
+		 */
+		tributeNotifyMessage: text('tribute_notify_message'),
 		// optional donor postal address, appended with no checks (rule 2 above); parse boundaries own
 		// the length limits and required-field rules.
 		donorStreet: text('donor_street'),
@@ -4095,6 +4103,14 @@ export const pledge = sqliteTable(
 		 * the write.
 		 */
 		donorName: text('donor_name'),
+
+		/**
+		 * optional personal message addressed to the notified person, and null where the donor wrote
+		 * none. distinct from `note`, which is addressed to the organisation. no check constraint:
+		 * arrives by additive `ADD COLUMN` without rebuilding `pledge`, and `parseTribute` /
+		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
+		 */
+		tributeNotifyMessage: text('tribute_notify_message'),
 		// optional donor postal address, copied across to `donation` at Mark received; no checks here,
 		// matching `donation` above.
 		donorStreet: text('donor_street'),

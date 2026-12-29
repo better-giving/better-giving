@@ -651,25 +651,30 @@ describe('recordAuthorizedGift() — the gift a repeating commitment was authori
 		expect(rows).toEqual([]);
 	});
 
-	it('lands all four tribute columns, the person to tell included', async () => {
+	it('lands all five tribute columns, the person to tell and message included', async () => {
 		const input = await authorized({
 			tribute: {
 				kind: 'memory',
 				honoree: 'Grace Hopper',
-				notify: { name: 'Mary Hopper', email: 'mary@example.org' }
+				notify: {
+					name: 'Mary Hopper',
+					email: 'mary@example.org',
+					message: 'Thinking of Grace always.'
+				}
 			}
 		});
 
 		await recordAuthorizedGift(db, input);
 
-		// the pair is on this row and on no other in the series, which is what makes a family told
-		// once possible at all — nothing carries it to a later collection.
+		// the notify columns are on this row and on no other in the series, which is what makes a
+		// family told once possible at all — nothing carries them to a later collection.
 		const [stored] = await db.select().from(donation).where(eq(donation.id, input.donationId));
 		expect(stored).toMatchObject({
 			tributeKind: 'memory',
 			tributeHonoree: 'Grace Hopper',
 			tributeNotifyName: 'Mary Hopper',
 			tributeNotifyEmail: 'mary@example.org',
+			tributeNotifyMessage: 'Thinking of Grace always.',
 			tributeNotifiedAt: null
 		});
 	});

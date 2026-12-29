@@ -24,7 +24,7 @@ const CONTACT_ID = '019fc100-0000-7000-8000-000000000001';
 const FORM_ID = 'frm_donoraddr0001';
 const DONATION_ID = '019fc100-0000-7000-8000-000000000002';
 const PLEDGE_ID = '019fc100-0000-7000-8000-000000000003';
-const MIGRATION_0017 = '0017_donor_address.sql';
+const MIGRATION_0018 = '0018_donor_address.sql';
 
 const ADDRESS_COLUMNS = [
 	'donor_street',
@@ -117,8 +117,8 @@ describe('donor_address_setting', () => {
 });
 
 describe.each([
-	['donation', 'donor_name'],
-	['pledge', 'donor_name']
+	['donation', 'tribute_notify_message'],
+	['pledge', 'tribute_notify_message']
 ] as const)('the postal-address columns on `%s`', (table, afterColumn) => {
 	it(`appends all five contiguously after \`${afterColumn}\``, async () => {
 		const names = (await tableColumns(table)).map((c) => c.name);
@@ -189,9 +189,9 @@ describe('storing donor postal addresses', () => {
 	});
 });
 
-describe('0017_donor_address migration', () => {
+describe('0018_donor_address migration', () => {
 	it('preserves seeded donation and pledge rows with null address columns', async () => {
-		const idx = MIGRATIONS.findIndex((m) => m.name === MIGRATION_0017);
+		const idx = MIGRATIONS.findIndex((m) => m.name === MIGRATION_0018);
 		expect(idx).toBeGreaterThan(0);
 
 		const dbClient = await openUnmigrated();
@@ -233,7 +233,7 @@ describe('0017_donor_address migration', () => {
 		);
 
 		const applied = await applyMigrations(dbClient, MIGRATIONS.slice(0, idx + 1));
-		expect(applied).toEqual([MIGRATION_0017]);
+		expect(applied).toEqual([MIGRATION_0018]);
 
 		expect(
 			await target.first(

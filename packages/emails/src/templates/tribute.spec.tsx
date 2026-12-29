@@ -134,14 +134,71 @@ describe('tribute.template — what the family is told', () => {
 		}
 	});
 
-	/**
-	 * and it carries no way to state one. the case is structural rather than about the rendered
-	 * words, so that a field added for an amount — or for a note the donor wrote to the
-	 * organisation — fails here rather than printing.
-	 */
-	it('carries no field for an amount or for the donor’s note', () => {
-		const keys = Object.keys(data());
-		expect(keys.filter((key) => /amount|minor|currency|total|note|message/i.test(key))).toEqual([]);
+	it('renders the donor’s message under their name, or "the donor", in both arms', async () => {
+		for (const arm of await arms({ message: 'Thinking of you always.' })) {
+			expect(arm).toContain('A message from Ada Lovelace');
+			expect(arm).toContain('Thinking of you always.');
+		}
+		for (const arm of await arms({ donorName: null, message: 'Warm wishes.' })) {
+			expect(arm).toContain('A message from the donor');
+			expect(arm).toContain('Warm wishes.');
+			expect(arm).not.toContain('null');
+		}
+	});
+
+	it.each([
+		['absent', undefined],
+		['null', null],
+		['whitespace only', ' \r\n\t ']
+	])('omits the message block completely when the message is %s', async (_label, message) => {
+		for (const arm of await arms(message === undefined ? {} : { message })) {
+			expect(arm).not.toContain('A message from');
+		}
+	});
+
+	it('preserves line breaks in both arms and places the message between the notice and closing', async () => {
+		const result = await rendered({ message: '  First line.\r\nSecond line.\rThird line.  ' });
+
+		expect(result.html).toContain('First line.<br/>Second line.<br/>Third line.');
+		expect(result.text).toContain(
+			'A message from Ada Lovelace\nFirst line.\nSecond line.\nThird line.'
+		);
+		for (const arm of [result.html, result.text]) {
+			const saidAt = arm.indexOf('who asked that you be told.');
+			const headingAt = arm.indexOf('A message from Ada Lovelace');
+			const closedAt = arm.indexOf('There is nothing you need to do.');
+			expect(saidAt).toBeGreaterThan(-1);
+			expect(headingAt).toBeGreaterThan(saidAt);
+			expect(closedAt).toBeGreaterThan(headingAt);
+		}
+	});
+
+	it('escapes HTML and keeps web and email addresses plain text without stray word joiners in text', async () => {
+		const raw =
+			'See https://example.org/path, www.example.org, example.com, ex.рф, or ada@example.org (3.50 in U.S.) <script>alert(1)</script> & <b>hi</b>';
+		const result = await rendered({ message: raw });
+
+		expect(result.html).not.toContain('<script>');
+		expect(result.html).not.toContain('<a');
+		expect(result.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+		expect(result.html).toContain('&amp; &lt;b&gt;hi&lt;/b&gt;');
+		for (const address of [
+			'https://example.org',
+			'www.example.org',
+			'example.com',
+			'ada@example.org',
+			'ex.рф'
+		]) {
+			expect(result.html).not.toContain(address);
+		}
+		expect(result.html.replaceAll('\u2060', '')).toContain(
+			'See https://example.org/path, www.example.org, example.com, ex.рф, or ada@example.org (3.50 in U.S.) &lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;hi&lt;/b&gt;'
+		);
+		expect(result.html).toContain('3.50');
+		expect(result.html).toContain('U.S.');
+
+		expect(result.text).toContain(raw);
+		expect(result.text).not.toContain('\u2060');
 	});
 
 	/** who sent it, under the rule, the way every other notice in this package closes. */

@@ -38,12 +38,13 @@ import { sendTestEmail } from '$lib/server/email/test-send';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
+// site-wide Settings cards: the Donations card toggling `donor_address_setting` on change, and
 // what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
 // the screen states the sender and the host, never the username or the password. values present is
 // the setup reading's `smtp` line ($lib/server/config/readiness.ts); whether anything is delivered
 // is `mailDelivers` ($lib/server/email/delivers.ts), which is false for the placeholders
-// `.env.example` ships. the test send answers on this screen through a fetcher, since it writes
-// nothing and an outcome is all it has to report, so the screen has no save row.
+// `.env.example` ships. both cards answer through a fetcher (the switch saves on change, and the
+// test send writes nothing), so the screen has no save row.
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
@@ -114,8 +115,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 /**
- * the test message, over this request's own transport. a send that did not go is the form's
- * refusal carrying the port's sentence, which names the value to set; nothing is written either way.
+ * toggles the donor address setting (writing `donor_address_setting`) or sends a test message over
+ * this request's own transport (writing nothing; a failed send returns the form's refusal carrying
+ * the port's sentence naming the value to set).
  * **the request body is read exactly once, here** — and not at all for a member.
  */
 export async function action({ context, request }: Route.ActionArgs) {

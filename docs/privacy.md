@@ -12,9 +12,9 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 **Donors** (`contact`). A donor's display name, first and last name, email address and phone number. Whether they said yes to being written to, kept as a yes, a no, or nothing recorded. The last answer wins, so a later gift can withdraw an earlier yes.
 
-**Gifts** (`donation`). The amount, currency, fee and date of each gift, and the donor it belongs to. Also what the donor typed: their name, a postal address (street, city, state, postal code and country) when collected, a note, and if they chose one, a dedication ("in honor of" or "in memory of") with the person's name. A dedication can name someone to tell, with that person's name and email address. The page the gift was made on is kept as the browser's `Origin` value. A note the donor made public is stored with the name printed over it.
+**Gifts** (`donation`). The amount, currency, fee and date of each gift, and the donor it belongs to. Also what the donor typed: their name, a postal address (street, city, state, postal code and country) when collected, a note, and if they chose one, a dedication ("in honor of" or "in memory of") with the person's name. A dedication can name someone to tell, with that person's name, email address and an optional message to them. The page the gift was made on is kept as the browser's `Origin` value. A note the donor made public is stored with the name printed over it.
 
-**Stock and IRA pledges** (`pledge`). A gift of shares or from an IRA that a donor has said they will send: the ticker and number of shares, or the amount and the custodian they named, and a reference to quote. Also the same typed name, postal address, note, dedication and person to tell as a gift holds, which staff marking the pledge received copy onto the gift. The pledge row stays after that, linked to its gift.
+**Stock and IRA pledges** (`pledge`). A gift of shares or from an IRA that a donor has said they will send: the ticker and number of shares, or the amount and the custodian they named, and a reference to quote. Also the same typed name, postal address, note, dedication, person to tell and optional message to them as a gift holds, which staff marking the pledge received copy onto the gift. The pledge row stays after that, linked to its gift.
 
 **Employer matching** (`gift_match`). The employer name a donor gives for a matching-gift claim, and a private link token for the donor's page about that gift.
 
@@ -55,7 +55,7 @@ There is no screen for either. You do them in the database file.
 
 1. Take a backup first.
 2. On the donor's `contact` row, clear the first name, last name, legal name, email address and phone number. Reset `attributes` to `{}`, set the display name to a placeholder such as `Erased donor`, and set `archived_at`.
-3. On each of their `donation` rows, clear `donor_name`, the donor postal address (`donor_street`, `donor_city`, `donor_state`, `donor_postal_code`, `donor_country`), the note, the dedication kind and name, and the notified name and email address. Set `note_public` and `note_anonymous` to 0, and clear `note_hidden_at` and `note_shown_name`. The database refuses a shown name on a note that is not public.
+3. On each of their `donation` rows, clear `donor_name`, the donor postal address (`donor_street`, `donor_city`, `donor_state`, `donor_postal_code`, `donor_country`), the note, the dedication kind and name, and the notified name, email address and message (`tribute_notify_message`). Set `note_public` and `note_anonymous` to 0, and clear `note_hidden_at` and `note_shown_name`. The database refuses a shown name on a note that is not public.
 4. Clear the same on each of their `pledge` rows, received or not, so a pledge marked received later copies none of it onto a gift. Run this one statement, with the donor's `contact` id in place of `CONTACT_ID`. It sets every column at once because the database checks the note and dedication columns in pairs, and refuses an update that clears one of a pair and leaves the other. The ticker, shares, custodian and reference stay: they say what the gift was.
 
    ```sql
@@ -63,6 +63,7 @@ There is no screen for either. You do them in the database file.
    SET donor_name = NULL, note = NULL, note_public = 0, note_anonymous = 0, note_shown_name = NULL,
        tribute_kind = NULL, tribute_honoree = NULL,
        tribute_notify_name = NULL, tribute_notify_email = NULL,
+       tribute_notify_message = NULL,
        donor_street = NULL, donor_city = NULL, donor_state = NULL,
        donor_postal_code = NULL, donor_country = NULL
    WHERE contact_id = 'CONTACT_ID';

@@ -288,6 +288,27 @@ describe('mintQuote() — a stock pledge', () => {
 		expect((await pledges())[0]?.shares_millionths).toBe(12_000_001);
 	});
 
+	it('saves a dedication’s normalized notify message onto the pledge', async () => {
+		const result = await save(
+			stock({
+				tributeKind: 'memory',
+				tributeHonoree: 'Grace Hopper',
+				tributeNotifyName: 'Margaret Chen',
+				tributeNotifyEmail: 'margaret@example.org',
+				tributeNotifyMessage: '  Thinking of Grace.\r\nWarm wishes.  '
+			})
+		);
+
+		expect(result.ok).toBe(true);
+		expect((await pledges())[0]).toMatchObject({
+			tribute_kind: 'memory',
+			tribute_honoree: 'Grace Hopper',
+			tribute_notify_name: 'Margaret Chen',
+			tribute_notify_email: 'margaret@example.org',
+			tribute_notify_message: 'Thinking of Grace.\nWarm wishes.'
+		});
+	});
+
 	it.each([
 		['ticker', { ticker: undefined }],
 		['shares', { shares: undefined }],

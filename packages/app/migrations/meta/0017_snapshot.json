@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cb332c06-dae8-4ba2-a423-da2710e11c41",
+  "id": "fd2856df-8035-4589-99fd-b5a27ed3d153",
   "prevId": "88c57573-c08c-49f2-a84c-7ca8b919109c",
   "tables": {
     "account": {
@@ -927,36 +927,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "donor_street": {
-          "name": "donor_street",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_city": {
-          "name": "donor_city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_state": {
-          "name": "donor_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_postal_code": {
-          "name": "donor_postal_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_country": {
-          "name": "donor_country",
+        "tribute_notify_message": {
+          "name": "tribute_notify_message",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1141,47 +1113,6 @@
         "donation_origin_not_blank_check": {
           "name": "donation_origin_not_blank_check",
           "value": "\"donation\".\"origin\" is null or trim(\"donation\".\"origin\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        }
-      }
-    },
-    "donor_address_setting": {
-      "name": "donor_address_setting",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "donor_address_setting_id_check": {
-          "name": "donor_address_setting_id_check",
-          "value": "\"donor_address_setting\".\"id\" = 'default'"
-        },
-        "donor_address_setting_enabled_bool_check": {
-          "name": "donor_address_setting_enabled_bool_check",
-          "value": "\"donor_address_setting\".\"enabled\" in (0, 1)"
         }
       }
     },
@@ -3213,36 +3144,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "donor_street": {
-          "name": "donor_street",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_city": {
-          "name": "donor_city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_state": {
-          "name": "donor_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_postal_code": {
-          "name": "donor_postal_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "donor_country": {
-          "name": "donor_country",
+        "tribute_notify_message": {
+          "name": "tribute_notify_message",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

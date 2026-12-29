@@ -114,6 +114,7 @@ const target = (over: Partial<Parameters<typeof sendTributeNotice>[1]> = {}) => 
 	tributeHonoree: 'Chidi Okafor' as string | null,
 	notifyName: 'Ngozi Okafor' as string | null,
 	notifyEmail: 'ngozi@example.org' as string | null,
+	notifyMessage: null as string | null,
 	...over
 });
 
@@ -132,7 +133,23 @@ describe('sendTributeNotice()', () => {
 
 		expect(outcome).toBe('sent');
 		expect(mail.sent.map((m) => m.to)).toEqual(['ngozi@example.org']);
+		expect(mail.sent[0]?.text).not.toContain('A message from');
 		expect(await stampOf()).not.toBeNull();
+	});
+
+	it('includes the personal message in both arms when present', async () => {
+		const mail = mailer();
+
+		const outcome = await sendTributeNotice(
+			deps(mail.port),
+			target({ notifyMessage: 'Thinking of Chidi.\nSending love.' })
+		);
+
+		expect(outcome).toBe('sent');
+		expect(mail.sent[0]?.text).toContain(
+			'A message from Ada Okafor\nThinking of Chidi.\nSending love.'
+		);
+		expect(mail.sent[0]?.html).toContain('Thinking of Chidi.<br/>Sending love.');
 	});
 
 	/**

@@ -313,25 +313,26 @@ describe('the gifts list', () => {
 	});
 
 	it('never carries the person the donor asked us to tell', async () => {
-		// that pair is operational state the notification owns, and the column reporting it —
-		// `tribute_notified_at` — is written by nothing yet. a third party's name and address
-		// reaching a browser is a column selected for no screen.
+		// those columns are operational state the notification owns. a third party's name, address and
+		// personal message reaching a browser are columns selected for no screen.
 		const ada = await donor('Ada Okafor');
 		const id = await gift(ada, { tributeKind: 'honor', tributeHonoree: 'Margaret Chen' });
 		await run(
 			stmt(
 				`update donation set tribute_notify_name = 'Iris Chen',
-			                     tribute_notify_email = 'iris@example.org' where id = ?`,
+			                     tribute_notify_email = 'iris@example.org',
+			                     tribute_notify_message = 'Thinking of Iris.' where id = ?`,
 				id
 			)
 		);
 
 		const { donations } = await listDonations(db);
-		// the honoree is on the same row and does cross, which is what makes the two absences below
+		// the honoree is on the same row and does cross, which is what makes the absences below
 		// a claim about the projection rather than about the row being empty.
 		expect(donations[0]?.tribute?.honoree).toBe('Margaret Chen');
 		expect(JSON.stringify(donations)).not.toContain('iris@example.org');
 		expect(JSON.stringify(donations)).not.toContain('Iris Chen');
+		expect(JSON.stringify(donations)).not.toContain('Thinking of Iris.');
 	});
 
 	it('names the cause a gift was credited to', async () => {

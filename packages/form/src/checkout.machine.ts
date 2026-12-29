@@ -749,8 +749,8 @@ export type CheckoutEvent =
 	/**
 	 * a box in the tribute block, or several at once.
 	 *
-	 * partial and one event for the whole block, the shape `SET_CONTACT` below has: four controls
-	 * write one value, and four events writing four fields of it is the same assign spelled four
+	 * partial and one event for the whole block, the shape `SET_CONTACT` below has: five controls
+	 * write one value, and five events writing five fields of it is the same assign spelled five
 	 * times. it is dropped where the disclosure is closed — there is nothing to merge into, and a
 	 * tribute fabricated out of a stray box is a gift dedicated by something other than the donor.
 	 */
@@ -760,6 +760,7 @@ export type CheckoutEvent =
 			readonly honoree?: string;
 			readonly notifyName?: string;
 			readonly notifyEmail?: string;
+			readonly notifyMessage?: string;
 	  }
 	/** the donor asking to dedicate the gift, or taking the ask back. */
 	| { readonly type: 'TOGGLE_TRIBUTE' }
@@ -1181,7 +1182,7 @@ function challengeField(
 }
 
 /**
- * the tribute as the four flat fields the endpoint parses, or nothing at all.
+ * the tribute as the five flat fields the endpoint parses, or nothing at all.
  *
  * the one place the nesting `FormValue` carries becomes the wire's flatness, so no other module
  * has to know both shapes. every field is omitted rather than emptied, and it is stronger here than
@@ -1196,7 +1197,13 @@ function flatTribute(tribute: FormValue['tribute']): Partial<QuoteRequest> {
 		tributeHonoree: tribute.honoree,
 		...(tribute.notify === null
 			? {}
-			: { tributeNotifyName: tribute.notify.name, tributeNotifyEmail: tribute.notify.email })
+			: {
+					tributeNotifyName: tribute.notify.name,
+					tributeNotifyEmail: tribute.notify.email,
+					...(tribute.notify.message === null
+						? {}
+						: { tributeNotifyMessage: tribute.notify.message })
+				})
 	};
 }
 
@@ -3211,7 +3218,8 @@ export const checkoutMachine = setup({
 									kind: event.kind ?? tribute.kind,
 									honoree: event.honoree ?? tribute.honoree,
 									notifyName: event.notifyName ?? tribute.notifyName,
-									notifyEmail: event.notifyEmail ?? tribute.notifyEmail
+									notifyEmail: event.notifyEmail ?? tribute.notifyEmail,
+									notifyMessage: event.notifyMessage ?? tribute.notifyMessage
 								}
 							};
 						}
@@ -3221,8 +3229,8 @@ export const checkoutMachine = setup({
 				 * the donor opening the tribute, or closing it again.
 				 *
 				 * `TOGGLE_NOTE` above with one difference: an opened note is `''` and an opened
-				 * tribute is four boxes, one of them already carrying the kind its control draws.
-				 * closing drops all four for the note's reason — the donor has said this gift carries
+				 * tribute is five boxes, one of them already carrying the kind its control draws.
+				 * closing drops all five for the note's reason — the donor has said this gift carries
 				 * no tribute, and a draft that kept the name would send a `tributeKind` on a gift
 				 * whose card no longer shows one.
 				 */

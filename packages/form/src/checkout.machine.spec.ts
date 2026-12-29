@@ -536,7 +536,8 @@ describe('the amount step', () => {
 			kind: 'honor',
 			honoree: '',
 			notifyName: '',
-			notifyEmail: ''
+			notifyEmail: '',
+			notifyMessage: ''
 		});
 	});
 
@@ -558,6 +559,42 @@ describe('the amount step', () => {
 			honoree: 'Margaret Chen',
 			notify: null
 		});
+	});
+
+	it('merges a notify message while open, refuses over 250 characters, and drops it on close', () => {
+		const { actor } = harness();
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 2500 });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
+		actor.send({ type: 'SET_TRIBUTE', notifyMessage: 'Ignored while closed' });
+		expect(actor.getSnapshot().context.draft.tribute).toBeUndefined();
+
+		actor.send({ type: 'TOGGLE_TRIBUTE' });
+		actor.send({
+			type: 'SET_TRIBUTE',
+			honoree: 'Margaret Chen',
+			notifyName: 'James Okonkwo',
+			notifyEmail: 'james@example.org',
+			notifyMessage: 'a'.repeat(251)
+		});
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('amount');
+
+		actor.send({ type: 'SET_TRIBUTE', notifyMessage: '  Line 1\r\nLine 2  ' });
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+		expect(actor.getSnapshot().context.fv?.tribute).toEqual({
+			kind: 'honor',
+			honoree: 'Margaret Chen',
+			notify: {
+				name: 'James Okonkwo',
+				email: 'james@example.org',
+				message: 'Line 1\nLine 2'
+			}
+		});
+
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'TOGGLE_TRIBUTE' });
+		expect(actor.getSnapshot().context.draft.tribute).toBeUndefined();
 	});
 
 	it('drops what was typed when the tribute is closed again', () => {
@@ -741,7 +778,8 @@ describe('a flow the page opens preset', () => {
 			kind: 'honor',
 			honoree: '',
 			notifyName: '',
-			notifyEmail: ''
+			notifyEmail: '',
+			notifyMessage: ''
 		});
 	});
 
@@ -749,7 +787,13 @@ describe('a flow the page opens preset', () => {
 		const { actor } = harness({ opening: { monthly: true, dedication: true } });
 		const { draft } = actor.getSnapshot().context;
 		expect(draft.frequency).toBe('monthly');
-		expect(draft.tribute).toEqual({ kind: 'honor', honoree: '', notifyName: '', notifyEmail: '' });
+		expect(draft.tribute).toEqual({
+			kind: 'honor',
+			honoree: '',
+			notifyName: '',
+			notifyEmail: '',
+			notifyMessage: ''
+		});
 	});
 
 	it('lets the donor switch back to one-time and take the dedication back', () => {
@@ -781,7 +825,13 @@ describe('a flow the page opens preset', () => {
 		expect(calls.resume).toEqual(['pi_3ds_secret_x']);
 		const { draft } = actor.getSnapshot().context;
 		expect(draft.frequency).toBe('monthly');
-		expect(draft.tribute).toEqual({ kind: 'honor', honoree: '', notifyName: '', notifyEmail: '' });
+		expect(draft.tribute).toEqual({
+			kind: 'honor',
+			honoree: '',
+			notifyName: '',
+			notifyEmail: '',
+			notifyMessage: ''
+		});
 	});
 
 	it('asks for a monthly quote when the donor takes the monthly it opened on', async () => {
@@ -1110,6 +1160,55 @@ describe('the press that spends the money', () => {
 		});
 		expect(calls.quote[0]).not.toHaveProperty('tributeNotifyName');
 		expect(calls.quote[0]).not.toHaveProperty('tributeNotifyEmail');
+		expect(calls.quote[0]).not.toHaveProperty('tributeNotifyMessage');
+	});
+
+	it('emits tributeNotifyMessage only when the notify message is non-blank', async () => {
+		const { actor, calls } = readyToSubmit();
+		actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		actor.send({ type: 'TOGGLE_TRIBUTE' });
+		actor.send({
+			type: 'SET_TRIBUTE',
+			kind: 'honor',
+			honoree: 'Margaret Chen',
+			notifyName: 'James Okonkwo',
+			notifyEmail: 'james@example.org',
+			notifyMessage: '   '
+		});
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(calls.quote[0]).toMatchObject({
+			tributeKind: 'honor',
+			tributeHonoree: 'Margaret Chen',
+			tributeNotifyName: 'James Okonkwo',
+			tributeNotifyEmail: 'james@example.org'
+		});
+		expect(calls.quote[0]).not.toHaveProperty('tributeNotifyMessage');
+
+		const second = readyToSubmit();
+		second.actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+		second.actor.send({ type: 'TOGGLE_TRIBUTE' });
+		second.actor.send({
+			type: 'SET_TRIBUTE',
+			kind: 'memory',
+			honoree: 'Margaret Chen',
+			notifyName: 'James Okonkwo',
+			notifyEmail: 'james@example.org',
+			notifyMessage: '  Thinking of you.\r\nWith love.  '
+		});
+		second.actor.send({ type: 'CONTINUE' });
+		second.actor.send({ type: 'CONTINUE' });
+		second.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(second.calls.quote[0]).toMatchObject({
+			tributeKind: 'memory',
+			tributeHonoree: 'Margaret Chen',
+			tributeNotifyName: 'James Okonkwo',
+			tributeNotifyEmail: 'james@example.org',
+			tributeNotifyMessage: 'Thinking of you.\nWith love.'
+		});
 	});
 
 	it('sends a note the donor asked to show, under their name', async () => {

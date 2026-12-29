@@ -507,17 +507,19 @@ describe('/admin/donations load', () => {
 		await run(
 			stmt(
 				`update donation set tribute_notify_name = 'Iris Chen',
-			                     tribute_notify_email = 'iris@example.org' where id = ?`,
+			                     tribute_notify_email = 'iris@example.org',
+			                     tribute_notify_message = 'Thinking of Iris.' where id = ?`,
 				id
 			)
 		);
 
 		const { donations } = await runLoad();
-		// the honoree does cross on the same row, which is what makes the two absences a claim
+		// the honoree does cross on the same row, which is what makes the absences a claim
 		// about the projection rather than about an empty row.
 		expect(donations[0]?.tribute?.honoree).toBe('Margaret Chen');
 		expect(JSON.stringify(donations)).not.toContain('iris@example.org');
 		expect(JSON.stringify(donations)).not.toContain('Iris Chen');
+		expect(JSON.stringify(donations)).not.toContain('Thinking of Iris.');
 	});
 
 	it('says how often a repeating gift is given, and never sends its plan’s id', async () => {

@@ -2708,6 +2708,7 @@ describe('the gift the donor dedicates', () => {
 		openNotify(card);
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
+		type(card.find('#tribute-notify-message'), 'Happy birthday!');
 		openNotify(card);
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
@@ -2717,6 +2718,7 @@ describe('the gift the donor dedicates', () => {
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
 		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');
+		expect((card.find('#tribute-notify-message') as HTMLTextAreaElement).value).toBe('');
 	});
 
 	// untaking the whole block takes the pair with it, which is the same shutting the second press
@@ -2730,6 +2732,7 @@ describe('the gift the donor dedicates', () => {
 		openNotify(card);
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
+		type(card.find('#tribute-notify-message'), 'Happy birthday!');
 		press(tick(card));
 		const opener = card.find('.tribute [part~="action-quiet"]');
 
@@ -2738,6 +2741,7 @@ describe('the gift the donor dedicates', () => {
 		expect(opener.getAttribute('aria-expanded')).toBe('false');
 		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
 		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');
+		expect((card.find('#tribute-notify-message') as HTMLTextAreaElement).value).toBe('');
 		// and the block itself comes back shut on a re-tick rather than opening on the pair the
 		// donor took back.
 		press(tick(card));
@@ -2766,6 +2770,7 @@ describe('the gift the donor dedicates', () => {
 		openNotify(card);
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
+		type(card.find('#tribute-notify-message'), 'Happy birthday!');
 		openNotify(card);
 		proceed(card);
 		type(card.find('#email'), 'donor@example.org');
@@ -2779,6 +2784,160 @@ describe('the gift the donor dedicates', () => {
 		expect(posted[0]?.tributeHonoree).toBe('Margaret Chen');
 		expect(posted[0]?.tributeNotifyName).toBeUndefined();
 		expect(posted[0]?.tributeNotifyEmail).toBeUndefined();
+		expect(posted[0]?.tributeNotifyMessage).toBeUndefined();
+	});
+
+	it('sends an optional notify message trimmed with newlines preserved', async () => {
+		const posted: QuoteRequest[] = [];
+		const card = await mount({
+			ports: {
+				quote: async (request) => {
+					posted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		press(tick(card));
+		type(card.find('#tribute-honoree'), 'Margaret Chen');
+		openNotify(card);
+		type(card.find('#tribute-notify-name'), 'James Okonkwo');
+		type(card.find('#tribute-notify-email'), 'james@example.org');
+		type(card.find('#tribute-notify-message'), '  Thinking of you.\r\nWith love.  ');
+		proceed(card);
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		proceed(card);
+		card.find('[part~="submit"]').click();
+		await settle();
+
+		expect(posted[0]?.tributeNotifyMessage).toBe('Thinking of you.\nWith love.');
+	});
+
+	it('requires recipient name and email when only a notify message is typed', async () => {
+		const card = await withTributeOpened();
+		type(card.find('#tribute-honoree'), 'Margaret Chen');
+		openNotify(card);
+		type(card.find('#tribute-notify-message'), 'Thinking of you');
+		proceed(card);
+
+		expect(card.all('.step')[0]?.hidden).toBe(false);
+		expect(card.find('#tribute-notify-name-problem').hidden).toBe(false);
+		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
+		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
+	});
+
+	it('tracks the notify message limit live, blocks submit and focuses over 250, and clears once back under', async () => {
+		const card = await withTributeOpened();
+		type(card.find('#tribute-honoree'), 'Margaret Chen');
+		openNotify(card);
+		type(card.find('#tribute-notify-name'), 'James Okonkwo');
+		type(card.find('#tribute-notify-email'), 'james@example.org');
+
+		const field = card.find('#tribute-notify-message');
+		const count = card.find('#tribute-notify-message-count');
+		const problem = card.find('#tribute-notify-message-problem');
+
+		expect(field.hasAttribute('maxlength')).toBe(false);
+		expect(card.find('label[for="tribute-notify-message"]').textContent).toBe(
+			'Personal message for the person to tell'
+		);
+		expect(count.textContent).toBe('0 of 250');
+		expect(count.hasAttribute('data-state')).toBe(false);
+		expect(problem.textContent).toBe('');
+
+		type(field, 'a'.repeat(225));
+		expect(count.textContent).toBe('225 of 250');
+		expect(count.getAttribute('data-state')).toBe('near');
+		expect(problem.textContent).toBe('');
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
+
+		type(field, 'a'.repeat(251));
+		expect(count.textContent).toBe('251 of 250');
+		expect(count.getAttribute('data-state')).toBe('over');
+		expect(problem.textContent).toBe('1 character over the limit');
+		expect(field.getAttribute('aria-invalid')).toBe('true');
+		expect(field.getAttribute('part')).toBe('field invalid');
+		expect(field.getAttribute('aria-describedby')).toBe('tribute-notify-message-problem');
+		expect(field.getAttribute('aria-errormessage')).toBe('tribute-notify-message-problem');
+
+		type(field, 'a'.repeat(262));
+		expect(problem.textContent).toBe('12 characters over the limit');
+
+		type(field, 'a'.repeat(1000));
+		expect(count.textContent).toBe('1,000 of 250');
+
+		proceed(card);
+		expect(card.all('.step')[0]?.hidden).toBe(false);
+		expect(card.shadow.activeElement).toBe(field);
+
+		type(field, 'a\r\n'.repeat(125));
+		expect(count.textContent).toBe('250 of 250');
+		expect(count.getAttribute('data-state')).toBe('near');
+		expect(problem.textContent).toBe('');
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
+		expect(field.hasAttribute('aria-describedby')).toBe(false);
+		expect(field.hasAttribute('aria-errormessage')).toBe(false);
+		expect(field.getAttribute('part')).toBe('field');
+
+		type(field, 'a'.repeat(224));
+		expect(count.textContent).toBe('224 of 250');
+		expect(count.hasAttribute('data-state')).toBe(false);
+
+		proceed(card);
+		expect(card.all('.step')[1]?.hidden).toBe(false);
+	});
+
+	it('announces notify message threshold crossings after a settle delay and cancels on shut or disconnect', async () => {
+		const card = await withTributeOpened();
+		openNotify(card);
+		vi.useFakeTimers();
+		try {
+			const field = card.find('#tribute-notify-message');
+			const status = card.find('.notify-message [role="status"]');
+
+			expect(status.getAttribute('aria-live')).toBe('polite');
+			expect(status.getAttribute('aria-atomic')).toBe('true');
+			expect(status.textContent).toBe('');
+			type(field, 'a'.repeat(225));
+			expect(status.textContent).toBe('');
+			vi.advanceTimersByTime(999);
+			expect(status.textContent).toBe('');
+			vi.advanceTimersByTime(1);
+			expect(status.textContent).toBe('25 characters left');
+
+			// staying inside the same band does not re-announce
+			type(field, 'a'.repeat(230));
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('25 characters left');
+
+			type(field, 'a'.repeat(262));
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('12 characters over the limit');
+
+			type(field, 'a'.repeat(250));
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('Character limit reached');
+
+			type(field, 'hello');
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('Within the limit');
+
+			type(field, 'a'.repeat(262));
+			openNotify(card);
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('');
+
+			openNotify(card);
+			type(field, 'a'.repeat(262));
+			card.host.remove();
+			vi.advanceTimersByTime(1000);
+			expect(status.textContent).toBe('');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	// the marks go with the values. a pair refused for half an answer and then taken back is not a

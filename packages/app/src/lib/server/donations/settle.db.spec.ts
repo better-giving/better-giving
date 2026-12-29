@@ -406,7 +406,7 @@ describe('settleDelivery() — a card that succeeded', () => {
 			tribute: {
 				kind: 'honor',
 				honoree: 'Carol Smith',
-				notify: { name: 'Carol Smith', email: 'carol@example.org' }
+				notify: { name: 'Carol Smith', email: 'carol@example.org', message: null }
 			}
 		});
 		const mail = mailer();
@@ -545,7 +545,11 @@ describe('settleDelivery() — a card that succeeded', () => {
 			tribute: {
 				kind: 'memory',
 				honoree: 'Margaret Chen',
-				notify: { name: 'Iris Chen', email: 'iris@example.org' }
+				notify: {
+					name: 'Iris Chen',
+					email: 'iris@example.org',
+					message: 'Sending love to you.'
+				}
 			}
 		});
 		const mail = mailer();
@@ -558,7 +562,11 @@ describe('settleDelivery() — a card that succeeded', () => {
 		for (const arm of [receipt?.text ?? '', receipt?.html ?? '']) {
 			expect(arm).not.toContain('Iris Chen');
 			expect(arm).not.toContain('iris@example.org');
+			expect(arm).not.toContain('Sending love to you.');
 		}
+		const notice = mail.sent.find((m) => m.to === 'iris@example.org');
+		expect(notice?.text).toContain('Sending love to you.');
+		expect(notice?.html).toContain('Sending love to you.');
 	});
 });
 
@@ -2318,7 +2326,11 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 				tribute: {
 					kind: 'memory',
 					honoree: 'Margaret Chen',
-					notify: { name: 'Iris Chen', email: 'iris@example.org' }
+					notify: {
+						name: 'Iris Chen',
+						email: 'iris@example.org',
+						message: 'Sending love to you.'
+					}
 				}
 			});
 			const mail = mailer();
@@ -2338,6 +2350,7 @@ describe('settleDelivery() — a crypto gift valued at what arrived', () => {
 				tributeHonoree: 'Margaret Chen',
 				tributeNotifyName: null,
 				tributeNotifyEmail: null,
+				tributeNotifyMessage: null,
 				programId: PROGRAM_ID,
 				feeMinor: 0,
 				receivedAt: new Date('2026-08-10T10:00:00.000Z')
