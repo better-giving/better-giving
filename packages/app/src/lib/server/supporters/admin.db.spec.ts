@@ -72,7 +72,7 @@ describe('every fundraiser, for staff', () => {
 		const photoId = await photo();
 		await db.update(supporterPage).set({ photoId }).where(eq(supporterPage.id, first.pageId));
 
-		expect(await listAllFundraisers(db, null)).toEqual({
+		expect(await listAllFundraisers(db, null, [], LATER)).toEqual({
 			pages: [
 				{
 					id: second.pageId,
@@ -90,7 +90,11 @@ describe('every fundraiser, for staff', () => {
 					hiddenNote: null,
 					published: false,
 					createdAt: STARTED_AT,
-					endedAt: null
+					endedAt: null,
+					endsAt: null,
+					endsZone: null,
+					endsOn: null,
+					endedOn: null
 				},
 				{
 					id: first.pageId,
@@ -108,7 +112,11 @@ describe('every fundraiser, for staff', () => {
 					hiddenNote: 'spam',
 					published: true,
 					createdAt: STARTED_AT,
-					endedAt: null
+					endedAt: null,
+					endsAt: null,
+					endsZone: null,
+					endsOn: null,
+					endedOn: null
 				}
 			],
 			total: 2,
@@ -127,12 +135,43 @@ describe('every fundraiser, narrowed by status', () => {
 			.set({ status: 'ended', endedAt: LATER })
 			.where(eq(supporterPage.id, ended.pageId));
 
-		const kept = await listAllFundraisers(db, null, ['live', 'ended']);
+		const kept = await listAllFundraisers(db, null, ['live', 'ended'], LATER);
 		expect(kept.pages.map((p) => p.id).sort()).toEqual([live.pageId, ended.pageId].sort());
 		expect(kept.total).toBe(2);
-		const pendingOnly = await listAllFundraisers(db, null, ['pending']);
+		const pendingOnly = await listAllFundraisers(db, null, ['pending'], LATER);
 		expect(pendingOnly.pages.map((p) => p.id)).toEqual([pending.pageId]);
-		expect((await listAllFundraisers(db, null, [])).total).toBe(3);
+		expect((await listAllFundraisers(db, null, [], LATER)).total).toBe(3);
+	});
+
+	it('treats expired campaigns as Ended in status badges, dates and filters without mutating rows', async () => {
+		const futureEnd = new Date('2026-11-21T07:59:59.999Z');
+		const pastEnd = new Date('2026-11-11T12:30:00.000Z');
+		const open = await livePage('maya@example.org', 'Open run');
+		const expired = await livePage('dev@example.org', 'Expired run');
+		await db
+			.update(supporterPage)
+			.set({ endsAt: futureEnd, endsZone: 'America/Los_Angeles' })
+			.where(eq(supporterPage.id, open.pageId));
+		await db
+			.update(supporterPage)
+			.set({ endsAt: pastEnd, endsZone: 'America/Los_Angeles' })
+			.where(eq(supporterPage.id, expired.pageId));
+
+		const endedOnly = await listAllFundraisers(db, null, ['ended'], LATER);
+		expect(endedOnly.total).toBe(1);
+		expect(endedOnly.pages).toMatchObject([
+			{ id: expired.pageId, status: 'ended', endsOn: null, endedOn: '2026-11-11' }
+		]);
+		const liveOnly = await listAllFundraisers(db, null, ['live'], LATER);
+		expect(liveOnly.total).toBe(1);
+		expect(liveOnly.pages).toMatchObject([
+			{ id: open.pageId, status: 'live', endsOn: '2026-11-20', endedOn: null }
+		]);
+		const [stored] = await db
+			.select({ status: supporterPage.status, endedAt: supporterPage.endedAt })
+			.from(supporterPage)
+			.where(eq(supporterPage.id, expired.pageId));
+		expect(stored).toEqual({ status: 'live', endedAt: null });
 	});
 });
 

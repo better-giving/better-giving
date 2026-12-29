@@ -12,7 +12,7 @@ const page = (overrides: Partial<CampaignSummary>): CampaignSummary => ({
 	hidden: false,
 	address: '/f/keep-the-pantry-trucks-7k2p',
 	opens: true,
-	endedAt: null,
+	endDay: null,
 	editHref: '/fundraise/pages/p1',
 	raisedMinor: 324_000,
 	goalMinor: 500_000,
@@ -44,7 +44,7 @@ const ENDED = page({
 	id: 'p3',
 	title: 'Holiday meals for 40 families',
 	status: 'ended',
-	endedAt: '2026-01-06T15:00:00.000Z',
+	endDay: '2026-01-06',
 	address: '/f/holiday-meals-for-40-families-q8d1',
 	editHref: null,
 	raisedMinor: 115_000,
@@ -114,6 +114,13 @@ describe('My campaigns', () => {
 		const [live] = rows(list({ pages: [LIVE, ENDED] }).root) as [HTMLElement];
 		expect(cell(live, 'End date').textContent).toBe('');
 		expect(cell(live, 'Raised').textContent).toContain('$3,240 of $5,000');
+	});
+
+	it('shows a planned end date in its own End date column for a live campaign', () => {
+		const planned = page({ id: 'p5', endDay: '2027-03-01' });
+		const row = rowOf(planned);
+		expect(cell(row, 'End date').textContent).toBe('Mar 1, 2027');
+		expect(cell(row, 'Status').textContent).toBe('Live');
 	});
 
 	it('draws the page’s photo beside its name', () => {

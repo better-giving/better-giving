@@ -238,9 +238,18 @@ describe('Show more messages on a fundraiser', () => {
 			total: number;
 		};
 
-	it('lists the page’s own shown messages, and nothing once the public cannot see it', async () => {
+	it('lists the page’s own shown messages while live or ended, and nothing once hidden', async () => {
 		const { pageId, formId, slug } = await liveFundraiser(db, mailed);
 		await noteGift(db, formId, { note: 'Go Maya!', noteOnPage: 'named' });
+		expect(await read(slug)).toMatchObject({
+			kind: 'messages',
+			messages: [{ note: 'Go Maya!' }],
+			total: 1
+		});
+		await db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: new Date() })
+			.where(eq(supporterPage.id, pageId));
 		expect(await read(slug)).toMatchObject({
 			kind: 'messages',
 			messages: [{ note: 'Go Maya!' }],
@@ -283,7 +292,9 @@ const EDITED = {
 	title: 'Run for the new shelter',
 	goal: '750',
 	story: 'Now running 21k.',
-	photo_id: ''
+	photo_id: '',
+	end_date: '',
+	time_zone: ''
 };
 
 describe('another supporter’s page', () => {
@@ -308,7 +319,9 @@ describe('another supporter’s page', () => {
 					title: 'Taken over',
 					goal: '500',
 					story: 'Not mine.',
-					photo_id: ''
+					photo_id: '',
+					end_date: '',
+					time_zone: ''
 				})
 			}),
 			params
@@ -361,15 +374,20 @@ describe('My campaigns', () => {
 });
 
 describe('an ended campaign', () => {
-	it('has no edit screen: its address and every post to it go to My campaigns', async () => {
+	it('shows its ended view on GET and refuses every write post without mutating the page', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const at = `/fundraise/pages/${pageId}`;
 		const cookie = browser.header();
 		const params = { id: pageId };
 		await call(edit.action, request(at, { cookie, body: form({ intent: 'end' }) }), params);
 
+		const viewed = await call(edit.loader, request(at, { cookie }), params);
+		expect(viewed.status).toBe(200);
+		expect(viewed.data).toMatchObject({
+			page: { status: 'ended', endedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }
+		});
+
 		const answers = [
-			await call(edit.loader, request(at, { cookie }), params),
 			await call(
 				edit.action,
 				request(at, { cookie, body: form({ ...EDITED, intent: 'save' }) }),
@@ -381,9 +399,10 @@ describe('an ended campaign', () => {
 				params
 			)
 		];
-		expect(answers.map(({ status, location }) => [status, location])).toEqual(
-			answers.map(() => [303, '/fundraise/pages'])
-		);
+		expect(answers.map(({ status, location }) => [status, location])).toEqual([
+			[303, at],
+			[303, at]
+		]);
 		expect((await visitFundraiser(slug)).data).toMatchObject({
 			kind: 'ended',
 			fundraiser: { title: STARTED.title }
@@ -488,6 +507,27 @@ describe('Publish', () => {
 		);
 		expect([refused.status, refused.data]).toMatchObject([400, { photoRefused: PHOTO_NOT_STORED }]);
 		expect((await visitFundraiser(slug)).status).toBe(404);
+	});
+
+	it('refuses a past end date on edit with the end_date field error', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T18:00:00.000Z') });
+		try {
+			const { browser, pageId } = await unpublished();
+			const refused = await call(
+				edit.action,
+				request(`/fundraise/pages/${pageId}`, {
+					cookie: browser.header(),
+					body: form({ ...EDITED, end_date: '2026-12-29', time_zone: 'UTC', intent: 'save' })
+				}),
+				{ id: pageId }
+			);
+			expect(refused.status).toBe(400);
+			expect(refused.data).toMatchObject({
+				form: { result: { error: { end_date: ['pick a date after today'] } } }
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('answers a save that could not be written as refused, for the line over its press', async () => {
@@ -724,11 +764,11 @@ describe('a mailed link', () => {
 	});
 
 	it.each([
-		['ended', { status: 'ended' as const, endedAt: new Date() }, '/fundraise/pages'],
-		['hidden by staff', { hiddenAt: new Date() }, null]
+		['ended', { status: 'ended' as const, endedAt: new Date() }],
+		['hidden by staff', { hiddenAt: new Date() }]
 	])(
 		'says nothing is live where the page was %s before its confirm link was opened',
-		async (_, change, sentOn) => {
+		async (_, change) => {
 			const browser = cookieJar();
 			await postStart(browser);
 			const token = tokenIn(mailed.at(-1)?.text ?? '');
@@ -742,10 +782,52 @@ describe('a mailed link', () => {
 				request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
 				{ id: pageId }
 			);
-			expect(drawn.location).toBe(sentOn);
-			if (sentOn === null) expect(drawn.data).toMatchObject({ justPublished: false });
+			expect(drawn.status).toBe(200);
+			expect(drawn.data).toMatchObject({ justPublished: false });
 		}
 	);
+
+	it('does not publish a pending campaign whose planned end date has already passed', async () => {
+		const STARTED_AT = new Date('2026-12-29T23:30:00.000Z');
+		const AFTER_END = new Date('2026-12-30T00:05:00.000Z');
+		vi.useFakeTimers({ toFake: ['Date'], now: STARTED_AT });
+		try {
+			const browser = cookieJar();
+			await postStart(browser, { ...STARTED, end_date: '2026-12-31', time_zone: 'UTC' });
+			browser.take(await call(sent.loader, request('/fundraise/sent', { cookie: browser.header() })));
+			const token = tokenIn(mailed.at(-1)?.text ?? '');
+			// move planned end before AFTER_END while confirm link is still within its 60-minute window.
+			await db
+				.update(supporterPage)
+				.set({ endsAt: new Date('2026-12-30T00:00:00.000Z'), endsZone: 'UTC' });
+			vi.setSystemTime(AFTER_END);
+
+			const beforeResend = mailed.length;
+			await call(
+				sent.action,
+				request('/fundraise/sent', {
+					cookie: browser.header(),
+					body: form({ intent: 'resend', email: 'maya@example.org' })
+				})
+			);
+			await lastWork.settled();
+			expect(mailed.length).toBe(beforeResend);
+
+			const shown = await call(open.loader, request(`/fundraise/open?token=${token}`));
+			expect(shown.data).toMatchObject({ purpose: 'sign_in', page: null });
+			const opened = await openLink(token);
+			browser.take(opened);
+			const pageId = opened.location?.split('/').at(-1) ?? '';
+			const [row] = await db
+				.select({ status: supporterPage.status, publishedAt: supporterPage.publishedAt })
+				.from(supporterPage)
+				.where(eq(supporterPage.id, pageId));
+			expect(row).toEqual({ status: 'pending', publishedAt: null });
+			expect((await visitFundraiser('run-for-the-shelter')).status).toBe(404);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe('Email me a link', () => {
@@ -1243,7 +1325,9 @@ describe('a photo id posted with an edit', () => {
 					title: 'Run for the shelter',
 					goal: '500',
 					story: 'I am running 10k for the shelter.',
-					photo_id: id
+					photo_id: id,
+					end_date: '',
+					time_zone: ''
 				})
 			}),
 			{ id: who.pageId }

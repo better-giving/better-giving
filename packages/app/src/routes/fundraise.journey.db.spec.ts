@@ -311,7 +311,9 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 					title: 'Run for the new shelter',
 					goal: '750',
 					story: 'Now running 21k.',
-					photo_id: ''
+					photo_id: '',
+					end_date: '',
+					time_zone: ''
 				})
 			}),
 			{ id: pageId }
@@ -463,6 +465,103 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			supporters: {
 				pages: [{ id: started.id, viewHref: `/admin/supporter-pages/${started.id}/preview` }]
 			}
+		});
+	});
+});
+
+describe('a supporter campaign with a planned end date', () => {
+	const START_NOW = new Date('2026-12-29T18:00:00.000Z');
+	const AFTER_END = new Date('2027-01-01T08:00:00.000Z');
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'], now: START_NOW });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('refuses today on start, stores tomorrow, and turns ended across public, supporter and admin once passed', async () => {
+		const refusedToday = await call(
+			start.action,
+			request('/fundraise', {
+				body: form({ ...STARTED, end_date: '2026-12-29', time_zone: 'America/Los_Angeles' })
+			})
+		);
+		expect(refusedToday.status).toBe(400);
+		expect(JSON.stringify(refusedToday.data)).toContain('pick a date after today');
+
+		const { browser, pageId, formId, slug } = await liveFundraiser(db, mailed, {
+			...STARTED,
+			end_date: '2026-12-31',
+			time_zone: 'America/Los_Angeles'
+		});
+		const liveVisit = await visitFundraiser(slug);
+		expect(liveVisit.status).toBe(200);
+		expect(liveVisit.data).toMatchObject({
+			kind: 'live',
+			fundraiser: { endsAt: '2027-01-01T07:59:59.999Z' }
+		});
+		expect(await takesGifts(formId)).toBe(true);
+
+		// past endsAt with no background job.
+		vi.setSystemTime(AFTER_END);
+
+		expect(await takesGifts(formId)).toBe(false);
+		const endedVisit = await visitFundraiser(slug);
+		expect(endedVisit.status).toBe(200);
+		expect(endedVisit.data).toMatchObject({
+			kind: 'ended',
+			fundraiser: { title: STARTED.title, endedOn: '2026-12-31' }
+		});
+
+		const detail = await call(
+			edit.loader,
+			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
+			{ id: pageId }
+		);
+		expect(detail.status).toBe(200);
+		expect(detail.data).toMatchObject({
+			page: { status: 'ended', endedOn: '2026-12-31' }
+		});
+
+		const triedEdit = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({
+					intent: 'save',
+					title: 'Try reopen',
+					goal: '500',
+					story: 'Nope',
+					photo_id: '',
+					end_date: '2027-02-01',
+					time_zone: 'UTC'
+				})
+			}),
+			{ id: pageId }
+		);
+		expect(triedEdit.status).toBe(303);
+		expect(triedEdit.location).toBe(`/fundraise/pages/${pageId}`);
+
+		const mine = await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }));
+		expect(mine.data).toMatchObject({
+			pages: [{ id: pageId, status: 'ended', endDay: '2026-12-31', editHref: null }]
+		});
+
+		const staff = await signInAsMember(db);
+		const endedFilter = await adminScreen.get(
+			'/admin/campaigns?tab=supporters&status=ended',
+			staff
+		);
+		expect(await endedFilter.json()).toMatchObject({
+			supporters: {
+				total: 1,
+				pages: [{ id: pageId, status: 'ended', endedOn: '2026-12-31' }]
+			}
+		});
+		const liveFilter = await adminScreen.get('/admin/campaigns?tab=supporters&status=live', staff);
+		expect(await liveFilter.json()).toMatchObject({
+			supporters: { total: 0, pages: [] }
 		});
 	});
 });

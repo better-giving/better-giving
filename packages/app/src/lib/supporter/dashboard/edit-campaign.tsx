@@ -8,6 +8,8 @@ import { RouterLink } from '$lib/admin/router-link';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { FORM_CURRENCY, groupedEntry } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
+import { dayWords } from '$lib/page/end-date';
+import { percentOfGoal } from '../public/raised';
 import { CampaignBoxes } from '../area/campaign-boxes';
 import { NoticeCard } from '../area/cards';
 import {
@@ -55,8 +57,7 @@ export type EditedCampaign = {
 	readonly goalMinor: number;
 	readonly story: string;
 	readonly photoId: string | null;
-	/** an ended page has no edit screen. */
-	readonly status: 'pending' | 'live';
+	readonly status: 'pending' | 'live' | 'ended';
 	readonly hidden: boolean;
 	/** the note staff left when they hid the page, passed on as written; null with none. */
 	readonly hiddenNote: string | null;
@@ -65,6 +66,10 @@ export type EditedCampaign = {
 	readonly currency: string;
 	/** ISO 8601: a time on the day a page not published yet is kept through; null for a live one. */
 	readonly deletedAt: string | null;
+	/** the planned end date (`YYYY-MM-DD`) in its chosen zone, or empty string for none. */
+	readonly endDate: string;
+	/** the calendar day (`YYYY-MM-DD`) the campaign ended on; null while open. */
+	readonly endedOn: string | null;
 	/**
 	 * whether a visitor at `address` is shown the page (`visitorsCanOpen` in
 	 * $lib/server/supporters/area.ts).
@@ -100,7 +105,92 @@ export type EditCampaignProps = {
 	readonly sending: 'save' | 'publish' | 'end' | null;
 };
 
-export function EditCampaign({
+export function EditCampaign(props: EditCampaignProps) {
+	if (props.page.status === 'ended') {
+		return <EndedCampaignView {...props} />;
+	}
+	return <EditableCampaignView {...props} />;
+}
+
+function EndedCampaignView({ orgName, page, orgContactEmail, listHref, here }: EditCampaignProps) {
+	const endedTitle =
+		page.endedOn === null
+			? 'This campaign has ended'
+			: `This campaign ended on ${dayWords(page.endedOn)}`;
+	const percent = percentOfGoal(page);
+	const shown = Math.min(100, percent);
+	return (
+		<div className="adm-ownedit">
+			<PageHeading
+				title={page.title}
+				crumbs={[
+					{ href: listHref, label: CAMPAIGNS_TITLE },
+					{ href: here, label: page.title }
+				]}
+				primary={
+					page.opens ? (
+						<a
+							className="ds-btn ds-btn-secondary adm-btn"
+							href={page.address}
+							target="_blank"
+							rel="noopener"
+							aria-label="View page, opens in a new tab"
+						>
+							View page
+							<Mark name="external-link" />
+						</a>
+					) : undefined
+				}
+				link={RouterLink}
+			/>
+			<NoticeCard tone="info" title={endedTitle}>
+				<p>It no longer takes gifts and can’t be reopened.</p>
+			</NoticeCard>
+			{page.hidden ? (
+				<NoticeCard tone="warning" title={`Hidden by ${orgName}`}>
+					<p>Visitors can’t see it while it is hidden.</p>
+					{page.hiddenNote === null ? null : <p>Note from staff: “{page.hiddenNote}”</p>}
+					{orgContactEmail === null ? null : (
+						<p>
+							To ask about it, write to <a href={`mailto:${orgContactEmail}`}>{orgContactEmail}</a>.
+						</p>
+					)}
+				</NoticeCard>
+			) : null}
+			<div className="adm-ownended">
+				{percent >= 100 ? (
+					<p className="adm-ownended__badge">
+						<span className="ds-badge ds-badge-success">Goal reached</span>
+					</p>
+				) : null}
+				<p className="adm-ownended__figure">
+					<b>{money(page.raisedMinor, page.currency)}</b> raised of{' '}
+					{money(page.goalMinor, page.currency)} goal
+				</p>
+				<div className="ds-progress">
+					<div
+						className="ds-progress-track"
+						data-state={percent >= 100 ? 'met' : shown === 0 ? 'empty' : undefined}
+						role="progressbar"
+						aria-label="Amount raised"
+						aria-valuemin={0}
+						aria-valuemax={100}
+						aria-valuenow={shown}
+						aria-valuetext={`${percent}% of goal`}
+					>
+						<div className="ds-progress-fill" style={{ width: `${shown}%` }} />
+					</div>
+					<span className="ds-progress-label" aria-hidden="true">
+						{percent}%
+					</span>
+				</div>
+				<p className="adm-ownended__gifts">{giftCount(page.gifts)}</p>
+			</div>
+		</div>
+	);
+}
+
+function EditableCampaignView({
 	orgName,
 	page,
 	orgContactEmail,
@@ -120,7 +210,9 @@ export function EditCampaign({
 			title: page.title,
 			goal: groupedEntry(page.goalMinor, FORM_CURRENCY),
 			story: page.story,
-			photo_id: page.photoId ?? ''
+			photo_id: page.photoId ?? '',
+			end_date: page.endDate,
+			time_zone: ''
 		}
 	});
 	const post = useFormPost(
@@ -246,6 +338,8 @@ export function EditCampaign({
 							onProgress: post.onProgress
 						}}
 						goal={boxOf(fields.goal)}
+						endDate={boxOf(fields.end_date)}
+						timeZoneName={fields.time_zone.name}
 					/>
 				</div>
 				<SaveRow

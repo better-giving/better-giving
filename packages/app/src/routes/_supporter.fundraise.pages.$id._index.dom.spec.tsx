@@ -21,6 +21,8 @@ const LOADED = {
 		gifts: 0,
 		currency: 'USD',
 		deletedAt: '2026-11-18T12:00:00.000Z',
+		endDate: '',
+		endedOn: null,
 		opens: false,
 		address: '/f/keep-the-pantry-trucks-7k2p',
 		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'

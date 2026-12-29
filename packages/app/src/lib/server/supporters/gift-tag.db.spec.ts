@@ -224,6 +224,19 @@ describe('a gift row on a fundraiser carries its page', () => {
 		expect(await taggedWith()).toEqual([pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 10_000, gifts: 1 });
 	});
+
+	it('does not tag a later repeating charge received at or after a planned end date', async () => {
+		const { pageId, formId } = await livePage();
+		const endsAt = new Date('2026-11-20T00:00:00.000Z');
+		await db
+			.update(supporterPage)
+			.set({ endsAt, endsZone: 'UTC' })
+			.where(eq(supporterPage.id, pageId));
+		const { openedMinor, charge } = await repeating(formId);
+		await charge(endsAt);
+		expect(await taggedWith()).toEqual([pageId, null]);
+		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: openedMinor, gifts: 1 });
+	});
 });
 
 const OPENED_AT = new Date('2026-11-12T12:00:00.000Z');

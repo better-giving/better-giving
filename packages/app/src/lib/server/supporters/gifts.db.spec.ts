@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { donation, supporterPage } from '$lib/server/db/schema';
@@ -13,6 +13,7 @@ import { refusing } from '$lib/server/payments/provider';
 import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { signInWithLink } from './links';
 import { fundraiserRaised } from './pages';
+import { supporterPageCountingOf } from './gifts';
 
 // a gift given on a supporter's page: refused by the donation submission unless the page is live and
 // shown, tagged with the page when it is, and counted in the page's total and the organisation's.
@@ -133,6 +134,52 @@ describe('a gift submitted through a fundraiser', () => {
 			expect(await db.select().from(donation)).toEqual([]);
 		});
 	}
+
+	describe('a live page with a planned end date', () => {
+		const ENDS_AT = new Date('2026-11-16T04:59:59.999Z');
+
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['Date'], now: new Date(ENDS_AT.getTime() - 60_000) });
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('takes gifts before ends_at and refuses them once ends_at has passed', async () => {
+			const { pageId, formId } = await fundraiser('live');
+			await db
+				.update(supporterPage)
+				.set({ endsAt: ENDS_AT, endsZone: 'America/New_York' })
+				.where(eq(supporterPage.id, pageId));
+
+			expect((await submit(formId)).ok).toBe(true);
+
+			vi.setSystemTime(ENDS_AT);
+			const before = intents;
+			const refused = await submit(formId);
+			expect(refused).toMatchObject({ ok: false, reason: 'form_not_published' });
+			expect(intents).toBe(before);
+		});
+
+		it('counts late-arriving charges only when they occurred before ends_at', async () => {
+			const { pageId, formId } = await fundraiser('live');
+			await db
+				.update(supporterPage)
+				.set({ endsAt: ENDS_AT, endsZone: 'America/New_York' })
+				.where(eq(supporterPage.id, pageId));
+
+			const [beforeRow] = await db
+				.select({ id: supporterPageCountingOf(formId, new Date(ENDS_AT.getTime() - 1)) })
+				.from(supporterPage)
+				.limit(1);
+			const [atRow] = await db
+				.select({ id: supporterPageCountingOf(formId, ENDS_AT) })
+				.from(supporterPage)
+				.limit(1);
+			expect(beforeRow?.id).toBe(pageId);
+			expect(atRow?.id).toBeNull();
+		});
+	});
 });
 
 describe('what a fundraiser has raised', () => {

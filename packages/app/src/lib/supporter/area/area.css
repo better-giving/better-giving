@@ -223,9 +223,10 @@
 	max-inline-size: 51rem; /* raw-length-ok: what better.giving's campaign form takes. */
 }
 
-/* an amount and a photo take what they need of it. */
+/* an amount, an end date and a photo take what they need of it. */
 @media (width >= 40rem) {
-	.sa-wide .ds-field:has(> .ds-field-input-container) {
+	.sa-wide .ds-field:has(> .ds-field-input-container),
+	.sa-wide .ds-field:has(> input[type='date']) {
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 

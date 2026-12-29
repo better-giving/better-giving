@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { FORM_CURRENCY, readAmount } from '../forms/amounts';
 import { REQUIRED } from '../forms/input-schema';
 import { GOAL_MINOR_MAX } from '../page/catalog';
+import { END_DATE_INVALID } from './end-date';
 
 /** the longest page title. */
 export const SUPPORTER_TITLE_MAX = 80;
@@ -68,10 +69,33 @@ const GOAL = z.string().transform((typed, ctx) => {
 /** a stored photo by its upload's id; blank is none. whether it was stored is the write's. */
 const PHOTO_ID = optionalText(200);
 
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** an optional planned end date (`YYYY-MM-DD`); blank is none. after-today is checked against `now`. */
+const END_DATE = z
+	.string()
+	.trim()
+	.optional()
+	.transform((value, ctx) => {
+		if (value === undefined || value === '') return null;
+		const [, year, month, date] = DAY.exec(value) ?? [];
+		const midnight = Date.UTC(Number(year), Number(month) - 1, Number(date));
+		if (year === undefined || new Date(midnight).toISOString().slice(0, 10) !== value) {
+			ctx.addIssue({ code: 'custom', message: END_DATE_INVALID });
+			return z.NEVER;
+		}
+		return value;
+	});
+
+/** the supporter's IANA time zone, filled by the browser on submit; blank falls back to UTC. */
+const TIME_ZONE = optionalText(100);
+
 const PAGE_BOXES = {
 	title: text(SUPPORTER_TITLE_MAX),
 	goal: GOAL,
-	story: text(SUPPORTER_STORY_MAX)
+	story: text(SUPPORTER_STORY_MAX),
+	end_date: END_DATE,
+	time_zone: TIME_ZONE
 };
 
 /**

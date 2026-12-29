@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
+import { tomorrowInZone } from '$lib/supporters/end-date';
 import { SUPPORTER_STORY_MAX } from '$lib/supporters/input';
-import { type BoxState, StoryField, TextField } from './field';
+import { type BoxState, DateField, StoryField, TextField } from './field';
 import { CAMPAIGN_PHOTO } from './photo-crop';
 import { PhotoField, type PhotoFieldProps } from './photo-field';
 
@@ -13,7 +15,9 @@ export function CampaignBoxes({
 	story,
 	photo,
 	photoKey,
-	goal
+	goal,
+	endDate,
+	timeZoneName
 }: {
 	readonly title: BoxState;
 	readonly story: BoxState;
@@ -21,13 +25,25 @@ export function CampaignBoxes({
 	/** each new value draws the photo's field afresh, holding nothing. */
 	readonly photoKey?: number | undefined;
 	readonly goal: BoxState;
+	readonly endDate: BoxState;
+	readonly timeZoneName: string;
 }) {
+	// read after hydration: the server does not know the supporter's browser time zone.
+	const [zone, setZone] = useState('');
+	const [earliest, setEarliest] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		setZone(browserZone);
+		setEarliest(tomorrowInZone(Date.now(), browserZone) ?? undefined);
+	}, []);
 	return (
 		<>
 			<TextField box={title} label="Campaign name" />
 			<StoryField box={story} label="Story" max={SUPPORTER_STORY_MAX} />
 			<PhotoField key={photoKey} {...photo} rule={CAMPAIGN_PHOTO} />
 			<TextField box={goal} label="Amount to raise" prefix="$" inputMode="decimal" />
+			<DateField box={endDate} label="End date" min={earliest} />
+			<input type="hidden" name={timeZoneName} value={zone} readOnly />
 		</>
 	);
 }

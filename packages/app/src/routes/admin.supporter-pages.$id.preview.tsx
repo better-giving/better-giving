@@ -29,13 +29,13 @@ export const middleware: Route.MiddlewareFunction[] = [staffGate];
 export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const { env } = context.get(platform);
+	const now = new Date();
 	const [preview, profile, logo] = await Promise.all([
-		readFundraiserPreview(db, params.id),
+		readFundraiserPreview(db, params.id, now),
 		readOrgProfile(db),
 		readOrgProfileLogo(db)
 	]);
 	if (preview === null) throw data(null, { status: 404 });
-	const now = new Date();
 	return {
 		fundraiser: {
 			title: preview.title,
@@ -43,6 +43,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			name: preview.name,
 			namePhotoId: preview.namePhotoId,
 			startedAt: preview.startedAt?.toISOString() ?? null,
+			endsAt: preview.status === 'ended' ? null : (preview.endsAt?.toISOString() ?? null),
 			photoId: preview.photoId,
 			raisedMinor: preview.raisedMinor,
 			goalMinor: preview.goalMinor,
@@ -63,7 +64,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		staffNotice: {
 			hidden: preview.hidden,
 			note: preview.hiddenNote,
-			pending: preview.status === 'pending'
+			pending: preview.status === 'pending',
+			endedOn: preview.endedOn
 		}
 	};
 }

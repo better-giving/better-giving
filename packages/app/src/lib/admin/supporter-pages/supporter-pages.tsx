@@ -26,6 +26,7 @@ import type { Filtering } from '$lib/admin/table-filters';
 import { whichForm } from '$lib/admin/use-admin-form';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinor } from '$lib/donations/money';
+import { dayWords } from '$lib/page/end-date';
 import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
@@ -72,8 +73,12 @@ export type SupporterPageRow = {
 	readonly currency: string;
 	readonly status: SupporterPageLifecycle;
 	readonly hidden: boolean;
-	/** when it ended, an ISO instant; null for one that has not. */
+	/** when it was ended by hand, an ISO instant; null otherwise. */
 	readonly endedAt: string | null;
+	/** the planned end date (`YYYY-MM-DD`) while open; null once ended or with none. */
+	readonly endsOn?: string | null | undefined;
+	/** the calendar day (`YYYY-MM-DD`) it ended on once ended; null while open. */
+	readonly endedOn?: string | null | undefined;
 };
 
 /** the route's answer to a row's last press: which way it landed, or why it was refused. */
@@ -451,11 +456,21 @@ function SupporterCampaign({
 			goalMinor={page.goalMinor}
 			currency={page.currency}
 			ends={
-				page.endedAt === null ? null : (
+				page.status === 'ended' ? (
+					page.endedOn ? (
+						<>
+							Ended <time dateTime={page.endedOn}>{dayWords(page.endedOn)}</time>
+						</>
+					) : page.endedAt === null ? null : (
+						<>
+							Ended <LocalTime at={page.endedAt} style="us-day" />
+						</>
+					)
+				) : page.endsOn ? (
 					<>
-						Ended <LocalTime at={page.endedAt} style="us-day" />
+						Ends <time dateTime={page.endsOn}>{dayWords(page.endsOn)}</time>
 					</>
-				)
+				) : null
 			}
 			actions={
 				<>

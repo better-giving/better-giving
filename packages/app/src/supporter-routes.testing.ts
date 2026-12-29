@@ -272,6 +272,8 @@ export const STARTED = {
 	title: 'Run for the shelter',
 	goal: '500',
 	story: 'I am running 10k for the shelter.',
+	end_date: '',
+	time_zone: '',
 	challenge: SOLVED
 };
 
