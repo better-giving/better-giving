@@ -1,0 +1,277 @@
+<?php
+/**
+ * Renders the Better Giving donation form web component for both the Gutenberg block and shortcode.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class Better_Giving_Renderer {
+
+	const SCRIPT_HANDLE       = 'better-giving-donation-form-embed';
+	const STYLE_HANDLE        = 'better-giving-donation-form-embed-style';
+	const NOTICE_STYLE_HANDLE = 'better-giving-donation-form-notice-style';
+
+	/** @var Better_Giving_Settings */
+	private $settings;
+
+	/** @var Better_Giving_API_Client */
+	private $api_client;
+
+	/** @var bool */
+	private $script_enqueued = false;
+
+	/** @var bool */
+	private $style_enqueued = false;
+
+	/** @var bool */
+	private $notice_style_enqueued = false;
+
+	/**
+	 * @param Better_Giving_Settings   $settings   Plugin settings handler.
+	 * @param Better_Giving_API_Client $api_client Public forms API client.
+	 */
+	public function __construct( Better_Giving_Settings $settings, Better_Giving_API_Client $api_client ) {
+		$this->settings   = $settings;
+		$this->api_client = $api_client;
+	}
+
+	/**
+	 * Enqueues pre-upgrade reservation CSS in <head> when the current singular post contains the
+	 * block or shortcode, preventing layout shift before the custom element upgrades. The loader
+	 * script itself is enqueued only when a valid form actually renders.
+	 */
+	public function maybe_enqueue_head_assets() {
+		$site_url = $this->settings->get_site_url();
+		if ( '' === $site_url || ! function_exists( 'is_singular' ) || ! is_singular() ) {
+			return;
+		}
+
+		$post = function_exists( 'get_queried_object' ) ? get_queried_object() : null;
+		if ( ! is_object( $post ) || ! isset( $post->post_content ) || ! is_string( $post->post_content ) ) {
+			return;
+		}
+
+		$has_our_block     = function_exists( 'has_block' ) && has_block( 'better-giving/donation-form', $post );
+		$has_our_shortcode = function_exists( 'has_shortcode' ) && has_shortcode( $post->post_content, 'better_giving_form' );
+		if ( $has_our_block || $has_our_shortcode ) {
+			$this->enqueue_reservation_style();
+		}
+	}
+
+	/**
+	 * Renders the Gutenberg block on the front end or in editor server-side preview.
+	 *
+	 * @param array<string,mixed> $attributes Block attributes (formId, formName).
+	 * @return string HTML output, or empty string for visitors when unconfigured/invalid.
+	 */
+	public function render_block( $attributes ) {
+		$attrs     = is_array( $attributes ) ? $attributes : array();
+		$form_id   = isset( $attrs['formId'] ) && is_string( $attrs['formId'] ) ? trim( $attrs['formId'] ) : '';
+		$form_name = isset( $attrs['formName'] ) && is_string( $attrs['formName'] ) ? trim( $attrs['formName'] ) : '';
+
+		return $this->render_embed( $form_id, $form_name, 'block' );
+	}
+
+	/**
+	 * Renders the [better_giving_form form="..."] shortcode.
+	 *
+	 * @param array<string,mixed>|string $atts Shortcode attributes.
+	 * @return string HTML output, or empty string for visitors when unconfigured/invalid.
+	 */
+	public function render_shortcode( $atts ) {
+		$parsed = shortcode_atts(
+			array(
+				'form' => '',
+			),
+			is_array( $atts ) ? $atts : array(),
+			'better_giving_form'
+		);
+
+		$form = is_string( $parsed['form'] ) ? trim( $parsed['form'] ) : '';
+		return $this->render_embed( '', $form, 'shortcode' );
+	}
+
+	/**
+	 * Shared rendering path for block and shortcode.
+	 *
+	 * @param string $form_id   Selected form ID (block).
+	 * @param string $form_name Selected form name or shortcode form value.
+	 * @param string $source    Either 'block' or 'shortcode'.
+	 * @return string
+	 */
+	private function render_embed( $form_id, $form_name, $source ) {
+		$site_url = $this->settings->get_site_url();
+		if ( '' === $site_url ) {
+			return $this->staff_notice(
+				__( 'Better Giving site address is not set. Enter it in Better Giving under Settings.', 'better-giving-donation-form' )
+			);
+		}
+
+		$lookup = '' !== $form_id ? $form_id : $form_name;
+		if ( '' === $lookup ) {
+			$message = 'shortcode' === $source
+				? __( 'Add a form name to the shortcode, for example [better_giving_form form="General Fund"].', 'better-giving-donation-form' )
+				: __( 'Select a donation form in the block settings.', 'better-giving-donation-form' );
+			return $this->staff_notice( $message );
+		}
+
+		$result = $this->api_client->get_forms( $site_url );
+		if ( empty( $result['ok'] ) ) {
+			$fallback_id = 'block' === $source
+				? $form_id
+				: ( 0 === strpos( $form_name, 'frm_' ) ? $form_name : '' );
+			if (
+				! $this->is_staff_editor_context() &&
+				Better_Giving_API_Client::is_valid_form_id( $fallback_id )
+			) {
+				return $this->render_element_markup( $site_url, $fallback_id, $source );
+			}
+
+			$error_message = ! empty( $result['message'] )
+				? $result['message']
+				: sprintf(
+					/* translators: %s: configured Better Giving site address */
+					__( 'Could not reach %s. Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
+					$site_url
+				);
+			return $this->staff_notice( $error_message );
+		}
+
+		$matched = Better_Giving_API_Client::find_form( $result['forms'], $lookup );
+		if ( null === $matched && '' !== $form_id && '' !== $form_name ) {
+			$matched = Better_Giving_API_Client::find_form( $result['forms'], $form_name );
+		}
+
+		if ( null === $matched ) {
+			$display_name = '' !== $form_name ? $form_name : $form_id;
+			return $this->staff_notice(
+				sprintf(
+					/* translators: 1: form name or ID, 2: site address */
+					__( 'No form named "%1$s" on %2$s.', 'better-giving-donation-form' ),
+					$display_name,
+					$site_url
+				)
+			);
+		}
+
+		return $this->render_element_markup( $site_url, $matched['id'], $source );
+	}
+
+	/**
+	 * Enqueues assets and builds the escaped <bg-donate-form> wrapper markup.
+	 *
+	 * @param string $site_url Normalized site origin.
+	 * @param string $form_id  Validated form ID.
+	 * @param string $source   Either 'block' or 'shortcode'.
+	 * @return string
+	 */
+	private function render_element_markup( $site_url, $form_id, $source ) {
+		$this->enqueue_embed_assets( $site_url );
+
+		$wrapper_classes = 'better-giving-donation-form';
+		if (
+			'block' === $source &&
+			function_exists( 'get_block_wrapper_attributes' ) &&
+			class_exists( 'WP_Block_Supports' ) &&
+			! empty( WP_Block_Supports::$block_to_render )
+		) {
+			$wrapper_attrs = get_block_wrapper_attributes( array( 'class' => $wrapper_classes ) );
+		} else {
+			$wrapper_attrs = 'class="' . esc_attr( $wrapper_classes ) . '"';
+		}
+
+		return '<div ' . $wrapper_attrs . '><bg-donate-form form="' . esc_attr( $form_id ) . '"></bg-donate-form></div>';
+	}
+
+	/**
+	 * Enqueues the Better Giving embed loader script (in footer with async strategy) and pre-upgrade
+	 * reservation CSS once per page.
+	 *
+	 * @param string $site_url Normalized site origin.
+	 */
+	private function enqueue_embed_assets( $site_url ) {
+		$this->enqueue_reservation_style();
+
+		if ( $this->script_enqueued ) {
+			return;
+		}
+		$this->script_enqueued = true;
+
+		$script_url = $site_url . '/embed.js';
+		wp_register_script(
+			self::SCRIPT_HANDLE,
+			esc_url_raw( $script_url ),
+			array(),
+			null,
+			array(
+				'in_footer' => true,
+				'strategy'  => 'async',
+			)
+		);
+		wp_enqueue_script( self::SCRIPT_HANDLE );
+	}
+
+	/**
+	 * Enqueues the pre-upgrade height reservation stylesheet once per page.
+	 */
+	private function enqueue_reservation_style() {
+		if ( $this->style_enqueued ) {
+			return;
+		}
+		$this->style_enqueued = true;
+
+		$reservation_css = "bg-donate-form:not(:defined) {\n\tdisplay: block;\n\tmin-height: var(--donate-reserve, 528px);\n}\n.better-giving-donation-form {\n\tdisplay: block;\n\twidth: 100%;\n}";
+		wp_register_style( self::STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+		wp_enqueue_style( self::STYLE_HANDLE );
+		wp_add_inline_style( self::STYLE_HANDLE, $reservation_css );
+	}
+
+	/**
+	 * Returns an escaped notice for staff in editor/preview contexts, and empty string for visitors.
+	 *
+	 * @param string $message Plain-text diagnostic message.
+	 * @return string
+	 */
+	private function staff_notice( $message ) {
+		if ( ! $this->is_staff_editor_context() ) {
+			return '';
+		}
+
+		if ( ! $this->notice_style_enqueued && ! is_admin() ) {
+			$this->notice_style_enqueued = true;
+			$notice_css                  = '.better-giving-editor-notice { padding: 12px 16px; border-left: 4px solid #d63638; background: #fcf0f1; color: #1d2327; font-size: 14px; line-height: 1.5; } .better-giving-editor-notice p { margin: 0; }';
+			wp_register_style( self::NOTICE_STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+			wp_enqueue_style( self::NOTICE_STYLE_HANDLE );
+			wp_add_inline_style( self::NOTICE_STYLE_HANDLE, $notice_css );
+		}
+
+		return '<div class="better-giving-editor-notice" role="status"><p>' . esc_html( $message ) . '</p></div>';
+	}
+
+	/**
+	 * Determines whether the current request is a staff editor or post preview context.
+	 *
+	 * @return bool
+	 */
+	private function is_staff_editor_context() {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return false;
+		}
+
+		if ( is_admin() ) {
+			return true;
+		}
+
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			return true;
+		}
+
+		if ( function_exists( 'is_preview' ) && is_preview() ) {
+			return true;
+		}
+
+		return false;
+	}
+}

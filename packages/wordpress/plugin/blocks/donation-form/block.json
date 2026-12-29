@@ -1,0 +1,28 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "better-giving/donation-form",
+	"version": "1.0.0",
+	"title": "Better Giving Donation Form",
+	"category": "embed",
+	"icon": "heart",
+	"description": "Embed a Better Giving donation form from your site.",
+	"keywords": ["donate", "donation", "giving", "fundraising", "better giving"],
+	"textdomain": "better-giving-donation-form",
+	"attributes": {
+		"formId": {
+			"type": "string",
+			"default": ""
+		},
+		"formName": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"html": false,
+		"align": ["wide", "full"]
+	},
+	"editorScript": "file:./editor.js",
+	"editorStyle": "file:./editor.css"
+}
