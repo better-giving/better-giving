@@ -245,9 +245,12 @@ function Byline({
 	return (
 		<div className="fundraiser-byline">
 			{/* beside the name it stands for, so out of the accessibility tree (avatar-css.usage.md). */}
-			{letters === '' ? null : (
+			{letters === '' && fundraiser.namePhotoId === null ? null : (
 				<span className="ds-avatar ds-avatar-lg" aria-hidden="true">
 					<span>{letters}</span>
+					{fundraiser.namePhotoId === null ? null : (
+						<img className="ds-avatar-img" src={imageSrc(fundraiser.namePhotoId)} alt="" />
+					)}
 				</span>
 			)}
 			<p className="fundraiser-by">

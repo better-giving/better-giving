@@ -1,4 +1,4 @@
-import { data, href, redirect } from 'react-router';
+import { data, href, redirect, redirectDocument } from 'react-router';
 import { INTENTS } from '$lib/supporter/area/forms';
 import { supporterAreaLinks } from '$lib/supporter/area/links';
 import { OpenLink, PublishClosed } from '$lib/supporter/area/open-link';
@@ -77,15 +77,16 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	}
 	const answer =
 		opened.purpose !== 'confirm' || opened.page === null
-			? redirect(href('/fundraise/pages'), 303)
+			? redirectDocument(href('/fundraise/pages'), 303)
 			: opened.published
 				? await redirectWithFlash(
 						request,
 						SUPPORTER_PUBLISHED_FLASH,
 						href('/fundraise/pages/:id', { id: opened.page.id }),
-						'published'
+						'published',
+						redirectDocument
 					)
-				: redirect(href('/fundraise/pages/:id', { id: opened.page.id }), 303);
+				: redirectDocument(href('/fundraise/pages/:id', { id: opened.page.id }), 303);
 	answer.headers.append('Set-Cookie', opened.setCookie);
 	return unstored(answer);
 }

@@ -5189,6 +5189,13 @@
 		padding: calc(var(--ds-spacing) * 2);
 	}
 
+	/* the name as a way home is still the name, not a link in a sentence. it starts where the menu's
+	   glyphs do. */
+	a.adm-shell-org {
+		padding-inline: var(--ds-spacing);
+		color: inherit;
+	}
+
 	.adm-logo {
 		flex-shrink: 0;
 		block-size: calc(var(--ds-spacing) * 5);

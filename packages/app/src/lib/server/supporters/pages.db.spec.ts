@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUPPORTER_EDIT_INPUT } from '../../supporters/input';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
-import { supporter, supporterPage } from '$lib/server/db/schema';
+import { supporterPage } from '$lib/server/db/schema';
 import { createImage, stored } from '$lib/server/images/image.testing';
 import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
@@ -49,7 +49,6 @@ async function livePage(email = 'maya@example.org', title = 'Run for the shelter
 
 const edit = (over: Record<string, string> = {}) =>
 	SUPPORTER_EDIT_INPUT.parse({
-		name: 'Maya R.',
 		title: 'Run for the new shelter',
 		goal: '750',
 		story: 'Now running 21k.',
@@ -116,7 +115,6 @@ describe('one page, as its supporter edits it', () => {
 		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
 			id: page.pageId,
 			title: 'Run for the shelter',
-			name: 'Maya Rivera',
 			status: 'live',
 			hidden: false,
 			publishedAt: LIVE_AT,
@@ -156,20 +154,15 @@ describe('another supporter’s page', () => {
 			.from(supporterPage)
 			.where(eq(supporterPage.id, theirs.pageId));
 		expect(untouched).toEqual({ title: 'Somebody else’s run', status: 'live' });
-		expect(await db.select({ name: supporter.name }).from(supporter)).toEqual([
-			{ name: 'Maya Rivera' },
-			{ name: 'Maya Rivera' }
-		]);
 	});
 });
 
 describe('editing one’s own page', () => {
-	it('writes the name, title, goal and story, and keeps the address', async () => {
+	it('writes the title, goal and story, and keeps the address', async () => {
 		const page = await livePage();
 		expect(await editOwnFundraiser(db, page.supporterId, page.pageId, edit(), LATER)).toBe('saved');
 		const read = await readOwnFundraiser(db, page.supporterId, page.pageId);
 		expect(read).toMatchObject({
-			name: 'Maya R.',
 			title: 'Run for the new shelter',
 			goalMinor: 75_000,
 			story: 'Now running 21k.',
@@ -198,7 +191,6 @@ describe('editing one’s own page', () => {
 			'not_found'
 		);
 		expect(await readOwnFundraiser(db, page.supporterId, page.pageId)).toMatchObject({
-			name: 'Maya Rivera',
 			title: 'Run for the shelter',
 			goalMinor: 50_000,
 			story: 'I am running 10k.'

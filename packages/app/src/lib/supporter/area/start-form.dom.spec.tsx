@@ -1,9 +1,21 @@
 import { parseWithZod } from '@conform-to/zod/v4';
 import { act } from 'react';
 import { useActionData } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SUPPORTER_START_INPUT } from '$lib/supporters/input';
-import { boxLabelled, button, mountScreen, ORG, one, submit, submitTwice } from './area.testing';
+import {
+	boxLabelled,
+	button,
+	choosePhoto,
+	keptCanvas,
+	mountScreen,
+	ORG,
+	one,
+	photoRefusal,
+	stubPictures,
+	submit,
+	submitTwice
+} from './area.testing';
 import type { StartRefusal } from './copy';
 import { PHOTO_FILE_FIELD, START_FORM } from './forms';
 import { StartFundraiser, type StartFundraiserProps } from './start-form';
@@ -12,22 +24,28 @@ import type { FormResult } from './supporter-form';
 // /fundraise in each state it is drawn in: empty, refused box by box, refused as a whole, sending,
 // a photo turned down, a photo carried with the start, and switched off.
 
-/** the crop's bytes, as `cropImage` hands them back. */
+/** the photo as it is sent, once it is under the byte cap, and how wide the resize left it. */
+const RESIZED = vi.hoisted(() => ({ width: 1600 }));
 const CROPPED = new File([new Uint8Array([137, 80, 78, 71])], 'photo.png', { type: 'image/png' });
 
-// happy-dom lays nothing out, so the crop card's frame is never measured: Use this photo here hands
-// back a frame as the card would, and the crop is the bytes above.
+// happy-dom lays nothing out, so the crop's frame is never measured: Use this photo here hands back
+// a cut as the cropper would, and what is sent of it is the bytes above.
 vi.mock(import('./photo-crop-dialog'), () => ({
-	PhotoCropDialog: ({ onSave }) => (
-		<button type="button" onClick={() => onSave({ x: 0, y: 0, width: 1600, height: 900 })}>
+	PhotoCropDialog: ({ onCrop }) => (
+		<button type="button" onClick={() => onCrop(keptCanvas())}>
 			Use this photo
 		</button>
 	)
 }));
-vi.mock(import('$lib/admin/settings/crop-image'), async (original) => ({
+vi.mock(import('@better-giving/operator/images/resize'), async (original) => ({
 	...(await original()),
-	cropImage: async () => ({ ok: true, blob: CROPPED })
+	resizeImage: async () => ({ ok: true, blob: CROPPED, width: RESIZED.width, height: 900 })
 }));
+
+beforeEach(() => {
+	RESIZED.width = 1600;
+	stubPictures();
+});
 
 const BASE: StartFundraiserProps = {
 	org: ORG,
@@ -69,10 +87,13 @@ describe('the start form, empty', () => {
 			'Email',
 			'Campaign name',
 			'Story',
-			'Photo (optional)',
+			'Photo',
 			'Amount to raise'
 		]);
-		expect(root.querySelectorAll('[data-required]')).toHaveLength(0);
+		// the one box that may stay empty says so (field-css).
+		expect(
+			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
+		).toEqual(['Photo']);
 	});
 
 	it('takes the goal after a $ and as a decimal, and counts the story', () => {
@@ -202,46 +223,35 @@ describe('a refused start', () => {
 	it('says a photo that was not stored under the photo’s area', () => {
 		const { root } = start({ refused: 'photo_missing' });
 		const press = photoArea(root);
-		expect(one(root, `#${press.id}-err`).textContent).toBe(
-			'That photo didn’t upload. Add it again.'
+		expect(photoRefusal(root)).toEqual(['That photo didn’t upload.', 'Add it again.']);
+		expect(press.getAttribute('aria-describedby')?.split(' ')).toEqual(
+			expect.arrayContaining([`${press.id}-err`, `${press.id}-fix`])
 		);
-		expect(press.getAttribute('aria-describedby')).toContain(`${press.id}-err`);
 		expect(root.querySelector('.sa-refused')).toBeNull();
 	});
 });
 
 describe('the photo', () => {
 	it('turns down an image too narrow before any crop, under its area', async () => {
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: 640, height: 480, close() {} }))
-		);
+		stubPictures(640, 480);
 		const { root } = start();
 		const chooser = one<HTMLInputElement>(root, 'input[type="file"]:not([name])');
 		expect(chooser.accept).toBe('image/png,image/jpeg,image/webp');
-		const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
+		await choosePhoto(root);
 		const press = photoArea(root);
 		expect(press.getAttribute('aria-invalid')).toBe('true');
 		const refusal = one(root, `#${press.id}-err`);
-		expect(refusal.textContent).toBe(
-			'That image is only 640 pixels wide. A photo needs at least 1200. Choose a larger one.'
-		);
+		expect(photoRefusal(root)).toEqual([
+			'That image is only 640 pixels wide. A photo needs at least 1200.',
+			'Choose a larger one.'
+		]);
 		expect(refusal.getAttribute('role')).toBe('alert');
 		expect(root.querySelector('dialog')).toBeNull();
 	});
 
 	it('turns down a file that is no PNG, JPEG or WebP', async () => {
 		const { root } = start();
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]:not([name])');
-		const file = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
+		await choosePhoto(root, new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
 		expect(root.querySelector('.ds-field-err')?.textContent).toContain('isn’t a PNG, JPEG or WebP');
 	});
 });
@@ -287,10 +297,6 @@ describe('a photo dropped on its area', () => {
 	});
 
 	it('crops a single dropped photo', async () => {
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
-		);
 		const { root } = start();
 		await drop(photoArea(root), [new File(['x'], 'pantry.jpg', { type: 'image/jpeg' })]);
 		expect(button(root, 'Use this photo')).toBeTruthy();
@@ -300,16 +306,7 @@ describe('a photo dropped on its area', () => {
 describe('a photo posted with the start', () => {
 	/** choose a photo wide enough for a page and press Use this photo on its crop. */
 	async function addPhoto(root: HTMLElement) {
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
-		);
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]:not([name])');
-		const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
+		await choosePhoto(root);
 		await act(async () => button(root, 'Use this photo').click());
 	}
 
@@ -365,17 +362,13 @@ describe('a photo posted with the start', () => {
 		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
 		await submit(form);
 		const press = photoArea(root);
-		expect(one(root, `#${press.id}-err`).textContent).toBe(
-			'That photo didn’t upload. Add it again.'
-		);
+		expect(photoRefusal(root)[0]).toBe('That photo didn’t upload.');
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(0);
 
 		await addPhoto(root);
 		expect(root.querySelector(`#${press.id}-err`)?.textContent ?? '').toBe('');
 		await submit(form);
-		expect(one(root, `#${photoArea(root).id}-err`).textContent).toBe(
-			'That photo didn’t upload. Add it again.'
-		);
+		expect(photoRefusal(root)[0]).toBe('That photo didn’t upload.');
 	});
 
 	// file-dropzone-css.usage.md, States: a file picked from the focused area unmounts what held
@@ -391,21 +384,12 @@ describe('a photo posted with the start', () => {
 		const { root } = start();
 		act(() => photoArea(root).focus());
 		await addPhoto(root);
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi
-				.fn()
-				.mockResolvedValueOnce({ width: 1600, height: 900, close() {} })
-				.mockResolvedValueOnce({ width: 1000, height: 562, close() {} })
-		);
-		act(() => button(root, 'Remove').click());
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]:not([name])');
-		const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
+		// a transparent photo's resize took the cut under the width a page takes.
+		RESIZED.width = 1000;
+		act(() => button(root, 'Remove photo').click());
+		await choosePhoto(root);
 		await act(async () => button(root, 'Use this photo').click());
+		expect(photoRefusal(root)[0]).toBe('That image is too large even after resizing.');
 		expect(photoArea(root).getAttribute('role')).toBe('button');
 		expect(document.activeElement).toBe(photoArea(root));
 	});
@@ -414,7 +398,7 @@ describe('a photo posted with the start', () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		await addPhoto(root);
-		act(() => button(root, 'Remove').click());
+		act(() => button(root, 'Remove photo').click());
 		expect(photoArea(root).getAttribute('role')).toBe('button');
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(0);
 		fill(form);

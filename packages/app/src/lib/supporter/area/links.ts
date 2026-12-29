@@ -2,6 +2,7 @@ import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.c
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryDropzone from '@better-giving/operator/registry/styles/file-dropzone-css.css?url';
+import registryImageCropper from '@better-giving/operator/registry/styles/image-cropper-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registrySpamCheck from '@better-giving/operator/registry/styles/spam-check-css.css?url';
 import registryStateCard from '@better-giving/operator/registry/styles/state-card-css.css?url';
@@ -13,7 +14,7 @@ import area from './area.css?url';
 // $lib/donate/plain-page.tsx, with the registry's field passed as its controls (`FIELD_SHEETS`)),
 // then the registry's sheets for the parts that chain has no sheet for, then ./area.css.
 // the photo's dropzone and the spam check's slot also wear the chain's button and field classes, and
-// the end and crop cards are the registry's dialog-css.
+// the crop is the registry's image-cropper-css in its dialog-css.
 // the registry sheets read only the roles the form's token file already declares on this root, and
 // every one of them is unlayered, as the donor chain is; nothing here is layered, so their order
 // is source order and ./area.css, last, places what they draw.
@@ -30,6 +31,7 @@ export function supporterAreaLinks() {
 			registryDropzone,
 			registrySpamCheck,
 			registryDialog,
+			registryImageCropper,
 			area
 		].map((href) => ({ rel: 'stylesheet' as const, href }))
 	];

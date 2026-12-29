@@ -1,17 +1,15 @@
 import { act, createElement } from 'react';
 import { useActionData } from 'react-router';
 import { expect, it } from 'vitest';
-import { ACCOUNT, button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
-import EditRoute from './fundraise.pages.$id._index';
+import { button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
+import EditRoute from './_supporter.fundraise.pages.$id._index';
 
-// Publish and End campaign through the route, whose in-flight state and answer let the press go
+// Save, Publish and End campaign through the route, whose in-flight state and answer let the press go
 // again.
 
 const LOADED = {
-	org: ORG,
-	account: ACCOUNT,
+	orgName: ORG.name,
 	page: {
-		name: 'Maya Reyes',
 		title: 'Keep the pantry trucks running this winter',
 		story: 'I drive the Thursday route.',
 		photoId: null,
@@ -34,29 +32,34 @@ const LOADED = {
 };
 
 /** the route's screen, every post to it refused as `refused`. */
-const refusing = (refused: 'publish' | 'end') =>
+const refusing = (refused: 'save' | 'publish' | 'end') =>
 	mountScreen(
 		function Route() {
 			return createElement(EditRoute as never, {
 				loaderData: LOADED,
 				actionData: useActionData(),
-				params: {},
+				params: { id: 'p1' },
 				matches: []
 			});
 		},
 		() => ({ refused })
 	);
 
-it('says each time that a publish did not land, and takes the next press', async () => {
-	const { root, posted } = refusing('publish');
-	for (const presses of [1, 2, 3]) {
-		await act(async () => button(root, 'Publish').click());
-		expect(posted).toHaveLength(presses);
-		expect(one(root, '.sa-foot [role="alert"]').textContent).toBe(
-			'Couldn’t publish it. Try again.'
-		);
+it.each([
+	['save', 'Save', 'Couldn’t save your changes.', 'Try again.'],
+	['publish', 'Publish', 'Couldn’t publish it.', 'Try again.']
+] as const)(
+	'says each time that a %s did not land, and takes the next press',
+	async (refused, words, wrong, fix) => {
+		const { root, posted } = refusing(refused);
+		for (const presses of [1, 2, 3]) {
+			await act(async () => button(root, words).click());
+			expect(posted).toHaveLength(presses);
+			const said = one(root, '.adm-ownsave [role="alert"]');
+			expect([...said.querySelectorAll('p')].map((line) => line.textContent)).toEqual([wrong, fix]);
+		}
 	}
-});
+);
 
 it('says in the confirm each time that an end did not land, and takes the next press', async () => {
 	const { root, posted } = refusing('end');

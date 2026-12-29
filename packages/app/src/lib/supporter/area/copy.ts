@@ -54,18 +54,86 @@ export const START_REFUSED = {
 
 export type StartRefusal = keyof typeof START_REFUSED | 'photo_missing';
 
+/** the sentence over the press of a start refused as a whole; a refused photo is said at the photo. */
+export const startRefusal = (
+	refused: StartRefusal | null | undefined,
+	formErrors: readonly string[] | undefined
+): string | undefined =>
+	refused === undefined || refused === null || refused === 'photo_missing'
+		? formErrors?.[0]
+		: START_REFUSED[refused];
+
+/** what stands in a story not written yet. */
+export const STORY_PLACEHOLDER = 'The story of this campaign';
+
+/** beside the press of a start, on the organisation the campaign raises for. */
+export const startNote = (orgName: string): string =>
+	`Your page stays hidden until you publish it from the link we email you. ${orgName} can see your email. Donors can’t.`;
+
+/** while a start is out, which takes long enough to wonder at. */
+export const START_SENDING = {
+	press: 'Creating your campaign…',
+	note: 'Keep this tab open. It takes a few seconds.'
+} as const;
+
 /** the press that takes a page public, on the confirm link's screen and on the page's own. */
 export const PUBLISH_PRESS = 'Publish';
 
+/** a refusal as a supporter reads it: what went wrong and, on a line of its own, what to do. */
+export type Refusal = { readonly wrong: string; readonly fix?: string | undefined };
+
+/** a refusal on one line, for an answer that carries no second one. */
+export const sentence = ({ wrong, fix }: Refusal): string =>
+	fix === undefined ? wrong : `${wrong} ${fix}`;
+
 /** a photo that did not arrive or was not stored, under the photo's press. */
-export const PHOTO_NOT_STORED = 'That photo didn’t upload. Add it again.';
+export const PHOTO_NOT_STORED: Refusal = {
+	wrong: 'That photo didn’t upload.',
+	fix: 'Add it again.'
+};
 
-/** the photo's source refused before a crop: the banner's sentence, said of a photo. */
-export const photoTooNarrow = (width: number, min: number): string =>
-	`That image is only ${width} pixels wide. A photo needs at least ${min}. Choose a larger one.`;
+export const PHOTO_WRONG_TYPE: Refusal = {
+	wrong: 'That file isn’t a PNG, JPEG or WebP.',
+	fix: 'Save it as one of those and choose it again.'
+};
 
-export const photoTooShort = (height: number, min: number): string =>
-	`That image is only ${height} pixels tall. A photo needs at least ${min}. Choose a taller one.`;
+export const PHOTO_UNREADABLE: Refusal = {
+	wrong: 'That image couldn’t be opened here.',
+	fix: 'Save it as a PNG, JPEG or WebP and choose it again.'
+};
+
+export const PHOTO_TOO_LARGE: Refusal = {
+	wrong: 'That image is too large even after resizing.',
+	fix: 'Choose a smaller one.'
+};
+
+export const ONE_PHOTO_AT_A_TIME: Refusal = { wrong: 'Drop one file at a time.' };
+
+/** the photo's source refused before a crop. */
+export const photoTooNarrow = (width: number, min: number): Refusal => ({
+	wrong: `That image is only ${width} pixels wide. A photo needs at least ${min}.`,
+	fix: 'Choose a larger one.'
+});
+
+export const photoTooShort = (height: number, min: number): Refusal => ({
+	wrong: `That image is only ${height} pixels tall. A photo needs at least ${min}.`,
+	fix: 'Choose a taller one.'
+});
+
+/** a save or a publish that failed, over the presses. */
+export const NOT_SAVED: Refusal = { wrong: 'Couldn’t save your changes.', fix: 'Try again.' };
+
+export const NOT_PUBLISHED: Refusal = { wrong: 'Couldn’t publish it.', fix: 'Try again.' };
+
+/** the dashboard's screens, as the menu and the browser's tab name them. */
+export const PROFILE_TITLE = 'Edit profile';
+
+export const CAMPAIGNS_TITLE = 'My campaigns';
+
+export const EDIT_CAMPAIGN_TITLE = 'Edit campaign';
+
+/** the press that starts a campaign, and the name of the screen it opens. */
+export const CREATE_CAMPAIGN = 'Create campaign';
 
 /**
  * what a supporter's page is to them: not published yet, taking gifts, taken down by staff, or
@@ -79,20 +147,20 @@ export function pageState(status: 'pending' | 'live' | 'ended', hidden: boolean)
 	return hidden ? 'hidden' : status;
 }
 
-/** the status badge's words and tone. */
+/** the status badge's words, and the badge-css classes of its tone. */
 export function statusBadge(state: PageState): {
 	readonly word: string;
-	readonly tone: 'success' | 'warning' | 'neutral';
+	readonly className: string;
 } {
 	switch (state) {
 		case 'live':
-			return { word: 'Live', tone: 'success' };
+			return { word: 'Live', className: 'ds-badge ds-badge-success' };
 		case 'hidden':
-			return { word: 'Hidden', tone: 'warning' };
+			return { word: 'Hidden', className: 'ds-badge ds-badge-warning' };
 		case 'ended':
-			return { word: 'Ended', tone: 'neutral' };
+			return { word: 'Ended', className: 'ds-badge ds-badge-outline' };
 		case 'pending':
-			return { word: 'Draft', tone: 'neutral' };
+			return { word: 'Draft', className: 'ds-badge ds-badge-neutral' };
 	}
 }
 

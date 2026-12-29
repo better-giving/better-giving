@@ -99,6 +99,13 @@
       "when": 1798502856343,
       "tag": "0013_org_website",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798515581946,
+      "tag": "0014_supporter_photo",
+      "breakpoints": true
     }
   ]
 }

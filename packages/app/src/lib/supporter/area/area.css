@@ -1,16 +1,14 @@
 /*
- * the supporter's own screens: the start form, the sign-in screens, the list of their pages and a
- * page's edit screen (./*.tsx). they stand on the donor page's root ($lib/donate/page-root.tsx) and
+ * the supporter's screens before they are signed in: the start form, the sign-in screens and a mailed
+ * link's page (./*.tsx). they stand on the donor page's root ($lib/donate/page-root.tsx) and
  * are linked after its sheets (./links.ts), so every value here is a name one of those declares: the
  * form's private `--_` steps (packages/form/src/styles/tokens.css), the page's `--page-*` layer
- * ($lib/donate/page.css) and the registry's roles (variables). none is written here; `60rem` is one
- * of the page container's own width steps, which page.css too writes at the call site, and a line
+ * ($lib/donate/page.css) and the registry's roles (variables). none is written here; a line
  * carrying a `raw-length-ok:` note says why its length is no step.
  *
  * the registry's component sheets draw the controls and the cards (button, badge, field with its
  * prefix and counter, avatar, file-dropzone, spam-check, notice-card, state-card); what is
- * here places them, and draws the two things the registry has no part for, each marked where it
- * stands: the icon tile, and the dialog's surface.
+ * here places them, and draws the one thing the registry has no part for, the icon tile.
  */
 
 /* the screen under the bar. */
@@ -19,32 +17,6 @@
 	gap: var(--page-gap-group);
 	align-content: start;
 	padding-block: var(--page-gap-lead) var(--page-gap-section);
-}
-
-/* ── the nav's actions ── */
-
-/* signed in, the address and Sign out on one row: the site nav's actions, at the bar's end from
-   40rem and under the menu's row below it ($lib/donate/site-nav.tsx). */
-.sa-account {
-	display: flex;
-	align-items: center;
-	gap: var(--_sp2);
-	min-inline-size: 0;
-}
-
-/* an address breaks only where it cannot fit the row at all, and Sign out never does. the nav
-   stands beside the page's ground, so the quiet ink is the form's slate 11 rather than
-   `--page-quiet`, which is declared on the ground alone. */
-.sa-account-email {
-	min-inline-size: 0;
-	overflow-wrap: break-word;
-	font-size: var(--_t-sm);
-	color: var(--_n11);
-}
-
-.sa-account > .ds-btn {
-	flex: none;
-	white-space: nowrap;
 }
 
 /* ── type ── */
@@ -76,23 +48,6 @@
 .sa-quiet {
 	font-size: var(--_t-sm);
 	line-height: var(--_lh-body);
-	color: var(--page-quiet);
-}
-
-.sa-address {
-	font-family: var(--page-font-mono);
-	font-size: var(--_t-xs);
-	color: var(--page-quiet);
-	overflow-wrap: anywhere;
-}
-
-/* a date reads as one word. */
-.sa-date {
-	white-space: nowrap;
-}
-
-.sa-optional {
-	font-weight: var(--_w-normal);
 	color: var(--page-quiet);
 }
 
@@ -139,23 +94,10 @@
 	font-size: max(16px, var(--_t-md)); /* raw-length-ok: iOS Safari zooms in on less. */
 }
 
-.sa-story {
-	resize: vertical;
-}
-
 /* a form's presses, over what its status says. */
 .sa-press {
 	display: grid;
 	gap: var(--_sp2);
-}
-
-/* the save press keeps its width while it reads Saved, so Cancel beside it stays where it is. */
-.sa-save {
-	min-inline-size: 7.5rem; /* raw-length-ok: what Saved takes with its mark. */
-}
-
-.sa-save-changes {
-	min-inline-size: 9rem; /* raw-length-ok: what Save changes takes. */
 }
 
 /* a form's last row: the line on how the page stands, and its presses at the far end. a refusal
@@ -271,7 +213,7 @@
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 
-	.sa-wide .ds-field:has(> .ds-dropzone-preview) {
+	.sa-wide .ds-field:has(> :is(.ds-dropzone, .ds-dropzone-preview)) {
 		max-inline-size: var(--page-box);
 	}
 }
@@ -309,7 +251,7 @@
 	object-fit: cover;
 }
 
-/* ── a screen's heading and My campaigns ── */
+/* ── a screen's heading ── */
 
 .sa-head {
 	display: flex;
@@ -319,213 +261,6 @@
 	gap: var(--_sp4);
 }
 
-.sa-title {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--_sp3);
-}
-
-/* My campaigns: a table from the page container's widest step, and a list under it, each campaign's
-   name over its state over its labelled facts, all beside its tile, with the presses at the end. */
-.sa-table,
-.sa-table tbody,
-.sa-table th[scope='row'] {
-	display: block;
-}
-
-.sa-table {
-	inline-size: 100%;
-	border-collapse: collapse;
-	font-size: var(--_t-sm);
-	--_beside-tile: calc(3rem + var(--_sp4)); /* raw-length-ok: 3rem is `ds-avatar-lg-plus`. */
-}
-
-.sa-table thead {
-	position: absolute;
-	clip-path: inset(100%);
-}
-
-.sa-table tbody tr {
-	position: relative;
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	gap: var(--_sp2) var(--_sp4);
-	padding-block: var(--_sp5);
-	padding-inline-start: var(--_beside-tile);
-	border-block-end: var(--_border) solid var(--hairline);
-}
-
-.sa-table tbody tr:first-child {
-	padding-block-start: 0;
-}
-
-.sa-table tbody tr:last-child {
-	border-block-end: 0;
-}
-
-.sa-table :is(th, td) {
-	padding: 0;
-	text-align: start;
-	font-weight: var(--_w-normal);
-}
-
-.sa-table th[scope='row'] {
-	grid-column: 1 / -1;
-	font-size: var(--_t-md);
-	font-weight: var(--_w-bold);
-}
-
-.sa-campaign {
-	display: flex;
-	align-items: center;
-	gap: var(--_sp4);
-}
-
-.sa-campaign > .ds-avatar {
-	position: absolute;
-	inset-inline-start: 0;
-	align-self: flex-start;
-}
-
-/* the name reads as the row's name, and as a link under the pointer. */
-.sa-main .sa-campaign > a {
-	color: var(--_n12);
-}
-
-.sa-campaign > :last-child {
-	min-inline-size: 0;
-	overflow-wrap: anywhere;
-}
-
-.sa-status {
-	grid-column: 1 / 3;
-}
-
-.sa-status > .sa-quiet {
-	display: block;
-}
-
-/* over both rows, the state's and the facts', so a campaign with no facts takes no more room. */
-.sa-actions {
-	grid-column: 3;
-	grid-row: 2 / span 2;
-	align-self: end;
-}
-
-.sa-actions > .sa-row {
-	justify-content: flex-end;
-	column-gap: var(--_sp5);
-}
-
-.sa-fact {
-	grid-row: 3;
-	font-variant-numeric: tabular-nums lining-nums;
-}
-
-.sa-table .sa-fact:empty {
-	display: none;
-}
-
-.sa-num {
-	grid-column: 1 / 3;
-}
-
-.sa-fact:not(:empty) + .sa-num {
-	grid-column: 2;
-}
-
-/* the total breaks before what it is of, never inside it. */
-.sa-goal {
-	white-space: nowrap;
-}
-
-.sa-fact-label {
-	display: block;
-	color: var(--page-quiet);
-}
-
-@media (width < 40rem) {
-	.sa-head > .ds-btn-primary {
-		inline-size: 100%;
-	}
-}
-
-@container page (min-width: 60rem) {
-	.sa-table {
-		display: table;
-	}
-
-	.sa-table thead {
-		position: static;
-		clip-path: none;
-	}
-
-	.sa-table tbody {
-		display: table-row-group;
-	}
-
-	.sa-table tbody tr {
-		display: table-row;
-	}
-
-	.sa-campaign > .ds-avatar {
-		position: relative;
-		flex: none;
-		align-self: center;
-	}
-
-	.sa-actions > .sa-row {
-		flex-wrap: nowrap;
-	}
-
-	.sa-table tbody :is(th[scope='row'], .sa-fact:empty) {
-		display: table-cell;
-	}
-
-	.sa-table :is(th, td) {
-		padding-block: var(--_sp4);
-		padding-inline-end: var(--page-gap-group);
-		white-space: nowrap;
-	}
-
-	.sa-table thead th {
-		padding-block: 0 var(--_sp3);
-		border-block-end: var(--_border) solid var(--hairline);
-		color: var(--page-quiet);
-	}
-
-	/* the name takes what the other columns leave. */
-	.sa-table :is(th, td):first-child {
-		inline-size: 100%;
-		white-space: normal;
-	}
-
-	.sa-table :is(th, td):last-child {
-		padding-inline-end: 0;
-	}
-
-	.sa-table .sa-num {
-		text-align: end;
-	}
-
-	.sa-goal {
-		display: block;
-		color: var(--page-quiet);
-	}
-
-	.sa-fact-label {
-		display: none;
-	}
-}
-
-/* ── a page's edit screen ── */
-
-/* the page's last press, as wide as its label. */
-.sa-end {
-	justify-self: start;
-}
-
 /* ── the dialog ── */
 
 /* the registry's surface (dialog-css, linked by `supporterAreaLinks` in ./links.ts) holds the
@@ -533,19 +268,6 @@
 .sa-dialog > .ds-dialog-surface {
 	display: grid;
 	gap: var(--page-gap-item);
-}
-
-/* a dialog's buttons and, over the act that ends their row, why it did not land. */
-.sa-answer {
-	display: grid;
-}
-
-.sa-answer > .sa-refused {
-	justify-self: end;
-}
-
-.sa-answer > .sa-refused + .ds-dialog-foot {
-	margin-block-start: var(--_sp2);
 }
 
 /* the photo's two presses stand as close on one row as they do stacked. */
@@ -559,10 +281,6 @@
 }
 
 @media (width < 40rem) {
-	.sa-answer > .sa-refused {
-		justify-self: auto;
-	}
-
 	/* the pair stacks with the act on top, under its refusal, and Cancel last. Tab and a screen reader
 	   take that order where the browser has `reading-flow`, and reach Cancel first where it doesn't. */
 	.sa-dialog .ds-dialog-actions {
@@ -572,98 +290,4 @@
 	.sa-dialog .ds-dialog-actions > .ds-btn-secondary {
 		order: 1;
 	}
-}
-
-/* the page an end is asked about, quoted: its title over what it raised. */
-.sa-quote {
-	display: grid;
-	padding: var(--_sp3) var(--_sp4);
-	border-radius: var(--_r-in);
-	background: var(--panel);
-	font-size: var(--_t-sm);
-}
-
-.sa-quote b {
-	font-weight: var(--_w-bold);
-}
-
-/* the crop: the photo whole, the kept frame clear over a scrim, its corners and edges grips. */
-.sa-cropper {
-	display: grid;
-	justify-items: center;
-}
-
-.sa-cropper-viewport {
-	max-inline-size: 100%;
-	background: var(--panel);
-}
-
-.sa-cropper-image {
-	display: block;
-	max-inline-size: 100%;
-	max-block-size: var(--page-hero);
-}
-
-.sa-cropper-frame {
-	border: var(--_border-strong) solid var(--_n1);
-	box-shadow: 0 0 0 100vmax var(--overlay); /* raw-length-ok: past the longest side of any photo. */
-	cursor: move;
-	/* how far each handle's target reaches either side of it, read by `.sa-cropper-handle::before`:
-	   `--_sp5`, or less on a frame too small to keep that much clear in its middle for a drag.
-	   `--crop-width` is the frame's side as drawn, which the cropper states on its root. */
-	--_handle-reach: min(var(--_sp5), (var(--crop-width) - var(--_sp5)) / 2);
-}
-
-.sa-cropper-frame:focus-visible {
-	outline: var(--_focus-width) solid var(--page-ring);
-	outline-offset: calc(var(--_focus-width) * -1);
-}
-
-.sa-cropper-handle:is(
-	[data-position='nw'],
-	[data-position='ne'],
-	[data-position='sw'],
-	[data-position='se']
-) {
-	inline-size: var(--_sp4);
-	block-size: var(--_sp4);
-	background: var(--_n1);
-	border: var(--_border) solid var(--_n6);
-	/* a corner's target stands over the two edges' where they meet. */
-	z-index: 1;
-}
-
-.sa-cropper-handle:is([data-position='n'], [data-position='s']) {
-	block-size: var(--_sp4);
-}
-
-.sa-cropper-handle:is([data-position='e'], [data-position='w']) {
-	inline-size: var(--_sp4);
-}
-
-/* each handle is grabbed by more than it draws, which on a phone, where no key moves it, is the
-   only way to resize the frame: a `::before` reaching `--_handle-reach` either side of the corner or
-   edge the handle moves, off the handle's centre, `--_sp4` across. */
-.sa-cropper-handle::before {
-	content: '';
-	position: absolute;
-}
-
-.sa-cropper-handle:is(
-	[data-position='nw'],
-	[data-position='ne'],
-	[data-position='sw'],
-	[data-position='se']
-)::before {
-	inset: calc(var(--_sp4) / 2 - var(--_handle-reach));
-}
-
-.sa-cropper-handle:is([data-position='n'], [data-position='s'])::before {
-	inset-block: calc(var(--_sp4) / 2 - var(--_handle-reach));
-	inset-inline: 0;
-}
-
-.sa-cropper-handle:is([data-position='e'], [data-position='w'])::before {
-	inset-inline: calc(var(--_sp4) / 2 - var(--_handle-reach));
-	inset-block: 0;
 }

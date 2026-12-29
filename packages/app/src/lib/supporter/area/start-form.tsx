@@ -1,22 +1,30 @@
 import { getFormProps } from '@conform-to/react';
-import { type ReactNode, useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Form } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
-import { SUPPORTER_STORY_MAX } from '$lib/supporters/input';
+import { CampaignBoxes } from './campaign-boxes';
 import { StateCard } from './cards';
-import { PHOTO_NOT_STORED, START_REFUSED, type StartRefusal } from './copy';
-import { StoryField, TextField } from './field';
+import {
+	CREATE_CAMPAIGN,
+	PHOTO_NOT_STORED,
+	START_SENDING,
+	STORY_PLACEHOLDER,
+	type StartRefusal,
+	startNote,
+	startRefusal
+} from './copy';
+import { TextField } from './field';
 import { INTENT, INTENTS, PHOTO_FILE_FIELD, START_FORM } from './forms';
-import { PhotoField } from './photo-field';
 import { SupporterShell, type SupporterOrg } from './shell';
 import { answered, boxOf, type FormResult } from './supporter-form';
-import { usePressOnce } from './use-press-once';
+import { useFormPost } from './use-form-post';
+import { usePhotoRefusals } from './use-photo-refusals';
 
-// /fundraise: the form that starts a page, the boxes of its edit screen (./edit-form.tsx) with the
-// starter's email, or, where the organisation has switched supporter campaigns off, the one card
-// saying so with the way to give directly. a start posts `intent=start` to the route standing here,
-// which answers a refused box through `lastResult` and a refusal of the whole post through
+// /fundraise: the form that starts a page, the boxes that edit one (./campaign-boxes.tsx) with the
+// starter's name and email, or, where the organisation has switched supporter campaigns off, the one
+// card saying so with the way to give directly. a start posts `intent=start` to the route standing
+// here, which answers a refused box through `lastResult` and a refusal of the whole post through
 // `refused`. a starter has no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD`
 // file part of the start itself.
 
@@ -73,29 +81,19 @@ function StartLayout({
 	challenge
 }: StartFundraiserProps) {
 	const [form, fields] = useAdminForm(START, answered(START, lastResult));
-	const [photoWorking, setPhotoWorking] = useState(false);
-	const onPhotoWorking = useCallback((working: boolean) => setPhotoWorking(working), []);
 	// a second post would re-spend the single-use spam answer, and its refusal would be drawn over
 	// the first post's way on to Check your email.
-	const press = usePressOnce(sending, lastResult ?? refused);
-	/* each answer refusing the photo puts the photo box back to empty, under its refusal: the crop
-	   it holds is the one refused, and posted again it would be refused again. an answer about
-	   anything else leaves the crop where it is. */
-	const [photoRefusals, setPhotoRefusals] = useState({ answer: lastResult, count: 0 });
-	if (refused === 'photo_missing' && photoRefusals.answer !== lastResult) {
-		setPhotoRefusals({ answer: lastResult, count: photoRefusals.count + 1 });
-	}
-	const refusal =
-		refused === undefined || refused === null || refused === 'photo_missing'
-			? form.errors?.[0]
-			: START_REFUSED[refused];
+	const post = useFormPost(sending, lastResult ?? refused);
+	const photoRefusals = usePhotoRefusals(refused === 'photo_missing', lastResult);
+	const busy = sending || post.waiting !== null;
+	const refusal = startRefusal(refused, form.errors);
 	const refusalId = `${form.id}-refused`;
 	const formProps = getFormProps(form);
 	return (
 		<>
 			<div className="sa-head sa-wide">
 				<h1 className="sa-h1" id={`${form.id}-heading`}>
-					Start a campaign
+					{CREATE_CAMPAIGN}
 				</h1>
 				<p className="sa-quiet">
 					Already started one? <a href={signInHref}>Get a sign-in link</a>
@@ -105,15 +103,7 @@ function StartLayout({
 				method="post"
 				encType="multipart/form-data"
 				{...formProps}
-				onSubmit={(event) => {
-					// a second press while the first is out, or a submit before the crop is in, sends nothing.
-					if (photoWorking || !press.claim()) {
-						event.preventDefault();
-						return;
-					}
-					formProps.onSubmit(event);
-					if (event.defaultPrevented) press.release();
-				}}
+				onSubmit={post.guarded(formProps.onSubmit)}
 				aria-labelledby={`${form.id}-heading`}
 				className="sa-plane sa-form sa-wide"
 			>
@@ -126,33 +116,23 @@ function StartLayout({
 					autoComplete="email"
 					placeholder="maya@example.org"
 				/>
-				<TextField box={boxOf(fields.title)} label="Campaign name" />
-				<StoryField
-					box={boxOf(fields.story)}
-					label="Story"
-					placeholder="The story of this campaign"
-					max={SUPPORTER_STORY_MAX}
-				/>
-				<PhotoField
-					key={photoRefusals.count}
-					id={`${form.id}-photo`}
-					name={PHOTO_FILE_FIELD}
-					photoId={null}
-					error={refused === 'photo_missing' ? PHOTO_NOT_STORED : undefined}
-					onWorking={onPhotoWorking}
-				/>
-				<TextField
-					box={boxOf(fields.goal)}
-					label="Amount to raise"
-					prefix="$"
-					inputMode="decimal"
+				<CampaignBoxes
+					title={boxOf(fields.title)}
+					story={boxOf(fields.story)}
+					storyPlaceholder={STORY_PLACEHOLDER}
+					photo={{
+						id: `${form.id}-photo`,
+						name: PHOTO_FILE_FIELD,
+						photoId: null,
+						error: refused === 'photo_missing' ? PHOTO_NOT_STORED : undefined,
+						onProgress: post.onProgress
+					}}
+					photoKey={photoRefusals}
+					goal={boxOf(fields.goal)}
 				/>
 				{challenge}
 				<div className="sa-foot">
-					<p className="sa-quiet">
-						Your page stays hidden until you publish it from the link we email you. {org.name} can
-						see your email. Donors can’t.
-					</p>
+					<p className="sa-quiet">{startNote(org.name)}</p>
 					{refusal === undefined ? null : (
 						<p className="sa-refused" id={refusalId} role="alert">
 							{refusal}
@@ -162,13 +142,13 @@ function StartLayout({
 						<button
 							type="submit"
 							className="ds-btn ds-btn-primary"
-							aria-busy={sending || undefined}
+							aria-busy={busy || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>
-							{sending ? 'Creating your campaign…' : 'Create campaign'}
+							{sending ? START_SENDING.press : CREATE_CAMPAIGN}
 						</button>
 						<p className="sa-quiet" role="status">
-							{sending ? 'Keep this tab open. It takes a few seconds.' : null}
+							{sending ? START_SENDING.note : null}
 						</p>
 					</div>
 				</div>

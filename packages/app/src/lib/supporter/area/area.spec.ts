@@ -82,6 +82,7 @@ describe('the registry classes the screens wear', () => {
 				'file-dropzone-css.css',
 				'spam-check-css.css',
 				'dialog-css.css',
+				'image-cropper-css.css',
 				'area.css'
 			])
 		);
@@ -95,10 +96,8 @@ describe('the registry classes the screens wear', () => {
 				)
 			)
 		);
-		// the start route draws the spam check's slot around the widget it mounts.
-		const start = readFileSync(join(HERE, '../../../routes/fundraise._index.tsx'), 'utf8');
-		const written = uncommented(`${screens}\n${start}`);
-		const worn = new Set(written.match(/\bds-[a-z][\w-]*/g));
+		const written = uncommented(screens);
+		const worn = new Set(written.match(/(?<![\w-])ds-[a-z][\w-]*/g));
 		expect(worn.has('ds-dropzone')).toBe(true);
 		// a name ending in `-` is the head of a template (`ds-badge-${tone}`): some drawn class carries it.
 		const [heads, spelled] = [
@@ -107,31 +106,5 @@ describe('the registry classes the screens wear', () => {
 		];
 		expect(spelled.filter((name) => !drawn.has(name))).toEqual([]);
 		expect(heads.filter((head) => ![...drawn].some((name) => name.startsWith(head)))).toEqual([]);
-	});
-});
-
-/** what the rules whose selector is exactly `selector` state. */
-function stated(selector: string): Record<string, string> {
-	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	const out: Record<string, string> = {};
-	for (const [, body = ''] of SHEET.matchAll(
-		new RegExp(`(?:^|\\n|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g')
-	)) {
-		for (const [, property = '', value = ''] of body.matchAll(/([a-z-]+)\s*:\s*([^;]+);/g)) {
-			out[property] = value.trim();
-		}
-	}
-	return out;
-}
-
-// happy-dom lays nothing out, so where a box stands is read off the rule that places it.
-describe('the placements the frames draw', () => {
-	it('stands the signed-in address and Sign out on one row, the address breaking before Sign out', () => {
-		expect(stated('.sa-account')).toMatchObject({ display: 'flex', 'min-inline-size': '0' });
-		expect(stated('.sa-account-email')['overflow-wrap']).toBe('break-word');
-		expect(stated('.sa-account > .ds-btn')).toMatchObject({
-			flex: 'none',
-			'white-space': 'nowrap'
-		});
 	});
 });

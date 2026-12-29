@@ -1,8 +1,8 @@
-import { and, desc, eq, exists, inArray, isNull, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 import type { SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
-import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
+import { supporterPage, type SupporterPageStatus } from '../db/schema';
 import { freeLetGoStatements, unheldBeyond } from '../images/free';
 import { readRaisedThroughFundraisers } from '../ledger/queries';
 import { supporterFundraisersEnabledSql } from '../org/queries';
@@ -84,12 +84,15 @@ export async function listOwnFundraisers(
 	}));
 }
 
+/** how many pages a supporter has, whatever state each is in. */
+export function countOwnFundraisers(db: Db, supporterId: string): Promise<number> {
+	return db.$count(supporterPage, eq(supporterPage.supporterId, supporterId));
+}
+
 /** one of a supporter's pages, whole, as its edit screen reads it. */
 export type OwnFundraiser = OwnFundraiserListing & {
 	readonly startedAt: Date;
 	readonly story: string;
-	/** the supporter's own name, which every page of theirs is signed with. */
-	readonly name: string;
 	/** the note staff left when they hid it, passed on as written; null with none or while shown. */
 	readonly hiddenNote: string | null;
 };
@@ -110,7 +113,6 @@ export async function readOwnFundraiser(
 			slug: supporterPage.slug,
 			title: supporterPage.title,
 			story: supporterPage.story,
-			name: supporter.name,
 			photoId: supporterPage.photoId,
 			status: supporterPage.status,
 			hiddenAt: supporterPage.hiddenAt,
@@ -123,7 +125,6 @@ export async function readOwnFundraiser(
 			endedAt: supporterPage.endedAt
 		})
 		.from(supporterPage)
-		.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
 		.where(owned(supporterId, pageId));
 	if (!row) return null;
 	const { hiddenAt, ...page } = row;
@@ -133,8 +134,9 @@ export async function readOwnFundraiser(
 /**
  * an edit written; `not_found` where the page is not the supporter's or has ended, and
  * `photo_missing` for a photo id no stored image carries, or one something other than this page
- * holds: another supporter's page, the organisation's profile, a cause or a page document
- * (`unheldBeyond` in ../images/free.ts). the address and the email are not the supporter's to change.
+ * holds: another supporter's page, a supporter's profile, the organisation's, a cause or a page
+ * document (`unheldBeyond` in ../images/free.ts). the address is not the supporter's to change, and
+ * their name is edited on their profile (./profile.ts).
  */
 export type OwnEdit = 'saved' | 'not_found' | 'photo_missing';
 
@@ -152,11 +154,11 @@ async function editablePhoto(
 }
 
 /**
- * writes a supporter's edit: their name, which signs every page of theirs, and the page's title,
- * goal, story and photo, in one `batch()` with the photo it let go of freed where nothing else
- * names it (../images/free.ts). both updates are guarded on the page being the supporter's, not
- * ended, and still holding the photo read before the write; where another edit moved that photo
- * first, the edit reads again and writes over it, so the photo that edit set is the one freed.
+ * writes a supporter's edit of their page's title, goal, story and photo, in one `batch()` with the
+ * photo it let go of freed where nothing else names it (../images/free.ts). the update is guarded on
+ * the page being the supporter's, not ended, and still holding the photo read before the write;
+ * where another edit moved that photo first, the edit reads again and writes over it, so the photo
+ * that edit set is the one freed.
  */
 export async function editOwnFundraiser(
 	db: Db,
@@ -168,24 +170,14 @@ export async function editOwnFundraiser(
 	let before = await editablePhoto(db, supporterId, pageId);
 	while (before !== null) {
 		const held = before.photoId;
-		// every write rides the photo's guard, so a refused photo lands none of the edit.
 		const allowed = and(
 			owned(supporterId, pageId),
 			ne(supporterPage.status, 'ended'),
 			held === null ? isNull(supporterPage.photoId) : eq(supporterPage.photoId, held),
-			input.photo_id === null ? undefined : unheldBeyond(input.photo_id, pageId)
+			input.photo_id === null ? undefined : unheldBeyond(input.photo_id, { supporterPage: pageId })
 		);
 		try {
-			const [, written] = await db.batch([
-				db
-					.update(supporter)
-					.set({ name: input.name })
-					.where(
-						and(
-							eq(supporter.id, supporterId),
-							exists(db.select({ id: supporterPage.id }).from(supporterPage).where(allowed))
-						)
-					),
+			const [written] = await db.batch([
 				db
 					.update(supporterPage)
 					.set({

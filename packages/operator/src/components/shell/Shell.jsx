@@ -6,7 +6,7 @@ import { RouteProgress } from './RouteProgress.jsx';
 
 /**
  * @import { ComponentType, FocusEvent, PointerEvent, ReactNode } from 'react'
- * @import { ShellLinkProps } from '../controls/ActionMenu.jsx'
+ * @import { ActionMenuRun, ShellLinkProps } from '../controls/ActionMenu.jsx'
  * @import { MarkName } from '../status/Mark.jsx'
  */
 
@@ -33,6 +33,17 @@ import { RouteProgress } from './RouteProgress.jsx';
  *
  * @typedef {object} ShellCurrent
  * @property {string} label
+ * @property {boolean | undefined} [nested] the page shown is one under the destination's own: its
+ *   row is marked `aria-current="true"`, and the phone's bar reads `orgName`, since the page's own
+ *   crumbs name the destination.
+ *
+ * the account of a surface whose signed-in person is a visitor rather than staff: their photo, and
+ * the menu's rows in place of the staff ones. the organization is no line of theirs, so the row
+ * reads their name alone, and the menu's header adds the email alone where that name is in view.
+ *
+ * @typedef {object} ShellVisitor
+ * @property {string | undefined} [photo] the address of their photo; absent, their initials.
+ * @property {readonly ActionMenuRun[]} runs
  *
  * @typedef {object} ShellProps
  * @property {string} orgName the head's mark, under the staff name in the account, and the phone
@@ -41,8 +52,10 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {readonly NavGroup[]} groups
  * @property {ShellCurrent | undefined} [current]
  * @property {{ name: string; email: string }} staff who is signed in.
+ * @property {string | undefined} [homeHref] where the head's logo and name lead; absent, they are text.
  * @property {string | undefined} [passwordHref] where this account can change its password, if eligible.
- * @property {() => void} onSignOut
+ * @property {(() => void) | undefined} [onSignOut] the staff menu's Log out.
+ * @property {ShellVisitor | undefined} [visitor] draws the account as a visitor's.
  * @property {boolean | undefined} [navigating] a navigation is running; draws the route-progress
  *   line across the top of the page.
  * @property {ComponentType<ShellLinkProps> | undefined} [link] what every internal link is drawn
@@ -135,8 +148,10 @@ export function Shell({
 	groups,
 	current,
 	staff,
+	homeHref,
 	passwordHref,
 	onSignOut,
+	visitor,
 	navigating,
 	link,
 	footer,
@@ -223,22 +238,35 @@ export function Shell({
 		return () => measured.disconnect();
 	}, [footed]);
 
-	const account = (
+	/** @param {boolean} rail */
+	const account = (rail) => (
 		<Account
 			orgName={orgName}
 			staff={staff}
 			passwordHref={passwordHref}
 			link={link}
 			onSignOut={onSignOut}
+			visitor={visitor}
+			rail={rail}
 		/>
 	);
 
+	const Home = link ?? 'a';
+	const org = (
+		<>
+			{orgLogo ? <img className="adm-logo" src={orgLogo} alt="" width={20} height={20} /> : null}
+			<span className="adm-shell-org__name">{orgName}</span>
+		</>
+	);
 	const mark = (
 		<div className="ds-shell-mark">
-			<span className="adm-shell-org">
-				{orgLogo ? <img className="adm-logo" src={orgLogo} alt="" width={20} height={20} /> : null}
-				<span className="adm-shell-org__name">{orgName}</span>
-			</span>
+			{homeHref === undefined ? (
+				<span className="adm-shell-org">{org}</span>
+			) : (
+				<Home className="adm-shell-org" href={homeHref}>
+					{org}
+				</Home>
+			)}
 		</div>
 	);
 
@@ -279,7 +307,7 @@ export function Shell({
 					</button>
 				</div>
 				<Nav groups={groups} current={current} link={link} tip={railTip.tip} />
-				{account}
+				{account(collapsed)}
 				{/* the controls already carry their names, so the tip is out of the tree. it stands at
 				    the end of the sidebar, `position: fixed`, where nothing clips it. */}
 				<div
@@ -303,7 +331,9 @@ export function Shell({
 				>
 					<Mark name="menu" />
 				</button>
-				<p className="ds-shell-bar-title">{current?.label ?? orgName}</p>
+				<p className="ds-shell-bar-title">
+					{current === undefined || current.nested ? orgName : current.label}
+				</p>
 			</header>
 			<main ref={main} className="ds-shell-main" id={mainId} tabIndex={-1}>
 				{navigating === undefined ? null : <RouteProgress busy={navigating} />}
@@ -348,7 +378,7 @@ export function Shell({
 					</button>
 				</div>
 				<Nav groups={groups} current={current} link={link} />
-				{account}
+				{account(false)}
 			</dialog>
 		</div>
 	);
@@ -404,7 +434,9 @@ function Group({ group, current, link }) {
 			<NavLink
 				link={link}
 				destination={destination}
-				current={current?.label === destination.label}
+				current={
+					current?.label !== destination.label ? undefined : current.nested ? 'true' : 'page'
+				}
 			/>
 		</li>
 	));
@@ -426,17 +458,13 @@ function Group({ group, current, link }) {
  * @param {{
  *   link: ComponentType<ShellLinkProps> | undefined;
  *   destination: NavDestination;
- *   current: boolean;
+ *   current: 'page' | 'true' | undefined;
  * }} props
  */
 function NavLink({ link, destination, current }) {
 	const Link = link ?? 'a';
 	return (
-		<Link
-			className="ds-nav-link"
-			href={destination.href}
-			aria-current={current ? 'page' : undefined}
-		>
+		<Link className="ds-nav-link" href={destination.href} aria-current={current}>
 			<Glyph mark={destination.mark} />
 			<span className="ds-nav-label ds-lead-row">
 				<span>{destination.label}</span>
@@ -453,39 +481,49 @@ function Glyph({ mark }) {
 }
 
 /**
- * @typedef {Pick<ShellProps, 'orgName' | 'staff' | 'passwordHref' | 'link' | 'onSignOut'>} AccountProps
+ * @typedef {Pick<ShellProps, 'orgName' | 'staff' | 'passwordHref' | 'link' | 'onSignOut' | 'visitor'>
+ *   & { rail: boolean }} AccountProps
  */
 
 /* the sidebar's foot: who is signed in, opening the account menu above it, starts aligned. */
 /** @param {AccountProps} props */
-function Account({ orgName, staff, passwordHref, link, onSignOut }) {
+function Account({ orgName, staff, passwordHref, link, onSignOut, visitor, rail }) {
 	return (
 		<div className="ds-shell-account">
 			<ActionMenu
 				placement="above-start"
-				header={{ title: staff.name, meta: staff.email }}
+				header={
+					visitor === undefined || rail
+						? { title: staff.name, meta: staff.email }
+						: { meta: staff.email }
+				}
 				link={link}
-				runs={[
-					passwordHref
-						? [
-								{
-									label: 'Change your password',
-									mark: 'key-round',
-									href: passwordHref,
-									internal: true
-								}
-							]
-						: [],
-					[{ label: 'Log out', mark: 'log-out', onSelect: onSignOut }]
-				]}
+				runs={
+					visitor?.runs ?? [
+						passwordHref
+							? [
+									{
+										label: 'Change your password',
+										mark: 'key-round',
+										href: passwordHref,
+										internal: true
+									}
+								]
+							: [],
+						onSignOut ? [{ label: 'Log out', mark: 'log-out', onSelect: onSignOut }] : []
+					]
+				}
 				trigger={
 					<button type="button" className="ds-shell-account-btn">
 						<span className="ds-avatar" aria-hidden="true">
 							<span aria-hidden="true">{initials(staff.name)}</span>
+							{visitor?.photo ? <img className="ds-avatar-img" src={visitor.photo} alt="" /> : null}
 						</span>
 						<span className="ds-shell-account-text">
 							<span className="ds-shell-account-name">{staff.name}</span>
-							<span className="ds-shell-account-org">{orgName}</span>
+							{visitor === undefined ? (
+								<span className="ds-shell-account-org">{orgName}</span>
+							) : null}
 						</span>
 						<Mark name="chevrons-up-down" />
 					</button>

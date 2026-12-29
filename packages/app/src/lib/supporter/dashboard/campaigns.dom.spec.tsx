@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT, mountScreen, ORG, one } from './area.testing';
-import { type FundraiserSummary, YourFundraisers, type YourFundraisersProps } from './fundraisers';
+import { mountScreen, one } from '../area/area.testing';
+import { type CampaignSummary, MyCampaigns, type MyCampaignsProps } from './campaigns';
 
 // /fundraise/pages: a draft, a live, a hidden and an ended page, and none at all.
 
-const page = (overrides: Partial<FundraiserSummary>): FundraiserSummary => ({
+const page = (overrides: Partial<CampaignSummary>): CampaignSummary => ({
 	id: 'p1',
 	title: 'Keep the pantry trucks running this winter',
 	photoId: null,
@@ -51,21 +51,15 @@ const ENDED = page({
 	goalMinor: 100_000
 });
 
-const list = (props: Partial<YourFundraisersProps> = {}) =>
+const list = (props: Partial<MyCampaignsProps> = {}) =>
 	mountScreen(() => (
-		<YourFundraisers
-			org={ORG}
-			account={ACCOUNT}
-			pages={[LIVE, HIDDEN, ENDED]}
-			startHref="/fundraise"
-			{...props}
-		/>
+		<MyCampaigns pages={[LIVE, HIDDEN, ENDED]} startHref="/fundraise/pages/new" {...props} />
 	));
 
 const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('tbody > tr')];
 
 /** the one row of a list of `page` alone. */
-const rowOf = (page: FundraiserSummary) => rows(list({ pages: [page] }).root)[0] as HTMLElement;
+const rowOf = (page: CampaignSummary) => rows(list({ pages: [page] }).root)[0] as HTMLElement;
 
 /** the row's cell under a column's header. */
 function cell(row: HTMLElement, column: string): HTMLElement {
@@ -82,20 +76,7 @@ const offers = (row: HTMLElement) =>
 		a.getAttribute('href')
 	]);
 
-describe('your fundraisers', () => {
-	it('carries the signed-in address and Sign out in the site nav, at the bar’s end and in its menu', () => {
-		const { root } = list();
-		const nav = one(root, '.ds-site-nav');
-		expect(one(nav, '.ds-site-nav-brand').textContent).toContain('Harbor Light');
-		expect(nav.querySelectorAll('.ds-site-nav-actions > form')).toHaveLength(1);
-		expect(nav.querySelectorAll('.ds-site-nav-menu-actions > form')).toHaveLength(1);
-		const out = one<HTMLFormElement>(nav, '.ds-site-nav-actions > form');
-		expect(one(out, '.sa-account-email').textContent).toBe('maya@example.org');
-		expect(out.getAttribute('action')).toBe('/fundraise/sign-out');
-		expect(one(out, 'input[name="intent"]').getAttribute('value')).toBe('sign-out');
-		expect(one(out, 'button').textContent).toBe('Sign out');
-	});
-
+describe('My campaigns', () => {
 	it('puts what waits on the supporter first, then what is live, then what ended', () => {
 		const { root } = list({ pages: [ENDED, LIVE, HIDDEN, DRAFT] });
 		expect(rows(root).map((row) => cell(row, 'Status').textContent)).toEqual([
@@ -166,23 +147,25 @@ describe('your fundraisers', () => {
 		]);
 	});
 
-	it('offers Start a campaign while the organisation takes new pages', () => {
-		expect(one(list().root, '.sa-head a').textContent).toBe('Start a campaign');
-		expect(list({ startHref: null }).root.querySelector('.sa-head a')).toBeNull();
+	it('offers Create campaign while the organisation takes new pages', () => {
+		const create = one(list().root, '.ds-page-actions a');
+		expect(create.textContent).toBe('Create campaign');
+		expect(create.getAttribute('href')).toBe('/fundraise/pages/new');
+		expect(list({ startHref: null }).root.querySelector('.ds-page-actions a')).toBeNull();
 	});
 });
 
-describe('no fundraisers yet', () => {
-	it('says so, with the way to start one', () => {
+describe('no campaigns yet', () => {
+	it('says so, with the one way to start one', () => {
 		const { root } = list({ pages: [] });
 		expect(root.querySelector('table')).toBeNull();
-		expect(one(root, '.ds-state-card-title').textContent).toBe('No campaigns yet');
-		expect(one(root, '.ds-state-card a').getAttribute('href')).toBe('/fundraise');
-		expect(root.querySelector('.sa-head a')).toBeNull();
+		expect(one(root, 'h2').textContent).toBe('No campaigns yet');
+		const ways = [...root.querySelectorAll('a')];
+		expect(ways.map((way) => way.getAttribute('href'))).toEqual(['/fundraise/pages/new']);
 	});
 
 	it('invites no one to start while the organisation takes no new pages', () => {
 		const { root } = list({ pages: [], startHref: null });
-		expect(one(root, '.ds-state-card').textContent).toBe('No campaigns yet');
+		expect(one(root, '.ds-page-state').textContent).toBe('No campaigns yet');
 	});
 });

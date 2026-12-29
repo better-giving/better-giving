@@ -136,6 +136,7 @@ describe('a supporter’s fundraiser page', () => {
 					title: 'Keep the pantry trucks running',
 					story: 'I drive the Thursday route.',
 					name: 'Maya Reyes',
+					namePhotoId: null,
 					startedAt: '2026-11-02T09:30:00.000Z',
 					photoId: null,
 					raisedMinor: 324_000,

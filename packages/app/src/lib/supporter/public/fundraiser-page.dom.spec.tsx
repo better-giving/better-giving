@@ -32,6 +32,7 @@ const PART_WAY: LiveFundraiserView = {
 	story:
 		'I drive the Thursday route for Harbor Light’s pantry.\n\nMy goal is $5,000, enough to cover the winter.',
 	name: 'Maya Reyes',
+	namePhotoId: null,
 	startedAt: '2026-11-02T09:30:00.000Z',
 	photoId: '0192a4c1-0000-7000-8000-000000000001',
 	raisedMinor: 324_000,
@@ -132,6 +133,17 @@ describe('a live fundraiser, part way', () => {
 		);
 	});
 
+	it('draws the supporter’s own photo over their initials in the byline, and the initials alone without one', () => {
+		const avatar = (over: Partial<LiveFundraiserView>) =>
+			mount(<FundraiserPage {...props({ ...PART_WAY, ...over })} />).querySelector(
+				'.fundraiser-byline .ds-avatar'
+			);
+		expect(avatar({})?.querySelector('img')).toBeNull();
+		const pictured = avatar({ namePhotoId: 'img-1' });
+		expect(pictured?.textContent).toBe('MR');
+		expect(pictured?.querySelector('img')?.getAttribute('src')).toBe('/image/img-1');
+	});
+
 	it('states the figure, the goal and the gift count, and lists no gift’s amount', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe(
@@ -180,7 +192,7 @@ describe('a live fundraiser, part way', () => {
 	it('tells the story under the supporter’s first name, a paragraph per blank line', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const story = root.querySelector('[data-area="story"]');
-		expect(story?.querySelector('h2')?.textContent).toBe("Maya's story");
+		expect(story?.querySelector('h2')?.textContent).toBe('Maya’s story');
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
@@ -227,7 +239,7 @@ describe('a live fundraiser, part way', () => {
 		expect(firstName('Drew Okafor')).toBe('Drew');
 		const root = mount(<FundraiserPage {...props({ ...PART_WAY, name: 'Dr. Maya Reyes' })} />);
 		expect(root.querySelector('[data-area="story"] h2')?.textContent).toBe(
-			"Dr. Maya Reyes's story"
+			'Dr. Maya Reyes’s story'
 		);
 		expect(text(root)).not.toContain("Dr.'s");
 	});

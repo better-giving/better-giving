@@ -25,13 +25,14 @@ import {
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as admin from './_app.admin.campaigns._index';
+import * as list from './_supporter.fundraise.pages._index';
+import * as edit from './_supporter.fundraise.pages.$id._index';
+import * as profile from './_supporter.fundraise.profile';
 import * as surface from './api.v1';
 import * as servedConfig from './api.v1.forms.$id.config';
 import * as donate from './_index';
 import * as start from './fundraise._index';
 import * as open from './fundraise.open';
-import * as list from './fundraise.pages._index';
-import * as edit from './fundraise.pages.$id._index';
 import * as sent from './fundraise.sent';
 import * as signIn from './fundraise.sign-in';
 
@@ -307,7 +308,6 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 				cookie: browser.header(),
 				body: form({
 					intent: 'save',
-					name: 'Maya R.',
 					title: 'Run for the new shelter',
 					goal: '750',
 					story: 'Now running 21k.',
@@ -322,6 +322,16 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			title: 'Run for the new shelter',
 			goalMinor: 75_000
 		});
+
+		// their name, edited on their profile, signs the page.
+		const renamed = await call(
+			profile.action,
+			request('/fundraise/profile', {
+				cookie: browser.header(),
+				body: form({ intent: 'save', name: 'Maya R.', photo_id: '' })
+			})
+		);
+		expect(renamed.data).toEqual({ savedAt: expect.any(Number) });
 
 		// a gift through the page's own form moves both totals.
 		expect(await takesGifts(formId)).toBe(true);
@@ -398,7 +408,8 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await takesGifts(formId)).toBe(false);
 		const left = await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }));
 		expect(left.data).toMatchObject({
-			pages: [{ id: pageId, status: 'ended', opens: true, editHref: null }]
+			pages: [{ id: pageId, status: 'ended', opens: true, editHref: null }],
+			startHref: '/fundraise/pages/new'
 		});
 	});
 

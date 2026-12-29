@@ -34,6 +34,8 @@ export type LiveFundraiserView = FundraiserTotals & {
 	readonly story: string;
 	/** the supporter's name as they gave it. */
 	readonly name: string;
+	/** the supporter's own photo, an image id; null draws their initials. */
+	readonly namePhotoId: string | null;
 	/** when it went live, ISO 8601; null in staff's preview of a page not yet published. */
 	readonly startedAt: string | null;
 	readonly photoId: string | null;

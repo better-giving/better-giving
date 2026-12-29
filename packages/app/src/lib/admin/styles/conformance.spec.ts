@@ -53,6 +53,7 @@ const TOKENS_FILE = '../operator/src/styles/tokens.css';
 // and every declared motion in /admin is written.
 const ELEMENT_FILE = '../operator/src/styles/adm.css';
 const APP_FILE = 'src/app.css';
+const SUPPORTER_FILE = 'src/lib/supporter/dashboard/dashboard.css';
 
 // src/lib/donate/** is swept out rather than in. the donor page draws the donation form's own
 // card, dressed from packages/form's sheets and its token file, so an /admin token is exactly
@@ -65,8 +66,13 @@ const screens = globSync('src/**/*.tsx').filter((file) => !file.startsWith(DONAT
 // than a directory inside this one. the registry's copied files beside them
 // (packages/operator/src/registry, recorded in bg-design.json) are not swept: `pnpm design:check`
 // holds them to the registry, and a rule written there is the registry's to judge.
-// a screen's own sheet under src/lib/admin is read into `layout` by src/app.css and swept with them.
-const sheets = [...globSync('../operator/src/styles/*.css'), ...globSync('src/lib/admin/**/*.css')];
+// a screen's own sheet under src/lib/admin, and the supporter dashboard's, is read into `layout` by
+// src/app.css and swept with them.
+const sheets = [
+	...globSync('../operator/src/styles/*.css'),
+	...globSync('src/lib/admin/**/*.css'),
+	SUPPORTER_FILE
+];
 // src/app.css is named rather than swept: it is where the layer order every one of those
 // sheets is read inside gets declared.
 const stylesheets = [...sheets, APP_FILE];
@@ -764,8 +770,13 @@ describe('every class an /admin stylesheet draws is carried by markup', () => {
 		if (file !== APP_FILE) expect(selectors(read(file)).length).toBeGreaterThan(0);
 		// worn is not the same question as inside the set: a borrowed name the markup happens to
 		// carry passes the sweep above and is still a rule a reader cannot find by the name of the
-		// block it belongs to.
-		expect(foreignClasses(file)).toEqual([]);
+		// block it belongs to. the supporter dashboard's sheet also places the registry parts of the
+		// boxes and cards its screens share with the public form (src/lib/supporter/area/), which carry
+		// no `adm-` class to place them by.
+		const foreign = foreignClasses(file);
+		expect(
+			file === SUPPORTER_FILE ? foreign.filter((found) => !found.includes(' .ds-')) : foreign
+		).toEqual([]);
 	});
 });
 
@@ -875,7 +886,17 @@ describe('every motion in /admin collapses at source', () => {
 	// hand-maintained list of selectors cannot answer — the next `transition` written above it —
 	// cannot arise here, because a duration that is not a token fails the first of them and a token
 	// that is not re-pointed fails the second.
-	const swept = stylesheets.filter((f) => f !== TOKENS_FILE).flatMap((f) => motionDeclarations(f));
+	//
+	// one animation has no duration at all: the fade at the end of a supporter's list, whose clock is
+	// how far the reader has scrolled it.
+	const SCROLL_DRIVEN = [
+		'animation: adm-ownlist-more linear both',
+		'animation-timeline: scroll(self inline)'
+	];
+	const swept = stylesheets
+		.filter((f) => f !== TOKENS_FILE)
+		.flatMap((f) => motionDeclarations(f))
+		.filter((d) => !SCROLL_DRIVEN.includes(`${d.property}: ${d.value}`));
 	const dur = durations(TOKENS_FILE);
 
 	it('finds the declarations and the block it is meant to be comparing', () => {

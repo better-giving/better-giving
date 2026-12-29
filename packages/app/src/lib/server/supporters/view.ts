@@ -21,6 +21,8 @@ export type LiveFundraiser = {
 	readonly story: string;
 	/** the supporter's name. */
 	readonly name: string;
+	/** the supporter's own photo, beside their name; null for none. */
+	readonly namePhotoId: string | null;
 	/** when it went live. */
 	readonly startedAt: Date;
 	readonly photoId: string | null;
@@ -57,6 +59,7 @@ function readPage(db: Db, where: SQL) {
 			title: supporterPage.title,
 			story: supporterPage.story,
 			name: supporter.name,
+			namePhotoId: supporter.photoId,
 			photoId: supporterPage.photoId,
 			goalMinor: supporterPage.goalMinor,
 			currency: supporterPage.currency,
@@ -87,6 +90,7 @@ async function drawnLive(db: Db, row: PageRow): Promise<Omit<LiveFundraiser, 'st
 		title: row.title,
 		story: row.story,
 		name: row.name,
+		namePhotoId: row.namePhotoId,
 		photoId: row.photoId,
 		...raised,
 		goalMinor: row.goalMinor,

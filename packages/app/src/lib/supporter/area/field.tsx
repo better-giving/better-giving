@@ -1,11 +1,12 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from 'react';
 import { charactersLeft, counted } from './copy';
 
-// one box of a supporter's form, in the registry's field classes (field-css): the label above,
-// "(optional)" in the label's own words, the box, then the refusal under it. it is the contract
-// packages/operator's `Field.jsx` keeps — `${id}-err` describes the box, `aria-invalid` follows the
-// refusal — drawn without that component's `adm-*` classes, which only the /admin sheet
-// (packages/operator/src/styles/adm.css) draws and a donor page never links.
+// one box of a supporter's form, in the registry's field classes (field-css): the label above, the
+// box, then the refusal under it. it is the contract packages/operator's `Field.jsx` keeps —
+// `${id}-err` describes the box, `aria-invalid` follows the refusal — drawn without that component's
+// `adm-*` classes, which only the /admin sheet (packages/operator/src/styles/adm.css) draws. the
+// start form stands on a donor-dressed screen and in the dashboard, so a box wears the registry's
+// classes alone, which both link.
 //
 // conform finds the first refused box by its `name` on the form it owns (`report` in
 // @conform-to/dom), so a box needs nothing more than its `name` for a refused submit to land on it.
@@ -103,6 +104,16 @@ export function StoryField({
 	/** the length last typed, read when the typing stops. */
 	const latest = useRef(used);
 	useEffect(() => () => clearTimeout(settling.current), []);
+	// a reset puts the box back and types nothing. the count waits for it, since the event comes before
+	// the boxes change.
+	const textarea = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => {
+		const form = textarea.current?.form;
+		if (!form) return;
+		const onReset = () => setTimeout(() => setUsed(textarea.current?.value.length ?? 0));
+		form.addEventListener('reset', onReset);
+		return () => form.removeEventListener('reset', onReset);
+	}, []);
 	const near = used >= max * NEAR;
 	return (
 		<div className="ds-field">
@@ -110,10 +121,12 @@ export function StoryField({
 				{label}
 			</label>
 			<textarea
+				ref={textarea}
 				id={id}
 				name={name}
 				defaultValue={defaultValue}
-				className="ds-field-input sa-story"
+				className="ds-field-input"
+				style={{ resize: 'vertical' }}
 				rows={6}
 				maxLength={max}
 				placeholder={placeholder}

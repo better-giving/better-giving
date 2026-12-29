@@ -166,17 +166,20 @@ function screenPath(request: Request): string {
  * the destination is both the redirect's location and the marker's address, which is what makes
  * the pair impossible to get wrong: a redirect and a flash aimed at two different screens would
  * leave a cookie no load ever claims, and there is no way to spell that here.
+ *
+ * `go` is `redirectDocument` for a screen that shares no stylesheet with the one that posted.
  */
 export async function redirectWithFlash(
 	request: Request,
 	name: FlashName,
 	destination: string,
-	marker: string
+	marker: string,
+	go: typeof redirect = redirect
 ): Promise<Response> {
 	// the base is a stand-in and never reaches anything: `destination` is a bare path, and `URL`
 	// needs one to parse a relative reference at all.
 	const value: Flash = { to: new URL(destination, 'https://flash.invalid').pathname, marker };
-	return redirect(destination, {
+	return go(destination, {
 		status: 303,
 		headers: {
 			'cache-control': 'no-store',

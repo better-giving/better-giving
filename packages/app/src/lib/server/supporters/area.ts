@@ -1,6 +1,6 @@
 import { href, redirect } from 'react-router';
 import { APP_NAME } from '../../app-name';
-import type { SupporterAccount, SupporterOrg } from '../../supporter/area/shell';
+import type { SupporterOrg } from '../../supporter/area/shell';
 import { type ChallengeResult, verifyChallenge } from '../api/challenge';
 import { readAuthEnv, readPin } from '../auth/env';
 import type { Db } from '../db/client';
@@ -130,10 +130,8 @@ export function signedInSupporter(db: Db, request: Request): Promise<SignedInSup
 	return requireSupporter(db, request, new Date(), SIGN_IN_PATH);
 }
 
-/** the site nav's actions on a signed-in screen. */
-export function supporterAccount(signedIn: SignedInSupporter): SupporterAccount {
-	return { email: signedIn.email, signOutAction: href('/fundraise/sign-out') };
-}
+/** where a signed-in supporter lands. */
+export const DASHBOARD_PATH = href('/fundraise/pages');
 
 /**
  * whether a visitor who opens a supporter's page at its address is shown it, as

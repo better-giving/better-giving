@@ -221,7 +221,7 @@ export function supporterSignInAddressRateLimitKey(request: Request, email: stri
 }
 
 /**
- * what one Start a campaign counts against, on `SUPPORTER_START_RATE_LIMITER`: the caller's `/48`,
+ * what one Create campaign counts against, on `SUPPORTER_START_RATE_LIMITER`: the caller's `/48`,
  * as `supporterSignInCallerRateLimitKey` keys it, and `null` for a caller with no bucket at all.
  */
 export function supporterStartRateLimitKey(request: Request): string | null {

@@ -3644,11 +3644,15 @@ export const supporter = sqliteTable(
 		name: text('name').notNull(),
 		createdAt: createdAt(),
 		/** the last time a sign-in link or a confirm link was opened; null until one has been. */
-		lastSignInAt: at('last_sign_in_at')
+		lastSignInAt: at('last_sign_in_at'),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/** the photo beside their name on their pages, an `image`, null for none. */
+		photoId: text('photo_id').references(() => image.id)
 	},
 	(t) => [
 		uniqueIndex('supporter_email_idx').on(t.email),
+		// whether a supporter holds an image, asked as `supporter_page_photo_id_idx` is below.
+		index('supporter_photo_id_idx').on(t.photoId),
 		check('supporter_email_lowercase_check', sql`${t.email} = lower(${t.email})`),
 		check('supporter_email_not_blank_check', notBlank(t.email)),
 		check('supporter_name_not_blank_check', notBlank(t.name))

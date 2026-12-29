@@ -1,49 +1,60 @@
 import { act } from 'react';
 import { useActionData } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SETTLE_MS } from '$lib/donate/sections/share';
 import {
-	ACCOUNT,
 	boxLabelled,
 	button,
+	choosePhoto,
+	keptCanvas,
 	mountScreen,
-	ORG,
 	one,
+	photoRefusal,
+	stubPictures,
 	submit,
 	submitTwice
-} from './area.testing';
-import { SETTLE_MS } from '$lib/donate/sections/share';
-import { type EditedPage, EditFundraiser, type EditFundraiserProps } from './edit-form';
-import { EDIT_FORM, PHOTO_FILE_FIELD } from './forms';
+} from '../area/area.testing';
+import { PHOTO_NOT_STORED } from '../area/copy';
+import { EDIT_FORM, PHOTO_FILE_FIELD } from '../area/forms';
+import { EditCampaign, type EditCampaignProps, type EditedCampaign } from './edit-campaign';
 
 // /fundraise/pages/:id: seeded from the page, posted as a save, Saved said by the press; a page
 // not published yet, just published, live but closed to visitors, and hidden by staff; and the end
 // confirmation.
 
-// happy-dom lays nothing out, so the crop card's frame is never measured: Use this photo here hands
-// back a frame as the card would, and the crop is a few bytes.
-vi.mock(import('./photo-crop-dialog'), () => ({
-	PhotoCropDialog: ({ onSave }) => (
-		<button type="button" onClick={() => onSave({ x: 0, y: 0, width: 1600, height: 900 })}>
+/** how wide the resize left the photo it sends. */
+const RESIZED = vi.hoisted(() => ({ width: 1600 }));
+
+// happy-dom lays nothing out, so the crop's frame is never measured: Use this photo here hands back
+// a cut as the cropper would, and what is sent of it is a few bytes.
+vi.mock(import('../area/photo-crop-dialog'), () => ({
+	PhotoCropDialog: ({ onCrop }) => (
+		<button type="button" onClick={() => onCrop(keptCanvas())}>
 			Use this photo
 		</button>
 	)
 }));
-vi.mock(import('$lib/admin/settings/crop-image'), async (original) => ({
+vi.mock(import('@better-giving/operator/images/resize'), async (original) => ({
 	...(await original()),
-	cropImage: async () => ({
+	resizeImage: async () => ({
 		ok: true,
-		blob: new File([new Uint8Array([137, 80, 78, 71])], 'photo.png', { type: 'image/png' })
+		blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+		width: RESIZED.width,
+		height: 900
 	})
 }));
+
+beforeEach(() => {
+	RESIZED.width = 1600;
+	stubPictures();
+});
 
 const STORY =
 	'I drive the Thursday route for Harbor Light’s pantry, and I’ve seen what a full truck does for a street.';
 
-const BASE: EditFundraiserProps = {
-	org: ORG,
-	account: ACCOUNT,
+const BASE: EditCampaignProps = {
+	orgName: 'Harbor Light',
 	page: {
-		name: 'Maya Reyes',
 		title: 'Keep the pantry trucks running this winter',
 		goalMinor: 500_000,
 		story: STORY,
@@ -63,42 +74,29 @@ const BASE: EditFundraiserProps = {
 	justPublished: false,
 	publishOpen: true,
 	listHref: '/fundraise/pages',
+	here: '/fundraise/pages/p1',
 	uploadUrl: '/fundraise/photos',
-	photoMissing: false,
 	savedAt: null,
-	saving: false,
-	publishRefused: false,
-	publishing: false,
-	endRefused: false,
-	ending: false
+	refused: null,
+	sending: null
 };
 
-const edit = (props: Partial<EditFundraiserProps> = {}, page: Partial<EditedPage> = {}) =>
-	mountScreen(() => <EditFundraiser {...BASE} {...props} page={{ ...BASE.page, ...page }} />);
+const edit = (props: Partial<EditCampaignProps> = {}, page: Partial<EditedCampaign> = {}) =>
+	mountScreen(() => <EditCampaign {...BASE} {...props} page={{ ...BASE.page, ...page }} />);
 
 /** the presses of the form's last row, in order. */
 const presses = (root: HTMLElement) =>
-	[...root.querySelectorAll('.sa-press .ds-btn')].map((press) => press.textContent);
+	[...root.querySelectorAll('.ds-form-section-actions .ds-btn')].map((press) => press.textContent);
 
 /** chooses `pantry.jpg` and takes its crop, which starts the upload. */
-async function choosePhoto(root: HTMLElement): Promise<void> {
-	vi.stubGlobal(
-		'createImageBitmap',
-		vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
-	);
-	const chooser = one<HTMLInputElement>(root, 'input[type="file"]');
-	const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-	Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-	await act(async () => {
-		chooser.dispatchEvent(new Event('change', { bubbles: true }));
-	});
+async function addPhoto(root: HTMLElement): Promise<void> {
+	await choosePhoto(root);
 	await act(async () => button(root, 'Use this photo').click());
 }
 
 describe('editing a page', () => {
 	it('seeds every box from the page, the goal grouped as a box draws it', () => {
 		const { root } = edit();
-		expect(boxLabelled(root, 'Your name').value).toBe('Maya Reyes');
 		expect(boxLabelled(root, 'Campaign name').value).toBe(BASE.page.title);
 		expect(boxLabelled(root, 'Amount to raise').value).toBe('5,000');
 		expect(boxLabelled(root, 'Story').value).toBe(STORY);
@@ -107,21 +105,49 @@ describe('editing a page', () => {
 		);
 		expect(one(root, 'input[name="photo_id"]').getAttribute('value')).toBe('img-1');
 		expect(button(root, 'Replace photo')).toBeTruthy();
-		expect(button(root, 'Remove')).toBeTruthy();
+		expect(button(root, 'Remove photo')).toBeTruthy();
 	});
 
-	it('has no box for the address or the email', () => {
+	it('has no box for the address, the email or the supporter’s name', () => {
 		const { root } = edit();
 		const names = [...one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`).elements]
 			.map((element) => (element as HTMLInputElement).name)
 			.filter(Boolean);
-		expect(names.sort()).toEqual(['goal', 'intent', 'name', 'photo_id', 'story', 'title']);
+		expect(names.sort()).toEqual(['goal', 'intent', 'photo_id', 'story', 'title']);
 	});
 
-	it('posts a save, and Cancel goes to My campaigns without one', async () => {
+	it('stands under My campaigns, which its trail leads to', () => {
+		const { root } = edit();
+		const trail = one(root, 'nav[aria-label="Breadcrumb"]');
+		expect([...trail.querySelectorAll('a')].map((a) => [a.textContent, a.pathname])).toEqual([
+			['My campaigns', '/fundraise/pages']
+		]);
+		expect(one(trail, 'h1').textContent).toBe('Edit campaign');
+	});
+
+	it('puts every box, the photo and the count back on Reset changes, and posts nothing', async () => {
 		const { root, posted } = edit();
-		const cancel = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Cancel');
-		expect(cancel?.getAttribute('href')).toBe('/fundraise/pages');
+		const story = boxLabelled(root, 'Story');
+		await act(async () => {
+			boxLabelled(root, 'Campaign name').value = 'Something else';
+			story.value = 'Short.';
+			story.dispatchEvent(new Event('input', { bubbles: true }));
+			button(root, 'Remove photo').click();
+		});
+		expect(one<HTMLInputElement>(root, 'input[name="photo_id"]').value).toBe('');
+		await act(async () => {
+			button(root, 'Reset changes').click();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(boxLabelled(root, 'Campaign name').value).toBe(BASE.page.title);
+		expect(story.value).toBe(STORY);
+		expect(one(root, `#${story.id}-count`).textContent).toBe(`${STORY.length} of 1,500`);
+		expect(one<HTMLInputElement>(root, 'input[name="photo_id"]').value).toBe('img-1');
+		expect(posted).toHaveLength(0);
+	});
+
+	it('posts a save', async () => {
+		const { root, posted } = edit();
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('save');
@@ -141,7 +167,7 @@ describe('editing a page', () => {
 			})
 		);
 		const { root, posted } = edit();
-		await choosePhoto(root);
+		await addPhoto(root);
 		expect(uploaded).toHaveLength(1);
 		expect(uploaded[0]?.get('file')).toBeInstanceOf(File);
 		expect(one<HTMLImageElement>(root, '.ds-dropzone-img > img').getAttribute('src')).toBe(
@@ -152,25 +178,39 @@ describe('editing a page', () => {
 		expect(posted[0]?.has(PHOTO_FILE_FIELD)).toBe(false);
 	});
 
-	it('names a photo still being added, and holds the save until it is in', async () => {
+	it('keeps a save pressed while a photo is being added, and sends it once the photo is in', async () => {
 		let answer: (response: Response) => void = () => {};
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
 		);
 		const { root, posted } = edit();
-		await choosePhoto(root);
+		await addPhoto(root);
 
-		const busy = one(root, '[aria-busy="true"]');
-		expect(busy.textContent).toContain('pantry.jpg');
-		expect(busy.textContent).toContain('Adding your photo…');
+		expect(one(root, '.ds-dropzone[aria-busy="true"]').textContent).toBe('Adding your photo…');
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted).toHaveLength(0);
+		expect(button(root, 'Save changes').getAttribute('aria-busy')).toBe('true');
 
 		await act(async () => answer(Response.json({ id: 'img-2' })));
+		expect(posted.map((body) => [body.get('intent'), body.get('photo_id')])).toEqual([
+			['save', 'img-2']
+		]);
+	});
+
+	it('lets that save go where the photo is turned down', async () => {
+		let answer: (response: Response) => void = () => {};
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+		);
+		const { root, posted } = edit();
+		await addPhoto(root);
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
-		expect(posted).toHaveLength(1);
-		expect(posted[0]?.get('photo_id')).toBe('img-2');
+		await act(async () => answer(Response.json({ error: 'no' }, { status: 500 })));
+		expect(posted).toHaveLength(0);
+		expect(photoRefusal(root)[0]).toBe('That photo didn’t upload.');
+		expect(button(root, 'Save changes').hasAttribute('aria-busy')).toBe(false);
 	});
 
 	it('says Saved on the press and to a screen reader for a moment, focus staying on the press', () => {
@@ -179,8 +219,9 @@ describe('editing a page', () => {
 			const { root } = edit({ savedAt: 1 });
 			const save = button(root, 'Saved');
 			save.focus();
-			const status = one(root, '.sa-press [role="status"]');
-			expect(status.textContent).toBe('Saved');
+			const status = one(root, '.adm-ownsave > [role="status"]');
+			expect(status.textContent).toBe('Saved.');
+			expect(presses(root)).toEqual(['Saved']);
 			act(() => vi.advanceTimersByTime(SETTLE_MS));
 			expect(save.textContent).toBe('Save changes');
 			expect(status.textContent).toBe('');
@@ -192,7 +233,7 @@ describe('editing a page', () => {
 
 	it('puts the keyboard on the photo’s area when Remove takes itself away', () => {
 		const { root } = edit();
-		const remove = button(root, 'Remove');
+		const remove = button(root, 'Remove photo');
 		act(() => {
 			remove.focus();
 			remove.click();
@@ -202,35 +243,21 @@ describe('editing a page', () => {
 	});
 
 	it('turns down a crop the resize took under the width a page takes, and sends nothing', async () => {
-		// the chosen photo, then the crop after a transparent photo's resize stepped it down.
-		const widths = [2400, 1024];
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: widths.shift(), height: 1350, close() {} }))
-		);
+		RESIZED.width = 1024;
 		const upload = vi.fn();
 		vi.stubGlobal('fetch', upload);
 		const { root } = edit();
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]');
-		const file = new File(['x'], 'pantry.png', { type: 'image/png' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
-		await act(async () => button(root, 'Use this photo').click());
+		await addPhoto(root);
 		expect(upload).not.toHaveBeenCalled();
-		const press = button(root, 'Replace photo');
-		expect(one(root, `#${press.id}-err`).textContent).toBe(
-			'That image is too large even after resizing. Choose a smaller one.'
-		);
+		expect(photoRefusal(root)).toEqual([
+			'That image is too large even after resizing.',
+			'Choose a smaller one.'
+		]);
 	});
 
 	it('says a photo that was not stored under the photo’s press', () => {
-		const { root } = edit({ photoMissing: true });
-		const press = button(root, 'Replace photo');
-		expect(one(root, `#${press.id}-err`).textContent).toBe(
-			'That photo didn’t upload. Add it again.'
-		);
+		const { root } = edit({ photoRefused: PHOTO_NOT_STORED });
+		expect(photoRefusal(root)).toEqual(['That photo didn’t upload.', 'Add it again.']);
 	});
 
 	it('posts once on a double press of Save changes', async () => {
@@ -240,37 +267,48 @@ describe('editing a page', () => {
 	});
 
 	it.each([
-		[401, 'Sign in to add a photo.', 'Sign in to add a photo.'],
+		[401, { error: 'Sign in to add a photo.' }, ['Sign in to add a photo.', null]],
 		[
 			429,
-			'You’ve added as many photos as we can take today.',
-			'You’ve added as many photos as we can take today.'
+			{ error: 'You’ve added as many photos as we can take today.', fix: 'Try again tomorrow.' },
+			['You’ve added as many photos as we can take today.', 'Try again tomorrow.']
 		],
-		[500, 'the photo was not stored; post it again', 'That photo didn’t upload. Add it again.']
-	])('says a %i upload answer under the photo’s press', async (status, error, said) => {
-		vi.stubGlobal(
-			'createImageBitmap',
-			vi.fn(async () => ({ width: 1600, height: 900, close() {} }))
-		);
+		[
+			500,
+			{ error: 'the photo was not stored; post it again' },
+			['That photo didn’t upload.', 'Add it again.']
+		]
+	])('says a %i upload answer under the photo, which stays', async (status, answer, said) => {
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () => Response.json({ error }, { status }))
+			vi.fn(async () => Response.json(answer, { status }))
 		);
 		const { root } = edit();
-		const chooser = one<HTMLInputElement>(root, 'input[type="file"]');
-		const file = new File(['x'], 'pantry.jpg', { type: 'image/jpeg' });
-		Object.defineProperty(chooser, 'files', { value: [file], configurable: true });
-		await act(async () => {
-			chooser.dispatchEvent(new Event('change', { bubbles: true }));
-		});
-		await act(async () => button(root, 'Use this photo').click());
-		const press = button(root, 'Replace photo');
-		expect(one(root, `#${press.id}-err`).textContent).toBe(said);
+		await addPhoto(root);
+		expect(photoRefusal(root)).toEqual(said);
 		expect(one<HTMLInputElement>(root, 'input[name="photo_id"]').value).toBe('img-1');
 	});
 
+	it('says over the presses that a save did not land, keeping what was typed', async () => {
+		const { root } = mountScreen(
+			function Answered() {
+				return <EditCampaign {...BASE} refused={useActionData<'save'>() ?? null} />;
+			},
+			() => 'save'
+		);
+		boxLabelled(root, 'Campaign name').value = 'Keep both trucks running';
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		const said = one(root, '.adm-ownsave [role="alert"]');
+		expect([...said.children].map((line) => line.textContent)).toEqual([
+			'Couldn’t save your changes.',
+			'Try again.'
+		]);
+		expect(button(root, 'Save changes').getAttribute('aria-describedby')).toBe(said.id);
+		expect(boxLabelled(root, 'Campaign name').value).toBe('Keep both trucks running');
+	});
+
 	it('marks Save changes busy while the save is in flight', () => {
-		const { root } = edit({ saving: true });
+		const { root } = edit({ sending: 'save' });
 		expect(button(root, 'Save changes').getAttribute('aria-busy')).toBe('true');
 	});
 });
@@ -278,14 +316,15 @@ describe('editing a page', () => {
 describe('a live page', () => {
 	it('offers View page in a new tab, leads with no notice, and leaves End campaign for last', () => {
 		const { root } = edit();
-		const view = one(root, '.sa-head a');
+		const view = one(root, '.ds-page-actions a');
 		expect(view.textContent).toBe('View page');
+		expect(view.getAttribute('aria-label')).toBe('View page, opens in a new tab');
 		expect(view.getAttribute('href')).toBe(BASE.page.address);
 		expect(view.getAttribute('target')).toBe('_blank');
 		expect(root.querySelector('.ds-notice-card')).toBeNull();
-		expect(one(root, '.sa-head .ds-badge').textContent).toBe('Live');
-		expect(presses(root)).toEqual(['Cancel', 'Save changes']);
-		const all = [...root.querySelectorAll('main :is(a, button, input, textarea)')];
+		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
+		expect(presses(root)).toEqual(['Reset changes', 'Save changes']);
+		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
 		expect(all.at(-1)?.textContent).toBe('End campaign');
 	});
 
@@ -294,13 +333,13 @@ describe('a live page', () => {
 		expect([...root.querySelectorAll('.ds-notice-card')].map((n) => n.textContent)).toEqual([
 			'Visitors can’t open your page right nowIt opens once Harbor Light can take gifts online.'
 		]);
-		expect(root.querySelector('.sa-head .ds-badge')).toBeNull();
-		expect(root.querySelector('.sa-head a')).toBeNull();
+		expect(root.querySelector('.ds-page-header .ds-badge')).toBeNull();
+		expect(root.querySelector('.ds-page-actions a')).toBeNull();
 	});
 });
 
 describe('not published yet', () => {
-	const PENDING: Partial<EditedPage> = {
+	const PENDING: Partial<EditedCampaign> = {
 		status: 'pending',
 		deletedAt: '2026-11-18T12:00:00.000Z',
 		opens: false,
@@ -309,14 +348,14 @@ describe('not published yet', () => {
 	};
 	const DELETED =
 		'Your page stays hidden until you publish it. We’ll delete it on Nov 18, 2026 if you don’t.';
-	const pending = (props: Partial<EditFundraiserProps> = {}) => edit(props, PENDING);
+	const pending = (props: Partial<EditCampaignProps> = {}) => edit(props, PENDING);
 
 	it('ends its presses with Publish and says when it is deleted unpublished', () => {
 		const { root } = pending();
-		expect(one(root, '.sa-head .ds-badge').textContent).toBe('Draft');
-		expect(presses(root)).toEqual(['Cancel', 'Save', 'Publish']);
-		expect(one(root, '.sa-foot').textContent).toContain(DELETED);
-		expect(root.querySelector('.sa-head a')).toBeNull();
+		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Draft');
+		expect(presses(root)).toEqual(['Reset changes', 'Save', 'Publish']);
+		expect(one(root, '.adm-ownsave').textContent).toContain(DELETED);
+		expect(root.querySelector('.ds-page-actions a')).toBeNull();
 	});
 
 	it('posts what the form holds with the publish, once on a double press', async () => {
@@ -359,7 +398,7 @@ describe('not published yet', () => {
 			'Harbor Light isn’t taking supporter campaigns right now.'
 		],
 		['staff have it hidden', {}, { hidden: true }, 'Harbor Light has hidden this page.']
-	] satisfies [string, Partial<EditFundraiserProps>, Partial<EditedPage>, string][])(
+	] satisfies [string, Partial<EditCampaignProps>, Partial<EditedCampaign>, string][])(
 		'holds Publish while %s, described by the reason beside it',
 		async (_when, props, page, why) => {
 			const { root, posted } = edit(props, { ...PENDING, ...page });
@@ -369,24 +408,27 @@ describe('not published yet', () => {
 			expect(
 				document.getElementById(press.getAttribute('aria-describedby') ?? '')?.textContent
 			).toBe(why);
-			expect(one(root, '.sa-foot').textContent).toContain('Nov 18, 2026');
-			expect(one(root, '.sa-head .ds-badge').textContent).toBe('Draft');
+			expect(one(root, '.adm-ownsave').textContent).toContain('Nov 18, 2026');
+			expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Draft');
 			await act(async () => press.click());
 			expect(posted).toHaveLength(0);
 		}
 	);
 
 	it('says over the press that a publish did not land', () => {
-		const { root } = pending({ publishRefused: true });
-		const said = one(root, '.sa-foot [role="alert"]');
-		expect(said.textContent).toBe('Couldn’t publish it. Try again.');
+		const { root } = pending({ refused: 'publish' });
+		const said = one(root, '.adm-ownsave [role="alert"]');
+		expect([...said.children].map((line) => line.textContent)).toEqual([
+			'Couldn’t publish it.',
+			'Try again.'
+		]);
 		expect(button(root, 'Publish').getAttribute('aria-describedby')).toBe(said.id);
 	});
 
 	it('marks the press busy while a publish is out, the last failure taken down', () => {
-		const { root } = pending({ publishing: true, publishRefused: true });
+		const { root } = pending({ sending: 'publish', refused: 'publish' });
 		expect(button(root, 'Publish').getAttribute('aria-busy')).toBe('true');
-		expect(root.querySelector('.sa-foot [role="alert"]')).toBeNull();
+		expect(root.querySelector('.adm-ownsave [role="alert"]')).toBeNull();
 	});
 
 	it.each([
@@ -396,8 +438,10 @@ describe('not published yet', () => {
 		const { root } = mountScreen(
 			function Answered() {
 				const landed = useActionData<boolean>() === true;
-				const page: EditedPage = landed ? { ...BASE.page, opens } : { ...BASE.page, ...PENDING };
-				return <EditFundraiser {...BASE} justPublished={landed} page={page} />;
+				const page: EditedCampaign = landed
+					? { ...BASE.page, opens }
+					: { ...BASE.page, ...PENDING };
+				return <EditCampaign {...BASE} justPublished={landed} page={page} />;
 			},
 			() => true
 		);
@@ -412,7 +456,7 @@ describe('just published', () => {
 	it('keeps the link to share once a save has read the page again', async () => {
 		const { root } = mountScreen(
 			function Answered() {
-				return <EditFundraiser {...BASE} justPublished={useActionData<boolean>() !== true} />;
+				return <EditCampaign {...BASE} justPublished={useActionData<boolean>() !== true} />;
 			},
 			() => true
 		);
@@ -426,8 +470,8 @@ describe('just published', () => {
 		const { root } = edit({ justPublished: true });
 		const notice = one(root, '.ds-notice-card');
 		expect(one(notice, 'h2').textContent).toBe('Your page is live');
-		expect(root.querySelector('.sa-head .ds-badge')).toBeNull();
-		expect(one(notice, '.sa-address').textContent).toBe(BASE.page.url);
+		expect(root.querySelector('.ds-page-header .ds-badge')).toBeNull();
+		expect(one(notice, '.adm-ownaddress').textContent).toBe(BASE.page.url);
 		const press = button(notice, 'Copy link');
 		await act(async () => press.click());
 		expect(writeText).toHaveBeenCalledWith(BASE.page.url);
@@ -461,7 +505,8 @@ describe('hidden by staff', () => {
 			'Note from staff: “Please replace the photo. It shows a child.”'
 		);
 		expect(one(notice, 'a').getAttribute('href')).toBe('mailto:hello@harborlight.example');
-		expect(root.querySelector('.sa-head :is(a, .ds-badge)')).toBeNull();
+		expect(root.querySelector('.ds-page-actions a')).toBeNull();
+		expect(root.querySelector('.ds-page-header .ds-badge')).toBeNull();
 		expect(button(root, 'End campaign')).toBeDefined();
 	});
 
@@ -471,7 +516,7 @@ describe('hidden by staff', () => {
 });
 
 describe('ending a page', () => {
-	const open = (props: Partial<EditFundraiserProps> = {}) => {
+	const open = (props: Partial<EditCampaignProps> = {}) => {
 		const mounted = edit(props);
 		const opener = button(mounted.root, 'End campaign');
 		act(() => {
@@ -485,7 +530,7 @@ describe('ending a page', () => {
 		['visitors see', {}, true],
 		['staff have hidden', { hidden: true, opens: false }, false],
 		['never published', { status: 'pending', opens: false }, false]
-	] satisfies [string, Partial<EditedPage>, boolean][])(
+	] satisfies [string, Partial<EditedCampaign>, boolean][])(
 		'says what visitors will be shown only of a page they saw: one %s',
 		(_which, page, shown) => {
 			const { root } = edit({}, page);
@@ -504,7 +549,7 @@ describe('ending a page', () => {
 		expect(document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
 			'End this campaign?'
 		);
-		expect(one(dialog, '.sa-quote').textContent).toBe(`${BASE.page.title}$3,240 from 41 gifts`);
+		expect(one(dialog, '.adm-ownquote').textContent).toBe(`${BASE.page.title}$3,240 from 41 gifts`);
 		expect(document.activeElement).toBe(button(dialog, 'Cancel'));
 	});
 
@@ -553,7 +598,7 @@ describe('ending a page', () => {
 	});
 
 	it('keeps a refusal inside the card, which stays up', () => {
-		const { dialog } = open({ endRefused: true });
+		const { dialog } = open({ refused: 'end' });
 		const said = one(dialog, '[role="alert"]');
 		expect(said.textContent).toBe('Couldn’t end it. Try again.');
 		expect(button(dialog, 'End campaign').getAttribute('aria-describedby')).toBe(said.id);
@@ -561,7 +606,7 @@ describe('ending a page', () => {
 	});
 
 	it('marks the press busy while the end is in flight', () => {
-		const { dialog } = open({ ending: true });
+		const { dialog } = open({ sending: 'end' });
 		expect(button(dialog, 'End campaign').getAttribute('aria-busy')).toBe('true');
 	});
 });

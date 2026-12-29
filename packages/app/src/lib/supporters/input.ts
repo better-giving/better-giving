@@ -1,5 +1,5 @@
 // what a supporter's forms and staff's supporter controls post, as flat schemas (AGENTS.md → Forms):
-// start a campaign, edit one, ask for a sign-in link, and staff's hide and the organisation
+// start a campaign, edit one, edit one's profile, ask for a sign-in link, and staff's hide and the organisation
 // setting. a route parses each through $lib/server/conform.ts and hands the value to
 // $lib/server/supporters/; the shape, length and goal rules are said here so a browser says them
 // before a round trip.
@@ -75,16 +75,23 @@ const PAGE_BOXES = {
 };
 
 /**
- * Start a campaign. no photo id: a starter has no session to upload with, so the photo is the
+ * Create campaign. no photo id: a starter has no session to upload with, so the photo is the
  * start's own file part (`PHOTO_FILE_FIELD` in $lib/supporter/area/forms.ts), and an id posted
  * beside it is dropped by the parse.
  */
 export const SUPPORTER_START_INPUT = z.object({ name: NAME, email: EMAIL, ...PAGE_BOXES });
 export type SupporterStart = z.output<typeof SUPPORTER_START_INPUT>;
 
-/** a supporter's edit of their own page: the address and the email are not boxes. */
-export const SUPPORTER_EDIT_INPUT = z.object({ name: NAME, ...PAGE_BOXES, photo_id: PHOTO_ID });
+/** a signed-in supporter's start, whose name and email are the session's and no box. */
+export const SUPPORTER_NEXT_START_INPUT = z.object(PAGE_BOXES);
+
+/** a supporter's edit of their own page: the address is not a box, and their name is the profile's. */
+export const SUPPORTER_EDIT_INPUT = z.object({ ...PAGE_BOXES, photo_id: PHOTO_ID });
 export type SupporterEdit = z.output<typeof SUPPORTER_EDIT_INPUT>;
+
+/** a supporter's own name and photo, which every page of theirs shows. the email is not a box. */
+export const SUPPORTER_PROFILE_INPUT = z.object({ name: NAME, photo_id: PHOTO_ID });
+export type SupporterProfile = z.output<typeof SUPPORTER_PROFILE_INPUT>;
 
 /** "Email me a link". */
 export const SUPPORTER_SIGN_IN_INPUT = z.object({ email: EMAIL });

@@ -42,6 +42,10 @@
 @import '@better-giving/operator/registry/styles/chip-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/description-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/file-dropzone-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/image-cropper-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/form-section-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/notice-card-css.css' layer(registry);
+@import '@better-giving/operator/registry/styles/spam-check-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/toast-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/sortable-list-css.css' layer(registry);
 @import '@better-giving/operator/registry/styles/locked-section-css.css' layer(registry);
@@ -51,12 +55,14 @@
 @import '@better-giving/operator/styles/base.css';
 @import '@better-giving/operator/styles/adm.css';
 @import './lib/admin/assets/assets.css';
+@import './lib/supporter/dashboard/dashboard.css';
 
-/* the whole of /admin's css, and the order it is read in. the sheets themselves live in
+/* the whole of /admin's css, and of a signed-in supporter's dashboard, and the order it is read in. the sheets themselves live in
    packages/operator — fonts.css, tokens.css, base.css and adm.css in src/styles/, and the registry's
    variables.css and component sheets copied into src/registry/styles/ — a leaf package both this dashboard and the operator
    console import from, so a sheet has one copy and one owner rather than a fork per surface. the
-   exception is the Assets screen’s own sheet, ./lib/admin/assets/assets.css.
+   exceptions are the Assets screen’s own sheet, ./lib/admin/assets/assets.css, and the supporter
+   dashboard’s, ./lib/supporter/dashboard/dashboard.css.
    this file is the one place that names the import order, because that order is a fact about
    how /admin is assembled and not a fact any one sheet could state about itself.
 

@@ -62,7 +62,7 @@ export function giveTo(firstName: string): string {
 export const SUPPORTS = 'Your gift supports';
 
 export function story(firstName: string): string {
-	return `${firstName}'s story`;
+	return `${firstName}’s story`;
 }
 
 /** the notice over a hidden campaign's staff preview; a visitor gets `NO_FORM` in its place. */
