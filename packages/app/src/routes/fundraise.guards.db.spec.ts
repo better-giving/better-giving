@@ -794,7 +794,9 @@ describe('a mailed link', () => {
 		try {
 			const browser = cookieJar();
 			await postStart(browser, { ...STARTED, end_date: '2026-12-31', time_zone: 'UTC' });
-			browser.take(await call(sent.loader, request('/fundraise/sent', { cookie: browser.header() })));
+			browser.take(
+				await call(sent.loader, request('/fundraise/sent', { cookie: browser.header() }))
+			);
 			const token = tokenIn(mailed.at(-1)?.text ?? '');
 			// move planned end before AFTER_END while confirm link is still within its 60-minute window.
 			await db
