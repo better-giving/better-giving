@@ -4,7 +4,7 @@
 // sites this project cannot reach, on top of whatever they already run. it consumes the flow in
 // ./checkout.machine.ts through ./connect.ts and renders it; it re-implements none of it.
 //
-// the public surface is closed and permanent. six attributes (`OBSERVED_ATTRIBUTES`), three seed
+// the public surface is closed and permanent. eight attributes (`OBSERVED_ATTRIBUTES`), three seed
 // custom properties and one reserve height (`RESERVE_PROPERTY` in ./embed/reservation.ts), sixteen
 // `::part()` names and two slots — all published in `custom-elements.json`, all add-never-rename,
 // exactly like `v1` (CLAUDE.md, "Permanent contracts"). one object-valued attribute would make
@@ -103,7 +103,9 @@ export const OBSERVED_ATTRIBUTES = [
 	'program',
 	'program-id',
 	'open-monthly',
-	'open-tribute'
+	'open-tribute',
+	'open-amount',
+	'open-frequency'
 ] as const;
 
 /**
@@ -111,20 +113,30 @@ export const OBSERVED_ATTRIBUTES = [
  *
  * `pageProgramId` is the program a program page was drawn for (`program-id`): the gift is credited to
  * it whatever the form's program setting says (`CheckoutInput.pageProgramId` in
- * ./checkout.machine.ts), so the card draws no cause of its own for that boot. `monthly` and
- * `dedication` are where the page asks the card to start (`open-monthly`, `open-tribute`), laid over
- * the draft by `openingDraft` in ./checkout.machine.ts.
+ * ./checkout.machine.ts), so the card draws no cause of its own for that boot. `monthly`,
+ * `dedication`, `amount` and `frequency` are where the page asks the card to start (`open-monthly`,
+ * `open-tribute`, `open-amount`, `open-frequency`), laid over the draft by `openingDraft` in
+ * ./checkout.machine.ts.
  */
 type Boot = {
 	readonly formId: string;
 	readonly pageProgramId: string | null;
 	readonly monthly: boolean;
 	readonly dedication: boolean;
+	readonly amount: string | null;
+	readonly frequency: string | null;
 };
 
 /** one string per distinct boot, which is what `#live` compares. */
 function bootKey(boot: Boot): string {
-	return JSON.stringify([boot.formId, boot.pageProgramId, boot.monthly, boot.dedication]);
+	return JSON.stringify([
+		boot.formId,
+		boot.pageProgramId,
+		boot.monthly,
+		boot.dedication,
+		boot.amount,
+		boot.frequency
+	]);
 }
 
 /** the config a boot runs on: a program page's own program replaces the form's cause. */
@@ -979,7 +991,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				formId: this.getAttribute('form')?.trim() ?? '',
 				pageProgramId: pageProgramId === '' ? null : pageProgramId,
 				monthly: this.hasAttribute('open-monthly'),
-				dedication: this.hasAttribute('open-tribute')
+				dedication: this.hasAttribute('open-tribute'),
+				amount: this.getAttribute('open-amount'),
+				frequency: this.getAttribute('open-frequency')
 			};
 		}
 
@@ -1591,8 +1605,15 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				input: {
 					...checkout.input,
 					railFromPick: true,
-					...(asked.monthly || asked.dedication
-						? { opening: { monthly: asked.monthly, dedication: asked.dedication } }
+					...(asked.monthly || asked.dedication || asked.amount !== null || asked.frequency !== null
+						? {
+								opening: {
+									monthly: asked.monthly,
+									dedication: asked.dedication,
+									...(asked.amount === null ? {} : { amount: asked.amount }),
+									...(asked.frequency === null ? {} : { frequency: asked.frequency })
+								}
+							}
 						: {}),
 					...(asked.pageProgramId === null
 						? {}

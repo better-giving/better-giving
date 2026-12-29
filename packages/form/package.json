@@ -9,6 +9,7 @@
 		"./currency": "./src/currency.ts",
 		"./config": "./src/config.ts",
 		"./money": "./src/money.ts",
+		"./opening": "./src/opening.ts",
 		"./parts": "./src/parts.ts",
 		"./glyph": "./src/glyph.ts",
 		"./element": "./src/embed/define.ts",

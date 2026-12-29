@@ -166,6 +166,7 @@ export default function DonationPage({ loaderData }: Route.ComponentProps) {
 					config={loaderData.config}
 					reserve={loaderData.reserve}
 					look={loaderData.look}
+					prefill={loaderData.prefill}
 					footer={<SiteFooter info={NAMELESS_FOOTER} />}
 				/>
 			);

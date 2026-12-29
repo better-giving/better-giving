@@ -431,20 +431,101 @@ function element(html: string, tag: string, attribute: string): string {
 }
 
 describe('an ended campaign at its address', () => {
-	it('says it has ended and sends the donor on to /, with nothing to give through', async () => {
-		await endedCampaign();
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it('keeps the campaign page around the ended notice and sends the donor on to /, with no gift form', async () => {
+		const photo = '0192a4c1-0000-7000-8000-000000000001';
+		const poster = '0192a4c1-0000-7000-8000-000000000002';
+		clockAt(ENDS_AT);
+		const formId = await endedCampaign({
+			content: {
+				...defaultCampaign(),
+				hero: { imageId: photo, alt: 'Coats piled on a table' },
+				story: {
+					type: 'doc',
+					content: [
+						{
+							type: 'paragraph',
+							content: [{ type: 'text', text: 'Every coat keeps a neighbour warm.' }]
+						}
+					]
+				},
+				videos: [
+					{
+						videoId: 'dQw4w9WgXcQ',
+						title: 'Inside the coat drive',
+						durationSeconds: 95,
+						posterImageId: poster
+					}
+				],
+				goalMinor: 500_000
+			}
+		});
+		await gift(db, formId, 12_500);
 
 		const answered = await visit();
 		expect(answered.status).toBe(200);
 		expect(answered.headers.get('cache-control')).toBe('no-store');
+		expect(answered.data.kind).toBe('ended');
+		const html = markup(answered.data);
+		expect(html).toMatch(/<div[^>]*data-donate-root/);
+		expect(area(html, 'title')).toContain('Winter coat drive');
+		expect(area(html, 'cover')).toContain(`/image/${photo}`);
+		expect(area(html, 'story')).toContain('Every coat keeps a neighbour warm.');
+		expect(area(html, 'videos')).toContain('Inside the coat drive');
+		const bar = area(html, 'goal');
+		expect(bar).toContain('role="progressbar"');
+		expect(bar.replace(/<[^>]+>/g, '')).toContain('$125 raised of $5,000');
+		expect(bar).not.toContain('Ends ');
+		const box = area(html, 'box');
+		expect(box).toContain('This campaign ended on Jan 1, 2027');
+		expect(box).toContain('Thank you to everyone who gave.');
+		expect(box).toContain('href="/"');
+		expect(box).toContain('Donate to Hope Foundation');
+		expect(box).not.toContain('<bg-donate-form');
+		expect(box).not.toContain('data-gift-form-reserve');
+		expect(box).not.toContain('id="donate"');
+		const mast = masthead(html);
+		expect(mast).toContain('Share');
+		expect(mast).toContain('href="/"');
+		expect(mast).not.toContain('href="#donate"');
+	});
+
+	it('falls back to the plain ended screen when stored content is unreadable', async () => {
+		await campaign({ state: 'ended', content: {} });
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const answered = await visit();
+		expect(answered.status).toBe(200);
+		if (answered.data.kind !== 'ended') throw new Error(`drew ${answered.data.kind}`);
+		expect(answered.data.view).toBeNull();
 		const html = markup(answered.data);
 		expect(element(html, 'h1', '')).toContain('Ended: Winter coat drive');
+		expect(html).toContain('Thank you to everyone who gave.');
 		const link = element(html, 'a', 'part="action"');
 		expect(link).toContain('href="/"');
 		expect(link).toContain('Donate to Hope Foundation');
-		expect(html).toMatch(/^<div[^>]*data-donate-root/);
 		expect(html).not.toContain('data-area="title"');
-		expect(html).not.toContain('$25');
+		expect(campaignPage.meta({ loaderData: answered.data } as unknown as Route.MetaArgs)).toEqual([
+			{ title: 'Ended: Winter coat drive' }
+		]);
+	});
+
+	it('ignores amount and frequency query params on an ended campaign', async () => {
+		await endedCampaign();
+
+		const answered = await visit(`/${SLUG}?amount=50&frequency=monthly`);
+		expect(answered.status).toBe(200);
+		if (answered.data.kind !== 'ended') throw new Error(`drew ${answered.data.kind}`);
+		expect('prefill' in answered.data).toBe(false);
+		if (answered.data.view === null) throw new Error('expected ended campaign view');
+		expect('prefill' in answered.data.view).toBe(false);
+		const html = markup(answered.data);
+		expect(html).not.toContain('<bg-donate-form');
+		expect(html).not.toContain('data-gift-form-reserve');
 	});
 
 	it('names the organisation atop the screen, as / does', async () => {
@@ -476,11 +557,13 @@ describe('an ended campaign at its address', () => {
 		]);
 	});
 
-	it('says in the tab that it has ended', async () => {
-		await endedCampaign();
+	it('says in the tab that it has ended and includes its cover photo as og:image', async () => {
+		const photo = '0192a4c1-0000-7000-8000-000000000001';
+		await endedCampaign({ content: { ...defaultCampaign(), hero: { imageId: photo, alt: null } } });
 		const answered = await visit();
 		expect(campaignPage.meta({ loaderData: answered.data } as unknown as Route.MetaArgs)).toEqual([
-			{ title: 'Ended: Winter coat drive' }
+			{ title: 'Ended: Winter coat drive' },
+			{ property: 'og:image', content: `${OWN}/image/${photo}` }
 		]);
 	});
 
@@ -539,17 +622,27 @@ describe('a published campaign at its end date', () => {
 		expect((await visit()).data.kind).toBe('page');
 	});
 
-	it('answers from its end instant exactly as a campaign End ended', async () => {
+	it('renders full ended pages with their respective end dates for end-by-date and manual End', async () => {
+		clockAt(ENDS_AT);
 		await endingCampaign();
 		await endedCampaign({ slug: 'ended-by-end' });
-		clockAt(ENDS_AT);
 
 		const byDate = await visit();
 		const ended = await visit('/ended-by-end');
 		expect(byDate.data.kind).toBe('ended');
-		expect(byDate.status).toBe(ended.status);
+		expect(ended.data.kind).toBe('ended');
+		expect(byDate.status).toBe(200);
+		expect(ended.status).toBe(200);
 		expect(byDate.headers.get('cache-control')).toBe('no-store');
-		expect(markup(byDate.data)).toBe(markup(ended.data));
+		expect(ended.headers.get('cache-control')).toBe('no-store');
+		const byDateHtml = markup(byDate.data);
+		const endedHtml = markup(ended.data);
+		expect(area(byDateHtml, 'box')).toContain('This campaign ended on Dec 31, 2026');
+		expect(area(endedHtml, 'box')).toContain('This campaign ended on Jan 1, 2027');
+		expect(byDateHtml).not.toContain('<bg-donate-form');
+		expect(byDateHtml).not.toContain('data-gift-form-reserve');
+		expect(endedHtml).not.toContain('<bg-donate-form');
+		expect(endedHtml).not.toContain('data-gift-form-reserve');
 	});
 
 	it('refuses a new gift from its end instant exactly as a campaign End ended', async () => {
@@ -954,5 +1047,45 @@ describe('what re-reads a campaign under a gift in progress', () => {
 
 	it('keeps the config for a revalidate on the same address', () => {
 		expect(campaignPage.shouldRevalidate(asked(SLUG, `/${SLUG}`))).toBe(false);
+	});
+});
+
+describe('query-param prefill on a live campaign', () => {
+	it('passes a valid prefill into loaderData.view and bumps the reserved height for a non-preset amount', async () => {
+		await campaign();
+		const plain = await visit();
+		const custom = await visit(`/${SLUG}?amount=35&frequency=yearly`);
+		if (plain.data.kind !== 'page' || custom.data.kind !== 'page') {
+			throw new Error('expected drawn campaign page');
+		}
+		expect(custom.data.view.prefill).toEqual({
+			amount: '35',
+			amountMinor: 3500,
+			frequency: 'yearly'
+		});
+		expect(custom.data.view.reserve).toEqual(
+			giftFormReserve(custom.data.view.config, custom.data.view.prefill)
+		);
+		expect(custom.data.view.reserve.steps[0]?.height).toBeGreaterThan(
+			plain.data.view.reserve.steps[0]?.height ?? Infinity
+		);
+	});
+
+	it('silently ignores an invalid or unoffered query', async () => {
+		await campaign();
+		const answered = await visit(`/${SLUG}?amount=0&frequency=monthly`);
+		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
+		expect(answered.data.view.prefill).toBeUndefined();
+	});
+
+	it('keeps valid prefill when rendering the plain fallback page', async () => {
+		await campaign({ content: {} });
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const answered = await visit(`/${SLUG}?amount=35&frequency=annual`);
+		if (answered.data.kind !== 'plain') throw new Error(`drew ${answered.data.kind}`);
+		expect(answered.data.prefill).toEqual({ amount: '35', amountMinor: 3500, frequency: 'yearly' });
+		expect(answered.data.reserve).toEqual(
+			giftFormReserve(answered.data.config, answered.data.prefill)
+		);
 	});
 });

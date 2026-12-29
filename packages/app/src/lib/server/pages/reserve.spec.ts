@@ -225,4 +225,58 @@ describe('the reserve a page request reuses', () => {
 		expect(giftFormReserve(captioned(RESERVES_HELD))).toBe(newest);
 		expect(giftFormReserve(captioned(0))).not.toBe(oldest);
 	});
+
+	it('evicts the least recently used entry when full', () => {
+		const captioned = (at: number): FormConfig => ({
+			...CONFIG,
+			amountLabels: { '2500': `lru ${at}` }
+		});
+		const first = giftFormReserve(captioned(0));
+		const second = giftFormReserve(captioned(1));
+		for (let at = 2; at < RESERVES_HELD; at += 1) giftFormReserve(captioned(at));
+		expect(giftFormReserve(captioned(0))).toBe(first);
+		giftFormReserve(captioned(RESERVES_HELD));
+		expect(giftFormReserve(captioned(0))).toBe(first);
+		expect(giftFormReserve(captioned(1))).not.toBe(second);
+	});
+
+	it('increases the reserved height for a non-preset opening amount and shares one entry across non-presets', () => {
+		const base = giftFormReserve(FOUR);
+		const defaultPreset = giftFormReserve(FOUR, { amountMinor: 2500 });
+		const preset = giftFormReserve(FOUR, { amountMinor: 5000 });
+		const custom = giftFormReserve(FOUR, { amountMinor: 3500 });
+		const otherCustom = giftFormReserve(FOUR, { amountMinor: 4750 });
+
+		expect(defaultPreset).toBe(base);
+		expect(preset).not.toBe(base);
+		expect(preset.steps).toEqual(base.steps);
+		expect(custom).not.toBe(base);
+		expect(otherCustom).toBe(custom);
+		expect(custom.steps[0]?.height).toBeGreaterThan(base.steps[0]?.height ?? Infinity);
+		expect(
+			WIDTHS.filter(
+				(card) =>
+					heldAt(custom, card) !== firstStepHeight(FOUR, { ...PLAIN, openAmountMinor: 3500 }, card)
+			)
+		).toEqual([]);
+	});
+
+	it('keys the reserve by effective opening frequency', () => {
+		const withCadences: FormConfig = { ...FOUR, frequencies: ['one_time', 'monthly'] };
+		const base = giftFormReserve(withCadences);
+		const explicitDefault = giftFormReserve(withCadences, { frequency: 'one_time' });
+		const unoffered = giftFormReserve(withCadences, { frequency: 'yearly' });
+		const monthly = giftFormReserve(withCadences, { frequency: 'monthly' });
+
+		expect(explicitDefault).toBe(base);
+		expect(unoffered).toBe(base);
+		expect(monthly).not.toBe(base);
+		expect(
+			WIDTHS.filter(
+				(card) =>
+					heldAt(monthly, card) !==
+					firstStepHeight(withCadences, { ...PLAIN, openFrequency: 'monthly' }, card)
+			)
+		).toEqual([]);
+	});
 });

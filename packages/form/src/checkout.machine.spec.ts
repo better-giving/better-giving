@@ -851,6 +851,63 @@ describe('a flow the page opens preset', () => {
 		expect(calls.quote).toHaveLength(1);
 		expect(calls.quote[0]).toMatchObject({ amountMinor: 2500, frequency: 'monthly' });
 	});
+
+	it('opens on a valid amount and frequency alias when the page provides them', () => {
+		const { actor } = harness({
+			config: { ...CONFIG, frequencies: ['one_time', 'monthly', 'yearly'] },
+			opening: { amount: '37.50', frequency: 'annual' }
+		});
+		expect(actor.getSnapshot().value).toBe('amount');
+		expect(actor.getSnapshot().context.draft.amountMinor).toBe(3750);
+		expect(actor.getSnapshot().context.draft.frequency).toBe('yearly');
+	});
+
+	it('prefers explicit opening frequency over open-monthly and falls back when invalid or unoffered', () => {
+		const explicit = harness({ opening: { monthly: true, frequency: 'once' } });
+		expect(explicit.actor.getSnapshot().context.draft.frequency).toBe('one_time');
+
+		const invalid = harness({ opening: { monthly: true, frequency: 'weekly' } });
+		expect(invalid.actor.getSnapshot().context.draft.frequency).toBe('monthly');
+
+		const unoffered = harness({
+			config: { ...CONFIG, frequencies: ['one_time', 'monthly'] },
+			opening: { monthly: true, frequency: 'annual' }
+		});
+		expect(unoffered.actor.getSnapshot().context.draft.frequency).toBe('monthly');
+	});
+
+	it('silently ignores invalid opening amounts and frequencies and opens on defaults', () => {
+		for (const bad of ['12.345', 'bogus']) {
+			const { actor } = harness({ opening: { amount: bad, frequency: 'quarterly' } });
+			expect(actor.getSnapshot().value).toBe('amount');
+			expect(actor.getSnapshot().context.failure).toBeNull();
+			expect(actor.getSnapshot().context.draft.amountMinor).toBe(2500);
+			expect(actor.getSnapshot().context.draft.frequency).toBe('one_time');
+		}
+	});
+
+	it('lets the donor change a prefilled amount and frequency before continuing', async () => {
+		const { actor, calls } = harness({
+			config: { ...CONFIG, frequencies: ['one_time', 'monthly', 'yearly'] },
+			opening: { amount: '37.50', frequency: 'annual' }
+		});
+		actor.send({ type: 'SET_AMOUNT', amountMinor: 10_000 });
+		actor.send({ type: 'SET_FREQUENCY', frequency: 'monthly' });
+		actor.send({ type: 'CONTINUE' });
+		actor.send({
+			type: 'SET_CONTACT',
+			email: 'donor@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace'
+		});
+		actor.send({ type: 'CONTINUE' });
+		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+
+		expect(calls.quote).toHaveLength(1);
+		expect(calls.quote[0]).toMatchObject({ amountMinor: 10_000, frequency: 'monthly' });
+	});
 });
 
 describe('the details step', () => {

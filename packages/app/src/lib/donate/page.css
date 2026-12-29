@@ -395,6 +395,49 @@ body {
 	text-decoration: none;
 }
 
+/* an ended campaign's notice inside its donation box (`EndedCampaignCard` in
+   ./sections/ended-card.tsx): a plane matching the gift card's framing, its copy grouped tightly
+   above the link back to `/`. */
+.page-ended-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--_sp5);
+	padding: var(--_sp5);
+	background: var(--page-plane);
+	border: var(--_border) solid var(--page-plane-edge);
+	border-radius: var(--page-plane-radius);
+}
+
+.page-ended-copy {
+	display: grid;
+	gap: var(--_sp2);
+	min-inline-size: 0;
+}
+
+.page-ended-heading {
+	overflow-wrap: anywhere;
+	font-family: var(--page-font-display);
+	font-size: var(--page-profile-subhead);
+	line-height: var(--page-profile-lh-subhead);
+	font-weight: var(--_w-bold);
+	text-wrap: balance;
+}
+
+.page-ended-body {
+	color: var(--page-quiet);
+}
+
+/* outranks `.page-ground a` and its hover rule so the button label keeps the fill's ink. */
+.page-ground a.page-ended-act {
+	min-inline-size: 0;
+	min-block-size: var(--_row-min);
+	overflow-wrap: anywhere;
+	white-space: normal;
+	text-align: center;
+	color: var(--_on-p);
+	text-decoration: none;
+}
+
 /* a gift's own page (`GiftPage` in ./gift-page.tsx): the profile head's identity row, the title and
    the gift's figure and day, then its cards, at the page's reading measure. the identity row
    stands a group's step off the title and the cards an item's step apart. each card is a plane, its

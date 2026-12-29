@@ -23,7 +23,7 @@ import { Tiers } from './sections/tiers';
 import { Videos } from './sections/videos';
 import { WAYS_AREA, WaysToHelp } from './sections/ways-to-help';
 import type { PageGoal, PageMoney, PageOrg, PageSharing } from './sections/types';
-import { SiteFooter } from './site-footer';
+import { SiteFooter, type SiteFooterInfo } from './site-footer';
 import { isWordmark, MAIN_ID, SiteNav, type SiteNavAccount } from './site-nav';
 
 // a donor page drawn from its stored content: the Donation page at `/`, a campaign at its
@@ -92,12 +92,18 @@ export type PageLogo = {
 	readonly height: number;
 };
 
+/** `PageOrg` widened so an ended campaign can render when the organisation's name is unset. */
+export type PageViewOrg = Omit<PageOrg, 'name' | 'info'> & {
+	readonly name: string | null;
+	readonly info: SiteFooterInfo;
+};
+
 export type PageViewProps = {
 	readonly type: PageType;
 	readonly page: Page;
 	/** a campaign's name, which an empty heading draws; null on the Donation page. */
 	readonly pageName: string | null;
-	readonly org: PageOrg;
+	readonly org: PageViewOrg;
 	/** the organisation's logo, atop the page and in place of a missing cover; null or absent where it has none. */
 	readonly logo?: PageLogo | null | undefined;
 	/** the colour the page is drawn in: the organisation's brand colour. */
@@ -108,6 +114,11 @@ export type PageViewProps = {
 	readonly money: PageMoney;
 	/** the donation box, built by the route. */
 	readonly donationBox: ReactNode;
+	/**
+	 * whether a campaign has ended: omits `#donate`, points the nav's Donate link to `/`, and leaves
+	 * the donation box outside `inert` in preview so the ended notice stays readable.
+	 */
+	readonly ended?: boolean | undefined;
 	/** the public header's account slot: signed-in avatar, `null` for Sign in, or omitted. */
 	readonly account?: SiteNavAccount | null | undefined;
 	/**
@@ -157,7 +168,7 @@ export function PageView(props: PageViewProps) {
 					name={org.name}
 					logo={props.logo ?? null}
 					current={props.type === 'donation_page'}
-					ownForm
+					ownForm={props.ended !== true}
 					share={{
 						sharing: props.sharing,
 						subject: props.type === 'campaign' ? 'campaign' : 'page'
@@ -175,7 +186,7 @@ export function PageView(props: PageViewProps) {
 				) : (
 					<ProfileLayout {...props} profile={head.profile} shape={head.shape} />
 				)}
-				{props.fundraiserEntry === true && head === null ? (
+				{props.fundraiserEntry === true && head === null && org.name !== null ? (
 					<div className="page-in page-fundraise-area" {...area('fundraise')}>
 						<FundraiserEntryCard orgName={org.name} boxed />
 					</div>
@@ -186,15 +197,17 @@ export function PageView(props: PageViewProps) {
 }
 
 /**
- * the donation box, inert in the preview, where a click on it opens the settings it draws. a
- * `heading` stands over the card, outside the inert part, so the preview reads it.
+ * the donation box, inert in the preview, where a click on it opens the settings it draws. an
+ * ended campaign's notice stays outside `inert` so the preview reads it; `usePreviewStill` removes
+ * its tab stops and cancels its clicks. a `heading` stands over the card, outside the inert part,
+ * so the preview reads it.
  */
 function Box({ props, heading }: { props: PageViewProps; heading?: string | undefined }) {
 	return (
 		<div className="page-box" {...area('box')}>
-			{props.type === 'campaign' ? <GiftFormLanding /> : null}
+			{props.type === 'campaign' && props.ended !== true ? <GiftFormLanding /> : null}
 			{heading === undefined ? null : <h2 className="page-profile-box-heading">{heading}</h2>}
-			<div inert={props.preview ?? false}>{props.donationBox}</div>
+			<div inert={props.preview === true && props.ended !== true}>{props.donationBox}</div>
 		</div>
 	);
 }
@@ -356,8 +369,8 @@ function ProfileLayout(
 	const heading = props.page.heading.trim() === '' ? undefined : props.page.heading;
 	const long = isLong(profile.name);
 	const story = words.kind === 'story';
-	const alone =
-		shape.extras === 0 && !story && profile.ways.length === 0 && props.fundraiserEntry !== true;
+	const fundraiserOrg = props.fundraiserEntry === true ? props.org.name : null;
+	const alone = shape.extras === 0 && !story && profile.ways.length === 0 && fundraiserOrg === null;
 	const ways =
 		profile.ways.length === 0
 			? undefined
@@ -427,11 +440,11 @@ function ProfileLayout(
 					shape="cards"
 				/>
 			) : null}
-			{props.fundraiserEntry === true ? (
+			{fundraiserOrg === null ? null : (
 				<div {...area('fundraise')}>
-					<FundraiserEntryCard orgName={props.org.name} boxed={false} />
+					<FundraiserEntryCard orgName={fundraiserOrg} boxed={false} />
 				</div>
-			) : null}
+			)}
 		</div>
 	);
 }
@@ -513,11 +526,11 @@ export function titleHeading(
 		type,
 		pageName,
 		org
-	}: Pick<PageViewProps, 'type' | 'pageName'> & { readonly org: Pick<PageOrg, 'name'> }
+	}: Pick<PageViewProps, 'type' | 'pageName'> & { readonly org: { readonly name: string | null } }
 ) {
 	if (heading.trim() !== '') return heading;
 	if (type === 'campaign' && pageName !== null) return pageName;
-	return `Donate to ${org.name}`;
+	return org.name ? `Donate to ${org.name}` : 'Donate';
 }
 
 /** every element a keyboard can stop on, the ones inside the inert donation box aside. */
