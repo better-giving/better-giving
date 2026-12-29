@@ -5386,21 +5386,29 @@
 			--_row: var(--admin-touch-min);
 		}
 	}
-	/* under 40rem (page-header-css's narrow breakpoint), Campaign link and Preview page collapse to
-	   bare icon buttons beside Published, so the row shrinks to match while coarse pointers keep
-	   44px hit areas via `::after` and widen the header row gap so the switch's top reach stays clear
-	   of the breadcrumb link's 44px touch box. */
+	/* under 40rem (page-header-css's narrow breakpoint), Published and the campaign link sit behind
+	   one bare three-dots button at the end of the campaign name's line, keeping the header on one
+	   line instead of wrapping under the breadcrumb. scoped to `:has(.adm-edit-icon)` so the
+	   pre-hydration desktop controls still wrap cleanly. */
 	@media (width < 40rem) {
-		.adm-edit-header {
-			--_row: var(--admin-space-8);
+		.adm-edit-header:has(.adm-edit-icon) header > div {
+			flex-wrap: nowrap;
+			gap: var(--admin-space-6);
+		}
+		.adm-edit-header:has(.adm-edit-icon) header > div > :has(> nav) {
+			flex-basis: 0;
+		}
+		.adm-edit-header:has(.adm-edit-icon) .adm-pageactions {
+			inline-size: auto;
+		}
+		.adm-edit-header:has(.adm-edit-icon) .adm-pageactions > div {
+			flex: 0 0 auto;
+		}
+		.adm-edit-header .adm-edit-icon {
+			inline-size: var(--ds-icon);
 		}
 	}
-	@media (width < 40rem) and (pointer: coarse) {
-		.adm-edit-header header > div {
-			row-gap: var(--admin-space-8);
-		}
-	}
-	/* the narrow bare icon button/link draws the registry's outline on focus, so drop ./base.css's
+	/* the narrow bare icon button draws the registry's outline on focus, so drop ./base.css's
 	   shadow ring. */
 	.adm-edit-icon {
 		box-shadow: none;
@@ -5410,9 +5418,11 @@
 	}
 	/* raw-length-ok: how wide the header is in a window of 40rem, below which the registry gives the
 	   group a line to itself. next to the sidebar the header gets this narrow in wider windows. */
-	@container edit-header (width < 37.5rem) {
-		.adm-pageactions {
-			inline-size: 100%;
+	@media (width >= 40rem) {
+		@container edit-header (width < 37.5rem) {
+			.adm-pageactions {
+				inline-size: 100%;
+			}
 		}
 	}
 	@container edit-header (width >= 37.5rem) {
@@ -5529,11 +5539,12 @@
 		display: none;
 	}
 	@media (max-width: 48rem) {
-		/* reach 44px vertically inside the link's own box so `overflow: clip` keeps ellipsis working
-		   without cutting off the touch area; the negative margin keeps the line's height unchanged. */
+		/* reach the registry's hit target (24px fine, 44px coarse) vertically inside the link's own
+		   box so `overflow: clip` keeps ellipsis working without cutting off the touch area; the
+		   negative margin keeps the line's height unchanged. */
 		.adm-edit-header nav a {
-			padding-block: max(0px, calc((var(--admin-touch-min) - 1lh) / 2));
-			margin-block: min(0px, calc((1lh - var(--admin-touch-min)) / 2));
+			padding-block: max(0px, calc((var(--ds-hit-target) - 1lh) / 2));
+			margin-block: min(0px, calc((1lh - var(--ds-hit-target)) / 2));
 		}
 		.adm-edit-card .adm-datebox__chunk[role='spinbutton'] {
 			min-inline-size: var(--admin-touch-min);
@@ -6072,7 +6083,7 @@
 		clip-path: none;
 		mask-image: none;
 	}
-	/* the slab itself wears the focus ring (`adm-slab--oneline:has(pre:focus-visible)`), so without the
+	/* the slab itself wears the focus ring (`.adm-slab--oneline:has(pre:focus-visible)`), so without the
 	   clip-path above the block drops its own ring to avoid drawing a second one inside it. */
 	.adm-slab--oneline:has([data-blocked]) pre:focus-visible,
 	.adm-slab--oneline:has([data-blocked]) pre.is-focus {

@@ -408,6 +408,7 @@ describe('Campaign link', () => {
 		);
 		await press(button('Copy link', dialog()));
 		expect(writeText).toHaveBeenCalledWith(ADDRESS);
+		expect(button('Link copied', dialog())).toBeDefined();
 
 		await press(button('Close', dialog()));
 		expect(document.querySelector('dialog')).toBeNull();
@@ -459,7 +460,7 @@ describe('Campaign link', () => {
 		expect(document.querySelector('dialog')).toBeNull();
 	});
 
-	it('collapses Campaign link and Preview page to bare icon buttons with tooltips on narrow screens', async () => {
+	it('folds Published and Campaign link into one dialog behind a single narrow-screen trigger', async () => {
 		vi.stubGlobal('matchMedia', (query: string) => ({
 			matches: query === '(width < 40rem)',
 			media: query,
@@ -469,23 +470,114 @@ describe('Campaign link', () => {
 
 		drawn = fixture('live');
 		await screen();
-		const linkBtn = button('Campaign link');
-		expect(linkBtn.textContent).toBe('');
-		expect(linkBtn.getAttribute('aria-haspopup')).toBe('dialog');
-		const linkTip = document.getElementById(linkBtn.getAttribute('data-ds-tip') ?? '');
-		expect(linkTip?.textContent).toBe('Campaign link');
-		await press(linkBtn);
-		expect(dialog().querySelector('pre')?.textContent).toBe(ADDRESS);
-		await press(button('Close', dialog()));
+
+		expect(document.querySelector('[role="switch"]')).toBeNull();
+		const trigger = button('Publish and link');
+		expect(trigger.textContent).toBe('');
+		expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+		const tip = document.getElementById(trigger.getAttribute('data-ds-tip') ?? '');
+		expect(tip?.textContent).toBe('Publish and link');
+
+		await press(trigger);
+		const firstDialog = dialog();
+		expect(firstDialog.querySelector('h2')?.textContent).toBe('Publish and link');
+		expect(published().checked).toBe(true);
+		expect(firstDialog.contains(published())).toBe(true);
+		expect(firstDialog.querySelector('pre')?.textContent).toBe(ADDRESS);
+		expect(button('Download QR code', firstDialog)).toBeDefined();
 
 		answers.push({ body: { published: false }, drawn: { ...fixture('unpublished'), version: 2 } });
 		await press(published());
-		const previewLink = document.querySelector<HTMLAnchorElement>('a[target="_blank"]');
-		expect(previewLink?.textContent).toBe('');
+		expect(dialog()).toBe(firstDialog);
+		expect(document.activeElement).toBe(published());
+		expect(published().checked).toBe(false);
+		expect(firstDialog.querySelector('pre')).toBeNull();
+		expect(firstDialog.textContent).toContain('Publish to get a link and QR code.');
+		expect(
+			[...firstDialog.querySelectorAll('button')].find((b) => b.textContent === 'Download QR code')
+		).toBeUndefined();
+		const previewLink = firstDialog.querySelector<HTMLAnchorElement>('a[target="_blank"]');
 		expect(previewLink?.getAttribute('href')).toBe('/preview/p1');
 		expect(previewLink?.getAttribute('aria-label')).toBe('Preview page, opens in a new tab');
-		const previewTip = document.getElementById(previewLink?.getAttribute('data-ds-tip') ?? '');
-		expect(previewTip?.textContent).toBe('Preview page');
+
+		const refusalText = 'Page changed. Reload and try again.';
+		answers.push({
+			status: 409,
+			body: {
+				form: { id: 'page-published', result: { status: 'error', error: { '': [refusalText] } } }
+			}
+		});
+		await press(published());
+		const described = (published().getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((refId) => document.getElementById(refId))
+			.filter((el): el is HTMLElement => el !== null);
+		expect(described.some((el) => firstDialog.contains(el) && el.textContent === refusalText)).toBe(
+			true
+		);
+
+		answers.push({ body: { published: true }, drawn: { ...fixture('live'), version: 3 } });
+		await press(published());
+		expect(dialog()).toBe(firstDialog);
+		expect(published().checked).toBe(true);
+		expect(firstDialog.querySelector('pre')?.textContent).toBe(ADDRESS);
+		expect(button('Download QR code', firstDialog)).toBeDefined();
+
+		await press(button('Close', firstDialog));
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(trigger);
+	});
+
+	it('opens the narrow dialog directly for an unpublished campaign and closes cleanly when widened past 40rem', async () => {
+		let matchesNarrow = true;
+		const listeners = new Set<() => void>();
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			get matches() {
+				return query === '(width < 40rem)' && matchesNarrow;
+			},
+			media: query,
+			addEventListener: (_event: string, listener: () => void) => {
+				if (query === '(width < 40rem)') listeners.add(listener);
+			},
+			removeEventListener: (_event: string, listener: () => void) => {
+				listeners.delete(listener);
+			}
+		}));
+
+		drawn = fixture('never_published');
+		await screen();
+		await press(button('Publish and link'));
+		expect(published().checked).toBe(false);
+		expect(dialog().textContent).toContain('Publish to get a link and QR code.');
+		expect(
+			[...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Download QR code')
+		).toBeUndefined();
+
+		await act(async () => {
+			matchesNarrow = false;
+			for (const listener of listeners) listener();
+		});
+		await settle();
+		expect(document.querySelector('dialog')).toBeNull();
+		expect(document.activeElement).toBe(published());
+	});
+
+	it('omits the publish hint in the narrow dialog when an ended published campaign has no public link', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(width < 40rem)',
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {}
+		}));
+
+		drawn = { ...fixture('ended'), link: null };
+		await screen();
+		await press(button('Publish and link'));
+		expect(published().checked).toBe(true);
+		expect(dialog().textContent).not.toContain('Publish to get a link and QR code.');
+		expect(
+			dialog().querySelector<HTMLAnchorElement>('a[target="_blank"]')?.getAttribute('href')
+		).toBe('/preview/p1');
 	});
 });
 

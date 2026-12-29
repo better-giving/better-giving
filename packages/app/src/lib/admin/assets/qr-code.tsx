@@ -1,10 +1,32 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { CheckboxGroup } from '@better-giving/operator/components/forms/CheckboxGroup';
 import { Section } from '@better-giving/operator/components/shell/Layout';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+	Fragment,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState
+} from 'react';
 import { ColourPicker } from '../colour-picker';
 import buildingMark from './org-building.svg';
 import { qrPng, qrShape } from './qr-png';
+
+/** a break point after each `/`, so a long address wraps between its parts. */
+const wrapped = (address: string) =>
+	address.split('/').map((part, i, parts) => (
+		<Fragment key={i}>
+			{part}
+			{i < parts.length - 1 ? (
+				<>
+					/<wbr />
+				</>
+			) : null}
+		</Fragment>
+	));
 
 export type QrCodeProps = {
 	/** what the address opens, said before it. */
@@ -16,14 +38,31 @@ export type QrCodeProps = {
 	readonly logo: string | null;
 };
 
+type QrDesignState = {
+	readonly shape: ReturnType<typeof qrShape>;
+	readonly color: string;
+	readonly setColor: (next: string) => void;
+	readonly showLogo: boolean;
+	readonly setShowLogo: (next: boolean) => void;
+	readonly logoSrc: string;
+	readonly logoFailed: () => void;
+	readonly download: () => Promise<void>;
+};
+
 /** one address's code as it is being designed, and the press that saves it as a PNG. */
-export function useQrDesign({ address, fileId, logo }: Omit<QrCodeProps, 'name'>) {
+export function useQrDesign(target: Omit<QrCodeProps, 'name'>): QrDesignState;
+export function useQrDesign(target: Omit<QrCodeProps, 'name'> | null): QrDesignState | null;
+export function useQrDesign(target: Omit<QrCodeProps, 'name'> | null): QrDesignState | null {
 	const [color, setColor] = useState('#000000');
 	const [showLogo, setShowLogo] = useState(true);
 	// the logo that failed and not a flag, so a new logo gets its own attempt.
 	const [failedLogo, setFailedLogo] = useState<string | null>(null);
-	const shape = useMemo(() => qrShape(address), [address]);
+	const address = target?.address ?? null;
+	const logo = target?.logo ?? null;
+	const fileId = target?.fileId ?? '';
+	const shape = useMemo(() => (address === null ? null : qrShape(address)), [address]);
 	const logoFailed = useCallback(() => setFailedLogo(logo), [logo]);
+	if (shape === null) return null;
 	const logoSrc = logo === null || logo === failedLogo ? buildingMark : logo;
 
 	const download = async () => {
@@ -50,7 +89,7 @@ export function QrDesign({
 	design,
 	caption
 }: {
-	readonly design: ReturnType<typeof useQrDesign>;
+	readonly design: QrDesignState;
 	readonly caption?: ReactNode;
 }) {
 	const id = useId();
@@ -118,7 +157,7 @@ export function QrCode({ name, ...address }: QrCodeProps) {
 					design={design}
 					caption={
 						<p className="adm-hint">
-							{name}: <span className="adm-url">{address.address}</span>
+							{name}: <span className="adm-url">{wrapped(address.address)}</span>
 						</p>
 					}
 				/>

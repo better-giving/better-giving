@@ -53,10 +53,36 @@
 		background: white; /* raw-colour-ok: the logo's own ground, as the download draws it. */
 	}
 
+	.adm-linkpublish {
+		display: grid;
+		padding-block-end: var(--admin-space-4);
+		border-block-end: var(--admin-border-width) solid var(--admin-divider);
+	}
+
+	@media (pointer: coarse) {
+		.adm-linkpublish {
+			padding-block-end: var(--admin-space-2);
+		}
+	}
+
+	.adm-linkpublish > label {
+		justify-self: start;
+		align-items: center;
+		padding-block: 0;
+	}
+
+	.adm-linkpublish [role='switch'] {
+		order: -1;
+	}
+
+	.adm-linkpublish > [role='alert']:not(:empty) {
+		margin-block-start: var(--admin-space-2);
+	}
+
 	.adm-linkaddress {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--admin-space-4);
+		gap: var(--admin-space-3);
 	}
 
 	.adm-linkaddress > .adm-btn {
@@ -71,26 +97,31 @@
 	}
 
 	/* in the dialog the code is a group of its own under the link, further from it than the link's own
-	   parts stand from each other. */
+	   parts stand from each other. on a phone the dialog body's gap already separates the two groups. */
 	.adm-linkcode {
 		display: grid;
-		gap: var(--admin-space-5);
+		gap: var(--admin-space-4);
 		min-inline-size: 0;
-		margin: var(--admin-space-5) 0 0;
+		margin: 0;
 		padding: 0;
 		border: 0;
 	}
 
 	.adm-linkcode .adm-qr__plate {
-		--_side: 10rem; /* raw-length-ok: small, so a phone scrolls the dialog little or not at all. */
+		--_side: 7.5rem; /* raw-length-ok: keeps the whole phone dialog in view without scrolling. */
 	}
 
 	/* raw-length-ok: where the registry gives the dialog its full width. */
 	@media (width >= 40rem) {
+		.adm-linkaddress {
+			gap: var(--admin-space-4);
+		}
+
 		.adm-linkcode {
 			grid-template-columns: auto minmax(0, 1fr);
 			align-items: center;
 			gap: var(--admin-space-8);
+			margin-block-start: var(--admin-space-5);
 		}
 
 		.adm-linkcode .adm-qr__plate {
