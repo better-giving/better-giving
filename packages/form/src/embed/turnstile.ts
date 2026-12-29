@@ -116,8 +116,8 @@ const SCRIPT_FIX =
 /** what to do about a deployment that never minted a widget. */
 const NO_SITEKEY_FIX =
 	'This deployment serves no Turnstile sitekey, so the form can render no security check and its ' +
-	'own donation endpoint refuses every gift. Create a widget at dash.cloudflare.com > Turnstile ' +
-	'and set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY on the deployment.';
+	'own donation endpoint refuses every gift. Create a widget on the Turnstile page at ' +
+	'dash.cloudflare.com and set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY on the deployment.';
 
 /**
  * the one unrecoverable code with a single cause: Cloudflare's "Domain not authorized".
@@ -136,9 +136,9 @@ const UNAUTHORIZED_DOMAIN = '110200';
  */
 const UNAUTHORIZED_DOMAIN_FIX =
 	`The security check reported error ${UNAUTHORIZED_DOMAIN}: this page’s address is not on the ` +
-	'Turnstile widget’s hostname list. Add it at dash.cloudflare.com > Turnstile > the widget > ' +
-	'Hostname Management. The sites listed on a form in this app’s /admin are a separate list, and ' +
-	'adding one there does not add it at Cloudflare.';
+	'Turnstile widget’s hostname list. Add it at dash.cloudflare.com, on the Turnstile page, under ' +
+	'Hostname Management in the widget’s settings. The sites listed on a form in this app’s ' +
+	'/admin are a separate list, and adding one there does not add it at Cloudflare.';
 
 /**
  * how many retryable failures in a row are a widget that is not going to mint a token.
@@ -415,8 +415,9 @@ export function createChallenge(
 			} else if (UNRECOVERABLE_CODES.includes(reported)) {
 				unavailable(
 					`The security check reported error ${code}, which Cloudflare documents as not ` +
-						'retryable. Check the sitekey and the hostnames on the widget at ' +
-						'dash.cloudflare.com > Turnstile: this page must be served from one of them.'
+						'retryable. Check the sitekey and the widget’s hostnames on the ' +
+						'Turnstile page at dash.cloudflare.com: the page showing this form must be served ' +
+						'from one of those hostnames.'
 				);
 			} else {
 				// everything else is a row Cloudflare marks retryable and the widget retries by
