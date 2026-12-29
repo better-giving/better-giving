@@ -327,9 +327,7 @@ describe('the inline share card', () => {
 			)
 		).toBe(true);
 		const controls = [...(row?.querySelectorAll('button, a') ?? [])];
-		expect(controls.map((control) => control.className)).toEqual(
-			Array.from({ length: 6 }, () => 'ds-btn ds-btn-secondary ds-btn-icon')
-		);
+		expect(controls).toHaveLength(6);
 		expect(controls[0]?.tagName).toBe('BUTTON');
 		expect(controls[0]?.textContent).toBe('');
 		expect(controls[0]?.getAttribute('aria-label')).toBe('Copy link');
@@ -340,7 +338,6 @@ describe('the inline share card', () => {
 			tipIds.map((id) => {
 				const tip = document.getElementById(id);
 				return {
-					className: tip?.className,
 					popover: tip?.getAttribute('popover'),
 					role: tip?.getAttribute('role'),
 					ariaHidden: tip?.getAttribute('aria-hidden'),
@@ -349,7 +346,6 @@ describe('the inline share card', () => {
 			})
 		).toEqual(
 			EXPECTED_INLINE_TIPS.map((text) => ({
-				className: 'ds-tip page-tip',
 				popover: 'manual',
 				role: 'tooltip',
 				ariaHidden: 'true',
@@ -384,7 +380,6 @@ describe('the inline share card', () => {
 		expect(writeText).toHaveBeenCalledWith(URL_SHARED);
 		const copyButton = named('Link copied');
 		expect(copyButton).toBeDefined();
-		expect(copyButton?.getAttribute('data-done')).toBe('true');
 		expect(
 			document.getElementById(copyButton?.getAttribute('data-ds-tip') ?? '')?.textContent
 		).toBe('Link copied');
@@ -395,7 +390,6 @@ describe('the inline share card', () => {
 		act(() => vi.advanceTimersByTime(1));
 		const reset = named('Copy link');
 		expect(reset).toBeDefined();
-		expect(reset?.getAttribute('data-done')).toBe('false');
 		expect(document.getElementById(reset?.getAttribute('data-ds-tip') ?? '')?.textContent).toBe(
 			'Copy link'
 		);

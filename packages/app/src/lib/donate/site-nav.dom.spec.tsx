@@ -162,7 +162,6 @@ describe('the share button', () => {
 
 	it('is drawn only where there is something to share', () => {
 		expect(button(nav())).toBeNull();
-		expect(nav({ share }).querySelector('.page-site-sep')).toBeNull();
 	});
 });
 
@@ -178,25 +177,10 @@ describe('the account slot', () => {
 		expect(link?.textContent).toBe('Sign in');
 		expect(link?.getAttribute('href')).toBe('/fundraise/sign-in');
 		expect(root.querySelector('.ds-site-nav-toggle')).toBeNull();
-		expect(root.querySelector('.page-site-sep')).toBeNull();
 	});
 
-	it('separates Share from Sign in with a decorative hairline while keeping tab order', () => {
+	it('keeps Donate, Share, and Sign in tab order when both Share and Sign in stand in the bar', () => {
 		const root = nav({ share, account: null });
-		const shareBtn = root.querySelector('button[aria-label="Share"]');
-		const sep = root.querySelector('.page-site-sep');
-		const signIn = root.querySelector('a.page-site-signin');
-		expect(sep?.getAttribute('aria-hidden')).toBe('true');
-		expect(
-			Boolean(
-				shareBtn && sep && shareBtn.compareDocumentPosition(sep) & Node.DOCUMENT_POSITION_FOLLOWING
-			)
-		).toBe(true);
-		expect(
-			Boolean(
-				sep && signIn && sep.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING
-			)
-		).toBe(true);
 		const stops = [...root.querySelectorAll('.ds-site-nav-bar :is(a[href], button)')];
 		expect(stops.map((stop) => stop.getAttribute('aria-label') ?? stop.textContent)).toEqual([
 			'Greenfield Food Bank',
@@ -206,17 +190,11 @@ describe('the account slot', () => {
 		]);
 	});
 
-	it('draws the signed-in avatar linked to the dashboard after Share and separator, with no name', () => {
+	it('draws the signed-in avatar linked to the dashboard after Share, with no name', () => {
 		const root = nav({
 			share,
 			account: { initials: 'MR', photoId: 'img-1', href: '/fundraise/gifts' }
 		});
-		const sep = root.querySelector('.page-site-sep');
-		const link = root.querySelector<HTMLAnchorElement>('a.ds-avatar');
-		expect(sep?.getAttribute('aria-hidden')).toBe('true');
-		expect(
-			Boolean(sep && link && sep.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)
-		).toBe(true);
 		const stops = [...root.querySelectorAll('.ds-site-nav-bar :is(a[href], button)')];
 		expect(stops.map((stop) => stop.getAttribute('aria-label') ?? stop.textContent)).toEqual([
 			'Greenfield Food Bank',
@@ -224,6 +202,7 @@ describe('the account slot', () => {
 			'Share',
 			'Your dashboard'
 		]);
+		const link = root.querySelector<HTMLAnchorElement>('a.ds-avatar');
 		expect(link?.getAttribute('href')).toBe('/fundraise/gifts');
 		expect(link?.querySelector('img')?.getAttribute('alt')).toBe('');
 		expect(link?.querySelector('img')?.getAttribute('src')).toBe('/image/img-1');

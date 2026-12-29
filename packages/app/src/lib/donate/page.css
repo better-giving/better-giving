@@ -856,10 +856,9 @@ form.gift-end {
 	white-space: nowrap;
 }
 
-/* keep Share nearer Donate than the account slot, parted by `.page-site-sep` when both stand. */
-.page .ds-site-nav-end {
+/* part Share from the account slot with a balanced hairline when both stand in the bar. */
+.page .ds-site-nav-end:has(> .page-site-sep) {
 	gap: calc(var(--ds-spacing) * 4);
-	margin-inline-start: calc(var(--ds-spacing) * 1);
 }
 
 .page-site-sep {
@@ -3006,6 +3005,10 @@ form.gift-end {
 }
 
 @media (pointer: coarse) {
+	.page-share-inline {
+		gap: var(--_sp1);
+	}
+
 	.page-share-inline .ds-btn {
 		--ds-btn-size: var(--_row-min);
 	}
