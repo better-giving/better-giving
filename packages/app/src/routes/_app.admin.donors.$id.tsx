@@ -57,6 +57,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 		facts: {
 			kind: KIND_LABELS[contact.kind],
 			phone: contact.phone,
+			address: contact.address,
 			mayContact:
 				contact.consentedToContact === null
 					? null
@@ -170,6 +171,7 @@ export default function Donor({ loaderData }: Route.ComponentProps) {
 			<dl className="ds-dl ds-dl-cols adm-donor__facts">
 				<Fact term="Kind">{facts.kind}</Fact>
 				{facts.phone ? <Fact term="Phone">{facts.phone}</Fact> : null}
+				{facts.address ? <Fact term="Address">{facts.address}</Fact> : null}
 				{facts.mayContact ? <Fact term="May contact">{facts.mayContact}</Fact> : null}
 			</dl>
 		</Column>

@@ -899,6 +899,134 @@ describe('the details step', () => {
 		expect(actor.getSnapshot().value).toBe('details');
 		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
 	});
+
+	it('requires a valid postal address on details when askDonorAddress is true, and clears state when country changes', () => {
+		const { actor } = atDetails({ config: { ...CONFIG, askDonorAddress: true } });
+		actor.send({
+			type: 'SET_CONTACT',
+			email: 'donor@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace'
+		});
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('details');
+
+		actor.send({
+			type: 'SET_CONTACT',
+			country: 'United States',
+			street: '123 Main St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701'
+		});
+		actor.send({ type: 'SET_CONTACT', country: 'Canada' });
+		expect(actor.getSnapshot().context.payerDraft.state).toBe('');
+
+		actor.send({ type: 'CONTINUE' });
+		expect(actor.getSnapshot().value).toBe('give');
+	});
+
+	it('preserves state on canonical country normalization and clears it on country change or unmatched text', () => {
+		const { actor } = atDetails({ config: { ...CONFIG, askDonorAddress: true } });
+		actor.send({
+			type: 'SET_CONTACT',
+			country: 'united states',
+			state: 'TX'
+		});
+		actor.send({ type: 'SET_CONTACT', country: 'United States' });
+		expect(actor.getSnapshot().context.payerDraft.state).toBe('TX');
+
+		actor.send({ type: 'SET_CONTACT', country: 'United States ' });
+		expect(actor.getSnapshot().context.payerDraft.state).toBe('TX');
+
+		actor.send({ type: 'SET_CONTACT', country: 'Canada' });
+		expect(actor.getSnapshot().context.payerDraft.state).toBe('');
+
+		actor.send({ type: 'SET_CONTACT', country: 'United States', state: 'TX' });
+		actor.send({ type: 'SET_CONTACT', country: 'Narnia' });
+		expect(actor.getSnapshot().context.payerDraft.state).toBe('');
+	});
+
+	it('attaches trimmed donorAddress on card quote and stock pledge when askDonorAddress is true, and omits it when off', async () => {
+		const off = atDetails();
+		off.actor.send({
+			type: 'SET_CONTACT',
+			email: 'donor@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace'
+		});
+		off.actor.send({ type: 'CONTINUE' });
+		off.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_off' });
+		off.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(off.calls.quote[0]).not.toHaveProperty('donorAddress');
+
+		const us = atDetails({ config: { ...CONFIG, askDonorAddress: true } });
+		us.actor.send({
+			type: 'SET_CONTACT',
+			email: 'donor@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace',
+			country: 'united states',
+			street: ' 123 Main St ',
+			city: ' Austin ',
+			state: 'TX',
+			postalCode: ' 78701 '
+		});
+		us.actor.send({ type: 'CONTINUE' });
+		us.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_us' });
+		us.actor.send({ type: 'SUBMIT' });
+		await settle();
+		expect(us.calls.quote[0]?.donorAddress).toEqual({
+			street: '123 Main St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701',
+			country: 'United States'
+		});
+
+		const stock = atDetails({
+			config: { ...CONFIG, paymentMethods: ['card', 'stock'], askDonorAddress: true },
+			railFromPick: false,
+			pledge: async () => ({
+				paymentToken: 'pledge-1',
+				feeMinor: 0,
+				totalMinor: 0,
+				pledge: {
+					id: 'pledge-1',
+					method: 'stock',
+					reference: 'ACME-AAPL-1',
+					receiptTo: 'donor@example.org',
+					ticker: 'AAPL',
+					shares: '10',
+					deliverTo: 'Broker',
+					dtcNumber: '0000',
+					accountNumber: '1234',
+					accountName: 'Acme'
+				}
+			})
+		});
+		stock.actor.send({
+			type: 'SET_CONTACT',
+			email: 'donor@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace',
+			country: 'Canada',
+			street: '100 Queen St W',
+			city: 'Toronto',
+			state: ' ',
+			postalCode: 'M5H 2N2'
+		});
+		stock.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_stock' });
+		stock.actor.send({ type: 'PLEDGE_STOCK', ticker: 'AAPL', shares: '10' });
+		await settle();
+		expect(stock.calls.pledge[0]?.donorAddress).toEqual({
+			street: '100 Queen St W',
+			city: 'Toronto',
+			postalCode: 'M5H 2N2',
+			country: 'Canada'
+		});
+	});
 });
 
 describe('the review step', () => {

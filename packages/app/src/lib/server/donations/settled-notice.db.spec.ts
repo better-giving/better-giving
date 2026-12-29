@@ -66,6 +66,7 @@ const gift = (over: Partial<SettledGift> = {}): SettledGift => ({
 	currency: 'USD',
 	donorName: 'Ada Okafor',
 	donorEmail: 'ada@example.org',
+	donorAddress: null,
 	formName: 'General giving',
 	repeating: 'none',
 	receipt: 'sent',
@@ -101,5 +102,22 @@ describe('sendSettledNotice()', () => {
 
 		expect(text).not.toContain('Dedication');
 		expect(text).not.toContain('Message');
+		expect(text).not.toContain('Donor address');
+	});
+
+	it('carries the donor’s postal address right after Donor email when present', async () => {
+		const text = await noticeFor({
+			donorAddress: {
+				street: '123 Oak St',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: 'United States'
+			}
+		});
+
+		expect(text).toContain(
+			'Donor email: ada@example.org\n\nDonor address: 123 Oak St, Austin, TX 78701, United States'
+		);
 	});
 });

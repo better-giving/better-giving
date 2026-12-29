@@ -36,6 +36,7 @@ function data(overrides: Partial<ReceiptData> = {}): ReceiptData {
 		org: ORG,
 		transactionId: ID,
 		donorName: 'Ada Lovelace',
+		donorAddress: null,
 		// the charity has written nothing. every case about its message states its own.
 		message: null,
 		contribution: CONTRIBUTION,
@@ -105,6 +106,13 @@ describe('receipt.template — what every receipt carries', () => {
 	it('says the same in both arms', async () => {
 		const message = await rendered({
 			org: { ...ORG, addressLine2: 'Suite 4' },
+			donorAddress: {
+				street: '410 Congress Ave',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: 'United States'
+			},
 			message: 'Thank you for the well.\nIt opens in March.\n\nCome and see it.',
 			contribution: {
 				...CONTRIBUTION,
@@ -122,11 +130,44 @@ describe('receipt.template — what every receipt carries', () => {
 			line === 'IMPORTANT FOR YOUR TAX RETURN' ? 'Important for your tax return' : line
 		);
 		expect(linesShown(message.html)).toEqual(written);
+		expect(written).toContain('Donor address: 410 Congress Ave, Austin, TX 78701, United States');
 		expect(written).toContain('Dedication: In memory of Margaret Chen');
 		expect(written).toContain('Program: Clean water');
 		expect(written).toContain(
 			'Address: 1 Charity Way, Suite 4, Springfield, IL 62701, United States'
 		);
+	});
+
+	it('prints the donor address right after Donor in both arms when provided', async () => {
+		for (const lines of await arms({
+			donorAddress: {
+				street: ' 410 Congress Ave ',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: ' United States '
+			}
+		})) {
+			const at = lines.indexOf('Donor: Ada Lovelace');
+			expect(lines.slice(at, at + 2)).toEqual([
+				'Donor: Ada Lovelace',
+				'Donor address: 410 Congress Ave, Austin, TX 78701, United States'
+			]);
+		}
+	});
+
+	it('omits the donor address when every part is null or blank', async () => {
+		for (const lines of await arms({
+			donorAddress: {
+				street: '   ',
+				city: null,
+				state: '',
+				postalCode: null,
+				country: ' '
+			}
+		})) {
+			expect(lines.join('\n')).not.toContain('Donor address');
+		}
 	});
 
 	it('leaves out the lines a gift has nothing for', async () => {

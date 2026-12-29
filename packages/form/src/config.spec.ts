@@ -893,3 +893,16 @@ describe('a fiscal sponsor and the contribution offered beside it', () => {
 		expect(absent?.contribution).not.toHaveProperty('startsAt');
 	});
 });
+
+describe('askDonorAddress', () => {
+	it('carries boolean true through and omits false, missing, or non-boolean values', () => {
+		expect(readFormConfig(withField('askDonorAddress', true))?.askDonorAddress).toBe(true);
+		expect(readFormConfig(withField('askDonorAddress', false))).not.toHaveProperty(
+			'askDonorAddress'
+		);
+		expect(readFormConfig(RESPONSE)).not.toHaveProperty('askDonorAddress');
+		expect(readFormConfig(withField('askDonorAddress', 'true'))).not.toHaveProperty(
+			'askDonorAddress'
+		);
+	});
+});

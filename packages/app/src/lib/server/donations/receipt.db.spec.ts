@@ -108,6 +108,7 @@ const target = (over: Partial<Parameters<typeof sendReceipt>[1]> = {}) => ({
 	donationId: DONATION_ID,
 	donorName: 'Ada Okafor',
 	donorEmail: 'ada@example.org' as string | null,
+	donorAddress: null,
 	contribution: {
 		totalMinor: 2500,
 		nonDeductibleMinor: 0,

@@ -1,3 +1,4 @@
+import { postalAddressLine } from '@better-giving/emails';
 import { href } from 'react-router';
 import type { CrumbHandle } from '$lib/admin/crumbs';
 import { GiftDetail, type MatchHistoryRow } from '$lib/admin/donations/gift-detail';
@@ -82,6 +83,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 		gift: {
 			donorName: gift.donorName,
 			donorEmail: gift.donorEmail,
+			donorAddress: gift.donorAddress === null ? null : postalAddressLine(gift.donorAddress),
 			amountMinor: gift.amountMinor,
 			currency: gift.currency,
 			benefit: gift.benefit,

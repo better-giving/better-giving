@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import type { TributeKind } from '@better-giving/form/v1';
 import {
 	and,
@@ -41,6 +42,7 @@ import { type MatchFilter, type MatchStatus, matchStatus } from '../../matching/
 import type { PageType } from '../../page/keys';
 import type { DonationStatus } from '../../donations/statuses';
 import { projectTribute } from '../../donations/tributes';
+import { donorAddressOf } from './donor-address';
 
 // every read of `donation` but one, so the table object leaves this module in a single place —
 // the same boundary ../forms/queries.ts and ../contacts/queries.ts draw, with the one crossing
@@ -367,6 +369,11 @@ type DonationRow = Pick<
 	| 'formId'
 	| 'tributeKind'
 	| 'tributeHonoree'
+	| 'donorStreet'
+	| 'donorCity'
+	| 'donorState'
+	| 'donorPostalCode'
+	| 'donorCountry'
 >;
 
 /**
@@ -415,6 +422,11 @@ const DONATION_COLUMNS = {
 	// screen is exactly what this projection exists to stop.
 	tributeKind: donation.tributeKind,
 	tributeHonoree: donation.tributeHonoree,
+	donorStreet: donation.donorStreet,
+	donorCity: donation.donorCity,
+	donorState: donation.donorState,
+	donorPostalCode: donation.donorPostalCode,
+	donorCountry: donation.donorCountry,
 	// off the joins below rather than off `donation`, which is the whole reason `DonationSelection`
 	// exists beside `DonationRow`: the row carries ids and the page renders names.
 	programId: donation.programId,
@@ -513,6 +525,11 @@ export type DonationListRow = Omit<
 	| 'donorName'
 	| 'tributeKind'
 	| 'tributeHonoree'
+	| 'donorStreet'
+	| 'donorCity'
+	| 'donorState'
+	| 'donorPostalCode'
+	| 'donorCountry'
 	| 'pageType'
 	| 'pageName'
 	| 'supporterPageTitle'
@@ -520,6 +537,7 @@ export type DonationListRow = Omit<
 	/** `donation.donor_name` when present, falling back to `contact.display_name`. */
 	donorName: string;
 	donorEmail: string | null;
+	donorAddress: PostalAddress | null;
 	/** see `projectOrigin`. */
 	origin: GiftOrigin | null;
 	/** derived, never stored. see `projectStatus`. */
@@ -698,6 +716,11 @@ async function projectDonations(
 			donorName: giftDonorName,
 			tributeKind,
 			tributeHonoree,
+			donorStreet,
+			donorCity,
+			donorState,
+			donorPostalCode,
+			donorCountry,
 			pageType: _pageType,
 			pageName: _pageName,
 			supporterPageTitle: _supporterPageTitle,
@@ -715,6 +738,13 @@ async function projectDonations(
 			// answer to a state that cannot happen than a word saying so.
 			donorName: giftDonorName ?? donor?.displayName ?? 'Unknown donor',
 			donorEmail: donor?.primaryEmail ?? null,
+			donorAddress: donorAddressOf({
+				donorStreet,
+				donorCity,
+				donorState,
+				donorPostalCode,
+				donorCountry
+			}),
 			origin: projectOrigin(selected),
 			status: projectStatus(attempts),
 			rail: projectRail(attempts),
@@ -979,6 +1009,7 @@ export type MatchGift = Pick<
 > & {
 	readonly donorName: string;
 	readonly donorEmail: string | null;
+	readonly donorAddress: PostalAddress | null;
 	/** derived, never stored. see `projectStatus`. */
 	readonly status: DonationStatus;
 	/** how the gift arrived, or `null` where nothing has been attempted. see `projectRail`. */
@@ -1015,7 +1046,12 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			contactId: donation.contactId,
 			donorName: donation.donorName,
 			benefitDescription: donation.benefitDescription,
-			benefitValueMinor: donation.nonDeductibleMinor
+			benefitValueMinor: donation.nonDeductibleMinor,
+			donorStreet: donation.donorStreet,
+			donorCity: donation.donorCity,
+			donorState: donation.donorState,
+			donorPostalCode: donation.donorPostalCode,
+			donorCountry: donation.donorCountry
 		})
 		.from(donation)
 		.where(eq(donation.id, id))
@@ -1050,6 +1086,11 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 		donorName: giftDonorName,
 		benefitDescription,
 		benefitValueMinor,
+		donorStreet,
+		donorCity,
+		donorState,
+		donorPostalCode,
+		donorCountry,
 		...gift
 	} = row;
 	const summary = summaries.get(contactId);
@@ -1062,6 +1103,13 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 		// the donor row cannot be missing — see `listDonations` above for why, and for the word.
 		donorName: giftDonorName ?? summary?.displayName ?? 'Unknown donor',
 		donorEmail: summary?.primaryEmail ?? null,
+		donorAddress: donorAddressOf({
+			donorStreet,
+			donorCity,
+			donorState,
+			donorPostalCode,
+			donorCountry
+		}),
 		status: projectStatus(attempts),
 		method: projectRail(attempts)?.method ?? null,
 		inBooks: settled.length > 0,

@@ -736,7 +736,8 @@ form {
 }
 
 /* the list and a row, whose surface, height and ground are ./parts.css's (`[part~='select-list']`). */
-[data-scope='select'][data-part='content'] {
+[data-scope='select'][data-part='content'],
+[data-scope='combobox'][data-part='content'] {
 	display: grid;
 }
 
@@ -749,7 +750,8 @@ form {
 	inline-size: max-content;
 }
 
-[data-scope='select'][data-part='item'] {
+[data-scope='select'][data-part='item'],
+[data-scope='combobox'][data-part='item'] {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;

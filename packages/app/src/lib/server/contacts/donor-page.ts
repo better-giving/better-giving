@@ -1,3 +1,4 @@
+import { postalAddressLine } from '@better-giving/emails';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
@@ -13,6 +14,7 @@ import {
 	type RecurringInterval,
 	recurringPlan
 } from '../db/schema';
+import { donorAddressOf } from '../donations/donor-address';
 import { giftPartOf } from '../donations/gift-amount';
 import { isDatedByDay } from '../donations/rails';
 import { planYear } from './plan-year';
@@ -102,6 +104,11 @@ export async function readDonorPage(db: Db, id: string, now: Date) {
 				receivedAt: donation.receivedAt,
 				currency: donation.currency,
 				planId: donation.recurringId,
+				donorStreet: donation.donorStreet,
+				donorCity: donation.donorCity,
+				donorState: donation.donorState,
+				donorPostalCode: donation.donorPostalCode,
+				donorCountry: donation.donorCountry,
 				collected: summed('inbound').as('collected'),
 				collectedGift: giftPartOf(summed('inbound')).as('collected_gift'),
 				kept: kept().as('kept'),
@@ -176,8 +183,16 @@ export async function readDonorPage(db: Db, id: string, now: Date) {
 		})
 	);
 
+	const address =
+		giftRows
+			.map((row) => {
+				const parsed = donorAddressOf(row);
+				return parsed === null ? null : postalAddressLine(parsed);
+			})
+			.find((line) => line !== null) ?? null;
+
 	return {
-		contact: person,
+		contact: { ...person, address },
 		lifetime: lifetimeOf(plans, gifts),
 		plans,
 		year: planYear(plans, gifts, now),

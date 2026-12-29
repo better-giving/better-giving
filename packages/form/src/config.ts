@@ -557,6 +557,8 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		// boolean true only. false, a missing field, and any other value promise no receipt, and
 		// the config still parses (./views.ts reads this on the thank-you).
 		...(source.receipts === true ? { receipts: true } : {}),
+		// boolean true only. false, missing, and any other value leave the address unasked.
+		...(source.askDonorAddress === true ? { askDonorAddress: true } : {}),
 		...amountLabels(source.amountLabels),
 		...(raising === null ? {} : { goal: raising }),
 		...(landingUrl === null ? {} : { landingUrl }),

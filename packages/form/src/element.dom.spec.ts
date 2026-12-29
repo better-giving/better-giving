@@ -13576,3 +13576,313 @@ describe('a gift in a currency with decimals, bounds and limits of its own', () 
 		]);
 	});
 });
+
+describe('donor postal address on the details step', () => {
+	const ASKING: FormConfig = { ...CONFIG, askDonorAddress: true };
+
+	function pressKey(node: HTMLElement, key: string): void {
+		node.dispatchEvent(
+			new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true })
+		);
+	}
+
+	async function fillContact(card: Mounted): Promise<void> {
+		type(card.find('#email'), 'donor@example.org');
+		type(card.find('#first-name'), 'Ada');
+		type(card.find('#last-name'), 'Lovelace');
+		await settle();
+	}
+
+	it('renders nothing for address when askDonorAddress is off', async () => {
+		const card = await atDetailsStep();
+		expect(card.all('.step-details legend').map((node) => node.textContent)).toEqual(['Your name']);
+		expect(card.all('#country')).toEqual([]);
+	});
+
+	it('renders Your address under Your name and above consent with the org hint', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		const step = card.find('.step-details');
+		const fieldsets = card.all('.step-details fieldset');
+		expect(fieldsets.map((node) => node.querySelector('legend')?.textContent)).toEqual([
+			'Your name',
+			'Your address'
+		]);
+		const addressSet = fieldsets[1] as HTMLElement;
+		const hint = addressSet.querySelector('.address-hint') as HTMLElement;
+		expect(hint.id).toBe('address-hint');
+		expect(addressSet.getAttribute('aria-describedby')).toBe('address-hint');
+		expect(hint.textContent).toBe('So Acme Relief Fund can write to you.');
+		expect(addressSet.nextElementSibling?.querySelector('input[type="checkbox"]')).not.toBeNull();
+		expect(addressSet.nextElementSibling?.textContent).toBe('Allow Acme Relief Fund to contact me');
+		expect(
+			Array.from(
+				step.querySelectorAll('fieldset:nth-of-type(2) input, fieldset:nth-of-type(2) select')
+			).map((el) => el.id)
+		).toEqual(['country', 'street', 'city', 'state', 'postal-code']);
+	});
+
+	it('switches state between US select and optional text input, clears state on country change, and switches ZIP/Postal label', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		const country = card.find('#country') as HTMLInputElement;
+		expect(card.find('#state').tagName).toBe('INPUT');
+		expect(card.text('label[for="postal-code"]')).toBe('Postal code');
+		expect(card.find('label[for="state"]').getAttribute('data-required')).toBe('false');
+
+		type(country, 'United States');
+		await settle();
+		const stateSelect = card.find('#state') as HTMLSelectElement;
+		expect(stateSelect.tagName).toBe('SELECT');
+		expect(stateSelect.options.length).toBe(52);
+		expect(card.text('label[for="postal-code"]')).toBe('ZIP code');
+		expect(card.find('label[for="state"]').hasAttribute('data-required')).toBe(false);
+
+		stateSelect.value = 'TX';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		await settle();
+		expect((card.find('#state') as HTMLSelectElement).value).toBe('TX');
+
+		type(country, 'Canada');
+		await settle();
+		const stateInput = card.find('#state') as HTMLInputElement;
+		expect(stateInput.tagName).toBe('INPUT');
+		expect(stateInput.value).toBe('');
+		expect(card.text('label[for="postal-code"]')).toBe('Postal code');
+		expect(card.find('label[for="state"]').getAttribute('data-required')).toBe('false');
+	});
+
+	it('filters countries live, selects via click and keyboard, closes on Escape and outside press, and keeps caret mid-string', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		const country = card.find('#country') as HTMLInputElement;
+
+		country.focus();
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+
+		type(country, 'can');
+		await settle();
+		const options = card.all('#country-list [role="option"]');
+		expect(options.some((node) => node.textContent === 'Canada')).toBe(true);
+		expect(options.every((node) => (node.textContent ?? '').toLowerCase().includes('can'))).toBe(
+			true
+		);
+
+		country.setSelectionRange(1, 1);
+		type(country, 'caan');
+		country.setSelectionRange(2, 2);
+		await settle();
+		expect(country.selectionStart).toBe(2);
+		expect(country.selectionEnd).toBe(2);
+
+		type(country, 'can');
+		await settle();
+		const canada = card
+			.all('#country-list [role="option"]')
+			.find((node) => node.textContent === 'Canada');
+		expect(canada).toBeDefined();
+		canada?.click();
+		await settle();
+		expect(country.value).toBe('Canada');
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		pressKey(country, 'Escape');
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+
+		country.focus();
+		type(country, 'united');
+		await settle();
+		const unitedOptions = card.all('#country-list [role="option"]');
+		expect(unitedOptions.map((node) => node.textContent)).toEqual([
+			'United Arab Emirates',
+			'United Kingdom',
+			'United States'
+		]);
+		expect(unitedOptions[0]?.hasAttribute('data-highlighted')).toBe(true);
+		pressKey(country, 'ArrowDown');
+		await settle();
+		pressKey(country, 'Enter');
+		await settle();
+		expect(country.value).toBe('United Kingdom');
+		expect(card.find('#state').tagName).toBe('INPUT');
+
+		country.focus();
+		type(country, 'zzz');
+		await settle();
+		const emptyList = card.find('#country-list');
+		expect(emptyList.children.length).toBe(1);
+		const emptyOption = emptyList.children[0] as HTMLElement;
+		expect(emptyOption.getAttribute('role')).toBe('option');
+		expect(emptyOption.getAttribute('aria-disabled')).toBe('true');
+		expect(emptyOption.textContent).toBe('No matching countries');
+		const countryStatus = card.find('#country-status');
+		expect(countryStatus.getAttribute('role')).toBe('status');
+		expect(countryStatus.getAttribute('aria-live')).toBe('polite');
+		expect(countryStatus.textContent).toBe('No matching countries');
+
+		type(country, 'can');
+		await settle();
+		expect(countryStatus.textContent).toBe('');
+
+		type(country, 'zzz');
+		await settle();
+		expect(countryStatus.textContent).toBe('No matching countries');
+		pressKey(country, 'Escape');
+		await settle();
+		expect(countryStatus.textContent).toBe('');
+	});
+
+	it('refuses missing US state, oversized non-US state, and switches ZIP vs postal error text', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		await fillContact(card);
+		const country = card.find('#country') as HTMLInputElement;
+		type(card.find('#street'), '123 Main St');
+		type(card.find('#city'), 'Austin');
+		await settle();
+
+		type(country, 'United States');
+		await settle();
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(card.find('#state'));
+		expect(card.find('#state').tagName).toBe('SELECT');
+		expect(card.text('#state-problem')).toBe('Select a state');
+		expect(card.find('#state').getAttribute('aria-invalid')).toBe('true');
+
+		const stateSelect = card.find('#state') as HTMLSelectElement;
+		stateSelect.value = 'TX';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		await settle();
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(card.find('#postal-code'));
+		expect(card.text('#postal-code-problem')).toBe('Enter your ZIP code');
+
+		type(country, 'Canada');
+		await settle();
+		type(card.find('#postal-code'), '');
+		await settle();
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(card.find('#postal-code'));
+		expect(card.text('#postal-code-problem')).toBe('Enter your postal code');
+
+		type(card.find('#postal-code'), 'M5H 2N2');
+		type(card.find('#state'), 'A'.repeat(101));
+		await settle();
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(card.find('#state'));
+		expect(card.text('#state-problem')).toBe('Use at most 100 characters for your state');
+		expect(card.find('#state').getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('accepts exact case-insensitive country without clicking, refuses unknown text on blur or Continue, and focuses first invalid address field', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		await fillContact(card);
+		const country = card.find('#country') as HTMLInputElement;
+
+		type(country, 'Narnia');
+		country.dispatchEvent(new Event('blur'));
+		await settle();
+		expect(card.find('#country-problem').hidden).toBe(false);
+		expect(card.text('#country-problem')).toBe('Choose a country from the list');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(country);
+		expect(card.find('.step-details').hidden).toBe(false);
+
+		type(country, 'united states');
+		country.dispatchEvent(new Event('blur'));
+		await settle();
+		expect(country.value).toBe('United States');
+		expect(card.find('#country-problem').hidden).toBe(true);
+
+		proceed(card);
+		await settle();
+		expect(card.shadow.activeElement).toBe(card.find('#street'));
+		expect(card.text('#street-problem')).toBe('Enter your street address');
+	});
+
+	it('keeps aria-invalid on country while opening, escaping, or dismissing the list until fixed', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		await fillContact(card);
+		const country = card.find('#country') as HTMLInputElement;
+
+		proceed(card);
+		await settle();
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		pressKey(country, 'Escape');
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('true');
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+		await settle();
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
+
+		type(country, 'Canada');
+		country.dispatchEvent(new Event('blur'));
+		await settle();
+		expect(country.getAttribute('aria-invalid')).toBeNull();
+	});
+
+	it('sends donorAddress on card quote when completed on the details step', async () => {
+		const quotes: QuoteRequest[] = [];
+		const card = await atDetailsStep({
+			config: ASKING,
+			ports: {
+				quote: async (request) => {
+					quotes.push(request);
+					return { paymentToken: 'pi_addr_1', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		await fillContact(card);
+		type(card.find('#country'), 'United States');
+		await settle();
+		type(card.find('#street'), '123 Main St');
+		type(card.find('#city'), 'Austin');
+		const stateSelect = card.find('#state') as HTMLSelectElement;
+		stateSelect.value = 'TX';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		type(card.find('#postal-code'), '78701');
+		await settle();
+
+		proceed(card);
+		await settle();
+		expect(card.find('.step-give').hidden).toBe(false);
+
+		press(card.find('[part~="submit"]'));
+		await settle();
+		expect(quotes[0]?.donorAddress).toEqual({
+			street: '123 Main St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701',
+			country: 'United States'
+		});
+	});
+});

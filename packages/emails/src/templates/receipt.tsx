@@ -23,7 +23,7 @@ import {
 	TEXT_REFERENCE,
 	WEIGHT_BOLD
 } from '../tokens';
-import { type AddressParts, addressLine } from './address';
+import { type AddressParts, addressLine, type PostalAddress, postalAddressLine } from './address';
 import { coinAmountShown } from './coin-amount';
 import { withoutNetwork } from './coin-name';
 import { giftPageLine } from './gift-page';
@@ -199,6 +199,11 @@ export interface ReceiptData {
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
 	/**
+	 * the donor's postal address, or `null` where none was collected. a required key with a nullable
+	 * value, for `tribute`'s reason: a caller that forgot it would silently omit what was recorded.
+	 */
+	readonly donorAddress: PostalAddress | null;
+	/**
 	 * what the charity says to its donors in place of the standard thank-you, or `null` where it has
 	 * written nothing. plain text: a blank line starts a paragraph and a single break stays one. a
 	 * required key, so a caller that forgot it cannot send the standard words over the charity's own.
@@ -302,6 +307,8 @@ const figure = (label: string | null, value: string): Line => ({ label, value, u
 export function template(data: ReceiptData): EmailTemplate {
 	const { org, contribution, goodsOrServices: goods } = data;
 	const pledge = data.pledge ?? null;
+	const donorAddress = data.donorAddress === null ? null : postalAddressLine(data.donorAddress);
+	const donorCountry = data.donorAddress?.country?.trim();
 
 	// every value below is decided once and used by both arms, so the text and the HTML
 	// cannot say different things about the same gift.
@@ -345,6 +352,15 @@ export function template(data: ReceiptData): EmailTemplate {
 			// lost, and an unnamed donor is no reason to refuse the receipt for their gift.
 			[
 				...(data.donorName === null ? [] : [{ label: LABELS.donor, value: data.donorName }]),
+				...(donorAddress === null
+					? []
+					: [
+							{
+								label: LABELS.donorAddress,
+								value: donorAddress,
+								...(donorCountry ? { unbroken: donorCountry } : {})
+							}
+						]),
 				...(data.tribute === null
 					? []
 					: [
@@ -423,6 +439,7 @@ const LABELS = {
 	ein: 'EIN',
 	address: 'Address',
 	donor: 'Donor',
+	donorAddress: 'Donor address',
 	dedication: 'Dedication',
 	program: 'Program',
 	donation: 'Donation',

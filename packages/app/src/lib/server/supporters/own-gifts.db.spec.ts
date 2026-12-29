@@ -36,6 +36,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+	// `pledge` references `donation`, `contact` and `form`, so clear it before `emptySupporterTables()`.
 	await run(stmt('delete from pledge'));
 	await emptySupporterTables();
 	await run(stmt('delete from program'));
@@ -76,6 +77,13 @@ async function createGift(options: {
 	readonly receiptSentAt?: Date | null;
 	readonly note?: string | null;
 	readonly donorName?: string | null;
+	readonly donorAddress?: {
+		readonly street: string | null;
+		readonly city: string | null;
+		readonly state: string | null;
+		readonly postalCode: string | null;
+		readonly country: string | null;
+	};
 }) {
 	const id = nextId();
 	const formId = `frm_${String(++seq).padStart(16, '0')}`;
@@ -100,6 +108,11 @@ async function createGift(options: {
 		receiptSentAt: options.receiptSentAt ?? null,
 		note: options.note ?? null,
 		donorName: options.donorName ?? null,
+		donorStreet: options.donorAddress?.street ?? null,
+		donorCity: options.donorAddress?.city ?? null,
+		donorState: options.donorAddress?.state ?? null,
+		donorPostalCode: options.donorAddress?.postalCode ?? null,
+		donorCountry: options.donorAddress?.country ?? null,
 		createdAt: options.receivedAt
 	});
 	await db.insert(payment).values({
@@ -611,5 +624,37 @@ describe('Email receipt', () => {
 		expect(sent).toHaveLength(1);
 		expect(sent[0]?.text).toContain('Dear Alice,');
 		expect(sent[0]?.text).toContain('Alice Smith');
+	});
+
+	it('includes donor address on a resent receipt copy when the gift stores one', async () => {
+		const jordan = await createContact('jordan@example.org', 'Jordan Ellis');
+		const gift = await createGift({
+			contactId: jordan,
+			amountMinor: 5000,
+			receivedAt: STARTED_AT,
+			donorAddress: {
+				street: '123 Oak St',
+				city: 'Austin',
+				state: 'TX',
+				postalCode: '78701',
+				country: 'United States'
+			}
+		});
+		const { sent, provider } = fakeEmail();
+		const deps = {
+			db,
+			email: provider,
+			receiptLimiter: createRateLimiter({ limit: 5, period: 3600 })
+		};
+
+		expect(
+			await sendOwnGiftReceipt(deps, { supporterId: 'sup-1', email: 'jordan@example.org' }, gift)
+		).toBe('sent');
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.text).toContain('Donor address: 123 Oak St, Austin, TX 78701, United States');
+		expect(sent[0]?.html).toContain('Donor address');
+		expect(sent[0]?.html.replaceAll(/<[^>]+>/g, '')).toContain(
+			'Donor address: 123 Oak St, Austin, TX 78701, United States'
+		);
 	});
 });

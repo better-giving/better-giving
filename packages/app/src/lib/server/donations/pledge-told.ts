@@ -73,6 +73,7 @@ function toldData(told: ToldPledge): Parameters<typeof pledgeTold.template>[0] {
 	return {
 		donorName: told.donorName,
 		donorEmail: told.donorEmail,
+		donorAddress: told.donorAddress,
 		reference: told.reference,
 		pledged:
 			pledged.method === 'stock'

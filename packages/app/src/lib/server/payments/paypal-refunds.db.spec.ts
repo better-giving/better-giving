@@ -181,6 +181,7 @@ async function quotedGift(rail: 'paypal' | 'venmo' = 'paypal'): Promise<string> 
 	const recorded = await recordDonation(db, {
 		donationId,
 		donor: donor.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',
@@ -525,6 +526,7 @@ async function authorizedMonthlyGift(): Promise<string> {
 		donationId,
 		contactId: CONTACT_ID,
 		donorName: 'Ada Okafor',
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

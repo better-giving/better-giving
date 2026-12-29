@@ -349,6 +349,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 				donationId: gift.donation_id,
 				donorName: receiptDonor.displayName,
 				donorEmail: receiptDonor.primaryEmail,
+				donorAddress: null,
 				contribution: {
 					totalMinor: amountMinor,
 					nonDeductibleMinor: benefit?.valueMinor ?? 0,

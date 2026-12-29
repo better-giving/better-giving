@@ -129,6 +129,7 @@ export async function noteGift(
 	const recorded = await recordDonation(db, {
 		donationId,
 		donor: donor.value,
+		donorAddress: null,
 		formId,
 		origin: null,
 		currency,
@@ -238,6 +239,7 @@ export async function waitingPledge(
 					? { method, ticker: 'AAPL', sharesMillionths: 50_000_000 }
 					: { method, amountMinor: pledgedMinor, custodian: 'Fidelity Investments' },
 			donor: donor.value,
+			donorAddress: null,
 			consentedToContact: false,
 			note: undefined,
 			noteOnPage: undefined,
@@ -432,6 +434,7 @@ export async function repeatingSeries(
 		donationId: authorized,
 		contactId,
 		donorName: 'Ada Okafor',
+		donorAddress: null,
 		formId,
 		origin: null,
 		currency: 'USD',

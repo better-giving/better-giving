@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import type { TributeKind } from '@better-giving/form/v1';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
@@ -20,6 +21,7 @@ import type { DepositInstructions, ProcessorName } from '../payments/provider';
 import type { QuotedRail } from '../payments/provider';
 import { giftMatchInsert } from '../matching/match';
 import { resolveDonor } from './donor';
+import { donorAddressColumns, type DonorAddressColumns } from './donor-address';
 import { benefitColumns } from './gift-parts';
 import type { NoteOnPage, Tribute } from './quote-input';
 import { supporterPageOf } from '../supporters/gifts';
@@ -142,6 +144,8 @@ export type RecordDonationInput = {
 	 * of the same shape is a compile error here.
 	 */
 	readonly donor: ParsedContact;
+	/** the donor's postal address, or `null` where none was collected. */
+	readonly donorAddress: PostalAddress | null;
 	/** the form the gift came through. */
 	readonly formId: string;
 	/** the validated `Origin` header, or null. the attribution key, since one form serves many sites. */
@@ -338,6 +342,8 @@ export type AuthorizedGiftInput = {
 	readonly contactId: string;
 	/** the full name the donor typed on this submission (`ParsedContact.displayName`). */
 	readonly donorName: string;
+	/** the donor's postal address, or `null` where none was collected. */
+	readonly donorAddress: PostalAddress | null;
 	readonly formId: string;
 	/** the validated `Origin` header, or null. */
 	readonly origin: string | null;
@@ -458,7 +464,7 @@ export async function recordAuthorizedGift(
 	const malformed = problemWith(input);
 	if (malformed !== null) return { ok: false, reason: 'malformed_gift', detail: malformed };
 
-	const donationRow: NewDonation & TributeColumns = {
+	const donationRow: NewDonation & TributeColumns & DonorAddressColumns = {
 		id: input.donationId,
 		contactId: input.contactId,
 		donorName: input.donorName,
@@ -475,7 +481,8 @@ export async function recordAuthorizedGift(
 		note: input.note ?? null,
 		...noteOnPageColumns(input.noteOnPage?.shown, input.noteOnPage?.typedName),
 		programId: input.programId,
-		...tributeColumns(input.tribute)
+		...tributeColumns(input.tribute),
+		...donorAddressColumns(input.donorAddress)
 	};
 
 	const writes: Writes = [
@@ -580,7 +587,7 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
 	const donor = await resolveDonor(db, input.donor, input.consentedToContact);
 	const contactId = donor.contactId;
 
-	const donationRow: NewDonation & TributeColumns = {
+	const donationRow: NewDonation & TributeColumns & DonorAddressColumns = {
 		id: input.donationId,
 		contactId,
 		donorName: input.donor.displayName,
@@ -600,7 +607,8 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
 		// `tribute_notified_at` is deliberately not among these. the stamp is the settlement path's,
 		// claimed by a guarded update on a gift whose money has moved (../db/schema.ts) — writing one
 		// here would mark a family as told about a gift the donor's bank may still refuse.
-		...tributeColumns(input.tribute)
+		...tributeColumns(input.tribute),
+		...donorAddressColumns(input.donorAddress)
 		// `created_at` is left to the column default: system time belongs to the write.
 	};
 

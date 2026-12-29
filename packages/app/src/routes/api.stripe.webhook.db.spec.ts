@@ -281,6 +281,7 @@ describe('POST /api/stripe/webhook — a refund', () => {
 		const recorded = await recordDonation(createDb(client), {
 			donationId,
 			donor: donor.value,
+			donorAddress: null,
 			formId: FORM_ID,
 			origin: 'https://acme.org',
 			currency: 'USD',

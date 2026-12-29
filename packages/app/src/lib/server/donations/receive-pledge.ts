@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import { and, eq, isNull } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { sharesText } from '../../donations/shares';
@@ -11,6 +12,7 @@ import type { PledgeReceived } from '../email/receipt';
 import { donation, type NewDonation, type Pledge, pledge } from '../db/schema';
 import { readProgram } from '../programs/queries';
 import { supporterPageCountingOf } from '../supporters/gifts';
+import { donorAddressColumns, donorAddressOf } from './donor-address';
 import { receivedInHandEntry } from './entries';
 import { giftParts } from './gift-parts';
 import { type ReceiptDeps, type ReceiptOutcome, sendReceipt } from './receipt';
@@ -50,6 +52,7 @@ export type ReceivedPledge = {
 	readonly dated: Date;
 	readonly donorName: string | null;
 	readonly donorEmail: string | null;
+	readonly donorAddress: PostalAddress | null;
 	readonly program: string | null;
 	/** the rail the pledge was on, and on a stock gift the shares, for the receipt. */
 	readonly pledge: PledgeReceived;
@@ -135,7 +138,8 @@ export async function receivePledge(db: Db, arrival: PledgeArrival): Promise<Rec
 		tributeHonoree: row.tributeHonoree,
 		tributeNotifyName: row.tributeNotifyName,
 		tributeNotifyEmail: row.tributeNotifyEmail,
-		tributeNotifyMessage: row.tributeNotifyMessage
+		tributeNotifyMessage: row.tributeNotifyMessage,
+		...donorAddressColumns(donorAddressOf(row))
 	};
 
 	try {
@@ -207,6 +211,7 @@ function giftOf(row: Pledge, recorded: Recorded): Omit<ReceivedPledge, 'donorNam
 		donationId: row.id,
 		amountMinor: recorded.amountMinor,
 		dated: recorded.dated,
+		donorAddress: donorAddressOf(row),
 		program: null,
 		pledge:
 			row.method === 'stock' && row.ticker !== null && row.sharesMillionths !== null
@@ -276,6 +281,7 @@ export async function sendReceivedPledgeMail(
 		donationId: gift.donationId,
 		donorName: gift.donorName,
 		donorEmail: gift.donorEmail,
+		donorAddress: gift.donorAddress,
 		contribution: {
 			totalMinor: gift.amountMinor,
 			// no processor and so no fee, and nothing given in exchange: a form that gives something

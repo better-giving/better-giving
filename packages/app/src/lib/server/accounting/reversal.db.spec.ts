@@ -122,6 +122,7 @@ async function settledGift(): Promise<void> {
 	const recorded = await recordDonation(db, {
 		donationId,
 		donor: donor.value,
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',
@@ -291,6 +292,7 @@ describe('a refund of a monthly collection', () => {
 			donationId,
 			contactId,
 			donorName: 'Ada Okafor',
+			donorAddress: null,
 			formId: FORM_ID,
 			origin: 'https://acme.org',
 			currency: 'USD',

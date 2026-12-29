@@ -50,6 +50,7 @@ function screen(over: Partial<Loaded> = {}): HTMLElement {
 		facts: {
 			kind: 'Person',
 			phone: null,
+			address: null,
 			mayContact: null
 		},
 		lifetime: { gifts: 0, total: '$0', since: null },
@@ -101,8 +102,17 @@ it('draws only the facts the contact has, under the donations table', () => {
 
 	expect(terms(screen())).toEqual(['Kind']);
 	expect(
-		terms(screen({ facts: { kind: 'Person', phone: '+1 555 0100', mayContact: 'No' } }))
-	).toEqual(['Kind', 'Phone', 'May contact']);
+		terms(
+			screen({
+				facts: {
+					kind: 'Person',
+					phone: '+1 555 0100',
+					address: '123 Oak St, Austin, TX 78701, United States',
+					mayContact: 'No'
+				}
+			})
+		)
+	).toEqual(['Kind', 'Phone', 'Address', 'May contact']);
 });
 
 it('says since when a donor has given, and nothing for one who never gave or signed up', () => {

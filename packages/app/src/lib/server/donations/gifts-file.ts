@@ -39,6 +39,11 @@ const COLUMNS: readonly {
 	{ heading: 'form tag', read: (d) => typed(d.formName) },
 	{ heading: 'donor name', read: (d) => typed(d.donorName) },
 	{ heading: 'donor email', read: (d) => typed(d.donorEmail) },
+	{ heading: 'donor street', read: (d) => typed(d.donorAddress?.street ?? null) },
+	{ heading: 'donor city', read: (d) => typed(d.donorAddress?.city ?? null) },
+	{ heading: 'donor state', read: (d) => typed(d.donorAddress?.state ?? null) },
+	{ heading: 'donor postal code', read: (d) => typed(d.donorAddress?.postalCode ?? null) },
+	{ heading: 'donor country', read: (d) => typed(d.donorAddress?.country ?? null) },
 	{ heading: 'match', read: (d) => (d.match?.status ? MATCH_STATUS_LABELS[d.match.status] : null) },
 	{ heading: 'status', read: (d) => DONATION_STATUS_LABELS[d.status] },
 	{

@@ -1,3 +1,4 @@
+import type { PostalAddress } from '@better-giving/emails';
 import type { TributeKind } from '@better-giving/form/v1';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
@@ -97,6 +98,8 @@ export type ReceiptTarget = {
 	readonly donorName: string | null;
 	/** `null` is a donor nobody has an address for, and nothing is sent. */
 	readonly donorEmail: string | null;
+	/** the donor's postal address, or `null` where none was collected. */
+	readonly donorAddress: PostalAddress | null;
 	readonly contribution: ReceiptContribution;
 	/**
 	 * who the gift was given in honor or in memory of, narrowed off the gift's own columns by
@@ -162,6 +165,7 @@ async function prepareReceipt(deps: ReceiptDeps, target: ReceiptTarget): Promise
 		org: await readOrgProfile(deps.db),
 		donationId: target.donationId,
 		donorName: target.donorName,
+		donorAddress: target.donorAddress,
 		contribution: target.contribution,
 		goodsOrServices:
 			target.benefit === null

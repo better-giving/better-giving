@@ -27,6 +27,7 @@ import {
 	recurringPlan,
 	supporterPage
 } from '../db/schema';
+import { donorAddressOf } from '../donations/donor-address';
 import {
 	ATTEMPT_COLUMNS,
 	type AttemptRow,
@@ -299,6 +300,11 @@ export async function sendOwnGiftReceipt(
 			receivedAt: donation.receivedAt,
 			tributeKind: donation.tributeKind,
 			tributeHonoree: donation.tributeHonoree,
+			donorStreet: donation.donorStreet,
+			donorCity: donation.donorCity,
+			donorState: donation.donorState,
+			donorPostalCode: donation.donorPostalCode,
+			donorCountry: donation.donorCountry,
 			benefitDescription: donation.benefitDescription,
 			donorName: sql<string>`coalesce(${donation.donorName}, ${contact.displayName})`,
 			programName: program.name,
@@ -345,6 +351,7 @@ export async function sendOwnGiftReceipt(
 		{
 			donationId: row.id,
 			donorName: row.donorName,
+			donorAddress: donorAddressOf(row),
 			contribution: {
 				totalMinor: row.totalMinor,
 				nonDeductibleMinor: row.nonDeductibleMinor,

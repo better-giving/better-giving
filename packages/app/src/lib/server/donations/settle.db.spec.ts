@@ -168,6 +168,7 @@ async function pendingGift(
 			...(over.donorEmail === undefined ? {} : { email: over.donorEmail }),
 			...over.donorName
 		}),
+		donorAddress: null,
 		formId: FORM_ID,
 		origin: 'https://acme.org',
 		currency: 'USD',

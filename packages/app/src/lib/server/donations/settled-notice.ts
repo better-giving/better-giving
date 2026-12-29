@@ -1,4 +1,4 @@
-import { formatMoney } from '@better-giving/emails';
+import { formatMoney, type PostalAddress, postalAddressLine } from '@better-giving/emails';
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { alert, type SettleDeps } from './delivery';
 import type { ReceiptOutcome } from './receipt';
@@ -94,6 +94,8 @@ export type SettledGift = {
 	readonly donorName: string | null;
 	/** `null` is a donor nobody has an address for. what that meant for the receipt is `receipt`. */
 	readonly donorEmail: string | null;
+	/** the donor's postal address, or `null` where none was collected. */
+	readonly donorAddress: PostalAddress | null;
 	/** the name an operator gave the form, never its id: the id is not a thing they have seen. */
 	readonly formName: string | null;
 	readonly repeating: Repeating;
@@ -139,6 +141,8 @@ export async function sendSettledNotice(deps: SettleDeps, gift: SettledGift): Pr
 		sentence.push('The donor didn’t give an email address, so no receipt was sent.');
 	}
 
+	const addressLine = gift.donorAddress === null ? null : postalAddressLine(gift.donorAddress);
+
 	try {
 		await alert(deps, {
 			headline: `You received a ${formatMoney(gift.amountMinor, gift.currency)} gift`,
@@ -147,6 +151,7 @@ export async function sendSettledNotice(deps: SettleDeps, gift: SettledGift): Pr
 				{ label: 'Amount', value: formatMoney(gift.amountMinor, gift.currency) },
 				{ label: 'Donor', value: gift.donorName ?? 'No name given' },
 				{ label: 'Donor email', value: gift.donorEmail ?? 'None given' },
+				...(addressLine === null ? [] : [{ label: 'Donor address', value: addressLine }]),
 				{ label: 'Form', value: gift.formName ?? 'No form' },
 				{ label: 'Recurring', value: seriesFact(gift.repeating) },
 				// only where the donor said something: an empty "Dedication:" row reads as a gift given

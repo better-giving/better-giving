@@ -517,6 +517,13 @@ export type FormConfig = {
 	 * its way.
 	 */
 	readonly receipts?: boolean;
+	/**
+	 * whether the details step asks for the donor's postal address.
+	 *
+	 * present only when the response's `askDonorAddress` is boolean true (`readFormConfig` in
+	 * ./config.ts). absent, every rail asks for email and name alone.
+	 */
+	readonly askDonorAddress?: boolean;
 	readonly turnstileSiteKey?: string;
 	/**
 	 * where a fresh ALTCHA challenge is read from, on a deployment whose spam check is ALTCHA.
@@ -776,6 +783,18 @@ export type Pledge =
  */
 export const MAX_CONTRIBUTION_MINOR = 500_000;
 
+/**
+ * a donor's postal address, sent on `QuoteRequest.donorAddress` when `FormConfig.askDonorAddress`
+ * is true.
+ */
+export interface DonorAddress {
+	readonly street?: string;
+	readonly city?: string;
+	readonly state?: string;
+	readonly postalCode?: string;
+	readonly country?: string;
+}
+
 /** what the machine sends to mint a `Quote`. */
 export type QuoteRequest = {
 	readonly formId: string;
@@ -840,6 +859,11 @@ export type QuoteRequest = {
 	readonly email: string;
 	readonly firstName: string;
 	readonly lastName: string;
+	/**
+	 * the donor's postal address, sent on every rail when `FormConfig.askDonorAddress` is true and
+	 * omitted otherwise. inherited by `StockPledgeRequest` below.
+	 */
+	readonly donorAddress?: DonorAddress;
 	/**
 	 * the donor's own answer about being written to, or `null` where they were never asked.
 	 *

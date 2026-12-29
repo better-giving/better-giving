@@ -48,6 +48,7 @@ function input(overrides: Partial<ReceiptInput> = {}): ReceiptInput {
 		org: ORG,
 		donationId: '0198c2f4-7d3a-7c11-9e52-3b8a6f0d41c7',
 		donorName: 'Ada Lovelace',
+		donorAddress: null,
 		contribution: CONTRIBUTION,
 		goodsOrServices: { kind: 'none' },
 		// the ordinary gift, given for nobody and credited to no cause.

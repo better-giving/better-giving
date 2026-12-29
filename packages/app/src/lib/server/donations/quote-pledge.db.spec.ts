@@ -658,6 +658,7 @@ describe('savePledge() — a reference already taken', () => {
 			currency: 'USD',
 			pledged: { method: 'stock', ticker: 'AAPL', sharesMillionths: 1_000_000 },
 			donor: parsed.value,
+			donorAddress: null,
 			consentedToContact: null,
 			note: undefined,
 			noteOnPage: undefined,

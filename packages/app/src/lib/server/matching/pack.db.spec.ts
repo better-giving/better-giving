@@ -283,6 +283,7 @@ describe('the pack', () => {
 				donationId,
 				donorName: 'Maya Reyes',
 				donorEmail: 'maya@example.org',
+				donorAddress: null,
 				contribution: {
 					totalMinor: 15_000,
 					nonDeductibleMinor: 0,

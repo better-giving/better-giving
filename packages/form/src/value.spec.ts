@@ -4,6 +4,7 @@ import {
 	completeAmount,
 	completePayer,
 	missingAmountDecisions,
+	missingPayerFields,
 	payerCoversFee,
 	restingRail,
 	DEFAULT_COVERS_FEE,
@@ -628,5 +629,131 @@ describe('canonicalDecimal', () => {
 		expect(canonicalDecimal(' .0050 ')).toBe('0.005');
 		expect(canonicalDecimal('012.50')).toBe('12.5');
 		expect(canonicalDecimal('0')).toBeNull();
+	});
+});
+
+describe('donor postal address validation', () => {
+	const asking: FormConfig = { ...CONFIG, askDonorAddress: true };
+	const base = {
+		method: 'card' as const,
+		email: 'ada@example.org',
+		firstName: 'Ada',
+		lastName: 'Lovelace'
+	};
+
+	it('leaves payer fields unchanged when askDonorAddress is false or absent', () => {
+		expect(missingPayerFields(base)).toEqual([]);
+		expect(missingPayerFields(base, false)).toEqual([]);
+		expect(completePayer(base, CONFIG)).toEqual({
+			method: 'card',
+			email: 'ada@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace',
+			coversFee: true,
+			consentedToContact: false
+		});
+	});
+
+	it('requires country, street, city, state (US only), and postal code in visual order', () => {
+		expect(missingPayerFields(base, true)).toEqual(['country', 'street', 'city', 'postalCode']);
+		expect(
+			missingPayerFields(
+				{
+					...base,
+					country: 'united states',
+					street: ' ',
+					city: 'Austin',
+					state: 'XX',
+					postalCode: '78701'
+				},
+				true
+			)
+		).toEqual(['street', 'state']);
+		expect(
+			missingPayerFields(
+				{
+					...base,
+					country: 'Narnia',
+					street: '1 Lamp Post',
+					city: 'Cair Paravel',
+					postalCode: '00001'
+				},
+				true
+			)
+		).toEqual(['country']);
+	});
+
+	it('treats state as optional outside the United States and enforces the address max lengths', () => {
+		expect(
+			missingPayerFields(
+				{
+					...base,
+					country: 'Canada',
+					street: '100 Queen St W',
+					city: 'Toronto',
+					postalCode: 'M5H 2N2'
+				},
+				true
+			)
+		).toEqual([]);
+		expect(
+			missingPayerFields(
+				{
+					...base,
+					country: 'Canada',
+					street: 'a'.repeat(201),
+					city: 'b'.repeat(101),
+					state: 'c'.repeat(101),
+					postalCode: 'd'.repeat(33)
+				},
+				true
+			)
+		).toEqual(['street', 'city', 'state', 'postalCode']);
+	});
+
+	it('normalizes canonical country name, trims fields, and omits empty non-US state', () => {
+		expect(
+			completePayer(
+				{
+					...base,
+					country: '  united states  ',
+					street: ' 123 Main St ',
+					city: ' Austin ',
+					state: 'TX',
+					postalCode: ' 78701 '
+				},
+				asking
+			)
+		).toEqual({
+			method: 'card',
+			email: 'ada@example.org',
+			firstName: 'Ada',
+			lastName: 'Lovelace',
+			coversFee: true,
+			consentedToContact: false,
+			country: 'United States',
+			street: '123 Main St',
+			city: 'Austin',
+			state: 'TX',
+			postalCode: '78701'
+		});
+		const nonUs = completePayer(
+			{
+				...base,
+				country: 'canada',
+				street: '100 Queen St W',
+				city: 'Toronto',
+				state: '   ',
+				postalCode: 'M5H 2N2'
+			},
+			asking
+		);
+		expect(nonUs).toMatchObject({
+			country: 'Canada',
+			street: '100 Queen St W',
+			city: 'Toronto',
+			postalCode: 'M5H 2N2'
+		});
+		expect(nonUs).not.toHaveProperty('state');
 	});
 });

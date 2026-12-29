@@ -76,7 +76,7 @@ import type { PostableAccountId } from './postable';
 //             `formId` helper; `pledge.id` is the uuid the donor's form minted, which the
 //             gift a received pledge becomes takes as its `donation.id`
 //             (../donations/receive-pledge.ts); `org_profile`, `supporter_campaign_settings`,
-//             `quickbooks_connection` and `giving_choice` are singletons with a fixed id; `dispute`,
+//             `quickbooks_connection`, `giving_choice` and `donor_address_setting` are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
 //             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
 //             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
@@ -1453,7 +1453,14 @@ export const donation = sqliteTable(
 		 * arrives by additive `ADD COLUMN` without rebuilding `donation`, and `parseTribute` /
 		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
 		 */
-		tributeNotifyMessage: text('tribute_notify_message')
+		tributeNotifyMessage: text('tribute_notify_message'),
+		// optional donor postal address, appended with no checks (rule 2 above); parse boundaries own
+		// the length limits and required-field rules.
+		donorStreet: text('donor_street'),
+		donorCity: text('donor_city'),
+		donorState: text('donor_state'),
+		donorPostalCode: text('donor_postal_code'),
+		donorCountry: text('donor_country')
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),
@@ -4103,7 +4110,14 @@ export const pledge = sqliteTable(
 		 * arrives by additive `ADD COLUMN` without rebuilding `pledge`, and `parseTribute` /
 		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
 		 */
-		tributeNotifyMessage: text('tribute_notify_message')
+		tributeNotifyMessage: text('tribute_notify_message'),
+		// optional donor postal address, copied across to `donation` at Mark received; no checks here,
+		// matching `donation` above.
+		donorStreet: text('donor_street'),
+		donorCity: text('donor_city'),
+		donorState: text('donor_state'),
+		donorPostalCode: text('donor_postal_code'),
+		donorCountry: text('donor_country')
 	},
 	(t) => [
 		check('pledge_method_check', enumCheck(t.method, PLEDGE_METHODS)),
@@ -4252,6 +4266,24 @@ export const givingChoice = sqliteTable(
 	(t) => [
 		check('giving_choice_id_check', sql`${t.id} = 'giving_choice'`),
 		check('giving_choice_ways_to_give_array_check', jsonArray(t.waysToGive))
+	]
+);
+
+/**
+ * deployer switch for asking donors for their postal address on every donation form.
+ * with no row, forms do not ask.
+ */
+export const donorAddressSetting = sqliteTable(
+	'donor_address_setting',
+	{
+		id: text('id').primaryKey(),
+		enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+		updatedAt: updatedAt()
+		// append new columns below this line — see rule 1 at the top of this file.
+	},
+	(t) => [
+		check('donor_address_setting_id_check', sql`${t.id} = 'default'`),
+		check('donor_address_setting_enabled_bool_check', boolCheck(t.enabled))
 	]
 );
 

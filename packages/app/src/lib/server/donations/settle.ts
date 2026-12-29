@@ -46,6 +46,7 @@ import {
 	type SettleDeps,
 	type SettleResult
 } from './delivery';
+import { donorAddressColumns, donorAddressOf } from './donor-address';
 import {
 	chargeEntry,
 	feeEntry,
@@ -1427,6 +1428,7 @@ async function recordRepeatDeposit(
 			origin: null,
 			tributeKind: dedication?.kind ?? null,
 			tributeHonoree: dedication?.honoree ?? null,
+			...donorAddressColumns(donorAddressOf(first.donation)),
 			programId: first.donation.programId,
 			supporterPageId: supporterPageCountingOf(first.donation.formId, settlement.occurredAt)
 		}),
@@ -1608,6 +1610,7 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 					donationId: target.donation.id,
 					donorName: target.donorName,
 					donorEmail: target.donorEmail,
+					donorAddress: donorAddressOf(target.donation),
 					contribution: {
 						totalMinor: target.donation.totalMinor,
 						nonDeductibleMinor: target.donation.nonDeductibleMinor,
@@ -1651,6 +1654,7 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 		currency: settlement.currency,
 		donorName: target.donorName,
 		donorEmail: target.donorEmail,
+		donorAddress: donorAddressOf(target.donation),
 		formName: target.formName,
 		// a one-off gift. a commitment's collections are ./collect.ts's, and only the one that opens
 		// it is announced.

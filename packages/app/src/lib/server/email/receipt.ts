@@ -1,4 +1,4 @@
-import { receipt } from '@better-giving/emails';
+import { type PostalAddress, receipt } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
 import { TRIBUTE_KIND_LABELS, type TributeKind } from '@better-giving/form/v1';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
@@ -46,6 +46,8 @@ export interface ReceiptInput {
 	 * rather than "Dear null".
 	 */
 	readonly donorName: string | null;
+	/** the donor's postal address, or `null` where none was collected. */
+	readonly donorAddress: PostalAddress | null;
 	readonly contribution: ReceiptContribution;
 	readonly goodsOrServices: receipt.GoodsOrServices;
 	/**
@@ -271,6 +273,7 @@ export async function renderReceipt(input: ReceiptInput): Promise<ReceiptResult>
 				transactionId: input.donationId,
 				message: profile.org.receiptMessage,
 				donorName: input.donorName,
+				donorAddress: input.donorAddress,
 				contribution: input.contribution,
 				goodsOrServices: goods,
 				// the phrase, not the kind: the template prints what it is handed, and the two words a

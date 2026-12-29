@@ -13,7 +13,7 @@ import { methodMark } from '../method-marks';
 import { generateBrandScale } from './radix-scale';
 import { createPledgeBlock } from '../pledge-screen';
 import type { CheckoutPorts } from '../ports';
-import type { FormConfig } from '../v1';
+import { FREQUENCIES, PAYMENT_METHODS, type FormConfig } from '../v1';
 import { CARD_THEME } from '../parts';
 import { createSkeleton } from '../views';
 import layoutSheet from './layout.css?inline';
@@ -692,7 +692,9 @@ describe('the sizes the card draws its type at', () => {
 			document.documentElement.style.fontSize = root;
 			const { shadow } = await mount();
 			const boxes = Array.from(
-				shadow.querySelectorAll("[part~='field']:not(.ds-float-input), .ds-field-input")
+				shadow.querySelectorAll(
+					"[part~='field']:not(.ds-float-input):not(.ds-float-select), .ds-field-input"
+				)
 			) as HTMLElement[];
 
 			expect(
@@ -716,9 +718,11 @@ describe('the sizes the card draws its type at', () => {
 	describe('the grouped boxes a donor types in', () => {
 		function groupedBoxes(shadow: ShadowRoot, iraHost: HTMLElement): HTMLElement[] {
 			return [
-				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input')),
+				...Array.from(shadow.querySelectorAll<HTMLElement>('.ds-float-input, .ds-float-select')),
 				...Array.from(
-					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>('.ds-float-input')
+					(iraHost.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>(
+						'.ds-float-input, .ds-float-select'
+					)
 				)
 			];
 		}
@@ -862,7 +866,7 @@ describe('the sizes the card draws its type at', () => {
 		const { shadow } = await mount();
 		const boxes = Array.from(
 			shadow.querySelectorAll(
-				"input[part~='field']:not(.ds-float-input), select[part~='field'], [part~='amount-input'] input"
+				"input[part~='field']:not(.ds-float-input), select[part~='field']:not(.ds-float-select), [part~='amount-input'] input"
 			)
 		) as HTMLElement[];
 
@@ -875,7 +879,9 @@ describe('the sizes the card draws its type at', () => {
 			expect(block, box.id).toBeLessThanOrEqual(parseFloat(style.paddingInlineEnd));
 		}
 
-		const grouped = Array.from(shadow.querySelectorAll('.ds-float-input')) as HTMLElement[];
+		const grouped = Array.from(
+			shadow.querySelectorAll('.ds-float-input, .ds-float-select')
+		) as HTMLElement[];
 		expect(grouped.length).toBeGreaterThanOrEqual(2);
 		for (const box of grouped) {
 			const style = getComputedStyle(box);
@@ -4674,6 +4680,105 @@ describe('the card fields the provider draws', () => {
 				),
 				1
 			);
+		});
+	}
+});
+
+// mirrors `DONOR_ADDRESS` in ../../dev/fixtures.ts: src/ specs may not import dev/
+// (../dev-never-imported.spec.ts).
+const DONOR_ADDRESS_CONFIG: FormConfig = {
+	...CONFIG,
+	formId: 'frm_donor_address',
+	frequencies: [...FREQUENCIES],
+	paymentMethods: [...PAYMENT_METHODS],
+	askDonorAddress: true
+};
+
+describe('the donor postal address on the details step', () => {
+	let held: readonly [number, number];
+	beforeEach(async () => {
+		held = [window.innerWidth, window.innerHeight];
+		await browser.viewport(600, 900);
+	});
+	afterEach(async () => {
+		await browser.viewport(held[0], held[1]);
+	});
+
+	for (const width of ['480px', '335px']) {
+		it(`renders all address controls, top-layer country list, and US state select without overflow at ${width}`, async () => {
+			const { host, shadow, card } = await mount(DONOR_ADDRESS_CONFIG);
+			host.style.inlineSize = width;
+			await atDetails(shadow);
+			const step = shadow.querySelector('.step-details') as HTMLElement;
+			void getComputedStyle(step).transform;
+			await landed(step);
+
+			const addressSet = shadow.querySelector(
+				'fieldset[aria-describedby="address-hint"]'
+			) as HTMLElement | null;
+			expect(addressSet, 'address fieldset missing aria-describedby="address-hint"').not.toBeNull();
+			expect(addressSet?.querySelector('#address-hint')?.textContent).toBe(
+				'So Acme Relief Fund can write to you.'
+			);
+
+			const cardRect = card.getBoundingClientRect();
+			const emailRect = (shadow.querySelector('#email') as HTMLElement).getBoundingClientRect();
+			expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + DEVICE_PIXEL);
+
+			for (const id of ['country', 'street', 'city', 'state', 'postal-code']) {
+				const field = shadow.querySelector(`#${id}`) as HTMLElement | null;
+				expect(field, `#${id} missing`).not.toBeNull();
+				const rect = (field as HTMLElement).getBoundingClientRect();
+				expect(rect.width, `#${id} width`).toBeGreaterThan(0);
+				expect(rect.height, `#${id} height`).toBeGreaterThan(0);
+				expect(rect.left, `#${id} left edge`).toBeGreaterThanOrEqual(cardRect.left - DEVICE_PIXEL);
+				expect(rect.right, `#${id} right edge`).toBeLessThanOrEqual(cardRect.right + DEVICE_PIXEL);
+				expect(
+					Math.abs(rect.left - emailRect.left),
+					`#${id} aligns left with email`
+				).toBeLessThanOrEqual(DEVICE_PIXEL);
+				expect(
+					Math.abs(rect.right - emailRect.right),
+					`#${id} aligns right with email`
+				).toBeLessThanOrEqual(DEVICE_PIXEL);
+			}
+
+			const country = shadow.querySelector('#country') as HTMLInputElement;
+			await userEvent.click(country);
+			await settle();
+			const list = shadow.querySelector('#country-list') as HTMLElement;
+			const popover = list.parentElement as HTMLElement;
+			expect(popover.matches(':popover-open')).toBe(true);
+			const listRect = list.getBoundingClientRect();
+			expect(listRect.width).toBeGreaterThan(0);
+			expect(listRect.height).toBeGreaterThan(0);
+			expect(listRect.left).toBeGreaterThanOrEqual(-DEVICE_PIXEL);
+			expect(listRect.right).toBeLessThanOrEqual(window.innerWidth + DEVICE_PIXEL);
+			expect(listRect.left).toBeGreaterThanOrEqual(cardRect.left - DEVICE_PIXEL);
+			expect(listRect.right).toBeLessThanOrEqual(cardRect.right + DEVICE_PIXEL);
+			expect(getComputedStyle(list).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+
+			await userEvent.type(country, 'United States');
+			await settle();
+			const usOption = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]')).find(
+				(row) => row.textContent === 'United States'
+			);
+			expect(usOption, 'United States option missing').toBeDefined();
+			await userEvent.click(usOption as HTMLElement);
+			await settle();
+
+			expect(country.value).toBe('United States');
+			expect(popover.matches(':popover-open')).toBe(false);
+			const stateSelect = shadow.querySelector('#state') as HTMLSelectElement;
+			expect(stateSelect.tagName).toBe('SELECT');
+			expect(stateSelect.classList.contains('ds-float-select')).toBe(true);
+			const selectRect = stateSelect.getBoundingClientRect();
+			expect(selectRect.width).toBeGreaterThan(0);
+			expect(selectRect.height).toBeGreaterThan(0);
+			expect(Math.abs(selectRect.left - emailRect.left)).toBeLessThanOrEqual(DEVICE_PIXEL);
+			expect(Math.abs(selectRect.right - emailRect.right)).toBeLessThanOrEqual(DEVICE_PIXEL);
+			expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + DEVICE_PIXEL);
+			expect(shadow.querySelector('label[for="postal-code"]')?.textContent).toBe('ZIP code');
 		});
 	}
 });

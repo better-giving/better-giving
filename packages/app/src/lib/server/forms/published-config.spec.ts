@@ -1114,6 +1114,36 @@ describe('publishedConfig — the config it serves', () => {
 		expect(result.ok && result.config.providers).toEqual([]);
 	});
 
+	it('omits askDonorAddress when off and includes true when on', () => {
+		const off = publishedConfig({
+			id: FORM_ID,
+			cadences: SERVED_CADENCES,
+			program: null,
+			rails: OFFERED_PAYMENT_METHODS,
+			coins: [],
+			form: formRecord(),
+			owner: null,
+			profile: orgProfile(),
+			env: STRIPE,
+			askDonorAddress: false
+		});
+		const on = publishedConfig({
+			id: FORM_ID,
+			cadences: SERVED_CADENCES,
+			program: null,
+			rails: OFFERED_PAYMENT_METHODS,
+			coins: [],
+			form: formRecord(),
+			owner: null,
+			profile: orgProfile(),
+			env: STRIPE,
+			askDonorAddress: true
+		});
+
+		expect(off.ok && 'askDonorAddress' in off.config).toBe(false);
+		expect(on.ok && on.config.askDonorAddress).toBe(true);
+	});
+
 	it('does not serve a form on NOWPayments without NOWPAYMENTS_IPN_SECRET', () => {
 		const { NOWPAYMENTS_IPN_SECRET: _, ...keys } = NOWPAYMENTS;
 		const result = publishedConfig({

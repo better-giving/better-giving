@@ -2,7 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { Stack } from '@better-giving/operator/components/shell/Layout';
+import { Column } from '@better-giving/operator/components/shell/Layout';
 import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
@@ -12,28 +12,39 @@ import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
 import { z } from 'zod';
 import { screenTitle } from '$lib/admin/screen-title';
+import { DonorAddressCard } from '$lib/admin/settings/donor-address-card';
 import { marked } from '$lib/admin/settings/settings-card';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { formPress } from '$lib/admin/unreached';
-import { useAdminForm, whichForm } from '$lib/admin/use-admin-form';
-import { defineForm, type FormRejection } from '$lib/forms/definition';
+import {
+	type AdminActionData,
+	resultFor,
+	useAdminForm,
+	whichForm
+} from '$lib/admin/use-admin-form';
+import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
+import {
+	readDonorAddressEnabled,
+	setDonorAddressEnabled
+} from '$lib/server/donations/donor-address-setting';
 import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { sendTestEmail } from '$lib/server/email/test-send';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
+// site-wide Settings cards: the Donations card toggling `donor_address_setting` on change, and
 // what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
 // the screen states the sender and the host, never the username or the password. values present is
 // the setup reading's `smtp` line ($lib/server/config/readiness.ts); whether anything is delivered
 // is `mailDelivers` ($lib/server/email/delivers.ts), which is false for the placeholders
-// `.env.example` ships. the test send answers on this screen through a fetcher, since it writes
-// nothing and an outcome is all it has to report, so the screen has no save row.
+// `.env.example` ships. both cards answer through a fetcher (the switch saves on change, and the
+// test send writes nothing), so the screen has no save row.
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
@@ -42,9 +53,16 @@ import type { Route } from './+types/_app.admin.settings_.mail';
 const SCREEN_TITLE = 'Settings';
 
 /** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
-const NOT_HERE = 'Only whoever set up this site can open Mail.';
+const NOT_HERE = 'Only whoever set up this site can open Settings.';
 
 const TEST_EMAIL_FORM_ID = 'settings-test-email';
+const DONOR_ADDRESS_FORM_ID = 'settings-donor-address';
+const DONOR_ADDRESS_SAVE_FAILED = 'Couldn’t save the donor address setting. Try again.';
+
+const DONOR_ADDRESS_FORM = defineForm({
+	id: DONOR_ADDRESS_FORM_ID,
+	schema: z.object({ enabled: z.enum(['true', 'false']) })
+});
 
 /** what a test destination that is not one address is told. */
 const NOT_AN_ADDRESS = 'That is not an address this deployment can send to. Nothing was sent.';
@@ -72,12 +90,24 @@ export async function loader({ context }: Route.LoaderArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
 	const env = context.get(platform).env;
-	const state = await readSetupState(context.get(database), env);
+	const db = context.get(database);
+	let state: Awaited<ReturnType<typeof readSetupState>>;
+	let askDonorAddress: boolean;
+	try {
+		[state, askDonorAddress] = await Promise.all([
+			readSetupState(db, env),
+			readDonorAddressEnabled(db)
+		]);
+	} catch (error) {
+		console.error('reading settings failed:', error);
+		loadFailed('Settings');
+	}
 	if (state === null) loadFailed('Settings');
 
 	const config = readConfigEnv(env);
 	const mailSet = state.lines.find((line) => line.id === 'smtp')?.state === 'ready';
 	return {
+		askDonorAddress,
 		mail: mailSet
 			? { from: config.MAIL_FROM ?? '', host: config.SMTP_HOST ?? '', delivers: mailDelivers(env) }
 			: null
@@ -85,15 +115,28 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 /**
- * the test message, over this request's own transport. a send that did not go is the form's
- * refusal carrying the port's sentence, which names the value to set; nothing is written either way.
+ * toggles the donor address setting (writing `donor_address_setting`) or sends a test message over
+ * this request's own transport (writing nothing; a failed send returns the form's refusal carrying
+ * the port's sentence naming the value to set).
  * **the request body is read exactly once, here** — and not at all for a member.
  */
 export async function action({ context, request }: Route.ActionArgs) {
 	if (context.get(staff).id !== STAFF_USER_ID) notFound(NOT_HERE);
 
 	const body = await request.formData();
-	submittedForm(body, [TEST_EMAIL_FORM_ID]);
+	const submitted = submittedForm(body, [TEST_EMAIL_FORM_ID, DONOR_ADDRESS_FORM_ID]);
+	if (submitted === DONOR_ADDRESS_FORM_ID) {
+		const submission = parseForm(body, DONOR_ADDRESS_FORM);
+		if (!submission.ok) return invalid(400, submission.reject());
+		const enabled = submission.value.enabled === 'true';
+		try {
+			await setDonorAddressEnabled(context.get(database), enabled);
+		} catch (error) {
+			console.error('saving the donor address setting failed:', error);
+			return invalid(500, submission.reject({ formErrors: [DONOR_ADDRESS_SAVE_FAILED] }));
+		}
+		return { donorAddress: { enabled } };
+	}
 	const submission = parseForm(body, TEST_EMAIL_FORM);
 	if (!submission.ok) return invalid(400, submission.reject());
 
@@ -116,18 +159,55 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 
 export default function Mail({ loaderData }: Route.ComponentProps) {
-	const { mail } = loaderData;
+	const { mail, askDonorAddress } = loaderData;
 	return (
 		<>
 			<ScreenHeading title={SCREEN_TITLE} />
-			<SettingsLayout>
-				<Stack>
-					<h2 className="adm-cardtitle">Mail</h2>
-					{!mail?.delivers && <MailSetup placeholders={mail !== null} />}
-					{mail && <MailSet mail={mail} />}
-				</Stack>
-			</SettingsLayout>
+			<Column wide>
+				<SettingsLayout>
+					<DonorAddressSetting enabled={askDonorAddress} />
+					<section className="ds-card" aria-labelledby="settings-mail-title">
+						<div className="ds-card-body adm-stack">
+							<h2 className="adm-cardtitle" id="settings-mail-title">
+								Mail
+							</h2>
+							{!mail?.delivers && <MailSetup placeholders={mail !== null} />}
+							{mail && <MailSet mail={mail} />}
+						</div>
+					</section>
+				</SettingsLayout>
+			</Column>
 		</>
+	);
+}
+
+type DonorAddressAnswer = AdminActionData & {
+	readonly donorAddress?: { readonly enabled: boolean };
+};
+
+function DonorAddressSetting({ enabled }: { readonly enabled: boolean }) {
+	const fetcher = useFetcher<DonorAddressAnswer>({ key: DONOR_ADDRESS_FORM_ID });
+	const submitted = fetcher.formData?.get('enabled');
+	const pendingEnabled =
+		fetcher.state !== 'idle' && (submitted === 'true' || submitted === 'false')
+			? submitted === 'true'
+			: undefined;
+	const refusal = resultFor(DONOR_ADDRESS_FORM, fetcher.data)?.error?.['']?.at(-1);
+
+	function change(next: boolean) {
+		const body = new FormData();
+		body.set(WHICH_FORM, DONOR_ADDRESS_FORM.id);
+		body.set('enabled', next ? 'true' : 'false');
+		fetcher.submit(body, { method: 'post' });
+	}
+
+	return (
+		<DonorAddressCard
+			enabled={enabled}
+			pendingEnabled={pendingEnabled}
+			refusal={refusal}
+			onChange={change}
+		/>
 	);
 }
 
