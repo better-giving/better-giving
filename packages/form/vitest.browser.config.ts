@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { playwright } from '@vitest/browser-playwright';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vite-plus';
 
 // the pool that runs specs in a real Chromium, for what happy-dom (the `dom` project in
 // vitest.config.ts) cannot prove about the embeddable form's custom element. layout, `@container`

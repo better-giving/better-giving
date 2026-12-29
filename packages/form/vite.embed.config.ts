@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig, type Plugin, type UserConfig } from 'vite';
+import { defineConfig, type Plugin, type UserConfig } from 'vite-plus';
 import { RUNTIME_PATH_PREFIX } from './src/embed/loader';
 import { runtimeAssetPath, stampLoader } from './src/embed/stamp';
 
@@ -18,11 +18,9 @@ import { runtimeAssetPath, stampLoader } from './src/embed/stamp';
 // ship beside the current one; the loader build then reads the name that was left there and writes
 // it into the loader as it is emitted.
 //
-// both land in this package's dist/, and scripts/stage-embed.js copies that directory into the
-// app's static/ before `vite build` runs — so `/embed.js` and `/embed/<hash>.js` end up in the
-// worker's assets and are served ahead of the worker, never running packages/app/src/worker.ts at
-// all. that matters: the loader is fetched by every page load on every site that has pasted the
-// snippet, and none of those fetches costs this deployment a worker invocation.
+// packages/app/scripts/stage-embed.js copies dist/ into the app's static/ before `vp build`
+// so the client build includes both scripts. every page with the snippet requests `/embed.js`.
+// the node server serves it and `/embed/<hash>.js` before routing (packages/app/server/start.ts).
 //
 // `embedConfig` is exported by name as well as by default, and packages/form/src/embed/build.spec.ts
 // imports it — with `importAllowed` beside it — to assert the mode switch, the two output

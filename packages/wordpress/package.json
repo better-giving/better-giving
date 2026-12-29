@@ -6,13 +6,15 @@
 	"scripts": {
 		"build": "node scripts/build-zip.mjs",
 		"check": "tsc --noEmit",
-		"test": "vitest --run",
+		"test": "vp test --run",
 		"test:php": "php tests/php/PluginTest.php && php tests/php/RestContextTest.php && php tests/php/UninstallTest.php"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
 		"happy-dom": "catalog:",
 		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	}
 }

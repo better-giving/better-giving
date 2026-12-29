@@ -4,9 +4,9 @@
 	"version": "0.0.1",
 	"type": "module",
 	"scripts": {
-		"dev": "vite",
+		"dev": "vp dev",
 		"check": "tsc --noEmit",
-		"test": "vitest --run"
+		"test": "vp test --run"
 	},
 	"dependencies": {
 		"@ark-ui/react": "catalog:",
@@ -21,6 +21,7 @@
 		"react-dom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	}
 }
