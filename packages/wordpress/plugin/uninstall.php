@@ -7,25 +7,22 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/includes/class-settings.php';
+require_once __DIR__ . '/includes/class-api-client.php';
+
 /**
  * Deletes the stored site option and its forms transients for the current site.
  */
 if ( ! function_exists( 'better_giving_uninstall_site' ) ) {
 	function better_giving_uninstall_site() {
-		$site_url = get_option( 'better_giving_site_url', '' );
+		$site_url = get_option( Better_Giving_Settings::OPTION_SITE_URL, '' );
 		if ( is_string( $site_url ) && '' !== trim( $site_url ) ) {
-			$trimmed = trim( $site_url );
-			delete_transient( 'better_giving_forms_' . md5( $trimmed ) );
-			delete_transient( 'better_giving_forms_err_' . md5( $trimmed ) );
-
-			$normalized = strtolower( rtrim( $trimmed, '/' ) );
-			if ( $normalized !== $trimmed ) {
-				delete_transient( 'better_giving_forms_' . md5( $normalized ) );
-				delete_transient( 'better_giving_forms_err_' . md5( $normalized ) );
-			}
+			delete_transient( Better_Giving_API_Client::cache_key( trim( $site_url ) ) );
+			delete_transient( Better_Giving_API_Client::fail_cache_key( trim( $site_url ) ) );
+			Better_Giving_API_Client::clear_cache( $site_url );
 		}
 
-		delete_option( 'better_giving_site_url' );
+		delete_option( Better_Giving_Settings::OPTION_SITE_URL );
 	}
 }
 

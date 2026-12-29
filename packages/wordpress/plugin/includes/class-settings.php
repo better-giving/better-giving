@@ -168,6 +168,13 @@ class Better_Giving_Settings {
 		return self::normalize_site_url( $stored );
 	}
 
+	// the cached connection error is shared by users with different permissions.
+	public function site_address_action( $admin_action ) {
+		return current_user_can( 'manage_options' )
+			? $admin_action
+			: __( 'Ask a site administrator to check the Better Giving site address.', 'better-giving-donation-form' );
+	}
+
 	/**
 	 * Renders the site address input field.
 	 */
@@ -234,16 +241,12 @@ class Better_Giving_Settings {
 		$result = $client->get_forms( $site_url, true );
 
 		if ( empty( $result['ok'] ) ) {
-			$error_message = ! empty( $result['message'] )
-				? $result['message']
-				: sprintf(
-					/* translators: %s: configured Better Giving site address */
-					__( 'Could not load active donation forms from %s. Check that the site address is correct and reachable.', 'better-giving-donation-form' ),
-					$site_url
-				);
 			?>
 			<div class="notice notice-error inline">
-				<p><?php echo esc_html( $error_message ); ?></p>
+				<p><?php echo esc_html( $result['message'] ); ?></p>
+				<?php if ( ! empty( $result['action'] ) ) : ?>
+					<p><?php echo esc_html( $result['action'] ); ?></p>
+				<?php endif; ?>
 			</div>
 			<?php
 			return;
@@ -258,58 +261,30 @@ class Better_Giving_Settings {
 					echo esc_html(
 						sprintf(
 							/* translators: %s: configured Better Giving site address */
-							__( 'Connected to %s, but no active donation forms were found. Publish a form under Donation forms in Better Giving.', 'better-giving-donation-form' ),
+							__( 'Connected to %s, but no active donation forms were found.', 'better-giving-donation-form' ),
 							$site_url
 						)
 					);
 					?>
 				</p>
+				<p><?php echo esc_html__( 'Create a form under Donation forms in Better Giving.', 'better-giving-donation-form' ); ?></p>
 			</div>
 			<?php
 			return;
 		}
 
-		$name_counts = array();
-		foreach ( $forms as $form ) {
-			$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $form['name'], 'UTF-8' ) : strtolower( $form['name'] );
-			$name_counts[ $lower ] = isset( $name_counts[ $lower ] ) ? $name_counts[ $lower ] + 1 : 1;
-		}
 		?>
-		<div class="notice notice-success inline">
-			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: number of forms, 2: site address */
-						_n(
-							'Connected to %2$s with %1$d active form available.',
-							'Connected to %2$s with %1$d active forms available.',
-							count( $forms ),
-							'better-giving-donation-form'
-						),
-						count( $forms ),
-						$site_url
-					)
-				);
-				?>
-			</p>
-		</div>
 		<h2><?php echo esc_html__( 'Available forms', 'better-giving-donation-form' ); ?></h2>
 		<p>
 			<?php
-			echo esc_html__( 'Add the Better Giving Donation Form block in the editor and choose a form by name, or paste a shortcode:', 'better-giving-donation-form' );
+			echo esc_html__( 'Add the Better Giving Donation Form block in the editor and choose a form, or paste its shortcode into the page.', 'better-giving-donation-form' );
 			?>
 		</p>
 		<ul>
 			<?php foreach ( $forms as $form ) : ?>
-				<?php
-				$lower          = function_exists( 'mb_strtolower' ) ? mb_strtolower( $form['name'], 'UTF-8' ) : strtolower( $form['name'] );
-				$use_id         = ( $name_counts[ $lower ] > 1 ) || ( false !== strpbrk( $form['name'], '"]' ) );
-				$shortcode_attr = $use_id ? $form['id'] : $form['name'];
-				?>
 				<li>
 					<strong><?php echo esc_html( $form['name'] ); ?></strong>
-					<code><?php echo esc_html( '[better_giving_form form="' . $shortcode_attr . '"]' ); ?></code>
+					<code><?php echo esc_html( '[better_giving_form form="' . $form['id'] . '"]' ); ?></code>
 				</li>
 			<?php endforeach; ?>
 		</ul>

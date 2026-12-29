@@ -39,8 +39,7 @@ class Better_Giving_Renderer {
 
 	/**
 	 * Enqueues pre-upgrade reservation CSS in <head> when the current singular post contains the
-	 * block or shortcode, preventing layout shift before the custom element upgrades. The loader
-	 * script itself is enqueued only when a valid form actually renders.
+	 * block or shortcode to reduce layout shift. The loader runs only when we emit form markup.
 	 */
 	public function maybe_enqueue_head_assets() {
 		$site_url = $this->settings->get_site_url();
@@ -90,13 +89,15 @@ class Better_Giving_Renderer {
 		);
 
 		$form = is_string( $parsed['form'] ) ? trim( $parsed['form'] ) : '';
-		return $this->render_embed( '', $form, 'shortcode' );
+		return 0 === strpos( $form, 'frm_' ) && Better_Giving_API_Client::is_valid_form_id( $form )
+			? $this->render_embed( $form, '', 'shortcode' )
+			: $this->render_embed( '', $form, 'shortcode' );
 	}
 
 	/**
 	 * Shared rendering path for block and shortcode.
 	 *
-	 * @param string $form_id   Selected form ID (block).
+	 * @param string $form_id   Selected form ID.
 	 * @param string $form_name Selected form name or shortcode form value.
 	 * @param string $source    Either 'block' or 'shortcode'.
 	 * @return string
@@ -105,55 +106,56 @@ class Better_Giving_Renderer {
 		$site_url = $this->settings->get_site_url();
 		if ( '' === $site_url ) {
 			return $this->staff_notice(
-				__( 'Better Giving site address is not set. Enter it in Better Giving under Settings.', 'better-giving-donation-form' )
+				__( 'Better Giving site address is not set.', 'better-giving-donation-form' ),
+				$this->settings->site_address_action( __( 'Enter it in Better Giving under Settings.', 'better-giving-donation-form' ) )
 			);
 		}
 
 		$lookup = '' !== $form_id ? $form_id : $form_name;
 		if ( '' === $lookup ) {
-			$message = 'shortcode' === $source
-				? __( 'Add a form name to the shortcode, for example [better_giving_form form="General Fund"].', 'better-giving-donation-form' )
-				: __( 'Select a donation form in the block settings.', 'better-giving-donation-form' );
-			return $this->staff_notice( $message );
+			if ( 'shortcode' === $source ) {
+				return $this->staff_notice(
+					__( 'Add a form ID to the shortcode.', 'better-giving-donation-form' ),
+					'',
+					'[better_giving_form form="frm_example"]'
+				);
+			}
+			return $this->staff_notice( __( 'Select a donation form in the block settings.', 'better-giving-donation-form' ) );
 		}
 
 		$result = $this->api_client->get_forms( $site_url );
 		if ( empty( $result['ok'] ) ) {
-			$fallback_id = 'block' === $source
-				? $form_id
-				: ( 0 === strpos( $form_name, 'frm_' ) ? $form_name : '' );
-			if (
-				! $this->is_staff_editor_context() &&
-				Better_Giving_API_Client::is_valid_form_id( $fallback_id )
-			) {
-				return $this->render_element_markup( $site_url, $fallback_id, $source );
+			if ( ! $this->is_staff_editor_context() && Better_Giving_API_Client::is_valid_form_id( $form_id ) ) {
+				return $this->render_element_markup( $site_url, $form_id, $source );
 			}
+			return $this->staff_notice( $result['message'], $this->settings->site_address_action( $result['action'] ?? '' ) );
+		}
 
-			$error_message = ! empty( $result['message'] )
-				? $result['message']
+		$matched = null;
+		if ( '' !== $form_id || 'shortcode' === $source ) {
+			$matched = Better_Giving_API_Client::find_by_id( $result['forms'], $lookup );
+		}
+		if ( null === $matched && '' === $form_id ) {
+			$matched = Better_Giving_API_Client::find_by_name( $result['forms'], $form_name );
+		}
+
+		if ( ! $matched || is_wp_error( $matched ) ) {
+			$message = is_wp_error( $matched )
+				? $matched->get_error_message()
 				: sprintf(
-					/* translators: %s: configured Better Giving site address */
-					__( 'Could not reach %s. Check the address in Better Giving under Settings.', 'better-giving-donation-form' ),
+					/* translators: 1: form name or ID, 2: site address */
+					__( 'No active form matches "%1$s" on %2$s.', 'better-giving-donation-form' ),
+					$lookup,
 					$site_url
 				);
-			return $this->staff_notice( $error_message );
-		}
-
-		$matched = Better_Giving_API_Client::find_form( $result['forms'], $lookup );
-		if ( null === $matched && '' !== $form_id && '' !== $form_name ) {
-			$matched = Better_Giving_API_Client::find_form( $result['forms'], $form_name );
-		}
-
-		if ( null === $matched ) {
-			$display_name = '' !== $form_name ? $form_name : $form_id;
-			return $this->staff_notice(
-				sprintf(
-					/* translators: 1: form name or ID, 2: site address */
-					__( 'No form named "%1$s" on %2$s.', 'better-giving-donation-form' ),
-					$display_name,
-					$site_url
-				)
-			);
+			if ( 'shortcode' === $source ) {
+				$action = current_user_can( 'manage_options' )
+					? __( 'Copy the shortcode for your form from Better Giving under Settings.', 'better-giving-donation-form' )
+					: __( 'Ask a site administrator for the shortcode for your form.', 'better-giving-donation-form' );
+			} else {
+				$action = __( 'Select a donation form in the block settings.', 'better-giving-donation-form' );
+			}
+			return $this->staff_notice( $message, $action );
 		}
 
 		return $this->render_element_markup( $site_url, $matched['id'], $source );
@@ -232,22 +234,31 @@ class Better_Giving_Renderer {
 	 * Returns an escaped notice for staff in editor/preview contexts, and empty string for visitors.
 	 *
 	 * @param string $message Plain-text diagnostic message.
+	 * @param string $action Next step for the editor.
+	 * @param string $example Shortcode example.
 	 * @return string
 	 */
-	private function staff_notice( $message ) {
+	private function staff_notice( $message, $action = '', $example = '' ) {
 		if ( ! $this->is_staff_editor_context() ) {
 			return '';
 		}
 
 		if ( ! $this->notice_style_enqueued && ! is_admin() ) {
 			$this->notice_style_enqueued = true;
-			$notice_css                  = '.better-giving-editor-notice { padding: 12px 16px; border-left: 4px solid #d63638; background: #fcf0f1; color: #1d2327; font-size: 14px; line-height: 1.5; } .better-giving-editor-notice p { margin: 0; }';
+			$notice_css                  = '.better-giving-editor-notice { padding: 12px 16px; background: #fcf0f1; color: #1d2327; font-size: 14px; line-height: 1.5; } .better-giving-editor-notice p { margin: 0; }';
 			wp_register_style( self::NOTICE_STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
 			wp_enqueue_style( self::NOTICE_STYLE_HANDLE );
 			wp_add_inline_style( self::NOTICE_STYLE_HANDLE, $notice_css );
 		}
 
-		return '<div class="better-giving-editor-notice" role="status"><p>' . esc_html( $message ) . '</p></div>';
+		$html = '<div class="better-giving-editor-notice" role="status"><p>' . esc_html( $message ) . '</p>';
+		if ( '' !== $action ) {
+			$html .= '<p>' . esc_html( $action ) . '</p>';
+		}
+		if ( '' !== $example ) {
+			$html .= '<code>' . esc_html( $example ) . '</code>';
+		}
+		return $html . '</div>';
 	}
 
 	/**
