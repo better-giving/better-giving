@@ -23,9 +23,9 @@ import { settleTransaction } from './settle';
 // a payment NOWPayments does not find — the key replaced with another account's since it was minted —
 // stays pending and is logged, never alerted, and nothing in /admin surfaces it; a day after its
 // address closed it is no longer read. any other refusal alerts an operator, as an IPN's does. a read
-// NOWPayments did not answer — unreachable, rate limited, or a key it refuses outright, which the
-// NOWPayments card on Payments reports — is logged and ends the run, and what is left is read on the
-// next one.
+// NOWPayments did not answer — unreachable, rate limited, or a key it refuses outright, which
+// NOWPayments' page under Payments reports — is logged and ends the run, and what is left is read on
+// the next one.
 //
 // a later deposit to an expired address sends no IPN and has no row to read; the organisation enters
 // it through Add donation.

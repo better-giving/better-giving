@@ -1,43 +1,29 @@
-import { FREQUENCIES } from '@better-giving/form/v1';
+import { SUBSCRIBED_EVENT_TYPES as PAYPAL_EVENTS } from '@better-giving/operator/paypal/webhook-listener';
+import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
+import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseContact } from '$lib/server/contacts/contact-input';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
 import type { PostableAccountId } from '$lib/server/db/postable';
 import { recordDonation } from '$lib/server/donations/record';
-import { EXCHANGE_FILE_URL, FUND_FILE_URL } from '$lib/server/donations/ticker-refresh';
-import { secStandIn, wholeFiles } from '$lib/server/donations/ticker-refresh.testing';
-import { replaceTickers, tickerListed } from '$lib/server/donations/tickers';
-import { createDeferredWork } from '$lib/server/runtime/deferred';
-import { SUBSCRIBED_EVENT_TYPES as PAYPAL_EVENTS } from '@better-giving/operator/paypal/webhook-listener';
-import { REQUIRED } from '@better-giving/operator/console/org-rules';
-import { secretFingerprint } from '@better-giving/operator/stripe/secret-fingerprint';
-import { SUBSCRIBED_EVENT_TYPES as STRIPE_EVENTS } from '@better-giving/operator/stripe/webhook-endpoint';
-import type { GivingChoice } from '$lib/forms/giving-choice';
-import { chosen } from '$lib/forms/giving-choice.testing';
-import { boxesOf } from '$lib/forms/giving-choice-input';
-import { readGivingChoice, saveGivingChoice } from '$lib/server/payments/giving-choice';
-import { edgeCache } from '$lib/server/edge-cache.testing';
-import { createNowpaymentsProvider } from '$lib/server/payments/nowpayments';
-import type { PaymentsScreen } from '$lib/server/payments/processor-cards';
+import type { PaymentProvider, ProcessorName, WalletDomain } from '$lib/server/payments/provider';
 import { refusing } from '$lib/server/payments/provider';
-import type {
-	AccountChargeability,
-	PaymentProvider,
-	PaymentResult,
-	ProcessorName,
-	RailSwitchboard,
-	RecurringGiftStanding,
-	WalletDomain,
-	WebhookEndpointRegistry
-} from '$lib/server/payments/provider';
+import {
+	ACCOUNTS_ORIGIN,
+	DRAWING,
+	NOWPAYMENTS_VALUES,
+	nowpaymentsAccount,
+	STRIPE_WEBHOOK_SECRET,
+	stripeAccount
+} from '$lib/server/payments/stand-in-accounts.testing';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
 import * as layout from './_app';
-import * as screen from './_app.admin.payments';
-import type { Route } from './+types/_app.admin.payments';
+import * as screen from './_app.admin.payments.$processor';
+import type { Route } from './+types/_app.admin.payments.$processor';
 
-// the Payments screen's server half, against a real database, through the protected layout — who
+// one processor's page, its server half, against a real database, through the protected layout — who
 // is signed in is what every answer here turns on, and the session gate is that layout's middleware
 // (../route-request.testing.ts).
 //
@@ -46,22 +32,11 @@ import type { Route } from './+types/_app.admin.payments';
 // factory is wrapped and the real one delegated to. a processor left out of `stub.ports` meets its
 // real adapter, which is what the cases about variables that are not set rely on.
 
-const ORIGIN = 'https://give.example';
-const SCREEN = '/admin/payments';
+const ORIGIN = ACCOUNTS_ORIGIN;
 const PASSWORD = 'a-very-long-random-staff-password';
 
 const stub = vi.hoisted(() => ({
 	ports: {} as Partial<Record<ProcessorName, PaymentProvider>>
-}));
-
-// the mail transport, stood in for: a Stocks Save's ticker refresh alerts through it when sec.gov
-// refuses, and no case here may reach an SMTP host.
-vi.mock('$lib/server/email/factory', () => ({
-	createEmailProvider: () => ({
-		async send() {
-			return { ok: true as const };
-		}
-	})
 }));
 
 vi.mock('$lib/server/payments/factory', async (importOriginal) => {
@@ -92,7 +67,7 @@ beforeAll(() => {
 	db = createDb(client);
 	request = mountRoutes([
 		{ path: undefined, module: layout },
-		{ path: 'admin/payments', module: screen }
+		{ path: 'admin/payments/:processor', module: screen }
 	]);
 });
 
@@ -104,13 +79,20 @@ beforeEach(async () => {
 	deployer = await signInAsDeployer(db, DEPLOYMENT);
 });
 
-function get(cookie: string, env: Env = deployed()): Promise<Response> {
-	return request(new Request(`${ORIGIN}${SCREEN}`, { headers: { cookie } }), { env });
+const addressOf = (processor: string) => `${ORIGIN}/admin/payments/${processor}`;
+
+function get(processor: string, cookie: string, env: Env = deployed()): Promise<Response> {
+	return request(new Request(addressOf(processor), { headers: { cookie } }), { env });
 }
 
-function post(cookie: string, body: FormData, env: Env = deployed()): Promise<Response> {
+function post(
+	processor: string,
+	cookie: string,
+	body: FormData,
+	env: Env = deployed()
+): Promise<Response> {
 	return request(
-		new Request(`${ORIGIN}${SCREEN}`, {
+		new Request(addressOf(processor), {
 			method: 'POST',
 			headers: { cookie, origin: ORIGIN },
 			body
@@ -119,13 +101,10 @@ function post(cookie: string, body: FormData, env: Env = deployed()): Promise<Re
 	);
 }
 
-/** a body naming one of this screen's forms, with its boxes. */
-function bodyOf(form: string, boxes: Record<string, string | readonly string[]> = {}): FormData {
+/** a body naming one of this page's two presses, neither of which states anything more. */
+function bodyOf(form: string): FormData {
 	const body = new FormData();
 	body.set('__form_id__', form);
-	for (const [name, value] of Object.entries(boxes)) {
-		for (const one of typeof value === 'string' ? [value] : value) body.append(name, one);
-	}
 	return body;
 }
 
@@ -145,20 +124,13 @@ function countingPort(pressed: string[]): PaymentProvider {
 }
 
 describe('a member’s session', () => {
-	it('gets not-found for the page, which the deployer is served', async () => {
-		const member = await signInAsMember(db, DEPLOYMENT);
-
-		expect((await get(deployer)).status).toBe(200);
-		expect((await get(member)).status).toBe(404);
-	});
-
 	it('gets not-found for each press, and no press reaches the processor', async () => {
 		const member = await signInAsMember(db, DEPLOYMENT);
 		const pressed: string[] = [];
 		stub.ports.stripe = countingPort(pressed);
 
-		const recurring = await post(member, bodyOf('payments-recurring', { processor: 'stripe' }));
-		const wallets = await post(member, bodyOf('payments-wallets'));
+		const recurring = await post('stripe', member, bodyOf('payments-recurring'));
+		const wallets = await post('stripe', member, bodyOf('payments-wallets'));
 
 		expect(recurring.status).toBe(404);
 		expect(wallets.status).toBe(404);
@@ -166,170 +138,57 @@ describe('a member’s session', () => {
 	});
 });
 
-/** the screen as the loader draws it for the deployer. */
-async function drawn(env: Env = deployed()): Promise<Drawn> {
-	const response = await get(deployer, env);
+/** a processor's page as the loader draws it for the deployer, as it crosses the wire. */
+async function drawn(processor: string, env: Env = deployed()): Promise<Drawn> {
+	const response = await get(processor, deployer, env);
 	expect(response.status).toBe(200);
 	return (await response.json()) as Drawn;
 }
 
-/** the loader's answer as it crosses the wire, which is JSON of exactly this. */
 type Drawn = Route.ComponentProps['loaderData'];
 
 /** a deployment holding no processor key at all, which is every fork before payments are set up. */
 const NO_STRIPE = { STRIPE_SECRET_KEY: undefined, STRIPE_PUBLISHABLE_KEY: undefined };
 
-describe('a deployment with no processor set up', () => {
-	it('draws no card, and lists every processor as not set up', async () => {
-		const screen = await drawn(deployed(NO_STRIPE));
-
-		expect(screen.cards).toEqual([]);
-		expect(screen.others).toEqual([
-			{ processor: 'stripe', label: 'Stripe' },
-			{ processor: 'paypal', label: 'PayPal' },
-			{ processor: 'chariot', label: 'Chariot' },
-			{ processor: 'nowpayments', label: 'NOWPayments' }
-		]);
+it('names a processor whose keys are not in .env, with nothing to say about its account', async () => {
+	expect(await drawn('paypal', deployed(NO_STRIPE))).toEqual({
+		processor: 'paypal',
+		label: 'PayPal',
+		card: null
 	});
 });
 
-/** the deployment's own Stripe signing secret, which the endpoint below is stamped with. */
-const STRIPE_WEBHOOK_SECRET = 'whsec_SomethingSecretAndLong';
-
-/** every drawn wallet active, with nothing said about any of them. */
-const DRAWING: WalletDomain['wallets'] = {
-	apple_pay: { state: 'active', detail: null },
-	google_pay: { state: 'active', detail: null }
-};
-
-/** what one case scripts a Stripe account to hold; every arm left out answers as a working one. */
-type StripeAccount = {
-	rails?: PaymentResult<AccountChargeability>;
-	domains?: PaymentResult<readonly WalletDomain[]>;
-	endpoint?: { enabled?: boolean; eventTypes?: readonly string[]; stamp?: string | null } | null;
-	endpoints?: PaymentResult<WebhookEndpointRegistry>;
-	recurring?: PaymentResult<RecurringGiftStanding>;
-};
-
-/**
- * a Stripe account answering the reads this screen makes, from the script a case hands it: card
- * approved, bank payments never asked for, the deployment's own address registered and drawing,
- * the endpoint at this address on and subscribed and stamped with the secret above, and the item
- * repeating gifts are collected against in place.
- */
-async function stripeAccount(account: StripeAccount = {}): Promise<PaymentProvider> {
-	const stamp =
-		account.endpoint?.stamp === undefined
-			? await secretFingerprint(STRIPE_WEBHOOK_SECRET)
-			: account.endpoint.stamp;
-	const endpoints: PaymentResult<WebhookEndpointRegistry> = account.endpoints ?? {
-		ok: true,
-		value: {
-			endpoints:
-				account.endpoint === null
-					? []
-					: [
-							{
-								id: 'we_1',
-								url: `${ORIGIN}/api/stripe/webhook`,
-								enabled: account.endpoint?.enabled ?? true,
-								eventTypes: account.endpoint?.eventTypes ?? [...STRIPE_EVENTS],
-								apiVersion: null,
-								verificationStamp: stamp
-							}
-						],
-			requiredEventTypes: STRIPE_EVENTS
-		}
-	};
-	const rails: PaymentResult<AccountChargeability> = account.rails ?? {
-		ok: true,
-		value: {
-			chargesEnabled: true,
-			rails: { card: 'active', ach: 'unrequested', apple_pay: 'active', google_pay: 'active' }
-		}
-	};
-	const switchboard: RailSwitchboard = {
-		card: { offered: true, switchedOn: true },
-		ach: { offered: false, switchedOn: false },
-		apple_pay: { offered: true, switchedOn: true },
-		google_pay: { offered: true, switchedOn: true }
-	};
-	return {
-		...refusing('stripe', 'not_configured', 'no case here asks this arm'),
-		readAccountChargeability: async () => rails,
-		readRailSwitchboard: async () => (rails.ok ? { ok: true, value: switchboard } : rails),
-		listWalletDomains: async () =>
-			account.domains ?? {
-				ok: true,
-				value: [{ host: 'give.example', enabled: true, wallets: DRAWING }]
-			},
-		listWebhookEndpoints: async () => endpoints,
-		readRecurringGiftProvision: async () => account.recurring ?? { ok: true, value: 'ready' }
-	};
-}
-
-/** NOWPayments' two charge values. */
-const NOWPAYMENTS_VALUES = {
-	NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
-	NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20'
-};
-
-/**
- * a NOWPayments account with a coin to be paid out in. the real adapter answers everything else,
- * which keeps no endpoint and draws no wallet.
- */
-function nowpaymentsAccount(
-	read: PaymentResult<AccountChargeability> = {
-		ok: true,
-		value: { chargesEnabled: true, rails: { crypto: 'active' } }
-	}
-): PaymentProvider {
-	return {
-		...createNowpaymentsProvider({
-			apiKey: NOWPAYMENTS_VALUES.NOWPAYMENTS_API_KEY,
-			outcomeCurrency: NOWPAYMENTS_VALUES.NOWPAYMENTS_OUTCOME_CURRENCY,
-			ipnSecret: null
-		}),
-		readAccountChargeability: async () => read,
-		readRailSwitchboard: async () =>
-			read.ok ? { ok: true, value: { crypto: { offered: true, switchedOn: true } } } : read
-	};
-}
+it('answers an address no processor has with not-found', async () => {
+	expect((await get('square', deployer)).status).toBe(404);
+});
 
 /** the deployment with its signing secret, which every case about a working Stripe holds. */
 const STRIPE_SET = deployed({ STRIPE_WEBHOOK_SECRET });
 
-/** the one card a case is about. */
+/** what the page says of a processor that is set up. */
 async function cardOf(processor: ProcessorName, env: Env = STRIPE_SET) {
-	const card = (await drawn(env)).cards.find((one) => one.processor === processor);
-	if (card === undefined) throw new Error(`the screen drew no ${processor} card`);
+	const { card } = await drawn(processor, env);
+	if (card === null) throw new Error(`the page read ${processor} as not set up`);
 	return card;
 }
 
 describe('a deployment set up on Stripe', () => {
-	it('draws its card with where the account stands, and lists the other three as not set up', async () => {
+	it('draws where the account stands', async () => {
 		stub.ports.stripe = await stripeAccount();
 
-		const screen = await drawn(STRIPE_SET);
+		const stripe = await cardOf('stripe');
 
-		expect(screen.cards.map((card) => card.processor)).toEqual(['stripe']);
-		expect(screen.others.map((other) => other.processor)).toEqual([
-			'paypal',
-			'chariot',
-			'nowpayments'
-		]);
-		const [stripe] = screen.cards;
-		expect(stripe?.label).toBe('Stripe');
-		expect(stripe?.unreadable).toBeNull();
-		expect(stripe?.rails?.map((row) => [row.rail, row.standing])).toEqual([
+		expect(stripe.label).toBe('Stripe');
+		expect(stripe.unreadable).toBeNull();
+		expect(stripe.rails?.map((row) => [row.rail, row.standing])).toEqual([
 			['card', 'approved'],
 			['ach', 'never_requested'],
 			['apple_pay', 'approved'],
 			['google_pay', 'approved']
 		]);
-		expect(stripe?.wallets).toBe('everywhere');
-		expect(stripe?.notices).toBe('working');
-		expect(stripe?.recurring).toBe('ready');
+		expect(stripe.wallets).toBe('everywhere');
+		expect(stripe.notices).toBe('working');
+		expect(stripe.recurring).toBe('ready');
 	});
 
 	/**
@@ -342,15 +201,14 @@ describe('a deployment set up on Stripe', () => {
 		stub.ports.stripe = await stripeAccount();
 
 		const response = await get(
+			'stripe',
 			deployer,
 			deployed({ STRIPE_SECRET_KEY: secretKey, STRIPE_WEBHOOK_SECRET })
 		);
 		const said = await response.text();
 
 		expect(response.status).toBe(200);
-		expect((JSON.parse(said) as PaymentsScreen).cards.map((card) => card.processor)).toEqual([
-			'stripe'
-		]);
+		expect((JSON.parse(said) as Drawn).card?.processor).toBe('stripe');
 		expect(said).not.toContain(secretKey);
 		expect(said).not.toContain(STRIPE_WEBHOOK_SECRET);
 		expect(said).not.toContain('sk_live');
@@ -416,44 +274,40 @@ describe('a Stripe account this deployment could not read', () => {
 		detail: 'Stripe refused STRIPE_SECRET_KEY.'
 	} as const;
 
-	it('keeps the page up, says on the card which reads it lost, and draws every other card', async () => {
+	it('keeps the page up and says which reads it lost', async () => {
 		stub.ports.stripe = await stripeAccount({
 			rails: REFUSED,
 			domains: REFUSED,
 			endpoints: REFUSED,
 			recurring: REFUSED
 		});
-		stub.ports.nowpayments = nowpaymentsAccount();
 
-		const screen = await drawn(deployed({ STRIPE_WEBHOOK_SECRET, ...NOWPAYMENTS_VALUES }));
+		const stripe = await cardOf('stripe');
 
-		const [stripe, nowpayments] = screen.cards;
-		expect(stripe?.unreadable).toEqual({
+		expect(stripe.unreadable).toEqual({
 			says: [
 				'which ways of paying it can take',
 				'which sites draw wallet buttons',
 				'whether Stripe is telling it when a gift is paid',
-				'whether repeating gifts are set up'
+				'whether recurring gifts are set up'
 			],
 			detail: 'The account’s own approvals could not be read. Stripe refused STRIPE_SECRET_KEY.'
 		});
-		expect([stripe?.rails, stripe?.wallets, stripe?.notices, stripe?.recurring]).toEqual([
+		expect([stripe.rails, stripe.wallets, stripe.notices, stripe.recurring]).toEqual([
 			null,
 			null,
 			null,
 			null
 		]);
-		expect(nowpayments?.processor).toBe('nowpayments');
-		expect(nowpayments?.unreadable).toBeNull();
 	});
 
-	it('says only the read it lost, and draws the rest of the card', async () => {
+	it('says only the read it lost, and draws the rest of the page', async () => {
 		stub.ports.stripe = await stripeAccount({ recurring: REFUSED });
 
 		const stripe = await cardOf('stripe');
 
 		expect(stripe.unreadable).toEqual({
-			says: ['whether repeating gifts are set up'],
+			says: ['whether recurring gifts are set up'],
 			detail: 'Stripe refused STRIPE_SECRET_KEY.'
 		});
 		expect(stripe.notices).toBe('working');
@@ -702,6 +556,7 @@ describe('a deployment set up on NOWPayments', () => {
 	it('carries no NOWPayments credential in its answer', async () => {
 		const said = await (
 			await get(
+				'nowpayments',
 				deployer,
 				deployed({ ...NOWPAYMENTS_VALUES, NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret' })
 			)
@@ -783,7 +638,7 @@ describe('a deployment set up on Chariot', () => {
 	it('carries no Chariot credential in its answer', async () => {
 		stub.ports.chariot = chariotAccount(true);
 
-		const said = await (await get(deployer, CHARIOT_ONLY)).text();
+		const said = await (await get('chariot', deployer, CHARIOT_ONLY)).text();
 
 		expect(said).not.toContain(CHARIOT_VALUES.CHARIOT_API_KEY);
 		expect(said).not.toContain(CHARIOT_SECRET);
@@ -879,15 +734,11 @@ describe('Set up recurring gifts', () => {
 		};
 	}
 
-	it('sets the item up on the account it names, and says so', async () => {
+	it('sets the item up on the account whose page it is, and says so', async () => {
 		const pressed: string[] = [];
 		stub.ports.stripe = await recurringAccount({ ok: true, value: { created: true } }, pressed);
 
-		const response = await post(
-			deployer,
-			bodyOf('payments-recurring', { processor: 'stripe' }),
-			STRIPE_SET
-		);
+		const response = await post('stripe', deployer, bodyOf('payments-recurring'), STRIPE_SET);
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
@@ -899,11 +750,7 @@ describe('Set up recurring gifts', () => {
 	it('says the account already had it, where it did', async () => {
 		stub.ports.stripe = await recurringAccount({ ok: true, value: { created: false } }, []);
 
-		const response = await post(
-			deployer,
-			bodyOf('payments-recurring', { processor: 'stripe' }),
-			STRIPE_SET
-		);
+		const response = await post('stripe', deployer, bodyOf('payments-recurring'), STRIPE_SET);
 
 		expect(((await response.json()) as { recurring: { outcome: string } }).recurring.outcome).toBe(
 			'already_set_up'
@@ -916,11 +763,7 @@ describe('Set up recurring gifts', () => {
 			[]
 		);
 
-		const response = await post(
-			deployer,
-			bodyOf('payments-recurring', { processor: 'stripe' }),
-			STRIPE_SET
-		);
+		const response = await post('stripe', deployer, bodyOf('payments-recurring'), STRIPE_SET);
 
 		expect(response.status).toBe(500);
 		expect(((await response.json()) as { recurring: unknown }).recurring).toEqual({
@@ -930,13 +773,13 @@ describe('Set up recurring gifts', () => {
 		});
 	});
 
-	it('refuses a press naming a processor that takes no repeating gifts, having pressed nothing', async () => {
+	it('answers a press on a processor that takes no repeating gifts with not-found, having pressed nothing', async () => {
 		const pressed: string[] = [];
 		stub.ports.stripe = await recurringAccount({ ok: true, value: { created: true } }, pressed);
 
-		const response = await post(deployer, bodyOf('payments-recurring', { processor: 'chariot' }));
+		const response = await post('chariot', deployer, bodyOf('payments-recurring'));
 
-		expect(response.status).toBe(400);
+		expect(response.status).toBe(404);
 		expect(pressed).toEqual([]);
 	});
 });
@@ -968,7 +811,7 @@ describe('Register all sites', () => {
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered);
 
-		const response = await post(deployer, bodyOf('payments-wallets'), STRIPE_SET);
+		const response = await post('stripe', deployer, bodyOf('payments-wallets'), STRIPE_SET);
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ wallets: { state: 'levelled', failed: [] } });
@@ -984,7 +827,7 @@ describe('Register all sites', () => {
 
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered);
-		await post(deployer, bodyOf('payments-wallets'), env);
+		await post('stripe', deployer, bodyOf('payments-wallets'), env);
 
 		expect(registered).toEqual(['donate.hope.example']);
 	});
@@ -997,7 +840,7 @@ describe('Register all sites', () => {
 			registered
 		);
 
-		await post(deployer, bodyOf('payments-wallets'), STRIPE_SET);
+		await post('stripe', deployer, bodyOf('payments-wallets'), STRIPE_SET);
 
 		expect(registered).toEqual(['www.hope.example']);
 	});
@@ -1007,7 +850,7 @@ describe('Register all sites', () => {
 		const registered: string[] = [];
 		stub.ports.stripe = await walletAccount([], registered, 'give.example');
 
-		const response = await post(deployer, bodyOf('payments-wallets'), STRIPE_SET);
+		const response = await post('stripe', deployer, bodyOf('payments-wallets'), STRIPE_SET);
 
 		expect(response.status).toBe(200);
 		expect(registered).toEqual(['give.example', 'www.hope.example']);
@@ -1027,7 +870,7 @@ describe('Register all sites', () => {
 			})
 		};
 
-		const response = await post(deployer, bodyOf('payments-wallets'), STRIPE_SET);
+		const response = await post('stripe', deployer, bodyOf('payments-wallets'), STRIPE_SET);
 
 		expect(response.status).toBe(500);
 		expect(((await response.json()) as { wallets: unknown }).wallets).toEqual({
@@ -1035,350 +878,5 @@ describe('Register all sites', () => {
 			detail: 'Stripe refused STRIPE_SECRET_KEY.'
 		});
 		expect(registered).toEqual([]);
-	});
-});
-
-describe('the stock and IRA (QCD) rails', () => {
-	const STOCK = {
-		brokerage_name: 'Harbor Street Securities',
-		dtc_number: '0164',
-		account_number: 'Z12-345678',
-		account_name: 'Cedar Fork Community Pantry Inc.'
-	};
-	const IRA = {
-		payee_name: 'Cedar Fork Community Pantry Inc.',
-		mailing_address: '412 Alder Lane, Suite 3\nCedar Fork, OR 97330'
-	};
-
-	beforeEach(async () => {
-		await run(stmt('delete from pledge_rail'));
-		// a list held, so a Stocks Save fetches nothing from sec.gov unless a case empties it.
-		await replaceTickers(db, [
-			{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
-		]);
-	});
-
-	/** the rails as the loader draws them, on a deployment that reads no processor. */
-	async function railsDrawn() {
-		const answer = await drawn(deployed(NO_STRIPE));
-		return answer.pledgeRails;
-	}
-
-	/** the field errors a rejected press carries, keyed by box. */
-	async function errorsOf(response: Response): Promise<Record<string, string[] | null>> {
-		const body = (await response.json()) as {
-			form: { result: { error: Record<string, string[] | null> } };
-		};
-		return body.form.result.error;
-	}
-
-	it('draws both rails off, every detail blank, on a deployment that never saved one', async () => {
-		expect(await railsDrawn()).toEqual({
-			stock: {
-				enabled: false,
-				details: { brokerage_name: '', dtc_number: '', account_number: '', account_name: '' }
-			},
-			ira_qcd: { enabled: false, details: { payee_name: '', mailing_address: '' } }
-		});
-	});
-
-	it('saves nothing and flags every blank box at once where Save is pressed with boxes empty', async () => {
-		const response = await post(
-			deployer,
-			bodyOf('payments-stock', { ...STOCK, dtc_number: '', account_name: '   ' }),
-			deployed(NO_STRIPE)
-		);
-
-		expect(response.status).toBe(400);
-		const errors = await errorsOf(response);
-		expect(errors.dtc_number).toEqual([REQUIRED]);
-		expect(errors.account_name).toEqual([REQUIRED]);
-		expect(errors.brokerage_name ?? null).toBeNull();
-		expect(errors.account_number ?? null).toBeNull();
-		expect((await railsDrawn()).stock.enabled).toBe(false);
-		expect(await first(stmt('select count(*) as n from pledge_rail'))).toEqual({ n: 0 });
-	});
-
-	it('saves nothing where a box never arrived, and flags it', async () => {
-		const { mailing_address: _, ...partial } = IRA;
-		const response = await post(deployer, bodyOf('payments-ira-qcd', partial), deployed(NO_STRIPE));
-
-		expect(response.status).toBe(400);
-		expect((await errorsOf(response)).mailing_address).toEqual([REQUIRED]);
-		expect((await railsDrawn()).ira_qcd.enabled).toBe(false);
-	});
-
-	it('turns the rail on with every box filled, and Disable keeps the details for the next Save', async () => {
-		const saved = await post(deployer, bodyOf('payments-stock', STOCK), deployed(NO_STRIPE));
-		expect(saved.status).toBe(200);
-		expect(await saved.json()).toEqual({ pledgeRail: { rail: 'stock', outcome: 'saved' } });
-		expect((await railsDrawn()).stock).toEqual({ enabled: true, details: STOCK });
-
-		const off = await post(deployer, bodyOf('payments-stock-off'), deployed(NO_STRIPE));
-		expect(off.status).toBe(200);
-		expect(await off.json()).toEqual({ pledgeRail: { rail: 'stock', outcome: 'disabled' } });
-		expect((await railsDrawn()).stock).toEqual({ enabled: false, details: STOCK });
-		// the other rail is untouched by either press.
-		expect((await railsDrawn()).ira_qcd.enabled).toBe(false);
-	});
-
-	it('turns the IRA (QCD) rail on and off the same way', async () => {
-		await post(deployer, bodyOf('payments-ira-qcd', IRA), deployed(NO_STRIPE));
-		expect((await railsDrawn()).ira_qcd).toEqual({ enabled: true, details: IRA });
-
-		await post(deployer, bodyOf('payments-ira-qcd-off'), deployed(NO_STRIPE));
-		expect((await railsDrawn()).ira_qcd).toEqual({ enabled: false, details: IRA });
-	});
-
-	it('refuses a member’s Save and Disable with not-found, and changes nothing', async () => {
-		await post(deployer, bodyOf('payments-ira-qcd', IRA), deployed(NO_STRIPE));
-		const member = await signInAsMember(db, DEPLOYMENT);
-
-		const save = await post(member, bodyOf('payments-stock', STOCK), deployed(NO_STRIPE));
-		const disable = await post(member, bodyOf('payments-ira-qcd-off'), deployed(NO_STRIPE));
-
-		expect(save.status).toBe(404);
-		expect(disable.status).toBe(404);
-		expect((await get(member, deployed(NO_STRIPE))).status).toBe(404);
-		const rails = await railsDrawn();
-		expect(rails.stock.enabled).toBe(false);
-		expect(rails.ira_qcd.enabled).toBe(true);
-	});
-
-	describe('a Stocks Save and the ticker list it may refresh', () => {
-		beforeEach(async () => {
-			await run(stmt('delete from ticker'));
-		});
-
-		afterEach(() => {
-			vi.unstubAllGlobals();
-			vi.restoreAllMocks();
-		});
-
-		/** one Stocks Save, its after-response work waited for. */
-		async function saveStock(): Promise<Response> {
-			const deferred = createDeferredWork();
-			const response = await request(
-				new Request(`${ORIGIN}${SCREEN}`, {
-					method: 'POST',
-					headers: { cookie: deployer, origin: ORIGIN },
-					body: bodyOf('payments-stock', STOCK)
-				}),
-				{ env: deployed(NO_STRIPE), deferred }
-			);
-			await deferred.settled();
-			return response;
-		}
-
-		it('fetches the list after the answer, so the first stock gift need not wait for a donor’s search', async () => {
-			const sec = wholeFiles();
-			vi.stubGlobal('fetch', sec.fetch);
-
-			const saved = await saveStock();
-
-			expect(await saved.json()).toEqual({ pledgeRail: { rail: 'stock', outcome: 'saved' } });
-			expect(sec.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
-			expect(await tickerListed(db, 'C0')).toBe(true);
-		});
-
-		it('names MAIL_FROM to sec.gov', async () => {
-			const sec = wholeFiles();
-			vi.stubGlobal('fetch', sec.fetch);
-
-			await saveStock();
-
-			expect(sec.requests.map((r) => r.headers.get('user-agent'))).toEqual([
-				`better-giving ${deployed().MAIL_FROM}`,
-				`better-giving ${deployed().MAIL_FROM}`
-			]);
-		});
-
-		it('still saves when sec.gov refuses, and alerts the operator', async () => {
-			vi.stubGlobal(
-				'fetch',
-				secStandIn({ exchange: { status: 503, body: {} }, fund: { status: 503, body: {} } }).fetch
-			);
-			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-			const saved = await saveStock();
-
-			expect(saved.status).toBe(200);
-			expect((await railsDrawn()).stock).toEqual({ enabled: true, details: STOCK });
-			expect(logged).toHaveBeenCalledWith(
-				'The stock ticker list did not refresh:',
-				expect.stringContaining('sec.gov answered 503')
-			);
-		});
-
-		it('fetches nothing where a list was changed within the day', async () => {
-			await replaceTickers(db, [
-				{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
-			]);
-			const sec = wholeFiles();
-			vi.stubGlobal('fetch', sec.fetch);
-
-			await saveStock();
-
-			expect(sec.requests).toEqual([]);
-		});
-
-		it('fetches again at the Save where the list held has gone a day without a change', async () => {
-			await replaceTickers(db, [
-				{ symbol: 'AAPL', name: 'Apple Inc.', exchange: 'Nasdaq', kind: 'company' }
-			]);
-			await run(stmt('update ticker set replaced_at = ?', Date.now() - 2 * 24 * 60 * 60_000));
-			const sec = wholeFiles();
-			vi.stubGlobal('fetch', sec.fetch);
-
-			await saveStock();
-
-			expect(sec.requests.map((r) => r.url)).toEqual([EXCHANGE_FILE_URL, FUND_FILE_URL]);
-			expect(await tickerListed(db, 'C0')).toBe(true);
-		});
-
-		it('fetches nothing on an IRA (QCD) Save', async () => {
-			const sec = wholeFiles();
-			vi.stubGlobal('fetch', sec.fetch);
-			const deferred = createDeferredWork();
-
-			await request(
-				new Request(`${ORIGIN}${SCREEN}`, {
-					method: 'POST',
-					headers: { cookie: deployer, origin: ORIGIN },
-					body: bodyOf('payments-ira-qcd', IRA)
-				}),
-				{ env: deployed(NO_STRIPE), deferred }
-			);
-			await deferred.settled();
-
-			expect(sec.requests).toEqual([]);
-		});
-	});
-});
-
-describe('the payment methods and frequencies for the whole site', () => {
-	const CARD_AND_BANK = chosen(['card', 'ach'], FREQUENCIES);
-	const save = (ticked: GivingChoice, shown = CARD_AND_BANK, cookie = deployer) =>
-		post(
-			cookie,
-			bodyOf('payments-choice', {
-				ways_to_give: boxesOf(ticked),
-				ways_to_give_shown: boxesOf(shown),
-				ways_to_give_order: ticked.map(({ method }) => method)
-			}),
-			STRIPE_SET
-		);
-	const errorsOf = async (response: Response) =>
-		((await response.json()) as { form: { result: { error: Record<string, string[]> } } }).form
-			.result.error;
-
-	async function form(over: { own?: GivingChoice; benefit?: boolean }): Promise<void> {
-		await run(
-			stmt(
-				`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
-				                   suggested_amounts, allowed_origins, ways_to_give,
-				                   benefit_description, benefit_value_minor, created_at, updated_at)
-				 values ('frm_paymentschoice1', 'Spring gala', 'live',
-				         (select id from account where is_postable = 1 and code = '4110'),
-				         'USD', 500, 1000000, '[]', '[]', ?, ?, ?, 0, 0)`,
-				over.own === undefined ? null : JSON.stringify(over.own),
-				over.benefit === true ? 'a table for two' : null,
-				over.benefit === true ? 400 : null
-			)
-		);
-	}
-
-	beforeEach(async () => {
-		await run(stmt('delete from form'));
-		await run(stmt('delete from giving_choice'));
-		await run(stmt('delete from pledge_rail'));
-		// each reading is kept for minutes, so an earlier case's account would answer for this one's.
-		for (const path of ['/__offered-rails', '/__recurring-cadences']) {
-			await edgeCache().delete(new Request(`${ORIGIN}${path}`));
-		}
-		stub.ports.stripe = await stripeAccount();
-	});
-
-	it('offers Monthly as soon as repeating gifts are set up here', async () => {
-		let standing: RecurringGiftStanding = 'absent';
-		stub.ports.stripe = {
-			...(await stripeAccount()),
-			readRecurringGiftProvision: async () => ({ ok: true, value: standing }),
-			async prepareRecurringGifts() {
-				standing = 'ready';
-				return { ok: true, value: { created: true } };
-			}
-		};
-		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time']);
-
-		await post(deployer, bodyOf('payments-recurring', { processor: 'stripe' }), STRIPE_SET);
-
-		expect((await drawn(STRIPE_SET)).offer.frequencies).toEqual(['one_time', 'monthly', 'yearly']);
-	});
-
-	it('offers what the site can take today, and what was saved after a reload', async () => {
-		const first = await drawn(STRIPE_SET);
-		expect(first.offer).toEqual({
-			methods: ['card'],
-			frequencies: ['one_time', 'monthly', 'yearly'],
-			choice: null,
-			wallets: ['apple_pay', 'google_pay']
-		});
-
-		const choice = [
-			{ method: 'ach', frequencies: ['monthly'] },
-			...chosen(['card']).filter(({ method }) => method !== 'ach')
-		] as const;
-		const answered = await save(choice);
-		expect(answered.status).toBe(200);
-		// what the list on the screen reads as stored.
-		expect(await answered.json()).toEqual({ choice: 'saved' });
-		expect((await drawn(STRIPE_SET)).offer.choice?.slice(0, 2)).toEqual(choice.slice(0, 2));
-	});
-
-	it('keeps the order saved, and the methods it could not draw', async () => {
-		await save(chosen(['ach', 'paypal', 'card'], FREQUENCIES));
-		expect((await readGivingChoice(db))?.slice(0, 3)).toEqual(
-			['ach', 'paypal', 'card'].map((method) => ({ method, frequencies: FREQUENCIES }))
-		);
-	});
-
-	it('refuses a choice with nothing ticked, and writes nothing', async () => {
-		const response = await save(chosen([]));
-		expect(response.status).toBe(400);
-		expect(Object.keys(await errorsOf(response))).toEqual(['ways_to_give']);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('refuses a change that would leave a form no way to give, naming the form', async () => {
-		await form({ own: chosen(['ach']) });
-		const before = chosen(['card', 'ach']);
-		await saveGivingChoice(db, before);
-
-		const response = await save(chosen(['card']));
-
-		expect(response.status).toBe(400);
-		expect((await errorsOf(response)).ways_to_give).toEqual([
-			expect.stringContaining('all the Spring gala form takes')
-		]);
-		expect(await readGivingChoice(db)).toEqual(before);
-	});
-
-	it('refuses one that leaves a form with a benefit only methods never set up here', async () => {
-		await form({ benefit: true });
-
-		const response = await save(chosen(['daf']), chosen(['card', 'ach', 'daf']));
-
-		expect(response.status).toBe(400);
-		expect((await errorsOf(response)).ways_to_give).toEqual([
-			expect.stringContaining('all the Spring gala form takes')
-		]);
-		expect(await readGivingChoice(db)).toBeNull();
-	});
-
-	it('answers a member with not found, and writes nothing', async () => {
-		const member = await signInAsMember(db, DEPLOYMENT);
-		expect((await save(CARD_AND_BANK, CARD_AND_BANK, member)).status).toBe(404);
-		expect(await readGivingChoice(db)).toBeNull();
 	});
 });

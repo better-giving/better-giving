@@ -57,7 +57,7 @@ In `/admin`, Organization: find the organisation by name or EIN, which fills the
 
 The lookup calls Better Giving's nonprofit service at `nonprofits.better.giving`. Without a key it allows a request a minute and 25 a day. `NONPROFITS_API_KEY` raises that. When it can't answer, Organization says so and the boxes save as typed.
 
-Registered name, EIN, address, brand colour, social links, and logo are rows in the database. Mission, vision, and banner are edited on Home page and go live when you save them. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
+Registered name, EIN, address, brand colour, receipt message, website, social links, and logo are rows in the database. Mission, vision, and banner are edited on Home page and go live when you save them. US 501(c)(3) only: the EIN is checked to the digit and stored `12-3456789`. Another jurisdiction forks and changes that rule.
 
 If donors get something back for a gift (a gala ticket, member perks), fill in Benefit and Fair market value on the donation form, or in the campaign's settings. The receipt then names the benefit and its value, and the deductible part of the gift is what the donor gave above that value. Such a form takes one-time gifts only, none from stock, crypto, an IRA or a donor-advised fund, and its smallest gift can't be below the value. Every other receipt says that nothing was given in exchange, so fill the boxes in before the form takes its first gift. Your organisation makes the claim. A tax professional reviews it.
 
@@ -87,7 +87,7 @@ docker compose up -d --force-recreate app                            # after add
 
 The command reads `.env` and `BETTER_AUTH_URL`, registers this deployment's notice address on that processor's account, and prints the line `.env` takes (two on Chariot's first run). Everything else it says goes to stderr. It exits 1 on a missing value or a refusal, and 2 on a name it does not know (`packages/app/scripts/setup-webhook.ts`). `run --rm` reads `.env` as it is now. `docker compose exec app …` reads what the running container started with, so it needs a recreate first. From a checkout, `pnpm -s setup-webhook:<name>` does the same against `packages/app/.env`.
 
-Then, under Payments, press Set up recurring gifts on each processor that takes them, if its rows read Not set up. A form can take gifts once one processor can settle a gift: its keys and its payment-notice value. Keys alone leave the form offline (`packages/app/src/lib/server/forms/readiness.ts`). Every payment method starts ticked under Payments, and a form left with only methods this deployment can't take is offline too (`packages/app/src/lib/server/forms/published-config.ts`).
+Then, under Payments, open each processor marked Recurring not set up and press Set up recurring gifts. A form can take gifts once one processor can settle a gift: its keys and its payment-notice value. Keys alone leave the form offline (`packages/app/src/lib/server/forms/readiness.ts`). Every payment method starts ticked under Payments, and a form left with only methods this deployment can't take is offline too (`packages/app/src/lib/server/forms/published-config.ts`).
 
 On Fly.io the same command runs over SSH and the printed line is imported as a secret ([Deployment](../DEPLOY.md#flyio)).
 
@@ -103,7 +103,7 @@ Bank debits: a donor whose bank could not be verified instantly confirms a depos
 
 PayPal retries a failed payment under a repeating gift on its own. The plan's failure threshold is 3 (`PAYMENT_FAILURE_THRESHOLD` in `packages/app/src/lib/server/payments/paypal.ts`), which is one cycle of attempts, and a gift that reaches it reads Payment failed. Each failed payment under a repeating gift that has already collected is sent to the webhook destinations subscribed to Recurring charge failed.
 
-Charity rate: PayPal reports on no call which rate an account is on, so set `PAYPAL_CHARITY_RATE_APPROVED=true` only if PayPal has approved this organisation for it. Set wrongly, a donor covering fees is quoted less than the gift costs and the org nets less than the donor gave. Left unset on an approved account, the surplus reaches the org. Payments shows which rate is quoted.
+Charity rate: PayPal reports on no call which rate an account is on, so set `PAYPAL_CHARITY_RATE_APPROVED=true` only if PayPal has approved this organisation for it. Set wrongly, a donor covering fees is quoted less than the gift costs and the org nets less than the donor gave. Left unset on an approved account, the surplus reaches the org. PayPal's page under Payments shows which rate is quoted.
 
 ### Chariot
 
@@ -136,7 +136,7 @@ Videos are added in `/admin`, Home page → Videos. The server reads the video's
 
 ## Stock tickers
 
-A donor giving stock picks it from the ticker list the deployment stores, so their search never leaves your server. The list is the SEC's public company and mutual fund ticker files ([company_tickers_exchange.json](https://www.sec.gov/files/company_tickers_exchange.json) and [company_tickers_mf.json](https://www.sec.gov/files/company_tickers_mf.json), source: U.S. Securities and Exchange Commission). It is fetched while the Stocks rail is on, whenever a donor searches and the list held has not changed in a day, and only the rows that changed are written. Saving Stocks under Payments also fetches it straight away when no list is held or the one held has not changed in a day, so the first list does not wait for a search. sec.gov refuses a request that names no contact, so the fetch names `MAIL_FROM`. The server needs outbound access to `www.sec.gov`. A fetch that fails keeps the list from before and sends an alert to every joined member (`packages/app/src/lib/server/donations/ticker-refresh.ts`).
+A donor giving stock picks it from the ticker list the deployment stores, so their search never leaves your server. The list is the SEC's public company and mutual fund ticker files ([company_tickers_exchange.json](https://www.sec.gov/files/company_tickers_exchange.json) and [company_tickers_mf.json](https://www.sec.gov/files/company_tickers_mf.json), source: U.S. Securities and Exchange Commission). It is fetched while the Stocks rail is on, whenever a donor searches and the list held has not changed in a day, and only the rows that changed are written. Enabling Stocks under Payments, or saving it there later, also fetches it straight away when no list is held or the one held has not changed in a day, so the first list does not wait for a search. sec.gov refuses a request that names no contact, so the fetch names `MAIL_FROM`. The server needs outbound access to `www.sec.gov`. A fetch that fails keeps the list from before and sends an alert to every joined member (`packages/app/src/lib/server/donations/ticker-refresh.ts`).
 
 ## The spam check
 

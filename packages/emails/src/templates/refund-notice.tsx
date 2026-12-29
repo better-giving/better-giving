@@ -10,13 +10,13 @@ import { greetingFor } from './greeting';
 // database, no clock, no I/O. the caller works out every figure and decides whether this is a
 // message worth sending; this decides only what it says.
 //
-// the figures are rows of the block the receipt uses, so each reads on its own, and together they
-// add up: the gift, less what came back, less any part that was never deductible, is what is
-// deductible. the receipt the donor already holds states the whole gift, and it is the document they
-// file, so the deductible amount is the one that replaces it and the one set in bold — said as a
-// number even when it is zero, because "nothing" printed as USD 0.00 is the reading a donor cannot
-// get wrong. it is not re-issued as a receipt: no tax id, no goods-or-services statement, nothing a
-// donor could file as a second acknowledgement of money the organisation no longer holds.
+// the figures are rows of one block, so each reads on its own, and together they add up: the gift,
+// less what came back, less any part that was never deductible, is what is deductible. the receipt
+// the donor already holds states the whole gift, and it is the document they file, so the
+// deductible amount is the one that replaces it and the one set in bold — said as a number even
+// when it is zero, because "nothing" printed as USD 0.00 is the reading a donor cannot get wrong.
+// it is not re-issued as a receipt: no tax id, no goods-or-services statement, nothing a donor
+// could file as a second acknowledgement of money the organisation no longer holds.
 //
 // a gift refunded in parts gets one notice per part, each naming its own part and the remainder
 // after it. the subject says "part of" while anything is left, which is what lets the last part's
@@ -110,7 +110,7 @@ export function template(data: RefundNoticeData): EmailTemplate {
 			<Layout title={subject}>
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
-				<RecordPanel lead={null} rows={rows} emphasised={[LABELS.deductible]} />
+				<RecordPanel rows={rows} emphasised={[LABELS.deductible]} />
 				<Paragraph>{REPLACES}</Paragraph>
 				<Paragraph>{NOTHING_TO_DO}</Paragraph>
 				<Divider />

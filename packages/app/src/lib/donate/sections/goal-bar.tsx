@@ -10,7 +10,7 @@ import type { PageGoal, PageMoney } from './types';
 // the fill, `aria-valuenow` and the state alike; past the goal the bar stays full and
 // `aria-valuetext` says the real figure. under the bar, "Goal reached" and "Ends <date>" each have
 // their own place on one row: the first at the start, the second right-aligned at the end.
-// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other goal of a
+// `goalMinor` is positive: `parsePage` in ../../page/catalog.ts refuses any other fixed goal of a
 // campaign's, `readGoal` in ../../forms/input-schema.ts any other fixed goal of a program's, and a
 // smart one starts at $100 (`smartGoal` in ../../server/pages/goal.ts).
 

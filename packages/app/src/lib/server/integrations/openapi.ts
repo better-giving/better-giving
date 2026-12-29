@@ -256,7 +256,7 @@ const RECURRING_GIFT = record<ApiRecurringGift>(
 		frequency: growingSet(RECURRING_INTERVALS, 'How often it charges.'),
 		status: growingSet(
 			RECURRING_GIFT_STATUSES,
-			'Where it stands: `stopped` where the organization ended it, `payment_failed` where the processor gave up on the donor’s card — which can turn `active` again.'
+			'Where it stands: `stopped` where it ended for good, whoever ended it, `payment_failed` where the processor gave up on the donor’s card. A `payment_failed` gift can turn `active` again.'
 		),
 		next_charge_at: nullableInstant(
 			'When the next charge is expected, in UTC — an expectation, since the processor holds the schedule. Null for an ended gift, or one whose processor has not yet said.'
@@ -643,7 +643,7 @@ export function openApiDocument(origin: string) {
 				'**Ids are strings; times are ISO 8601 in UTC; money is `amount`, a decimal string in the currency’s own digits, beside `amount_minor`, an integer.**',
 				`**Refusals** answer \`{ error, message, fix }\`: switch on \`error\`, and read \`message\` and \`fix\` for what to change.`,
 				`**Rate limits**: ${KEY_RATE_LIMIT.requests} requests a minute per key, and ${ADDRESS_RATE_LIMIT.requests} a minute per calling address, counted before the key is checked. A refusal is a 429 with \`Retry-After\` in seconds.`,
-				`## Webhooks\n\nThe organization adds each destination on its dashboard, under Integrations → Webhooks, choosing its events; its signing secret is on that destination's page.\n\n${DELIVERY_PROSE}`
+				`## Webhooks\n\nThe organization adds each destination on its dashboard, on the Webhooks page under Integrations, choosing its events; its signing secret is on that destination's page.\n\n${DELIVERY_PROSE}`
 			].join('\n\n')
 		},
 		servers: [{ url: `${origin}${INTEGRATIONS_BASE_PATH}`, description: 'This deployment.' }],
@@ -662,7 +662,7 @@ export function openApiDocument(origin: string) {
 					scheme: 'bearer',
 					bearerFormat: `API key matching ${API_KEY_SHAPE.source}`,
 					description:
-						'An API key, sent as `Authorization: Bearer <key>` on every request. The organization makes one per system on its dashboard, under Integrations → API, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
+						'An API key, sent as `Authorization: Bearer <key>` on every request. The organization makes one per system on its dashboard, on the API page under Integrations, and it is shown once. It reads donors’ names and email addresses: keep it on a server, never in a browser or an app. This API sends no CORS headers.'
 				}
 			},
 			parameters: { ...LIST_PARAMETERS, ...WEBHOOK_HEADERS },

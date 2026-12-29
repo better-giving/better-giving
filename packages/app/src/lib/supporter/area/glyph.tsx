@@ -3,9 +3,9 @@ import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
 // the marks the supporter's screens draw, beside words that name what each means, so every one is
 // out of the accessibility tree. the donor page takes its marks from the form's set
 // (packages/form/src/glyph.ts) and so do these where that set has the mark; the rest are lucide's
-// `log-out`, `external-link`, `plus`, `trash-2`, `image-up`, `triangle-alert`, `info` and
-// `circle-check` (https://lucide.dev, ISC), which the form's set does not carry: that set is the
-// element's public contract, and widening it is not this screen's call.
+// `log-out`, `external-link`, `trash-2`, `image-up` and `triangle-alert` (https://lucide.dev, ISC),
+// which the form's set does not carry: that set is the element's public contract, and widening it is
+// not this screen's call.
 
 const OWN_GLYPHS = {
 	'log-out': ['m16 17 5-5-5-5', 'M21 12H9', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'],
@@ -14,7 +14,6 @@ const OWN_GLYPHS = {
 		'M10 14 21 3',
 		'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'
 	],
-	plus: ['M5 12h14', 'M12 5v14'],
 	trash: [
 		'M10 11v6',
 		'M14 11v6',
@@ -32,9 +31,7 @@ const OWN_GLYPHS = {
 		'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
 		'M12 9v4',
 		'M12 17h.01'
-	],
-	info: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', 'M12 16v-4', 'M12 8h.01'],
-	done: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0', 'm9 12 2 2 4-4']
+	]
 } as const;
 
 const GLYPHS = { ...FORM_GLYPHS, ...OWN_GLYPHS };

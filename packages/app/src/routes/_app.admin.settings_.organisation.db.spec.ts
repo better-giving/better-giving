@@ -71,7 +71,7 @@ async function storedProfile() {
 	return first<Record<string, unknown>>(
 		stmt(
 			`select legal_name, tax_id, address_line1, address_line2, city, region, postal_code, country,
-			 brand_colour, social_links, logo_image_id
+			 brand_colour, social_links, logo_image_id, receipt_message, website
 			 from org_profile`
 		)
 	);
@@ -103,6 +103,7 @@ const DETAILS = {
 };
 
 const SOCIAL = {
+	website: '',
 	facebook: '',
 	linkedin: '',
 	x: '',
@@ -125,6 +126,14 @@ async function saveSocial(boxes: Partial<typeof SOCIAL>) {
 		deployer,
 		{ ...SOCIAL, ...boxes, __version__: await drawnVersion() },
 		'settings-social'
+	);
+}
+
+async function saveMessage(typed: string) {
+	return post(
+		deployer,
+		{ receipt_message: typed, __version__: await drawnVersion() },
+		'settings-receipt-message'
 	);
 }
 
@@ -256,29 +265,69 @@ describe('saving the organization’s details', () => {
 	});
 });
 
-describe('saving the social media', () => {
-	it('stores each platform’s link and leaves every other column', async () => {
+describe('saving the receipt message', () => {
+	it('stores it with its line breaks and leaves every other column', async () => {
 		const before = await storedProfile();
 
-		const response = await saveSocial({ youtube: 'youtu.be/abc', discord: 'discord.gg/hope' });
+		// a posted textarea ends its lines with two characters.
+		const response = await saveMessage('  Forty families eat here.\r\n\r\nCome in March.\r\n');
+
+		expect(response.status).toBe(303);
+		expect(await storedProfile()).toEqual({
+			...before,
+			receipt_message: 'Forty families eat here.\n\nCome in March.'
+		});
+	});
+
+	it('goes back to the standard thank-you when its box is emptied', async () => {
+		await saveMessage('Come in March.');
+		await saveMessage('  ');
+
+		expect((await storedProfile())?.receipt_message).toBeNull();
+	});
+
+	it('takes 500 characters, and refuses more, saying how much to cut', async () => {
+		expect((await saveMessage('a'.repeat(500))).status).toBe(303);
+
+		const response = await saveMessage('b'.repeat(512));
+
+		expect(response.status).toBe(400);
+		expect((await refusal(response)).receipt_message).toEqual(['Cut 12 characters.']);
+		expect((await storedProfile())?.receipt_message).toBe('a'.repeat(500));
+	});
+});
+
+describe('saving the website and social media', () => {
+	it('stores the website and each platform’s link and leaves every other column', async () => {
+		const before = await storedProfile();
+
+		const response = await saveSocial({
+			website: 'www.hope.example',
+			youtube: 'youtu.be/abc',
+			discord: 'discord.gg/hope'
+		});
 
 		expect(response.status).toBe(303);
 		const stored = await storedProfile();
+		expect(stored?.website).toBe('https://www.hope.example');
 		expect(JSON.parse(String(stored?.social_links))).toEqual([
 			{ platform: 'youtube', href: 'https://youtu.be/abc' },
 			{ platform: 'discord', href: 'https://discord.gg/hope' }
 		]);
-		expect({ ...stored, social_links: null }).toEqual({ ...before, social_links: null });
+		const rest = { website: null, social_links: null };
+		expect({ ...stored, ...rest }).toEqual({ ...before, ...rest });
 	});
 
-	it('stores no links when every box is emptied', async () => {
+	it('stores no website and no links when every box is emptied', async () => {
 		await run(
-			stmt(`update org_profile set social_links = '[{"platform":"x","href":"https://x.com/h"}]'`)
+			stmt(
+				`update org_profile set website = 'https://hope.example', social_links = '[{"platform":"x","href":"https://x.com/h"}]'`
+			)
 		);
 
 		await saveSocial({});
 
-		expect((await storedProfile())?.social_links).toBe('[]');
+		expect(await storedProfile()).toMatchObject({ website: null, social_links: '[]' });
 	});
 
 	it('is refused before the organization is saved, naming what to save first', async () => {
@@ -293,18 +342,20 @@ describe('saving the social media', () => {
 		expect(await storedProfile()).toBeNull();
 	});
 
-	it('refuses another site’s address under the box it was typed in', async () => {
-		const response = await saveSocial({ facebook: 'https://example.org' });
+	it('refuses each wrong address under the box it was typed in', async () => {
+		const response = await saveSocial({ website: 'our site', facebook: 'https://example.org' });
 
 		expect(response.status).toBe(400);
-		expect((await refusal(response)).facebook).toEqual([
-			'https://example.org is not an address on Facebook.'
-		]);
+		expect(await refusal(response)).toEqual({
+			website: ['Enter a web address, like example.org.'],
+			facebook: ['https://example.org is not an address on Facebook.']
+		});
 	});
 });
 
 type Drawn = {
 	details: Record<string, string>;
+	message: Record<string, string>;
 	social: Record<string, string>;
 	logo: { id: string; src: string } | null;
 	saved: string | null;
@@ -320,7 +371,8 @@ describe('what the screen is drawn from', () => {
 	it('seeds every box each block states, an empty one as empty', async () => {
 		await run(
 			stmt(
-				`update org_profile set brand_colour = '#1f6feb',
+				`update org_profile set brand_colour = '#1f6feb', receipt_message = 'Come in March.',
+				 website = 'https://riverbank.example',
 				 social_links = '[{"platform":"x","href":"https://x.com/riverbank"}]'`
 			)
 		);
@@ -338,8 +390,13 @@ describe('what the screen is drawn from', () => {
 			country: 'US',
 			brand_colour: '#1f6feb'
 		});
-		// the box draws the scheme itself.
-		expect(read.social).toEqual({ ...SOCIAL, x: 'x.com/riverbank' });
+		expect(read.message).toEqual({ receipt_message: 'Come in March.' });
+		// each box draws the scheme itself.
+		expect(read.social).toEqual({
+			...SOCIAL,
+			website: 'riverbank.example',
+			x: 'x.com/riverbank'
+		});
 	});
 
 	it('seeds empty boxes and no logo on a deployment with no profile', async () => {
@@ -354,6 +411,7 @@ describe('what the screen is drawn from', () => {
 
 	it.each([
 		['details', () => saveDetails({})],
+		['message', () => saveMessage('Come in March.')],
 		['social', () => saveSocial({})]
 	])('names the %s save that just landed, once, on the page it lands on', async (block, save) => {
 		const saved = await save();

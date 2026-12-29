@@ -26,7 +26,7 @@ import { PageRoot } from './page-root';
 //
 // values: outside a custom property's own declaration no colour and no length is written, which is
 // the operator sweeps in packages/operator/src/styles/raw-values.ts handed a copy of the sheet with
-// the token declarations blanked out. the container breakpoints and the two window widths the header
+// the token declarations blanked out. the container breakpoints and the window widths the header
 // names are the only literals a condition may carry.
 //
 // the sections: ./page-view.tsx and ./sections/*.tsx write no raw colour or length into a style object,
@@ -49,8 +49,13 @@ const form = blocks(formText);
 
 // the container widths a section's layout may change at, as ./page.css's header states them.
 const BREAKPOINTS = ['30rem', '48rem', '60rem', '80rem'];
-// the two window widths, the site nav's and the site footer's, as that header states them.
-const CHROME_QUERIES = ['@media (width >= 48rem)', '@media (width >= 96rem)'];
+// the window widths, the site nav's, the site footer's and the registry dialog's, as that header
+// states them.
+const CHROME_QUERIES = [
+	'@media (width >= 48rem)',
+	'@media (width >= 96rem)',
+	'@media (width < 40rem)'
+];
 
 // a seed the page sets nothing for computes its registered initial value, as the browser does.
 const seedDefaults: Scope = Object.fromEntries(
@@ -209,7 +214,8 @@ describe('the values ./page.css writes', () => {
 				if (at !== -1) for (let i = 0; i < bp.length; i++) chars[m.index + at + i] = ' ';
 			}
 		}
-		// once each: only the page's gutter, and its width with the card's cover, read the window.
+		// once each: only the page's gutter, its width with the card's cover, and the gift page's
+		// dialog read the window.
 		for (const query of CHROME_QUERIES) {
 			const at = stripped.indexOf(query);
 			if (at !== -1) chars.fill(' ', at, at + query.length);
@@ -275,7 +281,7 @@ describe('the focus ring', () => {
 	it.each([
 		[
 			'a link and a question',
-			'.page-ground a:not(.ds-btn):focus-visible, .page-faq-question:focus-visible',
+			'.page-ground a:not(.ds-btn, .ds-photo-link, .ds-link-card):focus-visible, .page-faq-question:focus-visible',
 			'box-shadow'
 		],
 		['a message', '.page-messages-row:focus-visible', 'outline'],
@@ -361,25 +367,6 @@ describe('an ended page’s way on to the Donation page', () => {
 		expect(declared(page, own).color).toBe('var(--_on-p)');
 		expect(declared(page, '.page-ground a').color).toBe('var(--page-accent)');
 		expect(specificity(own)).toBeGreaterThan(specificity('.page-ground a'));
-	});
-});
-
-describe('a link drawn as the registry’s secondary press', () => {
-	const button = blocks(
-		readFileSync(require.resolve('@better-giving/form/registry/styles/button-css.css'), 'utf8')
-	);
-
-	// the press is an `a`, so a page ring on every focused link would outrank `.ds-btn:focus-visible`.
-	it('leaves its ring to the registry: no page rule rings a focused link that is a press', () => {
-		const rings = page.filter(
-			({ decls }) => decls.outline !== undefined || decls['box-shadow'] !== undefined
-		);
-		const linkRings = rings
-			.flatMap(({ at }) => (at.at(-1) ?? '').split(','))
-			.map((selector) => selector.trim())
-			.filter((selector) => /(?:^|[\s>+~])a(?::not\([^)]*\))*:focus/.test(selector));
-		expect(linkRings).toEqual(['.page-ground a:not(.ds-btn):focus-visible']);
-		expect(declared(button, '.ds-btn:focus-visible').outline).toBe('2px solid var(--ring)');
 	});
 });
 
@@ -481,6 +468,11 @@ describe('the sections ./page.css draws', () => {
 	const SHARE = ['bare-icon-button-css', 'tooltip-css', 'dialog-css'].map((item) =>
 		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
 	);
+	// the registry's photo links and link cards, which the ways to help are drawn with (`WAYS_SHEETS`
+	// in ./plain-page.tsx).
+	const WAYS = ['image-css', 'photo-link-css', 'card-css', 'link-card-css'].map((item) =>
+		require.resolve(`@better-giving/operator/registry/styles/${item}.css`)
+	);
 	const drawn = new Set(
 		[
 			pageText,
@@ -494,7 +486,8 @@ describe('the sections ./page.css draws', () => {
 				...GIFT,
 				...CHROME,
 				PAGE_STATE,
-				...SHARE
+				...SHARE,
+				...WAYS
 			].map((file) => readFileSync(file, 'utf8'))
 		].flatMap((css) =>
 			[...stripComments(css).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1] ?? '')

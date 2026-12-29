@@ -80,7 +80,7 @@ The image PATH lists `/exec-daemon/node` (v22.14, below the 22.22 floor) before 
 
 ## Boundaries
 
-**One operator surface.** The dashboard is `/admin` on a deployment. It always opens: no screen gates on setup and none lists setup steps. A screen speaks only where something can't work, such as a donation form that can't take gifts (`packages/app/src/lib/server/forms/readiness.ts`).
+**One operator surface.** The dashboard is `/admin` on a deployment. It always opens: no screen gates on setup, and none lists setup steps except a payment processor's own page while that processor isn't set up (`packages/app/src/lib/admin/payments/setup-steps.tsx`). A screen speaks only where something can't work, such as a donation form that can't take gifts (`packages/app/src/lib/server/forms/readiness.ts`).
 
 Configuration values and processor keys are environment variables, set in `.env`, and no screen writes one. Organization, Settings (mail), Integrations (including QuickBooks) and Payments are the deployer's to change. Each route gates its own loader and action on `STAFF_USER_ID`, and `packages/app/src/lib/admin/destinations.ts` hides them from members. Members can manage campaigns, but only the deployer can turn supporter campaigns on or off in Campaigns. A new site for a form is the deployer's too, though the form screens open to members: a member can only select sites already used by a form (`packages/app/src/lib/admin/forms/origins-fields.tsx`), and a member's sites save carrying a new site answers not found (`saveOrigins` in `packages/app/src/routes/admin.forms.$id.tsx`). Where a fix lives in `.env`, a screen gives the lines to set and the command. A screen members can open also says to ask whoever set up this site.
 

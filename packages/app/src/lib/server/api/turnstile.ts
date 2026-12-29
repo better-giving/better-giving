@@ -65,7 +65,7 @@ export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/si
  * is what makes them take effect.
  */
 export const TURNSTILE_FIX =
-	'Create a widget at dash.cloudflare.com > Turnstile, add ' +
+	'Create a widget on the Turnstile page at dash.cloudflare.com, add ' +
 	`\`${envLine('TURNSTILE_SITE_KEY')}\` and \`${envLine('TURNSTILE_SECRET_KEY')}\` to \`.env\`, ` +
 	`then recreate the app: \`${RECREATE_APP}\`.`;
 

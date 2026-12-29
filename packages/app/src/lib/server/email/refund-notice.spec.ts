@@ -24,7 +24,9 @@ const ORG: OrgProfile = {
 	brandColour: null,
 	socialLinks: [],
 	logoImageId: null,
-	bannerImageId: null
+	bannerImageId: null,
+	receiptMessage: null,
+	website: null
 };
 
 function input(overrides: Partial<RefundNoticeInput> = {}): RefundNoticeInput {

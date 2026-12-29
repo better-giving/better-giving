@@ -36,6 +36,7 @@ import {
 	BENEFITS,
 	createPledgeBlock,
 	createPledgeList,
+	spokenNotice,
 	type PledgeNotice,
 	type PledgeScreen
 } from './pledge-screen';
@@ -73,7 +74,8 @@ import {
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
 	type Frequency,
-	type PaymentMethod
+	type PaymentMethod,
+	type Pledge
 } from './v1';
 
 /** one member of a native radio family, as ./connect.ts states it. */
@@ -401,10 +403,11 @@ type Screen = (typeof SCREENS)[number];
 /**
  * what each numbered step is called, in the order a donor is asked.
  *
- * one list for the three things that have to agree about it: the heading a step draws, what the
- * count says, and how many marks the head carries and what each of them is named for (`stepHead`
- * below). stated twice, a head added later says "Step 4 of 3" or draws a mark named for a screen
- * that is not the one it moves to, and neither is visible from the other's site.
+ * one list for the three things that have to agree about it: the heading a step draws (a
+ * pledge's review step draws its own, `REVIEW_HEADINGS` below), what the count says, and how many
+ * marks the head carries and what each of them is named for (`stepHead` below). stated twice, a head
+ * added later says "Step 4 of 3" or draws a mark named for a screen that is not the one it moves to,
+ * and neither is visible from the other's site.
  *
  * the order is the machine's — `NUMBERED_STEPS` in ./checkout.machine.ts — because the marks are
  * drawn from `stepButtons` (./connect.ts) in the order that list is projected in. the two say the
@@ -486,6 +489,21 @@ function caretInAnotherCard(own: ShadowRoot): boolean {
 	for (let node: Node | null = caret; node != null; ) {
 		const shadow = (node as Partial<Element>).shadowRoot;
 		if (shadow != null && shadow !== own && cardRoots.has(shadow)) return true;
+		node = node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null;
+	}
+	return false;
+}
+
+/**
+ * whether the caret is on nothing a donor could be using: nowhere on the page, or on a box the card
+ * painted in `own` stands in, `<body>` included.
+ */
+export function caretAroundCard(own: ShadowRoot): boolean {
+	let caret = own.ownerDocument.activeElement;
+	while (caret?.shadowRoot?.activeElement) caret = caret.shadowRoot.activeElement;
+	if (caret === null) return true;
+	for (let node: Node | null = own.host; node != null; ) {
+		if (node === caret) return true;
 		node = node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null;
 	}
 	return false;
@@ -721,13 +739,13 @@ type Takeover = {
 	/** where and how much to send a `crypto` gift, on the one screen that states it. */
 	readonly deposit: DepositScreen | null;
 	/**
-	 * the press that starts a new card, on a screen the gift ended on. `filled` draws it as the
-	 * registry's secondary button rather than as words, which is how the pledge screens draw theirs.
+	 * the press that starts a new card, on a screen the gift ended on. `ghost` draws it as the
+	 * registry's ghost button rather than as words, which is how a pledge's thank-you draws its own.
 	 */
-	readonly secondary: { readonly label: string; readonly filled?: true } | null;
+	readonly secondary: { readonly label: string; readonly ghost?: true } | null;
 	/** what a saved pledge's screens list (./pledge-screen.ts), on the screens that have one. */
 	readonly pledge: PledgeScreen | null;
-	/** a link under the primary, drawn as the registry's secondary button: a pledge's instructions, emailed. */
+	/** a pledge's instructions, emailed: a link drawn as the registry's secondary button. */
 	readonly secondaryLink: { readonly label: string; readonly href: string } | null;
 	/**
 	 * the last line of the address screen: its details are in the donor's inbox, so they may close
@@ -785,13 +803,14 @@ const PROGRAM_STOPPED_SCREEN: Takeover = {
 /**
  * a saved pledge's screen: the instructions while the donor has not said they asked for the
  * transfer, the same with the error notice where the last press was refused, or with the info notice
- * naming the new reference once the pledge was saved again, and the thank-you once a told press
- * reached the organisation.
+ * saying what to do with the new reference once the pledge was saved again, and the thank-you once a
+ * told press reached the organisation. the thank-you keeps the details and the emailed instructions,
+ * since a transfer can need them again after the donor has said it is asked for.
  *
  * the thank-you's notice names the address the receipt goes to, which is the pledge's own
  * (`Pledge.receiptTo` in ./v1.ts): the receipt is sent when staff mark the gift received, whatever
  * the deployment's `receipts` says about a charged gift's. a pledge with a blank address promises
- * no receipt, and the notice is the arrival sentence alone.
+ * no receipt, and the notice is the arrival line alone.
  */
 function pledgedScreen(
 	state: State & { readonly step: 'pledged' },
@@ -801,80 +820,99 @@ function pledgedScreen(
 	const { pledge } = state;
 	const stock = pledge.method === 'stock';
 	const summary = pledgeSummary(pledge, money);
-	// the notice's words, for the card's live region (`notice` in ./pledge-screen.ts).
-	const spoken = (notice: PledgeNotice) => `${notice.title}. ${notice.body}`;
+	const details = pledgeDetails(pledge);
+	const secondaryLink = {
+		label: 'Email these instructions',
+		href: instructionsMailto(pledge, config.orgLegalName, money)
+	};
 	if (state.phase === 'told') {
-		const counts = `Your gift counts when ${stock ? 'the shares arrive' : 'it arrives'}.`;
+		const counts = {
+			words: `Your gift counts when ${stock ? 'the shares arrive' : 'it arrives'}.`
+		};
 		const receiptTo = pledge.receiptTo.trim();
 		const told: PledgeNotice = {
 			tone: 'info',
 			title: 'We’ve told the organization',
-			body: receiptTo === '' ? counts : `${counts} We’ll email a receipt to ${receiptTo} then.`
+			lines:
+				receiptTo === ''
+					? [counts]
+					: [counts, { words: `We’ll email a receipt to ${receiptTo} then.` }]
 		};
 		return {
 			...BLANK,
 			heading: 'Thank you',
-			arrival: spoken(told),
-			pledge: {
-				notice: told,
-				summary,
-				details: null,
-				benefits: null
-			},
-			secondary: { label: 'Done', filled: true }
+			arrival: spokenNotice(told),
+			pledge: { notice: told, lead: null, summary, details, benefits: null },
+			secondaryLink,
+			secondary: { label: 'Done', ghost: true }
 		};
 	}
 	const notice = pendingNotice(state);
 	return {
 		...BLANK,
 		heading: stock ? 'Your stock gift is pending' : 'Your IRA (QCD) gift is pending',
-		body: stock
-			? 'Ask your broker to transfer these shares using the details below. Your gift counts when they arrive.'
-			: 'Ask your custodian to send this gift using the details below. Your gift counts when it arrives.',
 		// not while the next press is in flight, so a second refusal arrives into a cleared region.
-		announce: notice === null || state.phase === 'telling' ? '' : spoken(notice),
+		announce: notice === null || state.phase === 'telling' ? '' : spokenNotice(notice),
 		pledge: {
 			notice,
+			lead: stock
+				? [
+						'Ask your broker to transfer these shares using the details below.',
+						'Your gift counts when they arrive.'
+					]
+				: [
+						'Ask your custodian to send this gift using the details below.',
+						'Your gift counts when it arrives.'
+					],
 			summary,
-			details: pledgeDetails(pledge),
+			details,
 			benefits: BENEFITS[pledge.method]
 		},
 		primary: {
-			label: state.refused
-				? 'Try again'
-				: stock
-					? 'I’ve contacted my broker'
-					: 'I’ve asked my custodian',
+			label: state.refused ? 'Try again' : toldLabel(pledge),
 			submit: false
 		},
-		secondaryLink: {
-			label: 'Email these instructions',
-			href: instructionsMailto(pledge, config.orgLegalName, money)
-		}
+		secondaryLink
 	};
+}
+
+/** the press that tells the organisation the donor has asked for the transfer. */
+function toldLabel(pledge: Pledge): string {
+	return pledge.method === 'stock' ? 'I’ve contacted my broker' : 'I’ve asked my custodian';
 }
 
 /**
  * the notice on a pending screen, by how the last told press went. each says only what is true: a
- * pledge the endpoint could not find is not called saved, and one saved again names the new
- * reference the donor's transfer has to carry, before the press that tells the organisation.
+ * pledge the endpoint could not find is not called saved, and one saved again has a line for the
+ * donor who has not asked for the transfer yet and one for the donor who has, who must not ask twice.
  */
 function pendingNotice(state: State & { readonly step: 'pledged' }): PledgeNotice | null {
 	if (state.resave === 'done') {
+		const holder = state.pledge.method === 'stock' ? 'broker' : 'custodian';
 		return {
 			tone: 'info',
 			title: 'We saved your gift again',
-			body: `Your new reference is ${state.pledge.reference}. Use it for your transfer.`
+			lines: [
+				{ opening: `Not asked your ${holder} yet?`, words: 'Use the new reference below.' },
+				{
+					opening: 'Already asked?',
+					words: `Don’t ask for a second transfer. Give your ${holder} the new reference, then press “${toldLabel(state.pledge)}”.`
+				}
+			]
 		};
 	}
 	if (!state.refused) return null;
 	return {
 		tone: 'destructive',
 		title: 'We couldn’t tell the organization',
-		body:
-			state.resave === 'needed'
-				? 'We couldn’t find your gift. Press Try again to save it again under a new reference.'
-				: 'Your gift is saved. Check your connection and try again.'
+		lines: [
+			{
+				words:
+					state.resave === 'needed'
+						? 'We couldn’t find your gift. Press Try again to save it again under a new reference.'
+						: 'Your gift is saved. Check your connection and try again.'
+			}
+		]
 	};
 }
 
@@ -1307,13 +1345,10 @@ const FEE_TOGGLE_LABEL = COVER_THE_FEE;
 /**
  * the notify press, in the two directions it goes.
  *
- * the same words either way and the sign is the whole of the difference, because what the press
- * does is add the pair or take it away and the pair is what the words name. a minus sign rather
- * than a hyphen: it is the arithmetic glyph the plus is drawn to match, and a hyphen beside a plus
- * reads as a dash in the sentence.
+ * the same words either way and the plus or minus before them is the whole of the difference,
+ * because what the press does is add the pair or take it away and the pair is what the words name.
  */
-const NOTIFY_SHUT = '+ Notify recipient';
-const NOTIFY_OPEN = '\u2212 Notify recipient';
+const NOTIFY = 'Notify recipient';
 
 /** the payment box's name. */
 const PAYMENT_NAME = 'Payment details';
@@ -1385,10 +1420,22 @@ function oneTimeFrequency(state: State & { readonly step: 'give' }): 'monthly' |
 }
 
 /**
- * the registry's secondary button at the action's own size, for the pledge screens' way out and
- * their emailed instructions, which the design draws as buttons rather than as words.
+ * the pledge screens' two quiet controls, which the design draws as the registry's buttons at the
+ * action's own size rather than as words: the emailed instructions, and the thank-you's way out, a
+ * rank quieter since it takes the details off the screen.
  */
 const SECONDARY_BUTTON = 'ds-btn ds-btn-secondary ds-btn-lg';
+const GHOST_BUTTON = 'ds-btn ds-btn-ghost ds-btn-lg';
+
+/**
+ * what the review step is headed for a gift the donor's broker or custodian sends, so the heading
+ * says how they give. every other rail's is `REVIEW`, and the step's mark is named that on every
+ * rail.
+ */
+const REVIEW_HEADINGS: Readonly<Partial<Record<PaymentMethod, string>>> = {
+	ira_qcd: 'Review your IRA gift',
+	stock: 'Review your stock gift'
+};
 
 /**
  * what the custodian box says under itself once a press is refused for it, or the endpoint refuses
@@ -1400,12 +1447,12 @@ const CUSTODIAN_PROBLEM = 'Enter your IRA custodian’s name';
  * a sentence a moment said, rather than one the screen says while it stands.
  *
  * `restating` names what it states that a later patch on the same screen can make false — the total
- * it read out, the fields it asked for, or the employer ask's refusal — and it is said no longer
- * than that stands.
+ * it read out, the fields or the custodian it asked for, or the employer ask's refusal — and it is
+ * said no longer than that stands.
  */
 type News = {
 	readonly words: string;
-	readonly restating?: 'total' | 'fields' | 'ask';
+	readonly restating?: 'total' | 'fields' | 'custodian' | 'ask';
 	/** what `restating` names as it was said, where the words carry more than it. */
 	readonly restated?: string;
 };
@@ -1628,13 +1675,13 @@ export function createCard(
 	 */
 	let repeated = false;
 	/**
-	 * whether the details step's refusal has a channel of its own to be said on.
+	 * whether the refusal of the details step, or of the custodian box, has to be said on the region.
 	 *
 	 * it does only where the refused press moved no caret. the fields carry their own sentences and
 	 * a field announces itself on arrival, so a press that moves the caret has said the refusal
 	 * already and the region saying it in the same breath is one refusal read out twice. set by the
 	 * press that found the caret already where it was sending it, spent by the patch it asked for —
-	 * see the details Continue below and `updateDetails`.
+	 * see the details Continue and `answerPress` below, and `updateDetails`.
 	 */
 	let unmoved = false;
 	/**
@@ -1712,10 +1759,12 @@ export function createCard(
 	let stepBefore: State['step'] | null = null;
 	/**
 	 * the takeover's heading and primary label as the last patch drew them, which is what tells one
-	 * takeover replacing another.
+	 * takeover replacing another, and whether it drew a pledge saved again, which is what tells that
+	 * news arriving.
 	 */
 	let drawnHeading = '';
 	let drawnPrimary: string | null = null;
+	let drawnSavedAgain = false;
 	/** whether the flow has changed screen at all, which is what the entry motion waits for. */
 	let moved = false;
 	/**
@@ -2558,9 +2607,8 @@ export function createCard(
 
 	// the way in, the way back out, and the words over the pair while it is open — one control in
 	// all three, so what a donor pressed is what they are then looking at and taking it back is
-	// where they left it. the sign is a glyph in the words rather than an icon, because this control
-	// is drawn as words (`[part~='action-quiet']` in ./styles/parts.css) and an icon beside them
-	// would be a second thing to align against a line that wraps.
+	// where they left it. the plus or minus before the words is drawn at their own size
+	// (`.notify-glyph` in ./styles/parts.css).
 	//
 	// leaving both boxes empty is what tells nobody — which is what the second press writes,
 	// so the flow holds blank for both and reads as a gift nobody is told about (`settle` in
@@ -2578,7 +2626,7 @@ export function createCard(
 			'aria-expanded': 'false',
 			'aria-controls': 'tribute-notify'
 		},
-		[NOTIFY_SHUT]
+		[glyph(doc, 'plus', 'notify-glyph'), NOTIFY]
 	);
 	/**
 	 * the pair taken away and the gift emptied of a recipient, which is the whole of what shutting
@@ -3447,10 +3495,14 @@ export function createCard(
 		// said on every press rather than on a press that moved the caret: Safari on macOS focuses no
 		// button on a click, so a mouse donor's second press finds the caret where the first left it.
 		repeated = true;
-		update(now());
 		// the typed fields were settled on the step before this one and the rail is the first step's
 		// pick, so what else a press here is refused for is IRA (QCD)'s custodian, whose box is ours.
-		if (after.step === 'give' && after.method === 'ira_qcd') iraPanel.focus();
+		// Enter in that box leaves the caret where it was, so the region says the refusal, on the
+		// details Continue's terms above.
+		const onCustodian = after.method === 'ira_qcd';
+		unmoved = onCustodian && iraPanel.focused();
+		update(now());
+		if (onCustodian) iraPanel.focus();
 	}
 
 	// after the press rather than before it, for the reason `challenge` is last on its own step,
@@ -3560,8 +3612,9 @@ export function createCard(
 	// last donor's. a told pledge's Done is the same door.
 	secondaryButton.addEventListener('click', () => restart());
 
-	// the screen's end: the control that starts a new card, a pledge's emailed instructions, or the
-	// address screen's line saying where its details were sent.
+	// the screen's end: a pledge's emailed instructions, the control that starts a new card, or the
+	// address screen's line saying where its details were sent. a pledge's thank-you draws the first
+	// two, the way out last.
 	const secondaryNote = make(doc, 'p', { class: 'aside', hidden: true });
 	// a link rather than a press: what it opens is the donor's own mail client, addressed to nobody
 	// (`instructionsMailto` in ./pledge.ts). the registry's secondary button, which takes an `<a>`.
@@ -3571,8 +3624,8 @@ export function createCard(
 		hidden: true
 	});
 	const foot = make(doc, 'div', { class: 'foot', hidden: true }, [
-		secondaryButton,
 		secondaryLink,
+		secondaryButton,
 		secondaryNote
 	]);
 
@@ -3986,9 +4039,10 @@ export function createCard(
 		const shownBefore = shown;
 		// one takeover replacing another is no screen change, and it can take the control holding the
 		// caret with it: Give and Authorize go to a wait that paints no primary, and the address
-		// block leaves with whatever Copy held it. taken back only from inside the takeover — a resume
-		// boots onto one and is replaced by its outcome with the caret still on the host page. the
-		// caret is read before the patch hides anything, because a hidden node gives it up
+		// block leaves with whatever Copy held it. taken back only from inside the takeover, but for a
+		// pledge's screens (`caretIsOurs` below) — a resume boots onto one and is replaced by its
+		// outcome with the caret still on the host page. the caret is read before the patch hides
+		// anything, because a hidden node gives it up
 		// (`takes the caret off a control the moment it is hidden` in ./element.browser.spec.ts).
 		const within = step === 'takeover' && shownBefore === 'takeover';
 		const caretInTakeover = within && holdsCaret(takeover);
@@ -3996,21 +4050,33 @@ export function createCard(
 		// a saved pledge's press relabelled to Try again under the same heading is the same control,
 		// and its refusal is the region's to say (`pledgedScreen` above), as the failed takeover's is.
 		const relabelledInPlace = api.state.step === 'pledged';
+		// a pledge saved again is news at the top of the screen, over a card's height from the press
+		// on a phone, so the caret goes to the heading there and brings it into view.
+		const savedAgain = api.state.step === 'pledged' && api.state.resave === 'done';
+		// safari focuses no button that is clicked or tapped: the caret goes to the nearest focusable
+		// box around the card, such as a page's `<main tabindex="-1">`, or to nothing. a pledge's screen
+		// changes on a press in this card alone, so the caret is this card's to place then too.
+		const caretIsOurs =
+			caretInTakeover ||
+			(within && relabelledInPlace && caretAroundCard(takeover.getRootNode() as ShadowRoot));
 		const replaced =
-			caretInTakeover &&
-			(newHeading || (!relabelledInPlace && (screen.primary?.label ?? null) !== drawnPrimary));
+			caretIsOurs &&
+			(newHeading ||
+				(savedAgain && !drawnSavedAgain) ||
+				(!relabelledInPlace && (screen.primary?.label ?? null) !== drawnPrimary));
 		// a new heading the caret does not arrive on is read by nobody, so the region says it: the
-		// caret already on the heading, where focusing it again says nothing, or off the takeover,
-		// where nothing moves it — unless it is in another card on the page, whose donor is busy
-		// with that one.
+		// caret already on the heading, where focusing it again says nothing, or not this card's to
+		// place, where nothing moves it — unless it is in another card on the page, whose donor is
+		// busy with that one.
 		const retitled =
 			newHeading &&
-			(caretInTakeover
+			(caretIsOurs
 				? holdsCaret(takeoverHeading)
 				: !caretInAnotherCard(takeover.getRootNode() as ShadowRoot));
 		const arrived = screen.arrival !== '' && (shownBefore !== 'takeover' || newHeading);
 		drawnHeading = screen.heading;
 		drawnPrimary = screen.primary?.label ?? null;
+		drawnSavedAgain = savedAgain;
 		if (step !== shown) moved = true;
 		toggleAttribute(root, 'data-moved', moved ? '' : null);
 		shown = step;
@@ -4064,7 +4130,16 @@ export function createCard(
 
 		// the told press is busy on its own write, which the flow's working states do not cover.
 		paintTakeover(screen, busy || api.toldButton['aria-busy']);
-		iraPanel.update(api.custodianField, custodianProblem(api));
+		const custodianWords = custodianProblem(api);
+		iraPanel.update(api.custodianField, custodianWords);
+		// a press in flight keeps the step on screen, so it keeps the heading the step had.
+		if (api.state.step === 'give') {
+			const { method } = api.state;
+			setText(
+				giveHead.heading,
+				(method === undefined ? undefined : REVIEW_HEADINGS[method]) ?? REVIEW
+			);
+		}
 		employerAsk.update(screen.employer, {
 			value: api.employerField.value,
 			busy: api.sendEmployerButton['aria-busy']
@@ -4384,7 +4459,9 @@ export function createCard(
 												}
 											: limitArrived
 												? { words: spokenWords(limit), restating: 'total', restated: totalWords }
-												: null;
+												: unmoved && custodianWords !== ''
+													? { words: custodianWords, restating: 'custodian' }
+													: null;
 		// nothing is worked on while a held press waits on the donor solving the puzzle.
 		const spoken =
 			standing !== ''
@@ -4395,7 +4472,12 @@ export function createCard(
 						? workingWords(api.state)
 						: '';
 		const heading = headings[step].textContent ?? '';
-		const restated = { total: totalWords, fields: missingFields, ask: askRefusal };
+		const restated = {
+			total: totalWords,
+			fields: missingFields,
+			custodian: custodianWords,
+			ask: askRefusal
+		};
 		// a press asking for a repeat re-says only what it chose. a sentence kept from before it is
 		// spent here: said again beside the refusal the press put somewhere else — the custodian
 		// box's — it is old news read out as the press's answer.
@@ -4526,8 +4608,13 @@ export function createCard(
 			api.tributeNotifyNameField.value.trim() !== '' ||
 			api.tributeNotifyEmailField.value.trim() !== '';
 		setHidden(tributeNotifyRow, !asked);
-		setText(tributeNotifyOpen, asked ? NOTIFY_OPEN : NOTIFY_SHUT);
-		toggleAttribute(tributeNotifyOpen, 'aria-expanded', asked ? 'true' : 'false');
+		if (tributeNotifyOpen.getAttribute('aria-expanded') !== String(asked)) {
+			tributeNotifyOpen.replaceChildren(
+				glyph(doc, asked ? 'minus' : 'plus', 'notify-glyph'),
+				NOTIFY
+			);
+			tributeNotifyOpen.setAttribute('aria-expanded', String(asked));
+		}
 	}
 
 	function updateDetails(api: DomApi): string {
@@ -4779,7 +4866,7 @@ export function createCard(
 		toggleAttribute(
 			secondaryButton,
 			'class',
-			screen.secondary?.filled === true ? SECONDARY_BUTTON : null
+			screen.secondary?.ghost === true ? GHOST_BUTTON : null
 		);
 		setText(secondaryLink, screen.secondaryLink?.label ?? '');
 		setHidden(secondaryLink, screen.secondaryLink === null);
@@ -5220,8 +5307,9 @@ export function createSkeleton(doc: Document): HTMLElement {
  * nothing here is a live region, and that is the fix rather than an omission. a `role="alert"`
  * inserted already holding its sentence is the case assistive technology drops, and the sentence
  * cannot be written after insertion by a node that is built before it. the message reaches a reader
- * one of two ways instead, never both: on the caret, where this card replaced one that was holding
- * it, and otherwise through the region that outlives every card (`createAnnouncer` below). the
+ * one of two ways instead, never both: on the caret, where the element is taking it for this boot
+ * (`#reboot` in ./element.ts), and otherwise through the region that outlives every card
+ * (`createAnnouncer` below). the
  * `fix` goes neither way — `#showUnavailable` in ./element.ts says why it stays visible here.
  *
  * `retry` is the way back onto the form, where there is one. a read that failed is not the same as

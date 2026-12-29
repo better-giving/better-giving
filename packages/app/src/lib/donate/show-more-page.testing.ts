@@ -67,6 +67,7 @@ export const PAGE_LOADED = {
 				legalName: 'Northside Neighbors',
 				ein: '84-2913377',
 				addressLines: ['40 Elm Street', 'Easton, PA 18042'],
+				website: null,
 				email: null,
 				socialLinks: []
 			}
@@ -83,9 +84,10 @@ export const PAGE_LOADED = {
 		logo: null,
 		mission: null,
 		vision: null,
-		footer: { addressLines: [], email: null, socialLinks: [] },
+		footer: { addressLines: [], website: null, email: null, socialLinks: [] },
 		messages: { messages: FIRST_SIX, total: 12, next: CURSOR },
-		videos: []
+		videos: [],
+		ways: []
 	},
 	now: NOW
 };

@@ -235,7 +235,7 @@ EOF
 set -o history
 ```
 
-Register payment notices once those keys and `BETTER_AUTH_URL` are set. The command reads the deployed environment and prints an `.env` line on standard output, `STRIPE_WEBHOOK_SECRET=...`, the same line [Payments](docs/configuration.md#payments) puts in `.env`. PayPal prints `PAYPAL_WEBHOOK_ID=...`, and Chariot's first run prints two lines. Anything else the script says stays on the terminal. The pipe strips the carriage return `fly ssh` appends and imports the line without echoing it. If the script prints an error, nothing was imported. Fix it and run the line again. Then, under Payments, press Set up recurring gifts on each processor that takes them, if its rows read Not set up.
+Register payment notices once those keys and `BETTER_AUTH_URL` are set. The command reads the deployed environment and prints an `.env` line on standard output, `STRIPE_WEBHOOK_SECRET=...`, the same line [Payments](docs/configuration.md#payments) puts in `.env`. PayPal prints `PAYPAL_WEBHOOK_ID=...`, and Chariot's first run prints two lines. Anything else the script says stays on the terminal. The pipe strips the carriage return `fly ssh` appends and imports the line without echoing it. If the script prints an error, nothing was imported. Fix it and run the line again. Then, under Payments, open each processor marked Recurring not set up and press Set up recurring gifts.
 
 ```sh
 fly ssh console -a <app-name> -C "node scripts/setup-webhook.ts stripe" | tr -d '\r' | fly secrets import -a <app-name>   # or paypal, chariot

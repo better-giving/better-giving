@@ -51,7 +51,10 @@ export const MAX_LEGAL_NAME = 200;
 export const MAX_ADDRESS_LINE = 200;
 export const MAX_LOCALITY = 100;
 export const MAX_POSTAL_CODE = 20;
-/** one social link's address, measured trimmed — far past any profile's, short of a pasted page. */
+/**
+ * one social link's address, or the website's, measured trimmed — far past any real one, short of
+ * a pasted page.
+ */
 export const MAX_SOCIAL_LINK = 2000;
 /** the address Settings › Mail sends its test to. 320 is the RFC 5321 maximum. */
 export const MAX_EMAIL = 320;
@@ -99,6 +102,30 @@ export const einAsTyped = (value: string): string => {
 	const digits = value.replace(/\D/g, '').slice(0, 9);
 	return digits.length <= 2 ? digits : `${digits.slice(0, 2)}-${digits.slice(2)}`;
 };
+
+/** the longest message to donors a receipt carries, measured as it is stored. */
+export const MAX_RECEIPT_MESSAGE = 500;
+
+/**
+ * the charity's message to its donors as it is stored: trimmed, its line breaks kept and each one
+ * character (a posted textarea sends two), and `null` for a blank box, which sends the standard
+ * thank-you. over the limit it is refused with how much to cut.
+ */
+export function readReceiptMessage(
+	typed: string
+):
+	| { readonly ok: true; readonly message: string | null }
+	| { readonly ok: false; readonly error: string } {
+	const message = typed.replace(/\r\n?/g, '\n').trim();
+	const over = message.length - MAX_RECEIPT_MESSAGE;
+	if (over > 0) {
+		return {
+			ok: false,
+			error: `Cut ${over.toLocaleString('en-US')} ${over === 1 ? 'character' : 'characters'}.`
+		};
+	}
+	return { ok: true, message: message === '' ? null : message };
+}
 
 /** a brand colour as it may be typed: `#` and six hex digits, either case. */
 export const BRAND_COLOUR = /^#[0-9a-f]{6}$/i;

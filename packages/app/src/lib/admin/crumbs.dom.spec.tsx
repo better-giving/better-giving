@@ -27,7 +27,10 @@ import { handle as newDestinationHandle } from '../../routes/_app.admin.integrat
 import * as zapierModule from '../../routes/_app.admin.integrations.zapier';
 import * as membersModule from '../../routes/_app.admin.members';
 import { handle as passwordHandle } from '../../routes/_app.admin.members_.password';
-import * as paymentsModule from '../../routes/_app.admin.payments';
+import { handle as processorHandle } from '../../routes/_app.admin.payments.$processor';
+import * as paymentsModule from '../../routes/_app.admin.payments._index';
+import { handle as iraHandle } from '../../routes/_app.admin.payments.ira';
+import { handle as stocksHandle } from '../../routes/_app.admin.payments.stocks';
 import { handle as programHandle } from '../../routes/_app.admin.programs.$id';
 import * as programsModule from '../../routes/_app.admin.programs._index';
 import { handle as recurringHandle } from '../../routes/_app.admin.recurring.$id';
@@ -225,6 +228,37 @@ const NESTED: readonly (readonly [string, Screen & { section: string }, string])
 			section: '/admin/integrations/webhooks'
 		},
 		'Webhooks'
+	],
+	[
+		'a payment processor',
+		{
+			path: '/admin/payments/:processor',
+			at: '/admin/payments/stripe',
+			handle: processorHandle,
+			loaderData: { label: 'Stripe' },
+			section: '/admin/payments'
+		},
+		'Payments'
+	],
+	[
+		'Stocks',
+		{
+			path: '/admin/payments/stocks',
+			at: '/admin/payments/stocks',
+			handle: stocksHandle,
+			section: '/admin/payments'
+		},
+		'Payments'
+	],
+	[
+		'IRA (QCD)',
+		{
+			path: '/admin/payments/ira',
+			at: '/admin/payments/ira',
+			handle: iraHandle,
+			section: '/admin/payments'
+		},
+		'Payments'
 	],
 	[
 		'your password',

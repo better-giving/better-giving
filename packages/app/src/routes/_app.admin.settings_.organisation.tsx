@@ -5,8 +5,17 @@ import { SelectWithNote } from '@better-giving/operator/components/forms/SelectW
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { SOCIAL_PLATFORMS, type SocialPlatform } from '@better-giving/operator/console/org';
-import { ORG_PROFILE_FIELD_RULES } from '@better-giving/operator/console/org-rules';
-import { readSocialBox, SOCIAL_PLATFORM_NAMES } from '@better-giving/operator/console/social-links';
+import { standardThanks } from '@better-giving/emails/standard-thanks';
+import {
+	MAX_RECEIPT_MESSAGE,
+	ORG_PROFILE_FIELD_RULES,
+	readReceiptMessage
+} from '@better-giving/operator/console/org-rules';
+import {
+	readSocialBox,
+	readWebsite,
+	SOCIAL_PLATFORM_NAMES
+} from '@better-giving/operator/console/social-links';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
@@ -14,6 +23,7 @@ import { data, Form, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { PressAnswer } from '$lib/admin/refusal';
+import { Counter } from '$lib/admin/page-edit/page-fields';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
@@ -47,21 +57,27 @@ import { invalid, parseForm, submittedForm, submittedVersion } from '$lib/server
 import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { toFormValues } from '$lib/server/org/form-values';
-import { orgProfileValues, parseOrgDetails, parseOrgSocialLinks } from '$lib/server/org/org-input';
+import {
+	orgProfileValues,
+	parseOrgDetails,
+	parseOrgLinks,
+	parseOrgReceiptMessage
+} from '$lib/server/org/org-input';
 import {
 	type OrgSave,
 	orgProfileVersion,
 	readOrgProfile,
 	updateOrgDetails,
-	updateOrgSocialLinks
+	updateOrgLinks,
+	updateOrgReceiptMessage
 } from '$lib/server/org/queries';
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.organisation';
 
 // what this site knows about the organization it serves, a card for each block that saves on its
-// own: who it is and its social media. the logo is written by an address of its own
-// (./_app.admin.settings_.logo.ts), and what the page at `/` says of the organization is the Home
-// page's to edit (./_app.admin.donation-page.tsx).
+// own: who it is, what it says to its donors on a receipt, and its website and social media. the
+// logo is written by an address of its own (./_app.admin.settings_.logo.ts), and what the page at
+// `/` says of the organization is the Home page's to edit (./_app.admin.donation-page.tsx).
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — checked by loader and action alike, and by ./_app.tsx
@@ -121,9 +137,9 @@ const matchFields = (
 /** what a member who opens this page reads: the error page draws it ($lib/error-state.tsx). */
 const NOT_HERE = 'Only whoever set up this site can open Organization.';
 
-/** what the social block is told while no profile is saved for it to land on. */
+/** what the other blocks are told while no profile is saved for them to land on. */
 const NO_PROFILE = 'Save the Organization section first, then save this again.';
-/** over the social block's held Save, and under the held logo tile. */
+/** over those blocks' held Save, and under the held logo tile. */
 const NO_DETAILS = 'Save the Organization section first.';
 
 /**
@@ -145,7 +161,8 @@ const DETAILS_BOXES = z.object({
 	brand_colour: box
 });
 
-const SOCIAL_BOXES = z.object({
+const LINK_BOXES = z.object({
+	website: box,
 	facebook: box,
 	linkedin: box,
 	x: box,
@@ -153,7 +170,10 @@ const SOCIAL_BOXES = z.object({
 	youtube: box,
 	tiktok: box,
 	discord: box
-} satisfies Record<SocialPlatform, typeof box>);
+} satisfies Record<LinkField, typeof box>);
+
+/** the social block's boxes: the website's, and one named for each platform. */
+type LinkField = 'website' | SocialPlatform;
 
 type DetailsField = keyof typeof DETAILS_BOXES.shape;
 
@@ -181,9 +201,24 @@ const DETAILS_FORM = defineForm({
 	schema: DETAILS_BOXES.superRefine(profileRules)
 });
 
+const MESSAGE_FORM = defineForm({
+	id: 'settings-receipt-message',
+	schema: z.object({
+		receipt_message: box.superRefine((typed, ctx) => {
+			const read = readReceiptMessage(typed ?? '');
+			if (!read.ok) ctx.addIssue({ code: 'custom', message: read.error });
+		})
+	})
+});
+
+/** the social block's boxes in the order it asks for them. */
+const LINK_FIELDS: readonly LinkField[] = ['website', ...SOCIAL_PLATFORMS];
+
 const SOCIAL_FORM = defineForm({
 	id: 'settings-social',
-	schema: SOCIAL_BOXES.superRefine((held, ctx) => {
+	schema: LINK_BOXES.superRefine((held, ctx) => {
+		const website = readWebsite(held.website ?? '');
+		if (!website.ok) ctx.addIssue({ code: 'custom', message: website.error, path: ['website'] });
 		for (const network of SOCIAL_PLATFORMS) {
 			const read = readSocialBox(network, held[network] ?? '');
 			if (!read.ok) ctx.addIssue({ code: 'custom', message: read.error, path: [network] });
@@ -191,8 +226,9 @@ const SOCIAL_FORM = defineForm({
 	})
 });
 
-/** how each network's address starts. */
-const SOCIAL_PLACEHOLDERS: Readonly<Record<SocialPlatform, string>> = {
+/** how each network's address starts, and an example of a website. */
+const LINK_PLACEHOLDERS: Readonly<Record<LinkField, string>> = {
+	website: 'example.org',
 	facebook: 'facebook.com/',
 	linkedin: 'linkedin.com/',
 	x: 'x.com/',
@@ -202,14 +238,14 @@ const SOCIAL_PLACEHOLDERS: Readonly<Record<SocialPlatform, string>> = {
 	discord: 'discord.com/'
 };
 
-/** what a social box draws ahead of what is typed, and the start of every address stored. */
+/** what a link's box draws ahead of what is typed, and the start of every address stored. */
 const SCHEME = 'https://';
 
 /** an address without the scheme the box draws for it. */
 const withoutScheme = (address: string) => address.replace(/^\s*https?:\/\//i, '');
 
 /** the blocks a landed save is told apart by. */
-const BLOCKS = ['details', 'social'] as const;
+const BLOCKS = ['details', 'message', 'social'] as const;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 	return [{ title: screenTitle(SCREEN_TITLE, matches) }];
@@ -238,9 +274,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			details: Object.fromEntries(
 				DETAILS_FIELDS.map((field) => [field, stored[field] ?? ''])
 			) as Record<DetailsField, string>,
-			social: Object.fromEntries(
-				SOCIAL_PLATFORMS.map((network) => [network, withoutScheme(links.get(network) ?? '')])
-			) as Record<SocialPlatform, string>,
+			message: { receipt_message: profile?.receiptMessage ?? '' },
+			social: {
+				website: withoutScheme(profile?.website ?? ''),
+				...Object.fromEntries(
+					SOCIAL_PLATFORMS.map((network) => [network, withoutScheme(links.get(network) ?? '')])
+				)
+			} as Record<LinkField, string>,
 			countries: countriesByName(),
 			logo:
 				profile?.logoImageId == null
@@ -299,7 +339,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 		return redirectWithFlash(request, SAVED_FLASH, SCREEN, block);
 	}
 
-	switch (submittedForm(body, [DETAILS_FORM.id, SOCIAL_FORM.id])) {
+	switch (submittedForm(body, [DETAILS_FORM.id, MESSAGE_FORM.id, SOCIAL_FORM.id])) {
 		case DETAILS_FORM.id:
 			return saveBlock({
 				block: 'details',
@@ -307,12 +347,19 @@ export async function action({ context, request }: Route.ActionArgs) {
 				parsed: parseOrgDetails(orgProfileValues(body)),
 				write: (version, details) => updateOrgDetails(db, version, details)
 			});
+		case MESSAGE_FORM.id:
+			return saveBlock({
+				block: 'message',
+				submission: parseForm(body, MESSAGE_FORM),
+				parsed: parseOrgReceiptMessage(body),
+				write: (version, message) => updateOrgReceiptMessage(db, version, message)
+			});
 		default:
 			return saveBlock({
 				block: 'social',
 				submission: parseForm(body, SOCIAL_FORM),
-				parsed: parseOrgSocialLinks(body),
-				write: (version, links) => updateOrgSocialLinks(db, version, links)
+				parsed: parseOrgLinks(body),
+				write: (version, links) => updateOrgLinks(db, version, links)
 			});
 	}
 }
@@ -338,6 +385,7 @@ export default function Organization({ loaderData, actionData }: Route.Component
 			<Column wide>
 				<SettingsLayout>
 					<DetailsCard data={loaderData} actionData={actionData} />
+					<ReceiptMessageCard data={loaderData} actionData={actionData} />
 					<SocialCard data={loaderData} actionData={actionData} />
 				</SettingsLayout>
 			</Column>
@@ -357,6 +405,9 @@ function useBlockSave(stated: { readonly id: string }, changed: boolean) {
 	return buttonState(useSaveState({ landed: false, changed, pending: useSubmitting(stated) }));
 }
 
+/** the id of a block's title, which names a box that is the block's only one. */
+const titleIdOf = (form: { readonly id: string }) => `${form.id}-title`;
+
 /** one block: a card holding a form of its own, and the Save that posts it. */
 function BlockCard({
 	title,
@@ -366,6 +417,7 @@ function BlockCard({
 	save,
 	saves,
 	held,
+	counter,
 	children
 }: {
 	readonly title: string;
@@ -377,6 +429,8 @@ function BlockCard({
 	readonly saves: string;
 	/** why no Save here can land yet, over a Save held for it. */
 	readonly held?: string | undefined;
+	/** how much of the card's box is used, beside Save. */
+	readonly counter?: ReactNode;
 	readonly children: ReactNode;
 }) {
 	const named = <span className="adm-vh"> {saves}</span>;
@@ -389,9 +443,9 @@ function BlockCard({
 			<FormRefusal errors={form.errors} />
 		) : null;
 	return (
-		<section className="ds-card" aria-labelledby={`${form.id}-title`}>
+		<section className="ds-card adm-fullhints" aria-labelledby={titleIdOf(form)}>
 			<Form method="post" preventScrollReset className="ds-card-body adm-stack" {...formProps}>
-				<h2 className="adm-cardtitle" id={`${form.id}-title`}>
+				<h2 className="adm-cardtitle" id={titleIdOf(form)}>
 					{title}
 				</h2>
 				<input {...whichForm(form.id)} />
@@ -399,6 +453,7 @@ function BlockCard({
 				{children}
 				<PressAnswer id={refusalId} refusal={said}>
 					<div className="adm-cardsave">
+						{counter}
 						<SaveButton
 							state={save}
 							label={<>Save{named}</>}
@@ -540,25 +595,74 @@ function DetailsCard({ data: { details, countries, logo, version }, actionData }
 	);
 }
 
+/** the charity's words at the top of every receipt, in the one box the card is named for. */
+function ReceiptMessageCard({
+	data: {
+		message,
+		details: { legal_name: legalName },
+		version
+	},
+	actionData
+}: CardProps) {
+	const [form, fields] = useAdminForm(MESSAGE_FORM, actionData, { defaultValue: message });
+	const save = useBlockSave(MESSAGE_FORM, form.dirty);
+	const field = fields.receipt_message;
+	const typed = typeof field.value === 'string' ? field.value : '';
+	const read = readReceiptMessage(typed);
+	const countId = `${field.id}-count`;
+	const named = legalName !== '';
+	return (
+		<BlockCard
+			title="Receipt message"
+			form={form}
+			formProps={getFormProps(form)}
+			version={version}
+			save={save}
+			saves="receipt message"
+			held={version === 0 ? NO_DETAILS : undefined}
+			counter={
+				read.ok ? (
+					<Counter id={countId} count={read.message?.length ?? 0} max={MAX_RECEIPT_MESSAGE} />
+				) : null
+			}
+		>
+			<Field
+				key={field.key}
+				{...marked(field)}
+				as="textarea"
+				aria-labelledby={titleIdOf(form)}
+				hint={
+					`Replaces the thank-you at the top of every receipt, up to ${MAX_RECEIPT_MESSAGE} characters. ` +
+					(named ? `“Warm regards, ${legalName}” comes after it. ` : '') +
+					'Leave it empty to send the standard thank-you.'
+				}
+				placeholder={named ? standardThanks(legalName) : undefined}
+				error={read.ok ? undefined : read.error}
+				aria-describedby={read.ok ? countId : undefined}
+			/>
+		</BlockCard>
+	);
+}
+
 function SocialCard({ data: { social, version }, actionData }: CardProps) {
 	const [form, fields] = useAdminForm(SOCIAL_FORM, actionData, { defaultValue: social });
 	const save = useBlockSave(SOCIAL_FORM, form.dirty);
 	return (
 		<BlockCard
-			title="Social Media"
+			title="Website and social media"
 			form={form}
 			formProps={getFormProps(form)}
 			version={version}
 			save={save}
-			saves="social media"
+			saves="website and social media"
 			held={version === 0 ? NO_DETAILS : undefined}
 		>
-			{SOCIAL_PLATFORMS.map((network) => (
+			{LINK_FIELDS.map((field) => (
 				<Field
-					key={fields[network].key ?? network}
-					{...marked(fields[network])}
-					label={SOCIAL_PLATFORM_NAMES[network]}
-					placeholder={SOCIAL_PLACEHOLDERS[network]}
+					key={fields[field].key ?? field}
+					{...marked(fields[field])}
+					label={field === 'website' ? 'Website' : SOCIAL_PLATFORM_NAMES[field]}
+					placeholder={LINK_PLACEHOLDERS[field]}
 					prefix={SCHEME}
 					inputMode="url"
 					// a pasted address brings the scheme the box already draws. taken off before conform,

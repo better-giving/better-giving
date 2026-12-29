@@ -90,7 +90,8 @@ const PROFILE: DonateProfile = {
 			durationSeconds: 192,
 			posterUrl: '/images/poster-1'
 		}
-	]
+	],
+	ways: []
 };
 
 /** the Donation page with its gift form, on the served config `config`. */
@@ -111,6 +112,7 @@ function donationPageTree(config: FormConfig, over: Partial<PageWithCardProps> =
 					legalName: 'Northside Neighbors',
 					ein: '84-2913377',
 					addressLines: ['40 Elm Street', 'Easton, PA 18042'],
+					website: null,
 					email: null,
 					socialLinks: []
 				}

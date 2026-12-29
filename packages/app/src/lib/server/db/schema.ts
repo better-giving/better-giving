@@ -890,8 +890,8 @@ export const program = sqliteTable(
 		// the timestamp of the `status = 'archived'` transition, not a soft delete.
 		archivedAt: at('archived_at'),
 		/**
-		 * the cause's photo, on its own program page and the staff screens, null for none. it rides the
-		 * program's own save, so there is no `_previous` beside it.
+		 * the cause's photo, on its own program page, in the list on `/` and on the staff screens, null
+		 * for none. it rides the program's own save, so there is no `_previous` beside it.
 		 */
 		imageId: text('image_id').references(() => image.id),
 		// append new columns below this line — see rule 1 at the top of this file.
@@ -1854,10 +1854,10 @@ export const payment = sqliteTable(
 		 *
 		 * text, and never `real` or an integer: a coin amount has up to eighteen decimal places
 		 * and no fixed minor unit, so an integer column has no scale to agree on across coins and
-		 * a float column silently rounds the last digits a receipt quotes. it is never summed,
-		 * compared or booked in SQL — the books hold `amount_minor`, the dollar value at arrival —
-		 * so text costs nothing a query needs. canonical means one spelling per number (no
-		 * leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
+		 * a float column silently rounds the last digits the gifts list and its export show. it is
+		 * never summed, compared or booked in SQL — the books hold `amount_minor`, the dollar value
+		 * at arrival — so text costs nothing a query needs. canonical means one spelling per number
+		 * (no leading or trailing zeros, no exponent, no sign), so two rows naming the same amount
 		 * store the same bytes; `payment_coin_amount_canonical_check` below holds that.
 		 */
 		coinAmount: text('coin_amount'),
@@ -2329,7 +2329,8 @@ export const recurringPlan = sqliteTable(
 
 /**
  * the organization's own identity — the fundraiser's side of a receipt — and the brand colour,
- * social links and logo the console states beside it, which every donor page is drawn from.
+ * website, social links and logo the console states beside it, which every donor page is drawn
+ * from.
  *
  * this is receipt content, never a credential and never something the app is constructed from:
  * nothing fails to boot because it is unset. the deploy-time secrets rule is untouched — no Stripe
@@ -2462,7 +2463,20 @@ export const orgProfile = sqliteTable(
 		 * freed where nothing else names it, by the logo writes in ../org/queries.ts.
 		 */
 		logoImageId: text('logo_image_id').references(() => image.id),
-		bannerImageId: text('banner_image_id').references(() => image.id)
+		bannerImageId: text('banner_image_id').references(() => image.id),
+		/**
+		 * what the charity says to its donors at the top of every receipt, plain text with its line
+		 * breaks, in place of the standard thank-you; null for none. its length and its blanks are the
+		 * parse's (`readReceiptMessage` in `@better-giving/operator/console/org-rules`): drizzle-kit
+		 * generates a check added here as a table rebuild.
+		 */
+		receiptMessage: text('receipt_message'),
+		/**
+		 * the organization's own website, `https:`; null for none. its shape is the parse's
+		 * (`readWebsite` in `@better-giving/operator/console/social-links`): drizzle-kit generates a
+		 * check added here as a table rebuild.
+		 */
+		website: text('website')
 	},
 	(t) => [
 		// the singleton constraint. `auth_signing_key_id_check` is the precedent.
@@ -3274,7 +3288,7 @@ export const webhookDelivery = sqliteTable(
  */
 const jsonPath = (...keys: readonly string[]) => sql.raw(`'${['$', ...keys].join('.')}'`);
 
-/** check body: a page document carries neither of a campaign's two keys, a goal and an end date. */
+/** check body: a page document carries neither a campaign's fixed goal nor its end date. */
 const noCampaignSettings = (doc: SQLiteColumn) =>
 	sql`json_extract(${doc}, ${jsonPath(PAGE_KEYS.goalMinor)}) is null and json_extract(${doc}, ${jsonPath(PAGE_KEYS.endsAt)}) is null`;
 
@@ -3296,8 +3310,8 @@ const noCampaignSettings = (doc: SQLiteColumn) =>
  *
  * **published is one fact**: `published` is whether donors may open the page, and nothing else.
  * `first_published_at` is when a campaign was first published, null where it never was, and stays
- * once set: it is what refuses the campaign's delete and asks before its link moves. the donation
- * page is always published.
+ * once set: it is what refuses the campaign's delete, asks before its link moves, and orders the
+ * campaigns a donor page lists. the donation page is always published.
  *
  * **ended is the end date's**, never stored apart: a campaign has ended once `content`'s `endsAt`
  * has come (../../page/ended.ts), published or not, and "End campaign" sets that date to now.
@@ -3899,8 +3913,9 @@ export type NewGiftMatch = typeof giftMatch.$inferInsert;
 /**
  * where a donor sends a stock or IRA (QCD) gift: the organisation's own transfer details, one row
  * per `PLEDGE_METHODS` member. configuration held as rows rather than environment variables — the
- * deployer saves these on /admin/payments — and not one of AGENTS.md -> Secrets' carve-outs, which
- * are secrets: none of these is one, since every one is printed to any donor who picks the rail.
+ * deployer saves these on the rail's own page under /admin/payments — and not one of
+ * AGENTS.md -> Secrets' carve-outs, which are secrets: none of these is one, since every one is
+ * printed to any donor who picks the rail.
  *
  * a rail turned off keeps its details, so turning it back on asks for nothing again. what the row
  * refuses is a rail turned on with a detail missing, and a detail stated on the other rail's row.
@@ -3962,8 +3977,7 @@ export type PledgeRail = typeof pledgeRail.$inferSelect;
 export type NewPledgeRail = typeof pledgeRail.$inferInsert;
 
 /**
- * a stock or IRA (QCD) gift a donor has pledged, from the moment the pending screen shows them where
- * to send it.
+ * a stock or IRA (QCD) gift a donor has pledged, saved when they press Continue on the review step.
  *
  * **a pledge is not a `donation` until staff mark it received.** a stock pledge has no dollar value
  * before then — the donor states shares, and no price is fetched — and `donation.total_minor` is

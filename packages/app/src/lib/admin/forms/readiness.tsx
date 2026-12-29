@@ -25,7 +25,7 @@ import { type FormReadinessJob, type FormReadinessLine, takesNoGifts } from '$li
 // unresolved one, and answers `null` once every line is resolved, so this renders nothing when there
 // is nothing to say and a caller states no condition of its own around it.
 
-// the page that shows how a processor and its notices are set up.
+// the list of processors: each one's page shows how it and its notices are set up.
 const PAYMENTS = href('/admin/payments');
 
 /** where a processor's notices are set up, or who to ask. */
@@ -45,8 +45,8 @@ function noticesFix(deployer: boolean): ReactNode {
  * the person who deployed the site can open the page each one is settled from, so theirs links
  * there; a member can open neither, so theirs names who to ask and links nowhere — a link to a
  * screen that refuses them is a press with one answer. a processor's keys and its notices secret
- * are environment variables (AGENTS.md → Boundaries), so the Payments page shows the steps
- * rather than holding a box.
+ * are environment variables (AGENTS.md → Boundaries), so its page under Payments shows the
+ * steps rather than holding a box.
  */
 const SENTENCES: Record<FormReadinessJob, (deployer: boolean) => ReactNode> = {
 	organisation: (deployer) =>

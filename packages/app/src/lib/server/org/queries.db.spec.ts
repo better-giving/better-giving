@@ -7,7 +7,8 @@ import { heroShowing, insertPage } from '../pages/page-row.testing';
 import {
 	parseOrgDetails,
 	parseOrgProfile,
-	parseOrgSocialLinks,
+	parseOrgLinks,
+	parseOrgReceiptMessage,
 	type OrgProfileFormValues,
 	type ParsedOrgProfile
 } from './org-input';
@@ -17,7 +18,8 @@ import {
 	removeOrgProfileLogo,
 	saveOrgProfile,
 	updateOrgDetails,
-	updateOrgSocialLinks
+	updateOrgLinks,
+	updateOrgReceiptMessage
 } from './queries';
 import { rejectionCode } from '$lib/server/db/rejection.testing';
 import { client, first, run, stmt } from '$lib/server/db/database.testing';
@@ -196,10 +198,18 @@ describe('a save of one block', () => {
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
-	const social = () => {
+	const message = () => {
 		const body = new FormData();
+		body.set('receipt_message', 'Come in May.');
+		const read = parseOrgReceiptMessage(body);
+		if (!read.ok) throw new Error(JSON.stringify(read.errors));
+		return read.value;
+	};
+	const links = () => {
+		const body = new FormData();
+		body.set('website', 'hope.example');
 		body.set('discord', 'discord.gg/hope');
-		const read = parseOrgSocialLinks(body);
+		const read = parseOrgLinks(body);
 		if (!read.ok) throw new Error(JSON.stringify(read.errors));
 		return read.value;
 	};
@@ -211,7 +221,8 @@ describe('a save of one block', () => {
 		});
 		await run(
 			stmt(
-				'update org_profile set deductibility_statement = ?',
+				`update org_profile set deductibility_statement = ?, receipt_message = 'Come in March.',
+					 website = 'https://old.example'`,
 				'Gifts to this charity are tax-exempt.'
 			)
 		);
@@ -237,9 +248,17 @@ describe('a save of one block', () => {
 			}
 		],
 		[
-			'social links',
-			(at: Date) => updateOrgSocialLinks(db, at, social()),
-			{ socialLinks: [{ platform: 'discord', href: 'https://discord.gg/hope' }] }
+			'the receipt message',
+			(at: Date) => updateOrgReceiptMessage(db, at, message()),
+			{ receiptMessage: 'Come in May.' }
+		],
+		[
+			'the website and social links',
+			(at: Date) => updateOrgLinks(db, at, links()),
+			{
+				website: 'https://hope.example',
+				socialLinks: [{ platform: 'discord', href: 'https://discord.gg/hope' }]
+			}
 		]
 	] as const)('%s writes its own columns and leaves the rest', async (_, write, written) => {
 		const before = await filled();
@@ -253,13 +272,13 @@ describe('a save of one block', () => {
 		});
 	});
 
-	it('social links are stale once the row moved, and have no profile where none is saved', async () => {
+	it('the links are stale once the row moved, and have no profile where none is saved', async () => {
 		const before = await filled();
-		expect(await updateOrgSocialLinks(db, before.updatedAt, social())).toBe('saved');
-		expect(await updateOrgSocialLinks(db, before.updatedAt, social())).toBe('stale');
+		expect(await updateOrgLinks(db, before.updatedAt, links())).toBe('saved');
+		expect(await updateOrgLinks(db, before.updatedAt, links())).toBe('stale');
 
 		await run(stmt('delete from org_profile'));
-		expect(await updateOrgSocialLinks(db, new Date(0), social())).toBe('no-profile');
+		expect(await updateOrgLinks(db, new Date(0), links())).toBe('no-profile');
 		expect(await readOrgProfile(db)).toBeNull();
 	});
 });

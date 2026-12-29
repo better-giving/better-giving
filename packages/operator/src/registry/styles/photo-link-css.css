@@ -1,0 +1,149 @@
+/* the registry's photo link as plain css, no tailwind: one link that is a 16:9
+   photo and a name, and the list that lays a few of them out. it has no React
+   side to compare against: photo-link-css.test.tsx holds its layout. reads only
+   the variables the `variables` item declares; the photo's box, corner and fill
+   and the glyph for no photo are image-css's.
+
+   the spacing step, the type sizes and the weights live only in tailwind's
+   theme; they are declared here under ds- names with the same values, and the
+   test holds them equal. */
+
+/* the list answers to its own width, not the window's: it may sit in a column
+   beside something else */
+.ds-photo-links {
+  container: ds-photo-links / inline-size;
+}
+/* the list picks its columns and the shape of every link in it from the number
+   of links. a very narrow list has the photo on top, so large text keeps a
+   readable line; a phone's has it beside the name */
+.ds-photo-links-list {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--ds-spacing) * 6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@container ds-photo-links (width >= 16rem) {
+  .ds-photo-links-list {
+    --ds-photo-link-columns: calc(var(--ds-spacing) * 32) minmax(0, 1fr);
+  }
+}
+@container ds-photo-links (width >= 24rem) {
+  .ds-photo-links-list:has(> :only-child) {
+    --ds-photo-link-columns: calc(var(--ds-spacing) * 52) minmax(0, 1fr);
+  }
+}
+@container ds-photo-links (width >= 43rem) {
+  .ds-photo-links-list:has(> :nth-child(2)) {
+    --ds-photo-link-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: calc(var(--ds-spacing) * 8);
+  }
+}
+@container ds-photo-links (width >= 55rem) {
+  /* two: each photo as wide as one of four columns */
+  .ds-photo-links-list:has(> :nth-child(2):last-child) {
+    --ds-photo-link-columns: calc(50% - var(--ds-spacing) * 3) minmax(0, 1fr);
+  }
+  .ds-photo-links-list:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ds-photo-links-list:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* on its own, or in a layout of the page's, the photo is on top */
+.ds-photo-link {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  --ds-font-weight-semibold: 600;
+  display: grid;
+  grid-template-columns: var(--ds-photo-link-columns, minmax(0, 1fr));
+  align-items: start;
+  gap: calc(var(--ds-spacing) * 3);
+  border-radius: var(--radius-card);
+  font-family: var(--font-body);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+  text-decoration: none;
+}
+/* 4px out, so the ring's round corner clears the first letter of the last line */
+.ds-photo-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+/* a photo is its own edge; the logo and the glyph keep image-css's */
+.ds-photo-link > .ds-image-frame:has(> .ds-image) {
+  border-width: 0;
+}
+
+/* no photo: a logo on a plate in the middle of the box, whole whatever its
+   shape. the size is the tallest the logo gets, and the plate is at most half
+   the box's width. the steps are frames 192px and 300px wide, less their two
+   edges */
+.ds-photo-link-logo {
+  container: ds-photo-link-logo / inline-size;
+  display: grid;
+  place-items: safe center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.ds-photo-link-logo > img {
+  --ds-photo-link-logo-size: calc(var(--ds-spacing) * 9);
+  --ds-photo-link-logo-pad: calc(var(--ds-spacing) * 2);
+  box-sizing: content-box;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: calc(50cqi - var(--ds-photo-link-logo-pad) * 2);
+  max-block-size: var(--ds-photo-link-logo-size);
+  padding: var(--ds-photo-link-logo-pad);
+  border-radius: var(--radius);
+  background-color: var(--gray-1);
+}
+@container ds-photo-link-logo (width >= 11.875rem) {
+  .ds-photo-link-logo > img {
+    --ds-photo-link-logo-size: calc(var(--ds-spacing) * 14);
+    --ds-photo-link-logo-pad: calc(var(--ds-spacing) * 3);
+  }
+}
+@container ds-photo-link-logo (width >= 18.625rem) {
+  .ds-photo-link-logo > img {
+    --ds-photo-link-logo-size: calc(var(--ds-spacing) * 20);
+  }
+}
+
+/* a word longer than its column breaks */
+.ds-photo-link-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--ds-spacing) * 0.5);
+  overflow-wrap: anywhere;
+}
+.ds-photo-link-name {
+  color: var(--gray-12);
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-photo-link:hover .ds-photo-link-name {
+    text-decoration-line: underline;
+  }
+}
+.ds-photo-link:active .ds-photo-link-name {
+  text-decoration-line: underline;
+}
+.ds-photo-link-note {
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-normal: 400;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-normal);
+  color: var(--gray-11);
+}

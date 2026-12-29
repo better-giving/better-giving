@@ -22,6 +22,7 @@ import type { GiftOrigin } from '../matching/links';
 import { readGiftPageUrl } from '../matching/match';
 import { sendOwedPack } from '../matching/pack';
 import { readOrgProfile } from '../org/queries';
+import { readRecurringPlanOfGift } from '../recurring/queries';
 import { alert, type MailDeps } from './delivery';
 
 // the donor's receipt, sent once per gift that reached the books, whichever path put it there.
@@ -68,8 +69,8 @@ import { alert, type MailDeps } from './delivery';
 
 /**
  * the mail deps, and the origin the gift page is linked on (`giftLinkOrigin` in
- * ../matching/links.ts). absent or `null`, the receipt carries no match note and no pack is sent
- * from here: a link to the page needs an origin to name it on.
+ * ../matching/links.ts). absent or `null`, the receipt carries no match note and no word on
+ * cancelling, and no pack is sent from here: a link to the page needs an origin to name it on.
  */
 export type ReceiptDeps = MailDeps & { readonly giftOrigin?: GiftOrigin | null };
 
@@ -157,11 +158,13 @@ export async function sendReceipt(
 ): Promise<ReceiptOutcome> {
 	return claimAndSend(deps, target.donationId, target.donorEmail, 'receipt', async () => {
 		const giftPageUrl = await readGiftPageUrl(deps.db, target.donationId, deps.giftOrigin ?? null);
+		const plan = await readRecurringPlanOfGift(deps.db, target.donationId);
 		const rendered = await renderReceipt({
 			// a document a donor files, so an incomplete profile is refused rather than printed with a
 			// gap in it — which is the refusal this function's own header describes, and the backlog
 			// below is what it leaves behind.
 			org: await readOrgProfile(deps.db),
+			donationId: target.donationId,
 			donorName: target.donorName,
 			contribution: target.contribution,
 			goodsOrServices:
@@ -172,7 +175,8 @@ export async function sendReceipt(
 			program: target.program,
 			crypto: target.crypto,
 			...(target.pledge === undefined ? {} : { pledge: target.pledge }),
-			...(giftPageUrl === null ? {} : { giftPageUrl })
+			...(giftPageUrl === null ? {} : { giftPageUrl }),
+			...(plan === null ? {} : { repeats: plan.interval })
 		});
 		if (rendered.ok) return rendered;
 		return {

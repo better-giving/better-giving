@@ -1,9 +1,10 @@
 import { PAGE_KEYS, type PageState } from './keys';
 
 // whether a campaign has ended, which every reader of it asks here: its address, the served config
-// and the gift against its owned settings row, and the Campaigns list. a campaign has ended once
-// its document's `endsAt` has come, whoever set it: Settings, for a day ahead, or End campaign,
-// for now. nothing else is stored and there is no scheduled run to store it.
+// and the gift against its owned settings row, the Campaigns list and the lists on `/` and a
+// program's page. a campaign has ended once its document's `endsAt` has come, whoever set it:
+// Settings, for a day ahead, or End campaign, for now. nothing else is stored and there is no
+// scheduled run to store it.
 //
 // `endsAt` from Settings is the last millisecond of the chosen day in the zone it was chosen in
 // (./end-date.ts), so the instant is the same whatever zone reads it. reached, it is over, as the

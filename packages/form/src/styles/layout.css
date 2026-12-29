@@ -332,8 +332,9 @@ form {
 }
 
 /*
- * the end of a takeover: the control that starts a new card, a pledge's emailed instructions, or
- * the address screen's line saying where its details were sent. a screen draws one of the three.
+ * the end of a takeover: a pledge's emailed instructions, the control that starts a new card, or the
+ * address screen's line saying where its details were sent. a pledge's thank-you draws the first two,
+ * as one pair, and every other screen one of the three.
  *
  * the control keeps its own `align-self: start` (`[part~='action-quiet']` in ./parts.css), except
  * where it is drawn as a button: the pledge screens' two take the column's width (`.foot > .ds-btn`
@@ -342,6 +343,7 @@ form {
 .foot {
 	display: flex;
 	flex-direction: column;
+	gap: var(--_sp2);
 }
 
 /*
@@ -389,6 +391,10 @@ form {
  * registry's md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the touch
  * floor as its height, for which the registry has no tier, and half the registry's side padding,
  * which keeps the send's label on one line on a phone. in a row too narrow for that the label wraps.
+ *
+ * a large button gives its label more room on a narrow card too: a side inset of `--_sp4`, where a
+ * primary on a wide card also keeps the busy ring's room clear on each side
+ * (`[part~='action'].ds-btn-lg` in ./parts.css).
  */
 .employer-actions {
 	display: grid;
@@ -398,6 +404,11 @@ form {
 
 /* raw-length-ok: the card's wide breakpoint, as the query below states it. */
 @container donate not (min-width: calc(26em - 2px)) {
+	[part~='action'].ds-btn-lg,
+	.foot > .ds-btn-lg {
+		padding-inline: var(--_sp4);
+	}
+
 	.employer-actions > * {
 		min-block-size: var(--_row-min);
 		padding-inline: calc(var(--ds-spacing) * 3);
@@ -409,11 +420,11 @@ form {
 	 * of the button and the label is transparent: it keeps its place, so a wrapped label still holds the
 	 * button's height, and it stays the button's name.
 	 */
-	.employer-actions [part~='busy'] > .action-label {
+	[part~='busy'] > .action-label {
 		opacity: 0;
 	}
 
-	.employer-actions [part~='busy'] > .ds-spinner {
+	[part~='busy'] > .ds-spinner {
 		inset-inline: 0;
 		margin-inline: auto;
 	}
@@ -1098,22 +1109,41 @@ form {
 }
 
 /*
- * a saved pledge's block (../pledge-screen.ts): the notice, the two lists and the benefits panel,
- * `--_sp4` apart, a step inside the takeover's own gap. the block takes the column's whole width,
- * as the receipt does: two lists of values cut against a measure read as a defect rather than as
- * prose.
+ * a saved pledge's block (../pledge-screen.ts): the notice, the lead, the two lists and the benefits
+ * panel. every box of them has an edge of its own, so `--_sp3` tells one from the next. the block
+ * takes the column's whole width, as the receipt does: two lists of values cut against a measure read
+ * as a defect rather than as prose.
+ *
+ * it stands `--_sp4` over the first button under it, a step inside the takeover's own gap: that gap
+ * negated and the nearer step put back, as `.disclosure + .disclosure` does.
  */
 .pledge {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_sp4);
+	gap: var(--_sp3);
+	margin-block-end: calc(var(--_sp4) - var(--_step-gap));
 }
 
-/* the IRA (QCD) option's box and its benefits panel, a step apart inside the row (../ira-panel.ts). */
+/*
+ * the lead has no edge, so space sets it off the boxes: the step's own gap under a notice, as under
+ * the heading, and `--_sp4` over the first list it introduces.
+ */
+.pledge-lead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--_sp2);
+	margin-block-end: calc(var(--_sp4) - var(--_sp3));
+}
+
+.ds-notice-card:not([hidden]) + .pledge-lead {
+	margin-block-start: calc(var(--_step-gap) - var(--_sp3));
+}
+
+/* the IRA (QCD) option's box and its benefits panel, two edged boxes in one row (../ira-panel.ts). */
 .ira-panel {
 	display: flex;
 	flex-direction: column;
-	gap: var(--_sp4);
+	gap: var(--_sp3);
 }
 
 /*
@@ -1213,17 +1243,11 @@ form {
 }
 
 /*
- * the pending screen stands its block `--_sp4` from the lead over it and the press under it, a step
- * inside the step's own gap, and its two buttons closer still (`--_sp2`), as one pair:
- * the step's gap negated and the nearer step put back, as `.disclosure + .disclosure` does, so the
- * heading keeps the step's own gap to the lead. the foot's length is spent past the empty challenge
- * box (`.challenge` above), which cancels its own gap.
+ * the pending screen's press and the emailed instructions under it are one pair, `--_sp2` apart as
+ * the foot's own two are. the length is spent past the empty challenge box (`.challenge` above),
+ * which cancels its own gap.
  */
-.takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .pledge {
-	margin-block: calc(var(--_sp4) - var(--_step-gap));
-}
-
-.takeover:has(> .pledge:not([hidden])):has(.pledge-details:not([hidden])) .foot {
+.pledge:not([hidden]) ~ [part~='action']:not([hidden]) ~ .foot {
 	margin-block-start: calc(var(--_sp2) - var(--_step-gap));
 }
 

@@ -111,7 +111,7 @@ const VERIFICATION: Readonly<
 const REPAIR: Readonly<Record<ProcessorName, string>> = Object.freeze({
 	stripe:
 		'reveal the signing secret of the endpoint Stripe’s dashboard lists for this address under ' +
-		`Workbench → Webhooks, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\``,
+		`Webhooks in Workbench, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\``,
 	paypal: `run \`${setupWebhookCommand('paypal')}\`, add the line it prints to \`.env\``,
 	chariot: `run \`${setupWebhookCommand('chariot')}\`, add the two lines it prints to \`.env\``,
 	nowpayments:

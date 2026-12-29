@@ -10,6 +10,8 @@ export type OrgInfo = {
 	readonly ein: string | null;
 	/** the postal address, a line each, the country last. */
 	readonly addressLines: readonly string[];
+	/** the organisation's own website, its whole `https:` address. */
+	readonly website: string | null;
 	readonly email: string | null;
 	/** the organisation's social links, in the order the console holds them. */
 	readonly socialLinks: readonly SocialLink[];
@@ -29,6 +31,15 @@ export type PageSharing = {
 	readonly message: string;
 	/** the page's public address. */
 	readonly url: string;
+};
+
+/** one campaign or program a donor page lists (./ways-to-help.tsx): its page, and what names it. */
+export type WayToHelp = {
+	/** the path its page is at. */
+	readonly href: string;
+	readonly name: string;
+	/** its photo's address on this deployment, any shape; null where it has none. */
+	readonly photoSrc: string | null;
 };
 
 /** a campaign's or a program's goal and what has been given toward it, in the page's currency. */

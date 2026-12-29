@@ -9,10 +9,9 @@ import type { EmailTemplate } from './template';
 //
 // a template may hand its own text arm and most do not. the default is `render`'s stripper, which
 // is the right answer for a message whose text is its markup with the tags taken off. it is the
-// wrong answer for a receipt: that document's text layout is deliberate — a block ruled off in a
-// character chosen to match the disclosure's, labels padded to a column so the values line up when
-// somebody pastes it into a spreadsheet — and a stripper produces none of it. ./template.ts states
-// the same rule from the type's side.
+// wrong answer for a receipt: that document's text layout is deliberate — one fact to a line, a
+// blank line between groups, the disclosure ruled off — and a stripper produces none of it.
+// ./template.ts states the same rule from the type's side.
 
 /** subject line and both body arms — what a template produces, before it has a recipient. */
 export interface RenderedEmail {
@@ -27,7 +26,7 @@ export interface RenderedEmail {
  * a heading keeps the case it was written in. html-to-text shouts every `<h1>` by default, and
  * this package has already settled which line in a text arm may be in capitals:
  * ./templates/receipt.tsx sets the statutory disclosure heading that way and argues that the
- * treatment is that block's alone, the way the border around it is in the other arm.
+ * treatment is that block's alone.
  */
 const HEADING_CASE = { selectors: [{ selector: 'h1', options: { uppercase: false } }] };
 

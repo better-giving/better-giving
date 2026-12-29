@@ -9,7 +9,7 @@ import { resolveDonor } from './donor';
 import type { NoteOnPage, PledgedInput, Tribute } from './quote-input';
 import { noteOnPageColumns, tributeColumns } from './record';
 
-// stock and IRA (QCD) pledges: saved when a donor's pending screen is first shown
+// stock and IRA (QCD) pledges: saved when a donor presses Continue on the review step
 // (`savePledge`), told to the organisation when the donor presses the button saying they asked
 // their broker or custodian (`markPledgeTold`), and listed on Donations until staff mark one received.
 //
@@ -155,7 +155,7 @@ export const REFERENCE_DRAWS = 5;
  * the pledge and its donor, written in one `batch()` — or, where this pledge was saved already
  * under its id, that pledge as it was saved.
  *
- * the second arm is the double press. the id is the form's, minted once per pending screen, so a
+ * the second arm is the double press. the id is the form's, minted once per distinct request, so a
  * resend names the pledge saved before, and the first save is the answer. it answers only the same
  * pledge again (`samePledge`): an id naming a gift, or a pledge with another form, rail, figure or
  * donor, is `id_taken`, since that row is not this request's to show and Mark received writes the

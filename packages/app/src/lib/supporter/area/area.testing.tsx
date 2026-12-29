@@ -14,7 +14,14 @@ export const ORG: SupporterOrg = {
 	name: 'Harbor Light',
 	logo: null,
 	brandColour: null,
-	footer: { legalName: 'Harbor Light', ein: null, addressLines: [], email: null, socialLinks: [] }
+	footer: {
+		legalName: 'Harbor Light',
+		ein: null,
+		addressLines: [],
+		website: null,
+		email: null,
+		socialLinks: []
+	}
 };
 
 export const ACCOUNT: SupporterAccount = {

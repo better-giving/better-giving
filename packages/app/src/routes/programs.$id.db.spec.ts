@@ -15,6 +15,7 @@ import { edgeCache } from '$lib/server/edge-cache.testing';
 import { createImage } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
+import { insertPage } from '$lib/server/pages/page-row.testing';
 import { noteGift } from '$lib/server/pages/settled-gifts.testing';
 import { finishedDeployment } from '../page-routes.testing';
 import { ORIGIN, signIn } from '../program-routes.testing';
@@ -204,6 +205,22 @@ describe('an active program at its address', () => {
 		});
 		expect((await visit(await activeProgram({ name: 'Meals' }))).data).toMatchObject({
 			goal: null
+		});
+	});
+
+	it('lists the campaigns that give to it alone, and no other', async () => {
+		const id = await activeProgram();
+		const other = await activeProgram({ name: 'Meals' });
+		const campaign = async (slug: string, settings: Partial<typeof form.$inferInsert>) => {
+			const made = await insertPage(db, 'campaign', undefined, { published: true, settings });
+			await db.update(page).set({ slug, name: slug }).where(eq(page.id, made));
+		};
+		await campaign('coat-drive', { programMode: 'pinned', programId: id });
+		await campaign('meal-drive', { programMode: 'pinned', programId: other });
+		await campaign('any-program', { programMode: 'choice', programId: null });
+
+		expect((await visit(id)).data).toMatchObject({
+			campaigns: [{ href: '/coat-drive', name: 'coat-drive', photoSrc: null }]
 		});
 	});
 

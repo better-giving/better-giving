@@ -1,0 +1,146 @@
+/* the registry's link card as plain css, no tailwind: a card-css card that is
+   one link to a page of its own, with a mark or none, a name with one badge, a
+   line of text and a chevron. it has no React side to compare against:
+   link-card-css.test.tsx holds its layout, and its colors to the tokens the
+   usage note names. reads only the variables the `variables` item declares; the
+   card's fill, edge and corner are card-css's, the badge badge-css's.
+
+   the spacing step, the type sizes, the weights and the easing live only in
+   tailwind's theme; they are declared here under ds- names with the same
+   values, and the test holds them equal. */
+.ds-link-cards {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--ds-spacing) * 3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-link-card {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-font-weight-normal: 400;
+  --ds-font-weight-semibold: 600;
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 3);
+  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 4);
+  font-family: var(--font-body);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-normal);
+  text-align: start;
+  text-decoration: none;
+  transition-property: background-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-link-card:hover {
+    background-color: var(--gray-4);
+  }
+}
+/* after the hover at its specificity, so a press reads over it */
+.ds-link-card:active {
+  background-color: var(--gray-5);
+}
+.ds-link-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* the mark: a picture on the control corner, or a 24px glyph in the middle of
+   the same 32px box */
+.ds-link-card-mark,
+.ds-link-card-glyph {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: calc(var(--ds-spacing) * 8);
+  block-size: calc(var(--ds-spacing) * 8);
+}
+.ds-link-card-mark {
+  border-radius: var(--radius);
+  object-fit: contain;
+}
+.ds-link-card-mark-muted {
+  filter: grayscale(1);
+}
+.ds-link-card-glyph {
+  padding: var(--ds-spacing);
+  color: var(--gray-11);
+}
+
+/* a word longer than the card breaks: the card clips what sticks out of it */
+.ds-link-card-text {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+/* the badge follows the name, and goes under it only when the two don't fit
+   on one line */
+.ds-link-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ds-spacing) * 0.5) calc(var(--ds-spacing) * 2);
+}
+.ds-link-card-head > .ds-badge {
+  white-space: normal;
+}
+.ds-link-card-name {
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--gray-12);
+}
+.ds-link-card-note {
+  color: var(--gray-11);
+}
+
+/* no mark: the name is a step larger and starts at the card's top, so the names
+   across a row of the list share a line, and the cards in it are equally tall.
+   the chevron stays centred on the card */
+.ds-link-cards > li > .ds-link-card:has(> .ds-link-card-text:first-child) {
+  block-size: 100%;
+}
+.ds-link-card-text:first-child {
+  align-self: start;
+  gap: calc(var(--ds-spacing) * 0.5);
+}
+.ds-link-card-text:first-child > .ds-link-card-head {
+  align-items: safe center;
+}
+.ds-link-card-text:first-child .ds-link-card-name {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+}
+
+.ds-link-card-chevron {
+  flex: none;
+  inline-size: calc(var(--ds-spacing) * 4);
+  block-size: calc(var(--ds-spacing) * 4);
+  color: var(--gray-11);
+}
+.ds-link-card-chevron:dir(rtl) {
+  scale: -1 1;
+}
+
+/* an svg with a color of its own keeps it under forced colors, so there the
+   glyph and the chevron take the link's */
+@media (forced-colors: active) {
+  .ds-link-card-glyph,
+  .ds-link-card-chevron {
+    color: inherit;
+  }
+}
+/* forced colors drop the fills, so there the edge answers the pointer */
+@media (forced-colors: active) and (hover: hover) and (pointer: fine) {
+  .ds-link-card:hover {
+    border-color: Highlight;
+  }
+}

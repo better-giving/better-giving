@@ -1,12 +1,13 @@
 import { giftCurrency } from '@better-giving/form/currency';
 import type { FormConfig } from '@better-giving/form/v1';
-import { data } from 'react-router';
+import { data, href } from 'react-router';
 import type {
 	OrgInfo,
 	PageGoal,
 	PageMoney,
 	PageOrg,
-	PageSharing
+	PageSharing,
+	WayToHelp
 } from '../../donate/sections/types';
 import type { DonorMessages } from '../../donate/messages';
 import type { SiteFooterInfo } from '../../donate/site-footer';
@@ -14,6 +15,7 @@ import { type DonateProfile, donateProfile } from '../../donate/profile';
 import { type PageLogo, type PageLook, titleHeading } from '../../donate/page-view';
 import type { ProgramPageOrg } from '../../donate/program-page';
 import type { Page } from '../../page/catalog';
+import { imageSrc } from '../../page/image-src';
 import type { PageType } from '../../page/keys';
 import type { FundraiserOrg } from '../../supporter/public/types';
 import type { Db } from '../db/client';
@@ -25,6 +27,8 @@ import { cachedRails } from '../forms/rail-cache';
 import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { present } from '../org/receipt-fields';
 import { createPaymentProviders } from '../payments/factory';
+import { readListedPrograms } from '../programs/queries';
+import { readRunningCampaigns } from './campaign';
 import { readContent } from './document';
 import { readDonationPage } from './donation-page';
 import { pageGoal } from './goal';
@@ -56,11 +60,12 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 //
 // the organisation's mission, vision and banner are the Donation page's document's: `/` draws the
 // document it is handed, and a campaign the mission and vision of the Donation page's. the brand
-// colour, social links and logo are the organisation profile's, read live on every draw, so a save
-// in the console reaches every page at once, the preview included. so is a campaign's raised figure
-// (./goal.ts), a sum over the books that is never cached. the Donation page alone is handed its
-// profile head beside the view (`DonateProfile` in ../../donate/profile.ts) from those same reads,
-// with its donors' newest messages (`readShownMessages` in ./messages.ts), likewise never cached.
+// colour, website, social links and logo are the organisation profile's, read live on every draw,
+// so a save in the console reaches every page at once, the preview included. so is a campaign's
+// raised figure (./goal.ts), a sum over the books that is never cached. the Donation page alone is
+// handed its profile head beside the view (`DonateProfile` in ../../donate/profile.ts) from those
+// same reads, with its donors' newest messages (`readShownMessages` in ./messages.ts) and the ways
+// to help (`readWaysToHelp` below), likewise never cached.
 // the only raised figure a page is handed is its own campaign's, for its goal bar.
 
 /** a page as its loader holds it: its row's facts, its stored document, and its public address. */
@@ -173,11 +178,12 @@ export async function loadPageView(
 	// handed to the page, which mounts `open-tribute` off it (../../donate/page-with-card.tsx), and
 	// read for the reserve below, so the box holds the dedication open exactly where it opens.
 	const opens = openingOf(page.switches);
-	const [goal, statements, messages] = await Promise.all([
+	const [goal, statements, messages, ways] = await Promise.all([
 		pageGoal(db, source.formId, page, config.locale),
 		isDonationPage ? page : readStatements(db),
 		// past both of the Donation page's gates on its messages (`donationPageDrawsMessages`).
-		isDonationPage ? readShownMessages(db, null) : null
+		isDonationPage ? readShownMessages(db, null) : null,
+		isDonationPage ? readWaysToHelp(db, now) : []
 	]);
 	const org = {
 		name: orgName,
@@ -223,7 +229,8 @@ export async function loadPageView(
 						logo,
 						bannerImageId: page.bannerImageId ?? null,
 						messages,
-						videos: page.videos
+						videos: page.videos,
+						ways
 					})
 	};
 }
@@ -237,6 +244,25 @@ async function readStatements(db: Db): Promise<Pick<Page, 'mission' | 'vision'>>
 	if (row === null) return {};
 	const read = readContent(row);
 	return read.ok ? read.page : {};
+}
+
+/**
+ * what `/` lists under "Ways to help": the organisation's campaigns, then its programs, which have
+ * no end. supporters' campaigns are left out.
+ */
+async function readWaysToHelp(db: Db, now: number): Promise<WayToHelp[]> {
+	const [campaigns, programs] = await Promise.all([
+		readRunningCampaigns(db, now),
+		readListedPrograms(db)
+	]);
+	return [
+		...campaigns,
+		...programs.map(({ id, name, imageId }) => ({
+			href: href('/programs/:id', { id }),
+			name,
+			photoSrc: imageId === null ? null : imageSrc(imageId)
+		}))
+	];
 }
 
 const NOTHING_LISTED: DonorMessages = { messages: [], total: 0, next: null };
@@ -312,7 +338,7 @@ export type FundraiserFrame = {
 	readonly org: FundraiserOrg;
 	readonly look: PageLook;
 	readonly money: PageMoney;
-	readonly contact: Pick<OrgInfo, 'addressLines' | 'email' | 'socialLinks'>;
+	readonly contact: Pick<OrgInfo, 'addressLines' | 'website' | 'email' | 'socialLinks'>;
 };
 
 /**
@@ -433,8 +459,9 @@ function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
 }
 
 /**
- * the identity and the social links the site footer states. the EIN is the served config's,
- * which the ladder has already refused without. `org_profile` holds no email, so none is drawn.
+ * the identity, the website and the social links the site footer states. the EIN is the served
+ * config's, which the ladder has already refused without. `org_profile` holds no email, so none is
+ * drawn.
  */
 function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };
@@ -468,9 +495,10 @@ export function endedFooter(profile: OrgProfile | null): SiteFooterInfo {
 /** the ways to reach the organisation a donor page's footer states, off its profile alone. */
 export function donorContact(
 	profile: OrgProfile | null
-): Pick<OrgInfo, 'addressLines' | 'email' | 'socialLinks'> {
+): Pick<OrgInfo, 'addressLines' | 'website' | 'email' | 'socialLinks'> {
 	return {
 		addressLines: profile === null ? [] : addressLines(profile),
+		website: profile?.website ?? null,
 		email: null,
 		socialLinks: profile?.socialLinks ?? []
 	};

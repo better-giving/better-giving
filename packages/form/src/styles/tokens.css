@@ -134,8 +134,8 @@
  *
  * the registry puts a mark beside a button's words in the button's own flex row, spaced by its gap
  * (../registry/styles/button-css.usage.md → Markup contract). the action's busy ring is placed out
- * of flow against the action's inline end instead (over the middle of the employer ask's send on a
- * narrow card: `.employer-actions` in ./layout.css), so the words do not move on a press
+ * of flow against the action's inline end instead (over the middle of the action on a narrow card:
+ * `[part~='busy'] > .ds-spinner` in ./layout.css), so the words do not move on a press
  * (`[part~='action'] > .ds-spinner` in ./parts.css) — an eighth.
  *
  * the registry sets its notice card's title in `--font-display`
@@ -146,9 +146,9 @@
  * the registry states its spacing step and its small and extra-small leadings on its classes alone
  * (`--ds-spacing`, `--ds-text-sm-lh` and `--ds-text-xs-lh` in ../registry/styles/button-css.css), as
  * no variable a rule outside them can read, so they are restated off `--ds-rem` and as the registry's
- * own ratios: on a saved pledge's pending screen (the details' row gap in ./layout.css; the lead, the
- * details' labels and the benefits panel's gaps and leadings in ./parts.css) and on a refusal's
- * leading (`.message` in ./parts.css) — a tenth.
+ * own ratios: on a saved pledge's screens (the details' row gap in ./layout.css; the lead, the notice's
+ * line gap, the details' labels and the benefits panel's gaps and leadings in ./parts.css) and on a
+ * refusal's leading (`.message` in ./parts.css) — a tenth.
  *
  * the registry declares `--shadow-floating` and `--duration-fast` on `:root` alone
  * (../registry/styles/variables.css), not on `[data-theme]` beside its scales, and a shadow tree has
@@ -409,9 +409,9 @@
 	 * because it has no line to set at all. a reading rhythm is the room between two lines, and
 	 * none of the three has a second one.
 	 *
-	 * a saved pledge's pending screen is the one exception: it draws the registry's own leadings
-	 * for its small and extra-small sizes, `calc(1.25 / 0.875)` and `calc(1 / 0.75)` (the tenth gap
-	 * above), and the design's `1.4` on its summary's values, in ./parts.css.
+	 * a saved pledge's screens are the one exception: they draw the registry's own leadings
+	 * for their small and extra-small sizes, `calc(1.25 / 0.875)` and `calc(1 / 0.75)` (the tenth gap
+	 * above), and the design's `1.4` on their summary's values, in ./parts.css.
 	 */
 	--_lh-tight: 1.25;
 	--_lh-body: 1.5;
@@ -430,7 +430,8 @@
 	 *   2 the gap between the boxes of one control, and between the rows of one block. `.segment`
 	 *     and `.tiles` in ./layout.css and the receipt's rows in ./parts.css are all this. it is also
 	 *     the gap under a label in the payment provider's frame, handed over as its `labelSpacing`.
-	 *   3 a box's own padding: a field's inline inset, the free entry's, a bounded well's.
+	 *   3 a box's own padding: a field's inline inset, the free entry's, a bounded well's. it is also
+	 *     the gap between two boxes that each have an edge of their own (`.pledge` in ./layout.css).
 	 *   4 the widest padding a box takes — the action's inline step, the alert's on every side, and
 	 *     a payment rail's inline pad (`PAYMENT_ROW` in ./appearance.ts). it is also the gap between
 	 *     two rows of fields in the payment provider's frame, handed over as its `gridRowSpacing`.
@@ -680,11 +681,11 @@
 	 * `--_glyph-among` is the line's own `em`: a mark set among the words and read as one of them —
 	 * the chevron inside a closed choice's box (`[data-part='trigger']` in ./parts.css), where a
 	 * mark a shade over the line would be the one shape in that box drawn larger than the words
-	 * beside it.
+	 * beside it, and the plus or minus before the notify press's words.
 	 *
 	 * `--_glyph-beside` is a shade over that line: a mark standing beside the words rather than in
-	 * them, and the shade is what keeps it from reading small against them. every other mark this
-	 * card draws takes it — a stock's mark in the What you give panel (./units.css), the deposit
+	 * them, and the shade is what keeps it from reading small against them. most marks this card
+	 * draws take it — a stock's mark in the What you give panel (./units.css), the deposit
 	 * screen's copy, caution and outcome marks together with the cells
 	 * they are centred in (./parts.css), and the mark that says which rail a payment row is
 	 * (./rows.css). a mount sizing a cell around one of them reads this token and not `--_box`,

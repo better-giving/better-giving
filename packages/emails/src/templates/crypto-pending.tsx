@@ -108,7 +108,7 @@ export function template(data: CryptoPendingData): EmailTemplate {
 				<Heading>{subject}</Heading>
 				<Paragraph>{greeting}</Paragraph>
 				<Paragraph>{SAID}</Paragraph>
-				<LabelledPanel lead={null} rows={rows.map((row) => ({ ...row, value: setValue(row) }))} />
+				<LabelledPanel rows={rows.map((row) => ({ ...row, value: setValue(row) }))} />
 				{/* the two things that lose a gift outright, stated before anything softer. */}
 				<Paragraph>
 					<strong>

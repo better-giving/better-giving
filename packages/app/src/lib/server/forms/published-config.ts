@@ -335,7 +335,7 @@ export function offeredPledgeRails(
 ): readonly PledgeRail[] {
 	const pledgeRails = pledgeRailsOf(pledgeRailRows);
 	// a stock pledge names a ticker on the list (`mintPledge` in ../donations/quote.ts), so with no
-	// list held yet stock has nothing a donor could pick. the Stocks Save starts the first fetch
+	// list held yet stock has nothing a donor could pick. Enable stocks starts the first fetch
 	// (`refreshTickersIfStale` in ../donations/ticker-refresh.ts).
 	const offersStock = pledgeRails.stock.enabled && tickersReplacedAtOf(tickerRows) !== null;
 	return PLEDGE_RAILS.filter((rail) =>
@@ -922,8 +922,8 @@ export function renderableConfig(result: PublishedConfigResult): PublishedConfig
 				`${one ? 'it settles' : 'they settle'} (${rails.join(', ')})`
 		);
 		fixes.push(
-			'Under Payments, read the standing shown against each rail, and clear it where the ' +
-				'processor’s own dashboard says to. A rail switched off there is one ' +
+			'Under Payments, open the processor’s page, read the standing shown against each rail, ' +
+				'and clear it where the processor’s own dashboard says to. A rail switched off there is one ' +
 				'switch; a capability never requested has to be asked for.'
 		);
 	}

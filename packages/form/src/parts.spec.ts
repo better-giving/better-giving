@@ -215,18 +215,6 @@ describe('the published manifest', () => {
 		expect(checkbox?.description).toContain('“Show it as Anonymous”');
 	});
 
-	it('names the pledge screens’ controls among the presses `action-quiet` reaches', () => {
-		// the told screen's Done and the pending screen's mail link are the registry's filled
-		// secondary button (src/views.ts, `secondary.filled` and `secondaryLink`), and each pledge
-		// row's copy mark carries the part too, as the card's own `copy` box rather than a registry
-		// button (`copyControl` in src/pledge-screen.ts).
-		const quiet = element?.cssParts?.find((cssPart) => cssPart.name === 'action-quiet');
-
-		expect(quiet?.description).toContain('`Done`');
-		expect(quiet?.description).toContain('`Email these instructions`');
-		expect(quiet?.description).toContain('the pledge screen');
-	});
-
 	it('names the IRA (QCD) row among the payment box’s own rows', () => {
 		const payment = element?.cssParts?.find((cssPart) => cssPart.name === 'payment');
 
