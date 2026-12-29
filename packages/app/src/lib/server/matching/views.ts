@@ -133,9 +133,9 @@ async function filingOf(db: Db, gift: MatchGift): Promise<FilingDetails> {
 
 /**
  * the details as plain text, one `Label: value` row each in the page's order, as `Copy details`
- * copies them — the figures spelled as the receipt and the pack spell them
- * (packages/emails/src/format.ts), so what the donor pastes matches what they were mailed. a row
- * with no value is left out, the mailing address the one that ordinarily is.
+ * copies them — the figures spelled as the pack spells them (packages/emails/src/format.ts), so
+ * what the donor pastes matches what they were mailed. a row with no value is left out, the mailing
+ * address the one that ordinarily is.
  */
 export function filingDetailsText(filing: FilingDetails): string {
 	const receipt =

@@ -102,7 +102,7 @@ describe('receivePledge', () => {
 				amountMinor: 951_240,
 				donorName: 'Maya Okafor',
 				donorEmail: 'maya.okafor@example.org',
-				pledge: { method: 'stock', shares: '50 shares of AAPL' }
+				pledge: { method: 'stock', ticker: 'AAPL', shares: '50' }
 			})
 		});
 		expect(await stamp()).toBe(PLEDGE_ID);

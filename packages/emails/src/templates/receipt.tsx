@@ -1,12 +1,34 @@
-import { Fragment, type CSSProperties } from 'react';
-import { Divider, Layout, Paragraph, SmallPrint } from '../components/layout';
-import { RecordPanel, type RecordRow, recordLines } from '../components/record';
-import { formatDate, formatMoney } from '../format';
+import { type CSSProperties, Fragment } from 'react';
+import { SheetLayout } from '../components/layout';
+import { formatDate, formatFigure } from '../format';
 import type { EmailTemplate } from '../template';
-import { BLOCK_BG, BORDER_WIDTH_STRONG, box, INK, SPACE_4, SPACE_6, WEIGHT_BOLD } from '../tokens';
+import {
+	BORDER_WIDTH,
+	box,
+	DIVIDER,
+	FONT_MONO,
+	INK_MUTED,
+	LINK,
+	RECEIPT_CLOSING_LINE,
+	RECEIPT_LINE,
+	RECEIPT_NOTE_GAP,
+	RECEIPT_REFERENCE_LINE,
+	SPACE_1,
+	SPACE_2,
+	SPACE_6,
+	SPACE_7,
+	SPACE_8,
+	TEXT_BODY,
+	TEXT_CODE,
+	TEXT_REFERENCE,
+	WEIGHT_BOLD
+} from '../tokens';
+import { type AddressParts, addressLine } from './address';
+import { coinAmountShown } from './coin-amount';
 import { withoutNetwork } from './coin-name';
-import { GiftPageSentence, giftPageLine } from './gift-page';
+import { giftPageLine } from './gift-page';
 import { greetingFor } from './greeting';
+import { standardThanks } from './standard-thanks';
 
 // the donor's receipt — the one document this app produces that somebody else files with a
 // tax authority.
@@ -25,16 +47,13 @@ import { greetingFor } from './greeting';
 // ---------------------------------------------------------------------------
 // what is on a receipt and why — the content below is researched and settled, not sketched.
 //
-// required on every one: the organization's legal name, the amount, a goods-or-services
-// statement, and the date of the contribution. a gift of stock states its shares in the amount's
-// place and no value (`PledgeReceived`).
+// required on every one: the organization's legal name, the amount or what was given, a
+// goods-or-services statement, and the date of the contribution.
 //
-// it is shaped as a record and not as a letter: a greeting, one thank-you naming the
-// organization, then the gift as a labelled block — donor, recipient, date, amount — and the
-// statutory sentences under it. no heading, because the subject already identifies the document
-// and a heading repeats it word for word to somebody who has just read it. no figure above the
-// block either: a number stated twice on a document somebody files is a number somebody
-// reconciles.
+// it is a short letter with a record under it. the letter is the charity's: its own message, or a
+// standard thank-you, signed with its name. the record is under its own title and a line, one fact
+// to a line, each a label and its value: when the gift was made and its ID, who issued the receipt,
+// who gave, the money, and what came back.
 //
 // the EIN and the address are not legally required and are printed anyway. donors verify a
 // charity through the IRS's Tax Exempt Organization Search, which is keyed on the number, and
@@ -42,16 +61,19 @@ import { greetingFor } from './greeting';
 // is not required for a cash gift either; it is what makes the document read as coming from
 // an institution.
 //
+// exactly one line of money is bold throughout: what the gift came to. a sum stands under its
+// parts, and a gift that was not money states what was given right over its value.
+//
 // $250 is per contribution, never aggregated — a donor who gives $100 three times has no
 // $250 gift. so one template serves every size and there is no branch on amount for the
 // acknowledgement itself. the single amount branch in this file is §6115's, below, which is a
 // different rule with a different threshold.
 //
-// the goods-or-services sentence branches exactly three ways and one of them always prints:
-// nothing was provided; something was, with a description and a good-faith estimate of its
-// fair market value; or the only benefit was an intangible religious one. an IRA (QCD) gift
-// prints its own sentence in their place (`QCD_GOODS_STATEMENT`). there is no "leave it out"
-// case — the statement is what makes the document a receipt.
+// the goods-or-services statement always prints, in one of four forms: what was provided and a
+// good-faith estimate of its fair market value, as two lines under the money; or a closing sentence
+// that nothing was, that the only benefit was an intangible religious one, or an IRA (QCD) gift's
+// own (`QCD_GOODS_STATEMENT`). there is no "leave it out" case — the statement is what makes the
+// document a receipt.
 //
 // this is not legal advice and a tax professional reviews the final copy. that sentence
 // belongs in this comment and not in the email: a disclaimer on a receipt is a receipt a
@@ -78,33 +100,28 @@ export type GoodsOrServices =
 /**
  * who sent it, as the receipt prints them.
  *
- * every required field is a `string` and none of them is nullable, which is why there is not a
- * single `??` in this file. a nullable one would invite three, and only two of them fail safe:
- * `org.addressLine1 ?? ''` and `org.country ?? ''` produce `''` and get dropped by the empty-line
- * filter in `identityLines`. the third does not. `` `EIN: ${…?? ''}` `` is `'EIN: '`, which is not
- * `''`, so it survives the filter and prints a bare label with nothing after it — a receipt with a
- * blank field, standing one dropped list entry away. proving the fields in the type makes the
- * fallback fail to compile, and the caller is what proves them: a deployment whose organisation
- * details are unsaved has no receipt to print, and finding that out is the caller's job.
+ * the name, the EIN, the street, the city and the country are `string`s and not nullable, so no
+ * line can print a label with nothing after it. the caller is what proves them: a deployment whose
+ * organisation details are unsaved has no receipt to print, and finding that out is the caller's
+ * job.
  */
-export interface ReceiptOrg {
+export interface ReceiptOrg extends AddressParts {
 	readonly legalName: string;
 	/** printed under the label `EIN`, exactly as the caller stored it — nothing here reformats it. */
 	readonly taxId: string;
-	readonly addressLine1: string;
-	readonly city: string;
-	readonly country: string;
-	/** a suite number. */
-	readonly addressLine2: string | null;
-	/** the two plenty of countries do not have, so a receipt must read correctly without them. */
-	readonly region: string | null;
-	readonly postalCode: string | null;
 }
 
 /** the gift, as the `donation` row holds it. */
 export interface ReceiptContribution {
 	/** `donation.total_minor` — the gross payment, which is what §6115's threshold measures. */
 	readonly totalMinor: number;
+	/**
+	 * `donation.fee_minor` — the processing fee the donor chose to add, included in `totalMinor`, and
+	 * zero where nobody covered one. never the fee the processor took. a money gift that has one
+	 * states the donation and the fee over their sum, because a donor who picked 100 would otherwise
+	 * find a total they don't know.
+	 */
+	readonly coveredFeeMinor: number;
 	/**
 	 * `donation.non_deductible_minor` — the good-faith estimate of the fair market value of
 	 * anything the donor received back, and the only source for that figure.
@@ -143,36 +160,50 @@ export interface Dedication {
  * what arrived on a gift given in crypto: the coin and how much of it.
  *
  * the dollar figure is not here. it is `ReceiptContribution.totalMinor`, which on this rail is the
- * value of what arrived at the moment it arrived — a figure this document labels as exactly that,
- * and never as an appraisal.
+ * value of what arrived at the moment it arrived, and the receipt prints it as approximate.
  */
 export interface CryptoReceived {
 	/** the coin's name as the processor lists it, or its code, uppercased, where the list lacks it. */
 	readonly coinName: string;
 	/** the network it travelled on, or `null` where the payment names none. */
 	readonly network: string | null;
-	/** a canonical decimal string, printed verbatim: never parsed, so never rounded. */
+	/** the exact amount as a canonical decimal string, rounded to print by ./coin-amount.ts. */
 	readonly coinAmount: string;
 }
 
 /**
  * a gift that arrived as a pledge said it would.
  *
- * `stock`: the shares as a donor reads them — `50 shares of AAPL` — printed verbatim, with the day
- * they arrived and no dollar figure anywhere: the donor values a gift of stock, and
- * `ReceiptContribution.totalMinor` is the organisation's own record of it, never the donor's.
+ * `stock`: the count and the ticker, printed over `ReceiptContribution.totalMinor`, their value on
+ * the day they arrived as the organisation recorded it, printed as approximate.
  *
- * `ira_qcd`: the amount and the date as on any gift, with `QCD_GOODS_STATEMENT` as its
- * goods-or-services sentence.
+ * `ira_qcd`: the amount as on any gift, named as a donation from the donor's IRA, with
+ * `QCD_GOODS_STATEMENT` as its goods-or-services sentence.
  */
 export type PledgeReceived =
-	| { readonly method: 'stock'; readonly shares: string }
+	| {
+			readonly method: 'stock';
+			readonly ticker: string;
+			/** how many, as decimal text with no separators: `50`, `12.5`. at most six decimals. */
+			readonly shares: string;
+	  }
 	| { readonly method: 'ira_qcd' };
 
 export interface ReceiptData {
 	readonly org: ReceiptOrg;
+	/**
+	 * the gift's own ID, exactly as stored: what a donor names the gift by when they write to the
+	 * charity, and what staff open it by.
+	 */
+	readonly transactionId: string;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
+	/**
+	 * what the charity says to its donors in place of the standard thank-you, or `null` where it has
+	 * written nothing. plain text: a blank line starts a paragraph and a single break stays one. a
+	 * required key, so a caller that forgot it cannot send the standard words over the charity's own.
+	 */
+	readonly message: string | null;
 	readonly contribution: ReceiptContribution;
 	readonly goodsOrServices: GoodsOrServices;
 	/**
@@ -196,7 +227,7 @@ export interface ReceiptData {
 	 *
 	 * the name and nothing else. it is the fundraiser's own wording — the same string a donor read
 	 * on the form — and this template neither looks one up nor falls back to one: a gift recorded
-	 * against no cause has no row here, and a gift recorded against a cause that has since been
+	 * against no cause has no line here, and a gift recorded against a cause that has since been
 	 * retired prints the name it was given under.
 	 */
 	readonly program: string | null;
@@ -215,9 +246,8 @@ export interface ReceiptData {
 	readonly pledge?: PledgeReceived;
 	/**
 	 * the address of the donor's own page for this gift, where the filing details an employer's
-	 * giving portal asks for are printed. given, the receipt closes on `MATCH_NOTE`; absent, it prints
-	 * no note. a stock receipt drops both: the page states the gift's amount, and a stock receipt
-	 * states no dollar value.
+	 * giving portal asks for are printed. given, the letter carries the employer match sentence;
+	 * absent, it does not.
 	 */
 	readonly giftPageUrl?: string;
 }
@@ -225,7 +255,7 @@ export interface ReceiptData {
 /**
  * §6115's threshold, in minor units: a quid pro quo contribution over $75 must carry the
  * disclosure, and it must be "in a manner likely to come to the attention of the donor" —
- * which is why it is a prominent block in both arms below and not a footer.
+ * which is why it has a heading of its own in both arms below and is not in the closing line.
  *
  * over, not at: a payment of exactly $75.00 does not trigger it.
  *
@@ -242,235 +272,250 @@ export interface ReceiptData {
  */
 const QUID_PRO_QUO_THRESHOLD_MINOR = 7500;
 
+/** one line of the record, in print order. */
+interface Line {
+	/** `null` on the value of a gift that was not money, and on the custodian's sentence. */
+	readonly label: string | null;
+	readonly value: string;
+	/** the end of `value` that never breaks across two lines: a figure with its unit, a country. */
+	readonly unbroken?: string;
+	/**
+	 * `reference`: small and gray, a fact somebody looks up rather than reads. `total`: bold
+	 * throughout, the one line of money the gift came to. absent: a bold label and a plain value.
+	 */
+	readonly tone?: 'reference' | 'total';
+	/** an identifier, read character by character. */
+	readonly code?: true;
+	/** the sum of the lines over it, under a rule in the HTML arm. */
+	readonly sum?: true;
+}
+
+/** a figure in one of the record's lines. */
+const figure = (label: string | null, value: string): Line => ({ label, value, unbroken: value });
+
 /** the receipt, as a subject and two arms. */
 export function template(data: ReceiptData): EmailTemplate {
-	const { org } = data;
-	const goods = data.goodsOrServices;
+	const { org, contribution, goodsOrServices: goods } = data;
+	const pledge = data.pledge ?? null;
 
 	// every value below is decided once and used by both arms, so the text and the HTML
 	// cannot say different things about the same gift.
-	const amount = formatMoney(data.contribution.totalMinor, data.contribution.currency);
-	const date = formatDate(data.contribution.receivedAt);
-	const value = formatMoney(data.contribution.nonDeductibleMinor, data.contribution.currency);
-	const discloses =
-		goods.kind === 'provided' && data.contribution.totalMinor > QUID_PRO_QUO_THRESHOLD_MINOR;
-	const pledge = data.pledge ?? null;
-	const statement =
-		pledge?.method === 'ira_qcd' ? QCD_GOODS_STATEMENT : goodsStatement(goods, value);
-	const closing = `${statement} ${KEEP_THIS}`;
-	const subject = `Your donation receipt from ${org.legalName}`;
-	const greeting = greetingFor(data.donorName);
-	const thanks = `Thank you for your gift to ${org.legalName}. ${SUPPORT}`;
-	/**
-	 * the block, assembled once rather than per arm — which is what makes "the same rows in the
-	 * same order in both arms" a property of this file instead of a coincidence between two
-	 * functions further down.
-	 *
-	 * an unnamed donor drops the row and keeps the document. a labelled row with nothing after it
-	 * is the same blank field `identityLines` proves away below, and nobody's name is not a reason
-	 * to refuse somebody the receipt for a gift they made.
-	 */
-	const rows: readonly RecordRow[] = [
-		...(data.donorName === null ? [] : [{ label: RECEIPT_LABELS.donor, value: data.donorName }]),
-		{ label: RECEIPT_LABELS.recipient, value: org.legalName },
-		...(pledge?.method === 'stock'
-			? [
-					{ label: STOCK_LABELS.dateReceived, value: date },
-					{ label: STOCK_LABELS.shares, value: pledge.shares }
-				]
-			: [{ label: RECEIPT_LABELS.date, value: date }, ...amountRows(data.crypto, amount)]),
-		// after the four and never among them: the quartet is what the law asks a receipt for and
-		// its order is settled, and this is a fact about the gift the donor stated and the document
-		// states back. a gift given for nobody drops the row, the way an unnamed donor drops theirs.
-		...(data.tribute === null
-			? []
-			: [
-					{
-						label: RECEIPT_LABELS.dedication,
-						value: `${data.tribute.label} ${data.tribute.honoree}`
-					}
-				]),
-		// last, and under the dedication for the same reason it is under the four: it is a fact
-		// about this gift the donor chose and the document states back, rather than one of the
-		// things the law asks a receipt for. a gift recorded against no cause drops the row, the
-		// way an unnamed donor drops theirs.
-		...(data.program === null ? [] : [{ label: RECEIPT_LABELS.program, value: data.program }])
-	];
-
-	const giftPageUrl = pledge?.method === 'stock' ? null : (data.giftPageUrl ?? null);
-	const copy: ReceiptCopy = { org, greeting, thanks, rows, closing, discloses, giftPageUrl };
-	return {
-		subject,
-		text: textArm(copy),
-		node: <ReceiptDocument {...copy} subject={subject} />
+	const copy: ReceiptCopy = {
+		subject: `Your donation receipt from ${org.legalName}`,
+		greeting: greetingFor(data.donorName),
+		thanks: paragraphsOf(data.message ?? standardThanks(org.legalName)),
+		giftPageUrl: data.giftPageUrl ?? null,
+		signature: org.legalName,
+		record: [
+			[
+				{
+					label: pledge === null ? LABELS.date : LABELS.dateReceived,
+					value: formatDate(contribution.receivedAt),
+					tone: 'reference'
+				},
+				{
+					label: LABELS.transactionId,
+					value: data.transactionId,
+					tone: 'reference',
+					code: true
+				}
+			],
+			[
+				{ label: LABELS.issuedBy, value: org.legalName },
+				{ label: LABELS.ein, value: org.taxId, tone: 'reference', code: true },
+				{
+					label: LABELS.address,
+					value: addressLine(org),
+					unbroken: org.country,
+					tone: 'reference'
+				}
+			],
+			// each only where there is one: a label with nothing after it reads as a fact somebody
+			// lost, and an unnamed donor is no reason to refuse the receipt for their gift.
+			[
+				...(data.donorName === null ? [] : [{ label: LABELS.donor, value: data.donorName }]),
+				...(data.tribute === null
+					? []
+					: [
+							{
+								label: LABELS.dedication,
+								value: `${data.tribute.label} ${data.tribute.honoree}`
+							}
+						]),
+				...(data.program === null ? [] : [{ label: LABELS.program, value: data.program }])
+			],
+			moneyLines(data),
+			goods.kind === 'provided'
+				? [
+						{ label: LABELS.inExchange, value: goods.description },
+						figure(
+							LABELS.fairMarketValue,
+							formatFigure(contribution.nonDeductibleMinor, contribution.currency)
+						)
+					]
+				: []
+		],
+		discloses: goods.kind === 'provided' && contribution.totalMinor > QUID_PRO_QUO_THRESHOLD_MINOR,
+		closing:
+			goods.kind === 'provided'
+				? KEEP_THIS
+				: `${pledge?.method === 'ira_qcd' ? QCD_GOODS_STATEMENT : GOODS_STATEMENTS[goods.kind]} ${KEEP_THIS}`
 	};
+	return { subject: copy.subject, text: textArm(copy), node: <ReceiptDocument {...copy} /> };
 }
 
 /** what both arms are built from, once the input has been resolved into sentences. */
 interface ReceiptCopy {
-	readonly org: ReceiptOrg;
+	readonly subject: string;
 	readonly greeting: string;
-	readonly thanks: string;
-	/** the receipt block, in print order. */
-	readonly rows: readonly RecordRow[];
-	/** the goods-or-services statement and the keep-this line, one paragraph. */
-	readonly closing: string;
-	readonly discloses: boolean;
-	/** the gift page the match note ends on, or `null` where the receipt prints no note. */
+	/** the charity's message or the standard thank-you, as paragraphs, each a list of lines. */
+	readonly thanks: readonly (readonly string[])[];
+	/** the gift page the employer match sentence links, or `null` where there is no sentence. */
 	readonly giftPageUrl: string | null;
+	readonly signature: string;
+	/** the record's lines, in groups. a group with no lines is not drawn. */
+	readonly record: readonly (readonly Line[])[];
+	readonly discloses: boolean;
+	/** the last line: the goods-or-services sentence, where nothing was provided, and keep-this. */
+	readonly closing: string;
 }
 
+/** plain text as paragraphs, each a list of lines. a blank line starts a paragraph. */
+function paragraphsOf(message: string): string[][] {
+	return message.split(/\n\s*\n/).map((paragraph) => paragraph.split('\n'));
+}
+
+/** the title over the record, the subject's own words for the document. */
+const TITLE = 'Your donation receipt';
+
 /**
- * the lead and every label, in one place so the two arms cannot word the record differently.
+ * every label, in one place so the two arms cannot word the record differently.
  *
  * none of them may partition the payment by tax character — no deductible, non-deductible, or
- * "not part of your donation", in a label or in the lead. `DISCLOSURE` below is the only sentence
- * on this document that relates the payment to what is deductible, and a narrower claim beside it
- * would be a figure for the donor's return that this template deliberately does not compute (see
- * `nonDeductibleMinor`).
+ * "not part of your donation". `DISCLOSURE` below is the only sentence on this document that
+ * relates the payment to what is deductible, and a narrower claim beside it would be a figure for
+ * the donor's return that this template deliberately does not compute (see `nonDeductibleMinor`).
  *
- * `Recipient` states who received the money on the same footing as `Donor` states who gave it,
- * which is what a record does and what a letterhead does not.
- *
- * `Dedication` is the fundraiser's own word and the word the donor was asked in —
- * packages/form/src/views.ts writes `Dedicate this gift` on the tick that opens the boxes. it names
- * the honoree only: the person the donor asked us to tell never appears on this document.
- *
- * `Program` is the fundraiser's own word for a cause and the word a donor was offered on the form,
- * and it names what the gift went to rather than which fund it posts to — the receipt states the
- * organisation's own record of the gift and never the chart of accounts.
+ * `Dedication` is the word the donor was asked in — packages/form/src/views.ts writes
+ * `Dedicate this gift` on the tick that opens the boxes. `Program` is the word a donor was offered
+ * on the form, and it names what the gift went to rather than which fund it posts to.
  */
-const RECEIPT_LEAD = 'Your receipt:';
-
-const RECEIPT_LABELS = {
-	donor: 'Donor',
-	recipient: 'Recipient',
+const LABELS = {
 	date: 'Date',
-	amount: 'Amount',
+	/** shares and a custodian's check arrive some days after the donor sent them. */
+	dateReceived: 'Date received',
+	transactionId: 'Transaction ID',
+	issuedBy: 'Issued by',
+	ein: 'EIN',
+	address: 'Address',
+	donor: 'Donor',
 	dedication: 'Dedication',
-	program: 'Program'
+	program: 'Program',
+	donation: 'Donation',
+	coveredFee: 'Covered processing fee',
+	total: 'Total',
+	amount: 'Amount',
+	item: 'Item',
+	inExchange: 'You received in exchange',
+	fairMarketValue: 'Estimated fair market value'
 } as const;
 
 /**
- * a crypto gift's amount, in three rows where every other gift has one, in the same place. a coin
- * listed under its network, `Tether USD (Tron)`, has the network in a fourth.
+ * what the gift came to, in bold, under what it was made of or what was given.
  *
- * `Value when received` is the dollar figure, named for what it is: the coins' value at the moment
- * they arrived, not an appraisal.
+ * crypto and shares never state a covered fee: what arrived is one sum, and its value is an
+ * estimate, so a split would be two made-up figures.
  */
-const CRYPTO_LABELS = {
-	coin: 'Coin',
-	network: 'Network',
-	amountReceived: 'Amount received',
-	valueWhenReceived: 'Value when received'
-} as const;
+function moneyLines({ contribution, crypto, pledge }: ReceiptData): Line[] {
+	const { totalMinor, coveredFeeMinor, currency } = contribution;
+	const total = formatFigure(totalMinor, currency);
+	const given =
+		crypto !== null
+			? coinsGiven(crypto, totalMinor)
+			: pledge?.method === 'stock'
+				? sharesGiven(pledge.shares, pledge.ticker)
+				: null;
 
-/** a stock gift's day and shares, in the date's row and the amount's, with no value row. */
-const STOCK_LABELS = { dateReceived: 'Date received', shares: 'Shares received' } as const;
-
-/** the labels only a crypto or stock receipt prints. */
-const RAIL_LABELS: readonly string[] = [
-	...Object.values(CRYPTO_LABELS),
-	...Object.values(STOCK_LABELS)
-];
-
-/**
- * the label column in the text arm: two past the longest `RECEIPT_LABELS` entry, printed or not.
- *
- * a receipt printing any rail label is widened by every one of them, crypto's and stock's alike,
- * so every other receipt's column stays where it was.
- */
-function labelWidth(rows: readonly RecordRow[]): number {
-	const railed = rows.some((row) => RAIL_LABELS.includes(row.label));
-	const labels = [...Object.values(RECEIPT_LABELS), ...(railed ? RAIL_LABELS : [])];
-	return Math.max(...labels.map((label) => label.length)) + 2;
+	if (given !== null) {
+		return [
+			{ label: LABELS.amount, value: given },
+			{ ...figure(null, `approx. ${total}`), tone: 'total' }
+		];
+	}
+	if (pledge?.method === 'ira_qcd') {
+		return [
+			{ label: LABELS.item, value: 'Donation from your IRA' },
+			{
+				label: null,
+				value: 'We received this gift from your IRA custodian on your behalf.',
+				tone: 'reference'
+			},
+			{ ...figure(LABELS.amount, total), tone: 'total' }
+		];
+	}
+	if (coveredFeeMinor > 0) {
+		return [
+			figure(LABELS.donation, formatFigure(totalMinor - coveredFeeMinor, currency)),
+			figure(LABELS.coveredFee, formatFigure(coveredFeeMinor, currency)),
+			{ ...figure(LABELS.total, total), tone: 'total', sum: true }
+		];
+	}
+	return [{ ...figure(LABELS.amount, total), tone: 'total' }];
 }
 
-/** the amount row, or a crypto gift's own in its place. */
-function amountRows(crypto: CryptoReceived | null, amount: string): RecordRow[] {
-	if (crypto === null) return [{ label: RECEIPT_LABELS.amount, value: amount }];
-	const { coinName, network, coinAmount } = crypto;
+/**
+ * `0.041873 Ethereum on Base`. the network is named only where the coin's listed name carries it,
+ * so a coin with a network of its own is never `Bitcoin on Bitcoin`.
+ */
+function coinsGiven({ coinName, network, coinAmount }: CryptoReceived, valueMinor: number): string {
+	const amount = coinAmountShown(coinAmount, valueMinor);
 	const coin = network === null ? coinName : withoutNetwork(coinName, network);
-	return [
-		{ label: CRYPTO_LABELS.coin, value: coin },
-		...(network === null || coin === coinName
-			? []
-			: [{ label: CRYPTO_LABELS.network, value: network }]),
-		{ label: CRYPTO_LABELS.amountReceived, value: coinAmount },
-		{ label: CRYPTO_LABELS.valueWhenReceived, value: amount }
-	];
+	return coin === coinName ? `${amount} ${coin}` : `${amount} ${coin} on ${network}`;
 }
 
-/**
- * the words a donor gets from this deployment that are not a figure or a statutory sentence.
- *
- * it closes the one thank-you, whose first sentence names the organisation. neither of them
- * carries a figure or a date: those are rows of the block below, and the sentence a donor reads
- * first cannot disagree with a number it does not state.
- *
- * it stays above the block and the disclosure. a gratitude line under the figures is a footer.
- *
- * ungated on purpose. it prints on every receipt that goes out, a one-off gift and every
- * collection under a standing commitment alike, because that is what
- * packages/app/src/lib/server/donations/receipt.ts sends — there is no first-charge case for it to
- * know about and adding one would mean thanking a repeating donor once and billing them monthly.
- *
- * static copy, and that is a property to keep: that caller claims `receipt_sent_at` before it
- * renders and releases the claim when the send fails, so anything here able to fail to render
- * turns every receipt into a release — and a release that itself fails leaves a donor recorded as
- * receipted who received nothing.
- */
-const SUPPORT = 'Your support is what makes our work possible.';
+/** `50 shares of AAPL`, `1,200 shares of AAPL`, `1 share of AAPL`. */
+function sharesGiven(shares: string, ticker: string): string {
+	const count = Number(shares).toLocaleString('en-US', { maximumFractionDigits: 6 });
+	return `${count} ${shares === '1' ? 'share' : 'shares'} of ${ticker}`;
+}
 
-/**
- * what to do with the document, and the second half of the paragraph the receipt closes with.
- *
- * one paragraph with the goods-or-services statement rather than two: they are the same
- * instruction to the same reader — what the gift bought, and what to keep — and split apart they
- * read as two footers stacked under the record.
- */
+/** what to do with the document, the last words of every receipt. */
 const KEEP_THIS = 'Please keep this receipt with your tax records.';
 
+/** the letter's close, over the charity's name. */
+const CLOSE = 'Warm regards,';
+
 /**
- * the employer match note, up to the gift page address it ends on — after the keep-this paragraph
- * and never among the statutory sentences, because it is an offer and not part of the record.
+ * the employer match sentence, in the letter and never in the record, because it is an offer and
+ * not part of the gift.
  *
  * it names no employer, no ratio and no deadline: it goes to every donor, and only the employer's
  * own portal knows whether it matches.
  */
 const MATCH_NOTE =
-	'Does your employer match gifts? Everything their giving portal will ask for is on your gift ' +
-	"page, including our legal name, EIN and address and this gift's date and amount:";
+	'Does your employer match gifts? Everything their giving portal will ask for, including our ' +
+	"legal name, EIN and address and this gift's date and amount, is on your";
+const GIFT_PAGE = 'gift page';
 
 /**
- * the goods-or-services sentence in its three forms, printed on every receipt but an IRA (QCD)
- * gift's, which prints `QCD_GOODS_STATEMENT` below instead.
+ * the goods-or-services sentence where nothing was provided, printed on every such receipt but an
+ * IRA (QCD) gift's, which prints `QCD_GOODS_STATEMENT` below instead.
  *
  * the wording follows IRS Publication 1771 closely on purpose. it is the phrasing donors'
  * accountants recognise, and "we didn't give you anything" is not the same sentence in the
  * eyes of the person auditing it.
  */
-function goodsStatement(goods: GoodsOrServices, value: string): string {
-	switch (goods.kind) {
-		case 'none':
-			return 'No goods or services were provided to you in exchange for this contribution.';
-		case 'provided':
-			return (
-				`In exchange for this contribution you received ${goods.description}. ` +
-				`We estimate the fair market value of what you received at ${value}.`
-			);
-		case 'intangible_religious':
-			return (
-				'The only benefits you received in exchange for this contribution were intangible ' +
-				'religious benefits.'
-			);
-	}
-}
+const GOODS_STATEMENTS = {
+	none: 'No goods or services were provided to you in exchange for this contribution.',
+	intangible_religious:
+		'The only benefits you received in exchange for this contribution were intangible ' +
+		'religious benefits.'
+} as const;
 
 /**
- * the goods-or-services sentence on a qualified charitable distribution from an IRA, in place of
- * `goodsStatement`'s: the custodian pays the organisation directly, and the donor's custodian and
- * preparer read this sentence off the receipt as the acknowledgement that nothing came back.
+ * the goods-or-services sentence on a qualified charitable distribution from an IRA: the custodian
+ * pays the organisation directly, and the donor's custodian and preparer read this sentence off the
+ * receipt as the acknowledgement that nothing came back.
  */
 const QCD_GOODS_STATEMENT = 'No goods or services were provided in return for this gift.';
 
@@ -485,153 +530,190 @@ const DISCLOSURE =
 
 const DISCLOSURE_HEADING = 'Important for your tax return';
 
-/**
- * how a block is set apart where there is no styling to set it apart with.
- *
- * one character and one width for both blocks that use it, so the receipt and the disclosure read
- * as one document rather than as two conventions that met in a mailbox.
- */
+/** the line over the record, and the two around the disclosure. */
 const TEXT_RULE = '-------------------------------------------------------------';
 
 /**
  * the plain-text arm.
  *
  * not a fallback. it is the copy that survives being forwarded, printed and pasted into a
- * tax filing, and it is the only arm some clients ever render — so the disclosure gets the
- * same prominence here as in the HTML: its own block, set off by rules, above the details
- * rather than under them. "likely to come to the attention of the donor" is the standard, and
- * a line at the bottom of a wall of text is not it.
+ * tax filing, and it is the only arm some clients ever render. the disclosure is the one part of it
+ * between rules and under capitals, because this arm has no size to set a heading in and "likely to
+ * come to the attention of the donor" is the standard.
  *
  * it is handed to the caller rather than stripped out of the jsx below, which is what
  * ../template.ts's optional `text` is for: none of the layout in this function survives a stripper.
  */
 function textArm(copy: ReceiptCopy): string {
-	const lines: string[] = [];
+	const letter = [
+		copy.greeting,
+		...copy.thanks.map((lines) => lines.join('\n')),
+		...(copy.giftPageUrl === null
+			? []
+			: [giftPageLine(`${MATCH_NOTE} ${GIFT_PAGE}:`, copy.giftPageUrl)]),
+		`${CLOSE}\n${copy.signature}`
+	];
+	const [dated = [], ...groups] = copy.record;
+	const record = [
+		[TEXT_RULE, TITLE, ...dated.map(textLine)].join('\n'),
+		...groups.filter((lines) => lines.length > 0).map((lines) => lines.map(textLine).join('\n'))
+	];
+	const disclosure = copy.discloses
+		? [[TEXT_RULE, DISCLOSURE_HEADING.toUpperCase(), '', DISCLOSURE, TEXT_RULE].join('\n')]
+		: [];
+	return [...letter, ...record, ...disclosure, copy.closing].join('\n\n');
+}
 
-	// the block between rules, because this arm has no background to tint it with. it takes no
-	// capitals: that treatment belongs to the disclosure alone, for the same reason its border
-	// does in the other arm.
-	lines.push(copy.greeting, '', copy.thanks, '', TEXT_RULE, RECEIPT_LEAD, '');
-
-	// one line per row, and the labels padded to a column: this arm is what gets pasted into a
-	// spreadsheet and read down, so the values have to line up when it is.
-	lines.push(...recordLines(copy.rows, labelWidth(copy.rows)));
-	lines.push(TEXT_RULE, '');
-
-	if (copy.discloses) {
-		lines.push(TEXT_RULE, DISCLOSURE_HEADING.toUpperCase(), '', DISCLOSURE, TEXT_RULE, '');
-	}
-
-	lines.push(copy.closing, '');
-	if (copy.giftPageUrl !== null) lines.push(giftPageLine(MATCH_NOTE, copy.giftPageUrl), '');
-	lines.push('--');
-	lines.push(...identityLines(copy.org).map((line) => line.text));
-
-	return lines.join('\n');
+function textLine({ label, value }: Line): string {
+	return label === null ? value : `${label}: ${value}`;
 }
 
 /** the HTML arm. same content, same order, same sentences — only the presentation differs. */
-function ReceiptDocument(copy: ReceiptCopy & { readonly subject: string }) {
+function ReceiptDocument(copy: ReceiptCopy) {
+	const [dated = [], ...groups] = copy.record;
 	return (
-		<Layout title={copy.subject}>
-			<Paragraph>{copy.greeting}</Paragraph>
-			<Paragraph>{copy.thanks}</Paragraph>
-			<RecordPanel lead={RECEIPT_LEAD} rows={copy.rows} emphasised={EMPHASISED} />
-			{copy.discloses ? <Disclosure /> : null}
-			<Paragraph>{copy.closing}</Paragraph>
+		<SheetLayout title={copy.subject}>
+			<p style={GREETING_STYLE}>{copy.greeting}</p>
+			{copy.thanks.map((lines) => (
+				<p key={lines.join('\n')} style={LETTER_STYLE}>
+					<Broken lines={lines} />
+				</p>
+			))}
 			{copy.giftPageUrl === null ? null : (
-				<GiftPageSentence lead={MATCH_NOTE} url={copy.giftPageUrl} />
+				<p style={LETTER_STYLE}>
+					{MATCH_NOTE}{' '}
+					<a href={copy.giftPageUrl} style={LINK_STYLE} target="_blank" rel="noopener">
+						{GIFT_PAGE}
+					</a>
+					.
+				</p>
 			)}
-			<Divider />
-			<SmallPrint>
-				{identityLines(copy.org).map((line, index) => (
-					<Fragment key={line.field}>
-						{index === 0 ? null : <br />}
-						{line.text}
-					</Fragment>
-				))}
-			</SmallPrint>
-		</Layout>
-	);
-}
-
-/**
- * a bordered, tinted block above the details, not a footnote under them — the statutory standard
- * is prominence, and inline styles are the only styling an email client can be relied on to keep.
- * it still reads correctly with every style stripped, because the heading is a real paragraph whose
- * bold is structural — a `<strong>`, which survives the styles going — and the block is in document
- * order where it matters.
- */
-function Disclosure() {
-	return (
-		<div style={DISCLOSURE_STYLE}>
-			<p style={DISCLOSURE_HEADING_STYLE}>
-				<strong>{DISCLOSURE_HEADING}</strong>
+			<p style={LETTER_STYLE}>
+				{CLOSE}
+				<br />
+				<strong>{copy.signature}</strong>
 			</p>
-			<p style={{ margin: 0 }}>{DISCLOSURE}</p>
-		</div>
+			<hr style={RULE_STYLE} />
+			<h2 style={TITLE_STYLE}>{TITLE}</h2>
+			<Group lines={dated} over={SPACE_2} />
+			{groups.map((lines) =>
+				lines[0] === undefined ? null : <Group key={lines[0].label} lines={lines} over={SPACE_7} />
+			)}
+			{copy.discloses ? (
+				<>
+					<h2 style={NOTE_TITLE_STYLE}>{DISCLOSURE_HEADING}</h2>
+					<p style={NOTE_STYLE}>{DISCLOSURE}</p>
+				</>
+			) : null}
+			<p style={CLOSING_STYLE}>{copy.closing}</p>
+		</SheetLayout>
 	);
 }
 
-const DISCLOSURE_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_6),
-	padding: SPACE_6,
-	border: `${BORDER_WIDTH_STRONG}px solid ${INK}`,
-	background: BLOCK_BG
-};
+/** lines with a break between each two. */
+function Broken({ lines }: { readonly lines: readonly string[] }) {
+	return lines.map((line, index) => (
+		<Fragment key={index}>
+			{index === 0 ? null : <br />}
+			{line}
+		</Fragment>
+	));
+}
 
-const DISCLOSURE_HEADING_STYLE: CSSProperties = {
-	margin: box(0, 0, SPACE_4),
-	fontWeight: WEIGHT_BOLD
-};
-
-/**
- * the rows set apart in the HTML arm. only the amount is emphasised: it is the figure the donor's
- * bank shows and the one an eye scanning the document is looking for. on a crypto gift that is the
- * amount received, the figure the donor's wallet shows, and on a stock gift the shares, which their
- * brokerage statement shows.
- */
-const EMPHASISED: readonly string[] = [
-	RECEIPT_LABELS.amount,
-	CRYPTO_LABELS.amountReceived,
-	STOCK_LABELS.shares
-];
-
-/** one line of the identity block: which detail it came from, and the text to print. */
-interface IdentityLine {
-	/**
-	 * a key for the HTML arm's list that is neither the text nor the index. the text is not unique
-	 * — a city-state prints its own name as the city line and again as the country — and an index
-	 * is what React tells you not to key on.
-	 */
-	readonly field: string;
-	readonly text: string;
+/** a group of the record's lines, `over` it the space that sets it apart. */
+function Group({ lines, over }: { readonly lines: readonly Line[]; readonly over: number }) {
+	return lines.map((line, index) => (
+		<Fragment key={line.label ?? line.value}>
+			{line.sum ? <hr style={SUM_RULE_STYLE} /> : null}
+			<Fact line={line} over={index === 0 ? over : line.sum ? SPACE_2 : SPACE_1} />
+		</Fragment>
+	));
 }
 
 /**
- * who sent it — name, address, EIN, one line each.
- *
- * shared by both arms so the two can never carry different addresses, and returned as lines
- * rather than as a string so the HTML arm can put each on its own `<br>`.
- *
- * `taxId` is labelled `EIN`, which is the word a US donor and their preparer look for, and the
- * value is printed exactly as stored: the caller settles the spelling at the save, so nothing here
- * formats it. the optional lines are the ones plenty of countries do not have, so a receipt must
- * read correctly without them.
- *
- * it takes a `ReceiptOrg`, whose five required fields are strings, which is why there is not a
- * single `??` in it — that type's own comment argues what the third fallback would print.
+ * one line: its label and value in one paragraph, so stripped of every style it still reads as
+ * `Donor: Ada Lovelace` on a line of its own. a total is one `<strong>` around both, because one
+ * inside another is heavier still in a face that has a black weight.
  */
-function identityLines(org: ReceiptOrg): IdentityLine[] {
-	return [
-		{ field: 'legalName', text: org.legalName },
-		{ field: 'addressLine1', text: org.addressLine1 },
-		...(org.addressLine2 === null ? [] : [{ field: 'addressLine2', text: org.addressLine2 }]),
-		{
-			field: 'locality',
-			text: [org.city, org.region, org.postalCode].filter((part) => part !== null).join(' ')
-		},
-		{ field: 'country', text: org.country },
-		{ field: 'taxId', text: `EIN: ${org.taxId}` }
-	].filter((line) => line.text !== '');
+function Fact({ line, over }: { readonly line: Line; readonly over: number }) {
+	const { label, tone } = line;
+	const style: CSSProperties = {
+		...(tone === 'reference' ? REFERENCE_STYLE : FACT_STYLE),
+		margin: box(over, 0, 0)
+	};
+	const value = <Value line={line} />;
+	if (tone === 'total') {
+		return (
+			<p style={style}>
+				<strong style={BOLD_STYLE}>
+					{label === null ? null : `${label}: `}
+					{value}
+				</strong>
+			</p>
+		);
+	}
+	return (
+		<p style={style}>
+			{label === null ? null : (
+				<>
+					<strong style={BOLD_STYLE}>{label}</strong>
+					{': '}
+				</>
+			)}
+			{line.code ? <code style={CODE_STYLE}>{value}</code> : value}
+		</p>
+	);
 }
+
+function Value({ line: { value, unbroken } }: { readonly line: Line }) {
+	if (unbroken === undefined) return value;
+	return (
+		<>
+			{value.slice(0, value.length - unbroken.length)}
+			<span style={UNBROKEN_STYLE}>{unbroken}</span>
+		</>
+	);
+}
+
+/* a value with no space in it, a long name or an ID, breaks inside its line rather than widening
+   the sheet past a phone; `word-break: break-word` is the same break for a client that predates
+   `overflow-wrap: anywhere`. */
+const BREAKS_ANYWHERE: CSSProperties = { overflowWrap: 'anywhere', wordBreak: 'break-word' };
+
+const FACT_STYLE: CSSProperties = { ...BREAKS_ANYWHERE };
+const REFERENCE_STYLE: CSSProperties = {
+	...BREAKS_ANYWHERE,
+	color: INK_MUTED,
+	fontSize: TEXT_REFERENCE,
+	lineHeight: RECEIPT_REFERENCE_LINE
+};
+const CODE_STYLE: CSSProperties = { fontFamily: FONT_MONO, fontSize: TEXT_CODE };
+const BOLD_STYLE: CSSProperties = { fontWeight: WEIGHT_BOLD };
+const UNBROKEN_STYLE: CSSProperties = { whiteSpace: 'nowrap' };
+
+const GREETING_STYLE: CSSProperties = { ...BREAKS_ANYWHERE, margin: 0 };
+const LETTER_STYLE: CSSProperties = { ...BREAKS_ANYWHERE, margin: box(SPACE_6, 0, 0) };
+/* underlined, so the link is told from the sentence by more than its colour. */
+const LINK_STYLE: CSSProperties = { color: LINK, textDecoration: 'underline' };
+
+const RULE_STYLE: CSSProperties = {
+	margin: box(SPACE_8, 0),
+	border: 'none',
+	borderTop: `${BORDER_WIDTH}px solid ${DIVIDER}`
+};
+const SUM_RULE_STYLE: CSSProperties = { ...RULE_STYLE, margin: box(SPACE_2, 0, 0) };
+
+const TITLE_STYLE: CSSProperties = {
+	margin: 0,
+	fontSize: TEXT_BODY,
+	fontWeight: WEIGHT_BOLD,
+	lineHeight: RECEIPT_LINE
+};
+const NOTE_TITLE_STYLE: CSSProperties = { ...TITLE_STYLE, margin: box(RECEIPT_NOTE_GAP, 0, 0) };
+const NOTE_STYLE: CSSProperties = { margin: box(SPACE_2, 0, 0) };
+const CLOSING_STYLE: CSSProperties = {
+	margin: box(SPACE_7, 0, 0),
+	color: INK_MUTED,
+	fontSize: TEXT_REFERENCE,
+	lineHeight: RECEIPT_CLOSING_LINE
+};

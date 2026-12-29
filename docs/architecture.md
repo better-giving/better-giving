@@ -26,7 +26,7 @@ Charges go to the organisation's processor. The app holds the keys and does not 
 
 The ledger (`packages/app/src/lib/server/ledger/posting.ts`) is the only module that inserts. A total is a `SUM` at read time (`packages/app/src/lib/server/pages/goal.ts`). A processor payout to the organisation's bank is not an event this deployment receives: the gift stays in a processor holding account until someone records the transfer from the bank feed (`packages/app/src/lib/server/accounting/provider.ts`).
 
-A receipt is the email in `packages/emails/src/templates/receipt.tsx`. What a receipt is allowed to print is `packages/app/src/lib/server/org/receipt-fields.ts`.
+A receipt is the email in `packages/emails/src/templates/receipt.tsx`. The organisation details it prints are the ones in `packages/app/src/lib/server/org/receipt-fields.ts`, plus the message to donors when one is saved.
 
 ## Routes
 

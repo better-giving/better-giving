@@ -60,7 +60,8 @@ type ReceiptRowKey = 'legalName' | 'taxId' | 'addressLine1' | 'city' | 'country'
 export type ReceiptReadyProfile = OrgProfile & { readonly [K in ReceiptRowKey]: string };
 
 /**
- * the fields a receipt prints, and nothing else off the row.
+ * the fields that name the organisation on a receipt. the only other thing a receipt prints off
+ * the row is `receiptMessage`, which ../email/receipt.ts passes beside these.
  *
  * narrower than `ReceiptReadyProfile`, which is a whole `OrgProfile` with its receipt fields
  * proven — `id`, the timestamps and the deductibility wording come with that and none of them
