@@ -54,7 +54,13 @@ import {
 import { createMethodDrawer } from './method-drawer';
 import { movedWords } from './methods';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
-import { isWalletMethod, type AmountDecision, type PayerField } from './value';
+import {
+	isWalletMethod,
+	MAX_TRIBUTE_MESSAGE,
+	normalizeLines,
+	type AmountDecision,
+	type PayerField
+} from './value';
 import { RECONCILIATION_LABELS } from './fee';
 import { coveredFeeLine } from './fee-line';
 import {
@@ -1993,6 +1999,18 @@ export function createCard(
 	// untaking the dedication does that same shutting, because nothing inside a block a donor took
 	// back is still asked for.
 	let notifyAsked = false;
+	const NEAR_TRIBUTE_MESSAGE = Math.ceil(MAX_TRIBUTE_MESSAGE * 0.9);
+	type MessageBand = 'ok' | 'near' | 'over';
+	const messageBandOf = (used: number): MessageBand =>
+		used > MAX_TRIBUTE_MESSAGE ? 'over' : used >= NEAR_TRIBUTE_MESSAGE ? 'near' : 'ok';
+	let notifyMessageBand: MessageBand = 'ok';
+	let notifyMessageLength = 0;
+	let notifyMessageTimer: number | undefined;
+	const clearNotifyMessageTimer = (): void => {
+		if (notifyMessageTimer === undefined) return;
+		doc.defaultView?.clearTimeout(notifyMessageTimer);
+		notifyMessageTimer = undefined;
+	};
 
 	const entryInput = make(doc, 'input', {
 		id: 'amount-entry',
@@ -2462,7 +2480,7 @@ export function createCard(
 	// about what they are giving.
 	//
 	// the construction is the note's exactly, down to the class names, and the whole of what is
-	// different is what is inside the body: four boxes rather than one, with two pairings between
+	// different is what is inside the body: five boxes rather than one, with pairings between
 	// them that `missingAmountDecisions` (./value.ts) holds and this file only reports.
 
 	const tributeToggle = make(doc, 'input', {
@@ -2559,6 +2577,51 @@ export function createCard(
 		)
 	]);
 
+	// no `maxlength`: a paste past `MAX_TRIBUTE_MESSAGE` stays intact so the live counter and
+	// error report the overage instead of truncating silently.
+	const tributeNotifyMessageField = make(doc, 'textarea', {
+		part: part('field'),
+		class: REGISTRY_CLASS.field,
+		id: 'tribute-notify-message',
+		rows: 3,
+		placeholder: 'Personal message (optional)',
+		autocomplete: 'off'
+	});
+	const tributeNotifyMessageProblem = make(doc, 'p', {
+		class: 'ds-field-err message',
+		id: 'tribute-notify-message-problem'
+	});
+	const tributeNotifyMessageCount = make(
+		doc,
+		'span',
+		{
+			class: 'ds-field-counter',
+			id: 'tribute-notify-message-count',
+			'aria-hidden': 'true'
+		},
+		[`0 of ${MAX_TRIBUTE_MESSAGE}`]
+	);
+	const tributeNotifyMessageStatus = make(doc, 'p', {
+		class: 'ds-sr-only',
+		role: 'status',
+		'aria-live': 'polite',
+		'aria-atomic': 'true'
+	});
+	tributeNotifyMessageField.addEventListener('input', () =>
+		now().tributeNotifyMessageField.onChange(tributeNotifyMessageField.value)
+	);
+	const tributeNotifyMessageRow = make(doc, 'div', { class: 'field-row notify-message' }, [
+		make(doc, 'label', { part: part('label'), class: 'vh', for: 'tribute-notify-message' }, [
+			'Personal message for the person to tell'
+		]),
+		tributeNotifyMessageField,
+		make(doc, 'div', { class: 'ds-field-meta' }, [
+			tributeNotifyMessageProblem,
+			tributeNotifyMessageCount
+		]),
+		tributeNotifyMessageStatus
+	]);
+
 	const tributeNotifyRow = make(
 		doc,
 		'div',
@@ -2601,7 +2664,8 @@ export function createCard(
 					(api) => api.tributeNotifyEmailField,
 					'Enter an email address like name@example.org'
 				)
-			)
+			),
+			tributeNotifyMessageRow
 		]
 	);
 
@@ -2629,25 +2693,30 @@ export function createCard(
 		[glyph(doc, 'plus', 'notify-glyph'), NOTIFY]
 	);
 	/**
-	 * the pair taken away and the gift emptied of a recipient, which is the whole of what shutting
-	 * it is.
+	 * the notify fields taken away and the gift emptied of a recipient, which is the whole of what
+	 * shutting them is.
 	 *
-	 * both boxes emptied through the flow rather than here: blank on both is what says nobody is
-	 * told, and a value left in the draft behind a hidden box is a recipient the endpoint would
-	 * still be handed. the marks on the pair go with the values on the patch.
+	 * all three boxes emptied through the flow rather than here: blank on all three is what says
+	 * nobody is told, and a value left in the draft behind a hidden box is a recipient or message
+	 * the endpoint would still be handed. the marks on the fields go with the values on the patch.
 	 *
 	 * two controls shut this and they have to shut it identically — the press below, and the tick
-	 * that takes the block the pair stands inside away.
+	 * that takes the block they stand inside away.
 	 *
-	 * the two `onChange`s are the press's own clearing. where the tick is what shut it, the toggle's
-	 * click has already run by the time this is reached and `SET_TRIBUTE` is ignored once the
-	 * tribute is off the draft (./checkout.machine.ts) — the draft is already empty there, emptied
-	 * by `TOGGLE_TRIBUTE` taking the whole block off it.
+	 * the three `onChange`s are the press's own clearing. where the tick is what shut it, the
+	 * toggle's click has already run by the time this is reached and `SET_TRIBUTE` is ignored once
+	 * the tribute is off the draft (./checkout.machine.ts) — the draft is already empty there,
+	 * emptied by `TOGGLE_TRIBUTE` taking the whole block off it.
 	 */
 	const shutNotify = (): void => {
 		notifyAsked = false;
+		clearNotifyMessageTimer();
+		notifyMessageBand = 'ok';
+		notifyMessageLength = 0;
+		setText(tributeNotifyMessageStatus, '');
 		now().tributeNotifyNameField.onChange('');
 		now().tributeNotifyEmailField.onChange('');
+		now().tributeNotifyMessageField.onChange('');
 		update(now());
 	};
 
@@ -2765,6 +2834,7 @@ export function createCard(
 	function firstAmountProblem(missing: readonly AmountDecision[]): HTMLElement {
 		const first = missing[0];
 		if (first === 'note') return noteField;
+		if (first === 'tribute-notify-message') return tributeNotifyMessageField;
 		const box = tributeBoxes.find((entry) => entry.key === first);
 		if (box !== undefined) return box.field;
 		if (first === 'unit') return unitPillButton;
@@ -4547,7 +4617,7 @@ export function createCard(
 	 * description is not reliably announced from a descendant.
 	 */
 	/**
-	 * the tribute's four boxes: what they hold, the rules they carry, and what the flow could not
+	 * the tribute's five boxes: what they hold, the rules they carry, and what the flow could not
 	 * accept about them.
 	 *
 	 * `missing` is the set the step is already reporting rather than a second reading of it, so the
@@ -4556,11 +4626,13 @@ export function createCard(
 	 * yet. the marks then clear on the keystroke that satisfies them, and clear again the moment the
 	 * disclosure is closed — closing takes every one of these decisions out of the set.
 	 *
-	 * the caps are set from the projection rather than typed in here, the way `updateDetails` below
-	 * sets `required` and `pattern`: ./connect.ts is where a box's cap is declared and this is where
-	 * it reaches the control. they are the endpoint's own numbers
+	 * the caps on the name and email boxes are set from the projection rather than typed in here,
+	 * the way `updateDetails` below sets `required` and `pattern`: ./connect.ts is where a box's
+	 * cap is declared and this is where it reaches the control. they are the endpoint's own numbers
 	 * (`MAX_TRIBUTE_NAME`/`MAX_TRIBUTE_EMAIL` in ./value.ts), so a paste is truncated where it
-	 * happens instead of refused after the donor has moved on.
+	 * happens instead of refused after the donor has moved on. the fifth box,
+	 * `#tribute-notify-message`, omits `maxlength` so a paste past `MAX_TRIBUTE_MESSAGE` stays intact
+	 * and is reported by the counter and error instead of truncated silently.
 	 *
 	 * the sentences are not joined onto the live region, for the reason the note's is not: each is
 	 * on the control it is about and the caret lands there where it is what the press was refused
@@ -4602,11 +4674,71 @@ export function createCard(
 		// the one on a page nobody here can reach.
 		tributeKindSelect.update(api.tributeKindSelect);
 
-		// the notify pair, open on the donor's press or on a gift that already names someone.
+		const messageField = api.tributeNotifyMessageField;
+		setValue(tributeNotifyMessageField, messageField.value);
+		const used = normalizeLines(messageField.value).length;
+		const band = messageBandOf(used);
+		const over = used - MAX_TRIBUTE_MESSAGE;
+		const messageWrong = over > 0;
+		setText(
+			tributeNotifyMessageCount,
+			`${used.toLocaleString('en-US')} of ${MAX_TRIBUTE_MESSAGE.toLocaleString('en-US')}`
+		);
+		toggleAttribute(tributeNotifyMessageCount, 'data-state', band === 'ok' ? null : band);
+		setText(
+			tributeNotifyMessageProblem,
+			over > 0 ? `${over} ${over === 1 ? 'character' : 'characters'} over the limit` : ''
+		);
+		toggleAttribute(
+			tributeNotifyMessageField,
+			'part',
+			partWhen('field', { invalid: messageWrong })
+		);
+		toggleAttribute(tributeNotifyMessageField, 'aria-invalid', messageWrong ? 'true' : null);
+		toggleAttribute(
+			tributeNotifyMessageField,
+			'aria-describedby',
+			messageWrong ? 'tribute-notify-message-problem' : null
+		);
+		toggleAttribute(
+			tributeNotifyMessageField,
+			'aria-errormessage',
+			messageWrong ? 'tribute-notify-message-problem' : null
+		);
+
+		// the notify fields, open on the donor's press or on a gift that already carries any notify value.
 		const asked =
 			notifyAsked ||
 			api.tributeNotifyNameField.value.trim() !== '' ||
-			api.tributeNotifyEmailField.value.trim() !== '';
+			api.tributeNotifyEmailField.value.trim() !== '' ||
+			messageField.value.trim() !== '' ||
+			over > 0;
+		if (!asked) {
+			clearNotifyMessageTimer();
+			notifyMessageBand = 'ok';
+			notifyMessageLength = 0;
+			setText(tributeNotifyMessageStatus, '');
+		} else if (used !== notifyMessageLength) {
+			notifyMessageLength = used;
+			clearNotifyMessageTimer();
+			if (band !== notifyMessageBand) {
+				notifyMessageTimer = doc.defaultView?.setTimeout(() => {
+					notifyMessageTimer = undefined;
+					notifyMessageBand = band;
+					const left = MAX_TRIBUTE_MESSAGE - used;
+					setText(
+						tributeNotifyMessageStatus,
+						band === 'over'
+							? `${over} ${over === 1 ? 'character' : 'characters'} over the limit`
+							: band === 'near'
+								? left === 0
+									? 'Character limit reached'
+									: `${left} ${left === 1 ? 'character' : 'characters'} left`
+								: 'Within the limit'
+					);
+				}, 1000);
+			}
+		}
 		setHidden(tributeNotifyRow, !asked);
 		if (tributeNotifyOpen.getAttribute('aria-expanded') !== String(asked)) {
 			tributeNotifyOpen.replaceChildren(
@@ -5174,6 +5306,7 @@ export function createCard(
 			shutUnitPanel();
 		},
 		stop() {
+			clearNotifyMessageTimer();
 			depositBlock.stop();
 			programSelect.stop();
 			tributeKindSelect.stop();

@@ -529,8 +529,80 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		expect(result.ok && result.value.tribute).toEqual({
 			kind: 'memory',
 			honoree: 'Grace Hopper',
-			notify: { name: 'Mary Hopper', email: 'mary@example.org' }
+			notify: { name: 'Mary Hopper', email: 'mary@example.org', message: null }
 		});
+	});
+
+	it('carries an optional notify message with line endings normalized and edges trimmed', () => {
+		const result = parseQuoteRequest(
+			body({
+				tributeKind: 'memory',
+				tributeHonoree: 'Grace Hopper',
+				tributeNotifyName: 'Mary Hopper',
+				tributeNotifyEmail: 'mary@example.org',
+				tributeNotifyMessage: '  Thinking of Grace.\r\nWarmly,\rAda  '
+			}),
+			CONFIG
+		);
+
+		expect(result.ok && result.value.tribute).toEqual({
+			kind: 'memory',
+			honoree: 'Grace Hopper',
+			notify: {
+				name: 'Mary Hopper',
+				email: 'mary@example.org',
+				message: 'Thinking of Grace.\nWarmly,\nAda'
+			}
+		});
+	});
+
+	it('treats a whitespace-only notify message as absent', () => {
+		const withoutNotify = parseQuoteRequest(
+			body({
+				tributeKind: 'honor',
+				tributeHonoree: 'Ada',
+				tributeNotifyMessage: ' \r\n\t '
+			}),
+			CONFIG
+		);
+		expect(withoutNotify.ok && withoutNotify.value.tribute).toEqual({
+			kind: 'honor',
+			honoree: 'Ada',
+			notify: null
+		});
+
+		const withoutKind = parseQuoteRequest(body({ tributeNotifyMessage: ' \r\n\t ' }), CONFIG);
+		expect(withoutKind.ok && withoutKind.value.tribute).toBeNull();
+
+		const withNotify = parseQuoteRequest(
+			body({
+				tributeKind: 'memory',
+				tributeHonoree: 'Grace',
+				tributeNotifyName: 'Mary',
+				tributeNotifyEmail: 'mary@example.org',
+				tributeNotifyMessage: '   '
+			}),
+			CONFIG
+		);
+		expect(withNotify.ok && withNotify.value.tribute).toEqual({
+			kind: 'memory',
+			honoree: 'Grace',
+			notify: { name: 'Mary', email: 'mary@example.org', message: null }
+		});
+	});
+
+	it('normalizes CRLF before enforcing the 250-character notify message cap before trimming', () => {
+		const base = {
+			tributeKind: 'memory',
+			tributeHonoree: 'Grace',
+			tributeNotifyName: 'Mary',
+			tributeNotifyEmail: 'mary@example.org'
+		};
+		const atCap = `${'a'.repeat(249)}\r\n`;
+		expect(parseQuoteRequest(body({ ...base, tributeNotifyMessage: atCap }), CONFIG).ok).toBe(true);
+		expect(refusal({ ...base, tributeNotifyMessage: `${'a'.repeat(250)} ` }).message).toContain(
+			'tributeNotifyMessage'
+		);
 	});
 
 	it('folds a line break in a name onto one line', () => {
@@ -550,7 +622,7 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		expect(result.ok && result.value.tribute).toEqual({
 			kind: 'memory',
 			honoree: 'Ann Bcc: x@y',
-			notify: { name: 'Mary Hopper', email: 'mary@example.org' }
+			notify: { name: 'Mary Hopper', email: 'mary@example.org', message: null }
 		});
 	});
 
@@ -613,6 +685,21 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		).toContain('tributeKind');
 	});
 
+	it('refuses a notify message with no tributeKind', () => {
+		expect(refusal({ tributeNotifyMessage: 'Thinking of you.' }).message).toContain('tributeKind');
+	});
+
+	it('refuses a notify message without a recipient name and email', () => {
+		const result = refusal({
+			tributeKind: 'memory',
+			tributeHonoree: 'Grace',
+			tributeNotifyMessage: 'Thinking of you.'
+		});
+		expect(result.message).toContain('tributeNotifyMessage');
+		expect(result.message).toContain('tributeNotifyName');
+		expect(result.message).toContain('tributeNotifyEmail');
+	});
+
 	it('refuses a name to tell with no address to tell it at', () => {
 		expect(
 			refusal({ tributeKind: 'memory', tributeHonoree: 'Grace', tributeNotifyName: 'Mary' }).message
@@ -646,7 +733,8 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 	it.each([
 		['tributeHonoree', 'x'.repeat(201)],
 		['tributeNotifyName', 'x'.repeat(201)],
-		['tributeNotifyEmail', `${'x'.repeat(321)}@example.org`]
+		['tributeNotifyEmail', `${'x'.repeat(321)}@example.org`],
+		['tributeNotifyMessage', 'x'.repeat(251)]
 	] as const)('refuses a %s past its maximum', (field, value) => {
 		const result = refusal({
 			tributeKind: 'memory',
@@ -659,14 +747,14 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		expect(result.message).toContain(field);
 	});
 
-	it.each(['tributeHonoree', 'tributeNotifyName', 'tributeNotifyEmail'] as const)(
-		'refuses a %s that is not a string',
-		(field) => {
-			expect(refusal({ tributeKind: 'memory', [field]: { name: 'Grace' } }).message).toContain(
-				field
-			);
-		}
-	);
+	it.each([
+		'tributeHonoree',
+		'tributeNotifyName',
+		'tributeNotifyEmail',
+		'tributeNotifyMessage'
+	] as const)('refuses a %s that is not a string', (field) => {
+		expect(refusal({ tributeKind: 'memory', [field]: { name: 'Grace' } }).message).toContain(field);
+	});
 
 	it('never echoes a submitted honoree back into the message', () => {
 		const result = refusal({ tributeHonoree: 'a-very-distinctive-attacker-string' });

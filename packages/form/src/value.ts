@@ -249,17 +249,18 @@ export function isInKind(
 export type NoteShown = 'named' | 'anonymous';
 
 /**
- * the tribute block mid-edit: four boxes, each holding whatever is in it.
+ * the tribute block mid-edit: five boxes, each holding whatever is in it.
  *
- * the notify pair is optional *as a pair* and blank is a real answer — a donor who asked for
- * nobody to be told. that is why they are `''` here rather than absent: there is nothing for a
- * donor to open, so there is no second state for a presence to carry.
+ * the notify fields are optional and blank is a real answer — a donor who asked for nobody to be
+ * told, or who wrote no personal message. that is why they are `''` here rather than absent: there
+ * is nothing for a donor to open, so there is no second state for a presence to carry.
  */
 export type TributeDraft = {
 	readonly kind: TributeKind;
 	readonly honoree: string;
 	readonly notifyName: string;
 	readonly notifyEmail: string;
+	readonly notifyMessage: string;
 };
 
 /**
@@ -273,21 +274,27 @@ export const OPENED_TRIBUTE: TributeDraft = {
 	kind: 'honor',
 	honoree: '',
 	notifyName: '',
-	notifyEmail: ''
+	notifyEmail: '',
+	notifyMessage: ''
 };
 
 /**
  * a gift given for someone else, settled.
  *
  * `notify` is one object or `null`, and that shape is the whole reason this is nested where the
- * wire it rides on is flat: there is no value of this type carrying a name and no address, so the
- * pairing the endpoint enforces stops being a rule anybody downstream has to remember. the same
- * nesting `ParsedQuoteRequest.tribute` has on the server, at the other end of four flat fields.
+ * wire it rides on is flat: there is no value of this type carrying a name and no address, or a
+ * message with nobody to tell, so the pairing the endpoint enforces stops being a rule anybody
+ * downstream has to remember. the same nesting `ParsedQuoteRequest.tribute` has on the server, at
+ * the other end of five flat fields.
  */
 export type Tribute = {
 	readonly kind: TributeKind;
 	readonly honoree: string;
-	readonly notify: { readonly name: string; readonly email: string } | null;
+	readonly notify: {
+		readonly name: string;
+		readonly email: string;
+		readonly message: string | null;
+	} | null;
 };
 
 /**
@@ -450,24 +457,31 @@ export type AmountDecision =
 	| 'note'
 	| 'tribute-honoree'
 	| 'tribute-notify-name'
-	| 'tribute-notify-email';
+	| 'tribute-notify-email'
+	| 'tribute-notify-message';
 
 /**
- * the caps the endpoint holds these three boxes to, copied because they cannot be imported.
+ * the caps the endpoint holds these boxes to, copied because they cannot be imported.
  *
- * `MAX_NAME` and `MAX_EMAIL` in the app's `src/lib/contacts/input-schema.ts` are the originals and
- * are what `parseTribute` measures against; this package imports from nothing in that app, so the
- * numbers are stated here and the comment is the pointer. they are the same limits every other
- * stored name and address in this project carries — 320 is RFC 5321's maximum for an address and
- * the name cap is round-number headroom over any real one.
+ * `MAX_NAME` and `MAX_EMAIL` in the app's `src/lib/contacts/input-schema.ts`, and
+ * `MAX_TRIBUTE_MESSAGE` in `src/lib/server/donations/quote-input.ts`, are the originals that
+ * `parseTribute` measures against; this package imports from nothing in that app, so the numbers
+ * are stated here and the comment is the pointer. they are the same limits every other stored name
+ * and address in this project carries — 320 is RFC 5321's maximum for an address and the name cap
+ * is round-number headroom over any real one.
  *
- * spent as `maxlength` on the controls (./views.ts) rather than as a decision below, and that is
- * the division this file already draws: what a donor can reach by typing is the platform's to stop,
- * and what no control can express is what `missingAmountDecisions` answers. a value that defeats
- * the attribute is refused by the endpoint, which names the field and the limit.
+ * name and email are spent as `maxlength` on the controls (./views.ts), while the optional notify
+ * message leaves `maxlength` off so a paste past `MAX_TRIBUTE_MESSAGE` is shown with a live
+ * counter and refused on submit instead of silently truncated.
  */
 export const MAX_TRIBUTE_NAME = 200;
 export const MAX_TRIBUTE_EMAIL = 320;
+export const MAX_TRIBUTE_MESSAGE = 250;
+
+/** normalizes CRLF and CR line endings to LF before measuring or settling a tribute message. */
+export function normalizeLines(value: string): string {
+	return value.replace(/\r\n?/g, '\n');
+}
 
 /**
  * which of the amount step's decisions this draft is still missing, in the order they are asked.
@@ -574,12 +588,15 @@ function missingTributeDecisions(tribute: TributeDraft | undefined): readonly Am
 
 	const name = tribute.notifyName.trim();
 	const email = tribute.notifyEmail.trim();
-	if (name === '' && email === '') return missing;
-	if (name === '') missing.push('tribute-notify-name');
-	// the address is held to the same shallow rule the payer's own is, and for the extra reason
-	// stated at the wire: it belongs to somebody who never gave it to us, so a bounce on it is
-	// scored against the domain every receipt also leaves from.
-	if (!looksLikeAnAddress(email)) missing.push('tribute-notify-email');
+	const message = normalizeLines(tribute.notifyMessage);
+	if (name !== '' || email !== '' || message.trim() !== '') {
+		if (name === '') missing.push('tribute-notify-name');
+		// the address is held to the same shallow rule the payer's own is, and for the extra reason
+		// stated at the wire: it belongs to somebody who never gave it to us, so a bounce on it is
+		// scored against the domain every receipt also leaves from.
+		if (!looksLikeAnAddress(email)) missing.push('tribute-notify-email');
+	}
+	if (message.length > MAX_TRIBUTE_MESSAGE) missing.push('tribute-notify-message');
 	return missing;
 }
 
@@ -647,10 +664,12 @@ function settledTribute(draft: TributeDraft | undefined): Tribute | null {
 	const honoree = draft.honoree.trim();
 	const name = draft.notifyName.trim();
 	const email = draft.notifyEmail.trim();
+	const message = normalizeLines(draft.notifyMessage).trim();
 	return {
 		kind: draft.kind,
 		honoree,
-		notify: name === '' || email === '' ? null : { name, email }
+		notify:
+			name === '' || email === '' ? null : { name, email, message: message === '' ? null : message }
 	};
 }
 

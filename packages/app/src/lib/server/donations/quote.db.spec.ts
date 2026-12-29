@@ -680,10 +680,11 @@ describe('mintQuote() — a gift given in honor or memory of someone', () => {
 		tributeKind: 'memory',
 		tributeHonoree: 'Grace Hopper',
 		tributeNotifyName: 'Mary Hopper',
-		tributeNotifyEmail: 'mary@example.org'
+		tributeNotifyEmail: 'mary@example.org',
+		tributeNotifyMessage: 'Thinking of Grace.\nSending love.'
 	};
 
-	it('lands all four columns for a gift with somebody to tell', async () => {
+	it('lands all five columns for a gift with somebody to tell', async () => {
 		const result = await mint(deps(), TRIBUTE);
 
 		expect(result.ok).toBe(true);
@@ -692,11 +693,12 @@ describe('mintQuote() — a gift given in honor or memory of someone', () => {
 			tributeKind: 'memory',
 			tributeHonoree: 'Grace Hopper',
 			tributeNotifyName: 'Mary Hopper',
-			tributeNotifyEmail: 'mary@example.org'
+			tributeNotifyEmail: 'mary@example.org',
+			tributeNotifyMessage: 'Thinking of Grace.\nSending love.'
 		});
 	});
 
-	it('lands two and leaves two null where the donor asked for nobody to be told', async () => {
+	it('lands two and leaves three null where the donor asked for nobody to be told', async () => {
 		const result = await mint(deps(), {
 			tributeKind: 'honor',
 			tributeHonoree: 'Ada Lovelace'
@@ -708,11 +710,12 @@ describe('mintQuote() — a gift given in honor or memory of someone', () => {
 			tributeKind: 'honor',
 			tributeHonoree: 'Ada Lovelace',
 			tributeNotifyName: null,
-			tributeNotifyEmail: null
+			tributeNotifyEmail: null,
+			tributeNotifyMessage: null
 		});
 	});
 
-	it('leaves all four null for a gift carrying no tribute', async () => {
+	it('leaves all five null for a gift carrying no tribute', async () => {
 		const result = await mint();
 
 		expect(result.ok).toBe(true);
@@ -721,7 +724,8 @@ describe('mintQuote() — a gift given in honor or memory of someone', () => {
 			tributeKind: null,
 			tributeHonoree: null,
 			tributeNotifyName: null,
-			tributeNotifyEmail: null
+			tributeNotifyEmail: null,
+			tributeNotifyMessage: null
 		});
 	});
 
@@ -1122,7 +1126,8 @@ describe('mintQuote() — a repeating gift', () => {
 		tributeKind: 'memory',
 		tributeHonoree: 'Grace Hopper',
 		tributeNotifyName: 'Mary Hopper',
-		tributeNotifyEmail: 'mary@example.org'
+		tributeNotifyEmail: 'mary@example.org',
+		tributeNotifyMessage: 'Thinking of Grace.'
 	};
 
 	it('records the dedication on the gift, with the person to tell', async () => {
@@ -1134,6 +1139,7 @@ describe('mintQuote() — a repeating gift', () => {
 			tributeHonoree: 'Grace Hopper',
 			tributeNotifyName: 'Mary Hopper',
 			tributeNotifyEmail: 'mary@example.org',
+			tributeNotifyMessage: 'Thinking of Grace.',
 			tributeNotifiedAt: null
 		});
 	});

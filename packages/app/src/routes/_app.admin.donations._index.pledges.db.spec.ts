@@ -335,7 +335,9 @@ describe('Mark received', () => {
 	it('tells the person the donor asked us to tell, once, and keeps who that was on the gift', async () => {
 		await run(
 			stmt(
-				`update pledge set tribute_notify_name = 'Ellen Hale', tribute_notify_email = 'ellen.hale@example.net'
+				`update pledge set tribute_notify_name = 'Ellen Hale',
+				                   tribute_notify_email = 'ellen.hale@example.net',
+				                   tribute_notify_message = 'Thinking of Ruth.'
 				 where id = ?`,
 				STOCK_PLEDGE
 			)
@@ -346,16 +348,18 @@ describe('Mark received', () => {
 
 		expect(sent.map((m) => m.to)).toEqual(['maya.okafor@example.org', 'ellen.hale@example.net']);
 		expect(sent[1]?.text).toContain('Ruth Hale');
+		expect(sent[1]?.text).toContain('Thinking of Ruth.');
 		expect(
 			await first(
 				stmt(
-					'select tribute_notify_name, tribute_notify_email from donation where id = ?',
+					'select tribute_notify_name, tribute_notify_email, tribute_notify_message from donation where id = ?',
 					STOCK_PLEDGE
 				)
 			)
 		).toEqual({
 			tribute_notify_name: 'Ellen Hale',
-			tribute_notify_email: 'ellen.hale@example.net'
+			tribute_notify_email: 'ellen.hale@example.net',
+			tribute_notify_message: 'Thinking of Ruth.'
 		});
 	});
 

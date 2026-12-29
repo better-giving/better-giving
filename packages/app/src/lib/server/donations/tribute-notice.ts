@@ -64,11 +64,11 @@ import { alert, type MailDeps } from './delivery';
  */
 export type TributeOutcome = 'sent' | 'nobody_to_tell' | 'not_sent';
 
-/** one gift, as the four columns behind a dedication hold it. */
+/** one gift, as the five columns behind a dedication hold it. */
 export type TributeTarget = {
 	/** the gift being told about. `tribute_notified_at` is stamped on this row and no other. */
 	readonly donationId: string;
-	/** the donor's display name. `null` says "A donor" rather than naming nobody. */
+	/** the donor's display name. `null` says "the donor" rather than naming nobody. */
 	readonly donorName: string | null;
 	/**
 	 * `donation.tribute_kind` and `donation.tribute_honoree`, as stored and unnarrowed.
@@ -79,9 +79,10 @@ export type TributeTarget = {
 	 */
 	readonly tributeKind: string | null;
 	readonly tributeHonoree: string | null;
-	/** `donation.tribute_notify_name` and `donation.tribute_notify_email`. */
+	/** `donation.tribute_notify_name`, `tribute_notify_email` and `tribute_notify_message`. */
 	readonly notifyName: string | null;
 	readonly notifyEmail: string | null;
+	readonly notifyMessage: string | null;
 };
 
 /**
@@ -119,7 +120,8 @@ export async function sendTributeNotice(
 			org: await readOrgProfile(deps.db),
 			notifyName: target.notifyName,
 			donorName: target.donorName,
-			tribute: dedication
+			tribute: dedication,
+			message: target.notifyMessage
 		});
 
 		if (!rendered.ok) {

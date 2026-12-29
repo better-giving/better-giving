@@ -130,7 +130,8 @@ describe('readGiftEvents()', () => {
 				tributeKind: 'memory',
 				tributeHonoree: 'Margaret Chen',
 				tributeNotifyName: 'Iris Chen',
-				tributeNotifyEmail: 'iris@example.org'
+				tributeNotifyEmail: 'iris@example.org',
+				tributeNotifyMessage: 'Thinking of Margaret.'
 			},
 			payment: {
 				amountMinor: 5_150,

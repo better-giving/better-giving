@@ -1362,8 +1362,8 @@ export const donation = sqliteTable(
 		 * a repeating gift names somebody to tell on exactly one row, and the guard for that is
 		 * structural rather than this column. every charge in a series is its own `donation` row (see
 		 * `recurring_id` above); the charge that opens the series is the gift the donor authorized,
-		 * carrying all four columns as ../donations/record.ts wrote them, and ../donations/collect.ts
-		 * writes both notify columns null on every later collection. so there is nobody on any other
+		 * carrying all five columns as ../donations/record.ts wrote them, and ../donations/collect.ts
+		 * writes all three notify columns null on every later collection. so there is nobody on any other
 		 * row of the series for a send to find, which is what stops a monthly gift given in someone's
 		 * memory mailing the family every month for a year — the failure being designed against, and
 		 * the one ../donations/settled-notice.ts already answers for the organisation's own notice.
@@ -1445,7 +1445,15 @@ export const donation = sqliteTable(
 		 * rebuilding this table, which has children (rule 2 above); `parseContact` trims and
 		 * refuses blank names before the write.
 		 */
-		donorName: text('donor_name')
+		donorName: text('donor_name'),
+
+		/**
+		 * optional personal message addressed to the notified person, and null where the donor wrote
+		 * none. distinct from `note`, which is addressed to the organisation. no check constraint:
+		 * arrives by additive `ADD COLUMN` without rebuilding `donation`, and `parseTribute` /
+		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
+		 */
+		tributeNotifyMessage: text('tribute_notify_message')
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),
@@ -4087,7 +4095,15 @@ export const pledge = sqliteTable(
 		 * rebuilding the table (rule 2 above); `parseContact` trims and refuses blank names before
 		 * the write.
 		 */
-		donorName: text('donor_name')
+		donorName: text('donor_name'),
+
+		/**
+		 * optional personal message addressed to the notified person, and null where the donor wrote
+		 * none. distinct from `note`, which is addressed to the organisation. no check constraint:
+		 * arrives by additive `ADD COLUMN` without rebuilding `pledge`, and `parseTribute` /
+		 * `MAX_TRIBUTE_MESSAGE` in ../donations/quote-input.ts hold the pairing, trim and length rules.
+		 */
+		tributeNotifyMessage: text('tribute_notify_message')
 	},
 	(t) => [
 		check('pledge_method_check', enumCheck(t.method, PLEDGE_METHODS)),

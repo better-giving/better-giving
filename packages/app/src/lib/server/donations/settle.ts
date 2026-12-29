@@ -1640,7 +1640,8 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 		tributeKind: target.donation.tributeKind,
 		tributeHonoree: target.donation.tributeHonoree,
 		notifyName: target.donation.tributeNotifyName,
-		notifyEmail: target.donation.tributeNotifyEmail
+		notifyEmail: target.donation.tributeNotifyEmail,
+		notifyMessage: target.donation.tributeNotifyMessage
 	});
 
 	await sendSettledNotice(deps, {
