@@ -65,7 +65,7 @@ The API key and the webhook signing secret are read from the environment, and on
 ## Authenticate
 
 - Send \`Authorization: Bearer <key>\` on every request to ${api}.
-- The organization makes the key on its dashboard, under Integrations → API, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
+- The organization makes the key on its dashboard, on the API page under Integrations, one per system, and it is shown once. It reaches your code as \`${API_KEY_VARIABLE}\`; never invent one.
 - The key reads donors' names and email addresses. Keep it on a server — in a secret store or an environment variable, never in a browser, a mobile app or a repository. The API sends no CORS headers, so a browser cannot use it anyway.
 
 ## Read a list
@@ -96,7 +96,7 @@ curl -H "Authorization: Bearer $${API_KEY_VARIABLE}" "${api}/gifts"
 
 ## Webhooks
 
-The organization adds each destination on its dashboard, under Integrations → Webhooks, and chooses its events. Each destination has its own signing secret, \`whsec_\` followed by base64, on that destination's page; it reaches your code as \`${WEBHOOK_SECRET_VARIABLE}\`.
+The organization adds each destination on its dashboard, on the Webhooks page under Integrations, and chooses its events. Each destination has its own signing secret, \`whsec_\` followed by base64, on that destination's page; it reaches your code as \`${WEBHOOK_SECRET_VARIABLE}\`.
 
 Verify every post before acting on it — the Standard Webhooks scheme (https://www.standardwebhooks.com/); a Standard Webhooks library in your language does all of it:
 

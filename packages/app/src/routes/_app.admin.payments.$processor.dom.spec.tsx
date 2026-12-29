@@ -252,7 +252,7 @@ describe('payment notices', () => {
 		);
 
 		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
-			`Stripe’s dashboard lists an endpoint for this address under Workbench → Webhooks. Keep it: switch it on there if it is off, reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, then recreate the app:`
+			`Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench. Keep it: switch it on there if it is off, reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, then recreate the app:`
 		);
 		expect(commands(notices)).toEqual([RECREATE_APP]);
 	});
@@ -267,7 +267,7 @@ describe('payment notices', () => {
 			...(notices?.querySelectorAll('.adm-banner__body p, .adm-banner__body pre') ?? [])
 		].map((one) => one.textContent);
 		expect(ways).toEqual([
-			`If Stripe’s dashboard lists an endpoint for this address under Workbench → Webhooks, keep it. Reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, and recreate the app:`,
+			`If Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench, keep it. Reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, and recreate the app:`,
 			RECREATE_APP,
 			'Only if none is listed, run this, put the line it prints in .env, and recreate the app:',
 			setupWebhookCommand('stripe'),
