@@ -9,12 +9,12 @@ import { usePressOnce } from '../area/use-press-once';
 // a refusal is said inside the card, which stays up, and while the post is in flight the destructive
 // press reads busy and takes no second press.
 
-const CANT_REOPEN = 'You can’t reopen it.';
+const CANT_REOPEN = 'It can’t be reopened.';
 
 /** what an end does: to a page visitors see, `shown`, and to one hidden or never published. */
 export const endConsequence = (shown: boolean): string =>
 	shown
-		? `Your page shows that it has ended and takes no more gifts. The total stays on the page. ${CANT_REOPEN}`
+		? 'It stops taking gifts and can’t be reopened. Anyone with the link can still see it.'
 		: CANT_REOPEN;
 
 export type EndDialogProps = {

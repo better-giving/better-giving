@@ -4,6 +4,7 @@ import { EDIT_CAMPAIGN_TITLE, PHOTO_NOT_STORED } from '$lib/supporter/area/copy'
 import { EDIT_FORM, INTENT, INTENTS } from '$lib/supporter/area/forms';
 import { usePosting } from '$lib/supporter/area/use-posting';
 import { EditCampaign } from '$lib/supporter/dashboard/edit-campaign';
+import { endedDayOf, plannedEndDayOf } from '$lib/supporters/end-date';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { invalid, parseForm } from '$lib/server/conform';
 import { notFound } from '$lib/server/db/load-failure';
@@ -12,6 +13,7 @@ import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import {
 	editablePage,
 	NOT_YOUR_PAGE,
+	ownPage,
 	readSupporterOrg,
 	supporterShareUrl,
 	visitorsCanOpen
@@ -19,7 +21,8 @@ import {
 import {
 	editOwnFundraiser,
 	endOwnFundraiser,
-	publishOwnFundraiser
+	publishOwnFundraiser,
+	readOwnFundraiser
 } from '$lib/server/supporters/pages';
 import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database, platform } from '../context';
@@ -48,14 +51,46 @@ const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const { env } = context.get(platform);
-	const { page } = await editablePage(db, request, params.id);
+	const now = new Date();
+	const { page } = await ownPage(db, request, params.id, now);
 	const [org, publishOpen, landed, opens] = await Promise.all([
 		readSupporterOrg(db),
 		supporterFundraisersEnabled(db),
 		takeFlash(request, SUPPORTER_PUBLISHED_FLASH),
-		visitorsCanOpen(db, env, request, page)
+		visitorsCanOpen(db, env, request, page, now.getTime())
 	]);
 	const address = href('/f/:slug', { slug: page.slug });
+	const headers = landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } };
+	if (page.status === 'ended') {
+		return data(
+			{
+				orgName: org.name,
+				page: {
+					title: page.title,
+					goalMinor: page.goalMinor,
+					story: page.story,
+					photoId: page.photoId,
+					status: 'ended' as const,
+					hidden: page.hidden,
+					hiddenNote: page.hiddenNote,
+					raisedMinor: page.raisedMinor,
+					gifts: page.gifts,
+					currency: page.currency,
+					deletedAt: null,
+					endDate: '',
+					endedOn: endedDayOf(page, now.getTime()),
+					opens,
+					address,
+					url: supporterShareUrl(env, request, address)
+				},
+				orgContactEmail: null,
+				justPublished: false,
+				publishOpen: false,
+				listHref: href('/fundraise/pages')
+			},
+			headers
+		);
+	}
 	return data(
 		{
 			orgName: org.name,
@@ -72,6 +107,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 				currency: page.currency,
 				deletedAt:
 					page.status === 'pending' ? pendingPageDeletedAt(page.startedAt).toISOString() : null,
+				endDate: plannedEndDayOf(page) ?? '',
+				endedOn: null,
 				opens,
 				address,
 				url: supporterShareUrl(env, request, address)
@@ -82,7 +119,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			publishOpen,
 			listHref: href('/fundraise/pages')
 		},
-		landed === null ? {} : { headers: { 'Set-Cookie': landed.clear } }
+		headers
 	);
 }
 
@@ -94,10 +131,11 @@ export function headers() {
 export async function action({ context, params, request }: Route.ActionArgs) {
 	refuseWriteFromAnotherOrigin(request);
 	const db = context.get(database);
-	const { supporterId } = (await editablePage(db, request, params.id)).signedIn;
+	const now = new Date();
+	const { supporterId } = (await editablePage(db, request, params.id, now)).signedIn;
 	const posted = await request.formData();
 	const intent = posted.get(INTENT);
-	const now = new Date();
+	const here = href('/fundraise/pages/:id', { id: params.id });
 	if (intent === INTENTS.end) {
 		let ended: Awaited<ReturnType<typeof endOwnFundraiser>>;
 		try {
@@ -124,12 +162,20 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		console.error(`the ${press} of supporter campaign ${params.id} failed:`, e);
 		return data({ refused: press }, 500);
 	}
-	if (outcome === 'not_found') notFound(NOT_YOUR_PAGE);
+	if (typeof outcome === 'object' && outcome.kind === 'end_date_invalid') {
+		return invalid(400, submission.reject({ fieldErrors: { end_date: [outcome.error] } }), {
+			photoRefused: undefined
+		});
+	}
+	if (outcome === 'not_found') {
+		const current = await readOwnFundraiser(db, supporterId, params.id, now);
+		if (current?.status === 'ended') return redirect(here, 303);
+		notFound(NOT_YOUR_PAGE);
+	}
 	if (outcome === 'photo_missing') {
 		return invalid(400, submission.reject(), { photoRefused: PHOTO_NOT_STORED });
 	}
 	if (outcome === 'saved') return { savedAt: now.getTime() };
-	const here = href('/fundraise/pages/:id', { id: params.id });
 	return outcome === 'published'
 		? redirectWithFlash(request, SUPPORTER_PUBLISHED_FLASH, here, 'published')
 		: redirect(here, 303);

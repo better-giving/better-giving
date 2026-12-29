@@ -3,6 +3,7 @@
 // words stay in $lib/donate/copy.ts; these are the supporter feature's.
 
 import { NO_FORM } from '../../donate/copy';
+import { dayWords } from '../../page/end-date';
 
 /** where the entry card and the link over the footer send a supporter to start a campaign. */
 export const START_HREF = '/fundraise';
@@ -40,11 +41,6 @@ export function giftCount(gifts: number, locale: string): string {
 /** beside the figure: `raised of $5,000 goal`. */
 export const raisedOfGoal = (goal: string): string => `raised of ${goal} goal`;
 
-/** the ended page's line under the thanks, around its bold figure. */
-export function endedTotal(name: string, goal: string, gifts: number, locale: string) {
-	return { before: `${name} raised `, after: ` of ${goal} from ${giftCount(gifts, locale)}.` };
-}
-
 export const AMOUNT_RAISED = 'Amount raised';
 export const GOAL_REACHED = 'Goal reached';
 export const NO_GIFTS_YET = 'No gifts yet. Yours could be the first.';
@@ -60,6 +56,20 @@ export function giveTo(firstName: string): string {
 
 /** before the organisation's name, under the donation box. */
 export const SUPPORTS = 'Your gift supports';
+
+/** before the organisation's name, under the ended notice. */
+export const WENT_TO = 'Gifts went to';
+
+/** prefix before the non-breaking date on an ended campaign's notice. */
+export const ENDED_ON_PREFIX = 'This campaign ended on';
+
+/** full ended notice heading on staff's preview. */
+export function endedOn(day: string): string {
+	return `${ENDED_ON_PREFIX} ${dayWords(day)}`;
+}
+
+/** staff preview body for an ended campaign. */
+export const ENDED_PREVIEW_BODY = 'It no longer takes gifts and can’t be reopened.';
 
 export function story(firstName: string): string {
 	return `Story by ${firstName}`;

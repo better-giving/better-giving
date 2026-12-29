@@ -228,7 +228,8 @@ async function mailConfirmLink(
 			and(
 				eq(supporterPage.id, asked.pageId),
 				eq(supporter.email, asked.email),
-				eq(supporterPage.status, 'pending')
+				eq(supporterPage.status, 'pending'),
+				or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, deps.now))
 			)
 		)
 		.limit(1);
@@ -272,7 +273,8 @@ function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
 					.where(
 						and(
 							eq(supporterPage.id, supporterLink.supporterPageId),
-							eq(supporterPage.status, 'pending')
+							eq(supporterPage.status, 'pending'),
+							or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now))
 						)
 					)
 			),
@@ -312,17 +314,19 @@ export async function readOpeningLink(
 			title: supporterPage.title,
 			photoId: supporterPage.photoId,
 			startedAt: supporterPage.createdAt,
-			status: supporterPage.status
+			status: supporterPage.status,
+			endsAt: supporterPage.endsAt
 		})
 		.from(supporterLink)
 		.leftJoin(supporterPage, eq(supporterPage.id, supporterLink.supporterPageId))
 		.where(opens(hashToken(token), now))
 		.limit(1);
 	if (!link) return null;
+	const expired = link.endsAt !== null && link.endsAt.getTime() <= now.getTime();
 	return {
 		purpose: link.purpose,
 		page:
-			link.title === null || link.startedAt === null || link.status !== 'pending'
+			link.title === null || link.startedAt === null || link.status !== 'pending' || expired
 				? null
 				: { title: link.title, photoId: link.photoId, startedAt: link.startedAt }
 	};
@@ -369,6 +373,7 @@ export async function signInWithLink(
 			.where(
 				and(
 					eq(supporterPage.status, 'pending'),
+					or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now)),
 					sql`${supporterPage.id} = (${unspent(supporterLink.supporterPageId)})`
 				)
 			)

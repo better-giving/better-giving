@@ -160,6 +160,17 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('1 gift');
 	});
 
+	it.each([
+		['12 days left', '2026-11-24T00:00:00.000Z'],
+		['3 hours left', '2026-11-11T18:30:00.000Z'],
+		['Less than an hour left', '2026-11-11T15:45:00.000Z']
+	])('shows the countdown %s on its own line when a planned end date is set', (words, endsAt) => {
+		const root = mount(<FundraiserPage {...props({ ...PART_WAY, endsAt })} />);
+		expect(
+			[...root.querySelectorAll('.fundraiser-raised-note')].map((note) => note.textContent)
+		).toEqual(['41 gifts', words]);
+	});
+
 	it('draws the registry’s bar at the floored percent, named, its label out of the reading', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const track = bar(root);
@@ -406,10 +417,17 @@ describe('a fundraiser past its goal', () => {
 describe('an ended fundraiser', () => {
 	const ENDED: EndedFundraiserView = {
 		title: 'Keep the pantry trucks running this winter',
+		story: PART_WAY.story,
 		name: 'Maya Reyes',
+		namePhotoId: null,
+		startedAt: PART_WAY.startedAt ?? NOW,
+		photoId: PART_WAY.photoId,
 		raisedMinor: 542_000,
 		goalMinor: 500_000,
-		gifts: 63
+		gifts: 63,
+		goalReached: true,
+		messages: PART_WAY.messages,
+		endedOn: '2027-03-01'
 	};
 
 	function ended() {
@@ -419,35 +437,70 @@ describe('an ended fundraiser', () => {
 				org={{ name: 'Harbor Light', taxId: '84-1234567', logo: null }}
 				look={{ brandColour: '#1d6b4f' }}
 				money={{ locale: 'en-US', currency: 'USD' }}
+				now={NOW}
+				sharing={{ message: ENDED.title, url: 'https://give.example.org/f/keep-the-pantry-trucks' }}
 				contact={{
 					addressLines: ['2 Pier Road', 'Halifax, NS'],
 					website: null,
 					email: null,
 					socialLinks: []
 				}}
+				donorMessages={WIRING}
 			/>
 		);
 	}
 
-	it('names the organisation, says it ended, thanks, and states the final total', () => {
+	it('keeps story, photo, raised total, Share and messages while stating the ended date', () => {
 		const root = ended();
 		expect(root.querySelector('.ds-site-nav-brand')?.textContent).toBe('Harbor Light');
-		expect(root.querySelector('h1')?.textContent).toBe(
-			'Ended: Keep the pantry trucks running this winter'
+		expect(root.querySelector('header button[aria-label="Share"]')).not.toBeNull();
+		expect(root.querySelector('h1')?.textContent).toBe(ENDED.title);
+		expect(root.querySelector('.fundraiser-ended-title')?.textContent).toBe(
+			'This campaign ended on Mar 1, 2027'
+		);
+		expect(root.querySelector('time.fundraiser-ended-date')?.getAttribute('datetime')).toBe(
+			'2027-03-01'
 		);
 		expect(text(root)).toContain('Thank you to everyone who gave.');
-		expect(root.querySelector('.fundraiser-ended-total')?.textContent).toBe(
-			'Maya Reyes raised $5,420 of $5,000 from 63 gifts.'
+		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe(
+			'$5,420 raised of $5,000 goal'
+		);
+		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('100');
+		expect(text(root)).not.toContain('Gifts are still open');
+		expect(text(root)).toContain('Story by Maya');
+		expect(text(root)).toContain('Matching my coworkers’ gifts.');
+		expect(root.querySelector('.fundraiser-recipient')?.textContent).toBe(
+			'Gifts went to Harbor Light'
+		);
+	});
+
+	it('shows both hidden and ended notices on a hidden ended staff preview and uses past-tense recipient copy', () => {
+		const root = mount(
+			<FundraiserPage
+				{...props({ ...PART_WAY, endsAt: '2027-03-02T07:59:59.999Z' })}
+				donationBox={null}
+				staffNotice={{
+					hidden: true,
+					note: 'Duplicate page',
+					pending: false,
+					endedOn: '2027-03-01'
+				}}
+			/>
+		);
+		expect(text(root)).toContain('Hidden from visitors');
+		expect(text(root)).toContain('This campaign ended on Mar 1, 2027');
+		expect(text(root)).not.toContain('days left');
+		expect(root.querySelector('.fundraiser-recipient')?.textContent).toBe(
+			'Gifts went to Harbor Light'
 		);
 	});
 
 	it('takes no gift: the way on is Donate to the organisation, and there is no box', () => {
 		const root = ended();
-		const on = root.querySelector('main a');
+		const on = root.querySelector('.fundraiser-ended-box a');
 		expect(on?.textContent).toBe('Donate to Harbor Light');
 		expect(on?.getAttribute('href')).toBe('/');
 		expect(root.querySelector('.page-box, [data-donate-root] [data-donate-root], form')).toBeNull();
-		expect(bar(root)).toBeNull();
 	});
 
 	it('closes on the site footer stating the organisation’s legal details, as the live page does', () => {

@@ -39,8 +39,9 @@
 		max-inline-size: 42rem; /* raw-length-ok: the width a form stands at alone (form-section-css). */
 	}
 
-	/* an amount and a photo take what they need of it. */
-	.adm-ownedit .ds-field:has(> .ds-field-input-container) {
+	/* an amount, an end date and a photo take what they need of it. */
+	.adm-ownedit .ds-field:has(> .ds-field-input-container),
+	.adm-ownedit .ds-field:has(> input[type='date']) {
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 
@@ -73,6 +74,34 @@
 	.adm-ownend {
 		justify-self: start;
 		margin-block-start: calc(var(--admin-space-12) - var(--admin-space-7));
+	}
+
+	/* final totals on an ended campaign's dashboard view. */
+	.adm-ownended {
+		display: grid;
+		gap: var(--admin-space-4);
+	}
+
+	.adm-ownended__badge {
+		margin: 0;
+	}
+
+	.adm-ownended__figure {
+		margin: 0;
+		font-size: var(--admin-subhead-size);
+		color: var(--admin-ink-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.adm-ownended__figure > b {
+		color: var(--admin-ink);
+		font-weight: var(--admin-label-weight);
+	}
+
+	.adm-ownended__gifts {
+		margin: 0;
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
 	}
 
 	/* ── a form's last row ── */

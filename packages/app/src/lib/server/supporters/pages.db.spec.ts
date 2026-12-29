@@ -64,7 +64,7 @@ describe('the list of a supporter’s own pages', () => {
 		const photoId = await photo();
 		await db.update(supporterPage).set({ photoId }).where(eq(supporterPage.id, first.pageId));
 
-		expect(await listOwnFundraisers(db, first.supporterId)).toEqual([
+		expect(await listOwnFundraisers(db, first.supporterId, LATER)).toEqual([
 			{
 				id: second.pageId,
 				slug: second.slug,
@@ -77,6 +77,8 @@ describe('the list of a supporter’s own pages', () => {
 				formId: expect.any(String),
 				publishedAt: null,
 				endedAt: null,
+				endsAt: null,
+				endsZone: null,
 				raisedMinor: 0,
 				gifts: 0
 			},
@@ -92,6 +94,8 @@ describe('the list of a supporter’s own pages', () => {
 				formId: first.formId,
 				publishedAt: LIVE_AT,
 				endedAt: null,
+				endsAt: null,
+				endsZone: null,
 				raisedMinor: 10_000,
 				gifts: 1
 			}
@@ -212,6 +216,92 @@ describe('editing one’s own page', () => {
 		expect([first, second]).toContain(held);
 		expect(await stored(db, letGo)).toEqual({ row: false, bytes: false });
 	});
+
+	it('sets, preserves on the final day, clears, and blocks edits after a planned end date', async () => {
+		const page = await livePage();
+		// LATER is 2026-11-11T13:00:00Z -> today in America/New_York is 2026-11-11.
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ end_date: '2026-11-11', time_zone: 'America/New_York' }),
+				LATER
+			)
+		).toEqual({ kind: 'end_date_invalid', error: 'pick a date after today' });
+
+		// tomorrow succeeds and stores end-of-day in America/New_York (EST = UTC-5 -> Nov 13 04:59:59.999Z).
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ end_date: '2026-11-12', time_zone: 'America/New_York' }),
+				LATER
+			)
+		).toBe('saved');
+		const storedEnd = new Date('2026-11-13T04:59:59.999Z');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
+			status: 'live',
+			endsAt: storedEnd,
+			endsZone: 'America/New_York'
+		});
+
+		const finalDay = new Date('2026-11-12T18:00:00.000Z');
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ story: 'Last day update.', end_date: '2026-11-12', time_zone: 'UTC' }),
+				finalDay
+			)
+		).toBe('saved');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, finalDay)).toMatchObject({
+			endsAt: storedEnd,
+			endsZone: 'America/New_York'
+		});
+
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ end_date: '', time_zone: 'America/New_York' }),
+				finalDay
+			)
+		).toBe('saved');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, finalDay)).toMatchObject({
+			endsAt: null,
+			endsZone: null
+		});
+
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ end_date: '2026-11-13', time_zone: 'America/New_York' }),
+				finalDay
+			)
+		).toBe('saved');
+		const pastEnd = new Date('2026-11-14T05:00:00.000Z');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, pastEnd)).toMatchObject({
+			status: 'ended'
+		});
+		expect(await listOwnFundraisers(db, page.supporterId, pastEnd)).toMatchObject([
+			{ id: page.pageId, status: 'ended' }
+		]);
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ title: 'Try reopen', end_date: '2026-12-01', time_zone: 'UTC' }),
+				pastEnd
+			)
+		).toBe('not_found');
+	});
 });
 
 const photo = () =>
@@ -270,6 +360,17 @@ describe('publishing one’s own page', () => {
 		await endOwnFundraiser(db, supporterId, pageId, LATER);
 		expect(await publishOwnFundraiser(db, supporterId, pageId, SECOND)).toBe('refused');
 		expect(await stands(pageId)).toEqual({ status: 'ended', publishedAt: null });
+	});
+
+	it('is refused once its planned end date has passed', async () => {
+		const { supporterId, pageId } = await unpublished();
+		const endsAt = new Date('2026-11-12T23:59:59.999Z');
+		await db
+			.update(supporterPage)
+			.set({ endsAt, endsZone: 'UTC' })
+			.where(eq(supporterPage.id, pageId));
+		expect(await publishOwnFundraiser(db, supporterId, pageId, endsAt)).toBe('refused');
+		expect(await stands(pageId)).toEqual({ status: 'pending', publishedAt: null });
 	});
 
 	it('is refused while staff have hidden the pending page', async () => {

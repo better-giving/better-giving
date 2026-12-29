@@ -11,8 +11,8 @@ import type { Route } from './+types/f.$slug.messages';
 // while this one is nested under ./f.$slug.tsx by its name, so that page's meter charges every
 // press. `no-store` for the same reason.
 //
-// it lists nothing where the page lists nothing: a fundraiser the public cannot see, or one that
-// has ended, draws no messages.
+// it lists nothing where the page lists nothing: a fundraiser the public cannot see draws no
+// messages, while a live or ended published fundraiser lists its own shown messages.
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
@@ -28,9 +28,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	let page: Awaited<ReturnType<typeof readShownMessages>>;
 	try {
-		const fundraiser = await readPublicFundraiser(db, params.slug);
+		const fundraiser = await readPublicFundraiser(db, params.slug, new Date());
 		page =
-			fundraiser.kind === 'live'
+			fundraiser.kind === 'live' || fundraiser.kind === 'ended'
 				? await readShownMessages(db, cursor, fundraiser.id)
 				: NOTHING_LISTED;
 	} catch (e) {

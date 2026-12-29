@@ -151,6 +151,14 @@
 	column-gap: var(--_sp3);
 }
 
+.fundraiser-raised-meta {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--_sp1) var(--_sp4);
+}
+
 .fundraiser-raised-note {
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
@@ -188,7 +196,38 @@
 	overflow-wrap: anywhere;
 }
 
-/* an ended fundraiser's total, under the thanks: the text ink, where the thanks is the quiet one. */
-.ended .fundraiser-ended-total {
+/* an ended fundraiser's notice in place of the donation box. */
+.fundraiser-ended-box {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--_sp3);
+	padding: var(--page-fundraise-inset);
+	background: var(--page-plane);
+	border: var(--_border) solid var(--page-plane-edge);
+	border-radius: var(--page-plane-radius);
+}
+
+.fundraiser-ended-title {
+	font-family: var(--page-font-display);
+	font-size: var(--page-profile-subhead);
+	line-height: var(--page-profile-lh-subhead);
+	font-weight: var(--page-w-display);
 	color: var(--_n12);
+	text-wrap: balance;
+}
+
+.fundraiser-ended-date {
+	white-space: nowrap;
+}
+
+.fundraiser-ended-note {
+	font-size: var(--_t-sm);
+	line-height: var(--page-profile-lh-small);
+	color: var(--page-quiet);
+}
+
+/* `.page-ground a` in page.css inks every link in the accent; take back the solid button ink. */
+.fundraiser-ended-box a.ds-btn-primary {
+	color: var(--_on-p);
 }

@@ -2,6 +2,7 @@ import { parseWithZod } from '@conform-to/zod/v4';
 import { act } from 'react';
 import { useActionData } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { END_DATE_PAST } from '$lib/supporters/end-date';
 import { SUPPORTER_START_INPUT } from '$lib/supporters/input';
 import {
 	boxLabelled,
@@ -88,12 +89,37 @@ describe('the start form, empty', () => {
 			'Campaign name',
 			'Story',
 			'Photo',
-			'Amount to raise'
+			'Amount to raise',
+			'End date'
 		]);
-		// the one box that may stay empty says so (field-css).
+		// the optional boxes say so (field-css).
 		expect(
 			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
-		).toEqual(['Photo']);
+		).toEqual(['Photo', 'End date']);
+	});
+
+	it('sets End date min to tomorrow in the browser time zone and records the hidden time_zone', () => {
+		const FROZEN = Date.parse('2026-12-30T02:00:00.000Z');
+		vi.useFakeTimers({ toFake: ['Date'], now: FROZEN });
+		const resolved = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+			locale: 'en-US',
+			calendar: 'gregory',
+			numberingSystem: 'latn',
+			timeZone: 'America/Los_Angeles'
+		});
+		try {
+			// 2026-12-30T02:00Z is still Dec 29 in Los Angeles, so tomorrow is Dec 30.
+			const { root } = start();
+			const endDate = boxLabelled(root, 'End date');
+			expect(endDate.type).toBe('date');
+			expect(endDate.min).toBe('2026-12-30');
+			expect(one<HTMLInputElement>(root, 'input[name="time_zone"]').value).toBe(
+				'America/Los_Angeles'
+			);
+		} finally {
+			resolved.mockRestore();
+			vi.useRealTimers();
+		}
 	});
 
 	it('takes the goal after a $ and as a decimal, and counts the story', () => {
@@ -206,6 +232,24 @@ describe('a refused start', () => {
 		expect(one(root, `#${goal.id}-err`).textContent).toBe('at least $50');
 		expect(boxLabelled(root, 'Your name').value).toBe('Maya Reyes');
 		expect(boxLabelled(root, 'Your name').hasAttribute('aria-invalid')).toBe(false);
+	});
+
+	it('shows the server’s “pick a date after today” refusal directly under End date', () => {
+		const body = new FormData();
+		for (const [key, value] of Object.entries({
+			...FILLED,
+			end_date: '2026-12-29',
+			time_zone: 'UTC'
+		})) {
+			body.set(key, value);
+		}
+		const refused = parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
+			fieldErrors: { end_date: [END_DATE_PAST] }
+		});
+		const { root } = start({ lastResult: refused });
+		const endDate = boxLabelled(root, 'End date');
+		expect(endDate.getAttribute('aria-invalid')).toBe('true');
+		expect(one(root, `#${endDate.id}-err`).textContent).toBe(END_DATE_PAST);
 	});
 
 	it('says a rate limit once, above the press, with the boxes kept', () => {

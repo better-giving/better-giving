@@ -1,5 +1,6 @@
 import { eq, type SQL } from 'drizzle-orm';
 import type { DonorMessages } from '../../donate/messages';
+import { effectiveStatus, endedDayOf, isFundraiserEnded } from '../../supporters/end-date';
 import type { Db } from '../db/client';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
 import { readShownMessages } from '../pages/messages';
@@ -33,18 +34,31 @@ export type LiveFundraiser = {
 	readonly goalReached: boolean;
 	/** its own gifts' shown messages, the first page of them; null where there are none. */
 	readonly messages: DonorMessages | null;
+	/** when the campaign stops taking gifts on its own; null for none. */
+	readonly endsAt: Date | null;
+	/** the IANA time zone `endsAt` was chosen in; null for none. */
+	readonly endsZone: string | null;
 	/** the `form` id the donation element on the page is given. */
 	readonly formId: string;
 };
 
 export type EndedFundraiser = {
 	readonly kind: 'ended';
+	readonly id: string;
 	readonly title: string;
+	readonly story: string;
 	readonly name: string;
+	readonly namePhotoId: string | null;
+	readonly startedAt: Date;
+	readonly photoId: string | null;
 	readonly raisedMinor: number;
 	readonly goalMinor: number;
 	readonly currency: string;
 	readonly gifts: number;
+	readonly goalReached: boolean;
+	readonly messages: DonorMessages | null;
+	/** the calendar day (`YYYY-MM-DD`) the campaign ended on. */
+	readonly endedOn: string;
 };
 
 export type PublicFundraiser = LiveFundraiser | EndedFundraiser | { readonly kind: 'not_found' };
@@ -67,6 +81,8 @@ function readPage(db: Db, where: SQL) {
 			status: supporterPage.status,
 			publishedAt: supporterPage.publishedAt,
 			endedAt: supporterPage.endedAt,
+			endsAt: supporterPage.endsAt,
+			endsZone: supporterPage.endsZone,
 			hiddenAt: supporterPage.hiddenAt,
 			hiddenNote: supporterPage.hiddenNote
 		})
@@ -97,25 +113,38 @@ async function drawnLive(db: Db, row: PageRow): Promise<Omit<LiveFundraiser, 'st
 		currency: row.currency,
 		goalReached: raised.raisedMinor >= row.goalMinor,
 		messages: messages.total > 0 ? messages : null,
+		endsAt: row.endsAt,
+		endsZone: row.endsZone,
 		formId: row.formId
 	};
 }
 
-/** the fundraiser at `/f/<slug>`, as the public may see it. */
-export async function readPublicFundraiser(db: Db, slug: string): Promise<PublicFundraiser> {
+/** the fundraiser at `/f/<slug>`, as the public may see it at `now`. */
+export async function readPublicFundraiser(
+	db: Db,
+	slug: string,
+	now: Date = new Date()
+): Promise<PublicFundraiser> {
 	const [row] = await readPage(db, eq(supporterPage.slug, slug));
 	if (!row || row.hiddenAt !== null || row.status === 'pending') return NOT_FOUND;
 	// a page ended before it was published holds words nobody at that address agreed to make public.
 	if (row.publishedAt === null) return NOT_FOUND;
-	if (row.status === 'ended') {
-		const raised = await fundraiserRaised(db, row.id);
+	const nowMs = now.getTime();
+	if (isFundraiserEnded(row, nowMs)) {
+		const {
+			kind: _live,
+			formId: _formId,
+			endsAt: _endsAt,
+			endsZone: _endsZone,
+			...drawn
+		} = await drawnLive(db, row);
+		const endedOn = endedDayOf(row, nowMs);
+		if (endedOn === null) return NOT_FOUND;
 		return {
 			kind: 'ended',
-			title: row.title,
-			name: row.name,
-			...raised,
-			goalMinor: row.goalMinor,
-			currency: row.currency
+			...drawn,
+			startedAt: row.publishedAt,
+			endedOn
 		};
 	}
 	return { ...(await drawnLive(db, row)), startedAt: row.publishedAt };
@@ -128,6 +157,8 @@ export type FundraiserPreview = Omit<LiveFundraiser, 'kind' | 'startedAt'> & {
 	readonly startedAt: Date | null;
 	readonly status: SupporterPageStatus;
 	readonly endedAt: Date | null;
+	/** the calendar day (`YYYY-MM-DD`) the campaign ended on, or null while open. */
+	readonly endedOn: string | null;
 	readonly hidden: boolean;
 	readonly hiddenNote: string | null;
 };
@@ -138,17 +169,20 @@ export type FundraiserPreview = Omit<LiveFundraiser, 'kind' | 'startedAt'> & {
  */
 export async function readFundraiserPreview(
 	db: Db,
-	pageId: string
+	pageId: string,
+	now: Date = new Date()
 ): Promise<FundraiserPreview | null> {
 	const [row] = await readPage(db, eq(supporterPage.id, pageId));
 	if (!row) return null;
 	const { kind: _live, ...drawn } = await drawnLive(db, row);
+	const nowMs = now.getTime();
 	return {
 		...drawn,
 		slug: row.slug,
 		startedAt: row.publishedAt,
-		status: row.status,
+		status: effectiveStatus(row, nowMs),
 		endedAt: row.endedAt,
+		endedOn: endedDayOf(row, nowMs),
 		hidden: row.hiddenAt !== null,
 		hiddenNote: row.hiddenNote
 	};

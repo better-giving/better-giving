@@ -1,6 +1,12 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { href } from 'react-router';
 import { imageSrc } from '../../page/image-src';
+import {
+	effectiveStatus,
+	endedDayOf,
+	isFundraiserEnded,
+	plannedEndDayOf
+} from '../../supporters/end-date';
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
@@ -27,8 +33,16 @@ export type FundraiserListing = Raised & {
 	/** whether its supporter ever published it: a page never published has no public face. */
 	readonly published: boolean;
 	readonly createdAt: Date;
-	/** when it ended; null for one that has not. */
+	/** when it was ended by hand; null when ended only by planned date or still open. */
 	readonly endedAt: Date | null;
+	/** when the campaign stops taking gifts on its own; null for none. */
+	readonly endsAt: Date | null;
+	/** the IANA time zone `endsAt` was chosen in; null for none. */
+	readonly endsZone: string | null;
+	/** the planned end date (`YYYY-MM-DD`) while open; null once ended or with none. */
+	readonly endsOn: string | null;
+	/** the calendar day (`YYYY-MM-DD`) it ended on once ended; null while open. */
+	readonly endedOn: string | null;
 };
 
 /**
@@ -45,17 +59,27 @@ export type FundraiserBatch = {
 	readonly next: string | null;
 };
 
+/** SQL predicate matching rows whose effective lifecycle at `now` is `status`. */
+function statusMatches(status: SupporterPageStatus, now: Date) {
+	const expired = and(isNotNull(supporterPage.endsAt), lte(supporterPage.endsAt, now));
+	const notExpired = or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
+	if (status === 'ended') return or(eq(supporterPage.status, 'ended'), expired);
+	return and(eq(supporterPage.status, status), notExpired);
+}
+
 /**
  * the batch of fundraisers after `after`, or from the newest, newest first by when each was started
  * and then by id; `supporter_page_created_idx` is the order. `statuses` narrows the batch and the
- * count alike, and an empty list is every page.
+ * count alike by effective status at `now`, and an empty list is every page.
  */
 export async function listAllFundraisers(
 	db: Db,
 	after: KeysetCursor | null,
-	statuses: readonly SupporterPageStatus[] = []
+	statuses: readonly SupporterPageStatus[] = [],
+	now: Date = new Date()
 ): Promise<FundraiserBatch> {
-	const kept = statuses.length === 0 ? undefined : inArray(supporterPage.status, [...statuses]);
+	const kept =
+		statuses.length === 0 ? undefined : or(...statuses.map((s) => statusMatches(s, now)));
 	const [rows, [counted]] = await Promise.all([
 		db
 			.select({
@@ -72,7 +96,9 @@ export async function listAllFundraisers(
 				hiddenNote: supporterPage.hiddenNote,
 				publishedAt: supporterPage.publishedAt,
 				createdAt: supporterPage.createdAt,
-				endedAt: supporterPage.endedAt
+				endedAt: supporterPage.endedAt,
+				endsAt: supporterPage.endsAt,
+				endsZone: supporterPage.endsZone
 			})
 			.from(supporterPage)
 			.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
@@ -91,13 +117,20 @@ export async function listAllFundraisers(
 			batch.map((row) => row.id)
 		)
 	);
+	const nowMs = now.getTime();
 	return {
-		pages: batch.map(({ hiddenAt, publishedAt, ...row }) => ({
-			...row,
-			...raised(row.id),
-			hidden: hiddenAt !== null,
-			published: publishedAt !== null
-		})),
+		pages: batch.map(({ hiddenAt, publishedAt, ...row }) => {
+			const ended = isFundraiserEnded(row, nowMs);
+			return {
+				...row,
+				...raised(row.id),
+				status: effectiveStatus(row, nowMs),
+				hidden: hiddenAt !== null,
+				published: publishedAt !== null,
+				endsOn: ended ? null : plannedEndDayOf(row),
+				endedOn: endedDayOf(row, nowMs)
+			};
+		}),
 		total: counted?.total ?? 0,
 		next
 	};
@@ -124,7 +157,9 @@ export function listedRow(page: FundraiserListing) {
 		currency: page.currency,
 		status: page.status,
 		hidden: page.hidden,
-		endedAt: page.endedAt?.toISOString() ?? null
+		endedAt: page.endedAt?.toISOString() ?? null,
+		endsOn: page.endsOn,
+		endedOn: page.endedOn
 	};
 }
 

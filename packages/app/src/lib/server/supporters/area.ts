@@ -173,11 +173,12 @@ export async function visitorsCanOpen(
 	db: Db,
 	env: Env,
 	request: Request,
-	page: Pick<OwnFundraiserListing, 'status' | 'hidden' | 'publishedAt' | 'formId'>
+	page: Pick<OwnFundraiserListing, 'status' | 'hidden' | 'publishedAt' | 'formId'>,
+	now = Date.now()
 ): Promise<boolean> {
 	if (page.publishedAt === null || page.hidden) return false;
 	if (page.status === 'ended') return true;
-	return pageTakesGifts(db, env, page.formId, request, { now: Date.now() });
+	return pageTakesGifts(db, env, page.formId, request, { now });
 }
 
 /** a supporter's page that has not ended, so its supporter may still edit it. */
@@ -187,18 +188,34 @@ type EditableFundraiser = OwnFundraiser & { readonly status: 'pending' | 'live' 
 export const NOT_YOUR_PAGE = 'No campaign of yours is at this address.';
 
 /**
- * the signed-in supporter and their page `id` as its edit screen takes it: a 404 thrown where the
- * page is not theirs, and a 303 to My campaigns where it has ended and has nothing left to edit.
+ * the signed-in supporter and their page `id`, whatever its state: a 404 thrown where the page is
+ * not theirs.
+ */
+export async function ownPage(
+	db: Db,
+	request: Request,
+	id: string,
+	now: Date = new Date()
+): Promise<{ signedIn: SignedInSupporter; page: OwnFundraiser }> {
+	const signedIn = await signedInSupporter(db, request);
+	const page = await readOwnFundraiser(db, signedIn.supporterId, id, now);
+	if (page === null) notFound(NOT_YOUR_PAGE);
+	return { signedIn, page };
+}
+
+/**
+ * the signed-in supporter and their page `id` as an editable post takes it: a 404 thrown where the
+ * page is not theirs, and a 303 to the page's ended view where it has ended and has nothing left
+ * to edit.
  */
 export async function editablePage(
 	db: Db,
 	request: Request,
-	id: string
+	id: string,
+	now: Date = new Date()
 ): Promise<{ signedIn: SignedInSupporter; page: EditableFundraiser }> {
-	const signedIn = await signedInSupporter(db, request);
-	const page = await readOwnFundraiser(db, signedIn.supporterId, id);
-	if (page === null) notFound(NOT_YOUR_PAGE);
+	const { signedIn, page } = await ownPage(db, request, id, now);
 	const { status } = page;
-	if (status === 'ended') throw redirect(href('/fundraise/pages'), 303);
+	if (status === 'ended') throw redirect(href('/fundraise/pages/:id', { id }), 303);
 	return { signedIn, page: { ...page, status } };
 }

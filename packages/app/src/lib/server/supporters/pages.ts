@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { effectiveStatus, resolveSupporterEndDate } from '../../supporters/end-date';
 import type { SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
@@ -48,14 +49,19 @@ export type OwnFundraiserListing = Raised & {
 	readonly formId: string;
 	/** when its supporter published it; null for a page the public has never seen, ended or not. */
 	readonly publishedAt: Date | null;
-	/** when it ended, while ended. */
+	/** when it was ended by hand; null when ended only by planned date or still open. */
 	readonly endedAt: Date | null;
+	/** when the campaign stops taking gifts on its own; null for none. */
+	readonly endsAt: Date | null;
+	/** the IANA time zone `endsAt` was chosen in; null for none. */
+	readonly endsZone: string | null;
 };
 
 /** the supporter's own pages, newest first. */
 export async function listOwnFundraisers(
 	db: Db,
-	supporterId: string
+	supporterId: string,
+	now: Date = new Date()
 ): Promise<OwnFundraiserListing[]> {
 	const [rows, raised] = await Promise.all([
 		db
@@ -70,15 +76,19 @@ export async function listOwnFundraisers(
 				currency: supporterPage.currency,
 				formId: supporterPage.formId,
 				publishedAt: supporterPage.publishedAt,
-				endedAt: supporterPage.endedAt
+				endedAt: supporterPage.endedAt,
+				endsAt: supporterPage.endsAt,
+				endsZone: supporterPage.endsZone
 			})
 			.from(supporterPage)
 			.where(eq(supporterPage.supporterId, supporterId))
 			.orderBy(desc(supporterPage.createdAt), desc(supporterPage.id)),
 		raisedByPage(db, eq(supporterPage.supporterId, supporterId))
 	]);
+	const nowMs = now.getTime();
 	return rows.map(({ hiddenAt, ...row }) => ({
 		...row,
+		status: effectiveStatus(row, nowMs),
 		hidden: hiddenAt !== null,
 		...raised(row.id)
 	}));
@@ -105,7 +115,8 @@ const owned = (supporterId: string, pageId: string) =>
 export async function readOwnFundraiser(
 	db: Db,
 	supporterId: string,
-	pageId: string
+	pageId: string,
+	now: Date = new Date()
 ): Promise<OwnFundraiser | null> {
 	const [row] = await db
 		.select({
@@ -122,43 +133,66 @@ export async function readOwnFundraiser(
 			formId: supporterPage.formId,
 			startedAt: supporterPage.createdAt,
 			publishedAt: supporterPage.publishedAt,
-			endedAt: supporterPage.endedAt
+			endedAt: supporterPage.endedAt,
+			endsAt: supporterPage.endsAt,
+			endsZone: supporterPage.endsZone
 		})
 		.from(supporterPage)
 		.where(owned(supporterId, pageId));
 	if (!row) return null;
 	const { hiddenAt, ...page } = row;
-	return { ...page, hidden: hiddenAt !== null, ...(await fundraiserRaised(db, pageId)) };
+	return {
+		...page,
+		status: effectiveStatus(page, now.getTime()),
+		hidden: hiddenAt !== null,
+		...(await fundraiserRaised(db, pageId))
+	};
 }
 
 /**
- * an edit written; `not_found` where the page is not the supporter's or has ended, and
- * `photo_missing` for a photo id no stored image carries, or one something other than this page
- * holds: another supporter's page, a supporter's profile, the organisation's, a cause or a page
- * document (`unheldBeyond` in ../images/free.ts). the address is not the supporter's to change, and
+ * an edit written; `not_found` where the page is not the supporter's or has ended (by hand or by
+ * its planned end date), `photo_missing` for a photo id no stored image carries or one something
+ * other than this page holds (`unheldBeyond` in ../images/free.ts), and `end_date_invalid` where
+ * the chosen end date or time zone is refused. the address is not the supporter's to change, and
  * their name is edited on their profile (./profile.ts).
  */
-export type OwnEdit = 'saved' | 'not_found' | 'photo_missing';
+export type OwnEdit =
+	| 'saved'
+	| 'not_found'
+	| 'photo_missing'
+	| { readonly kind: 'end_date_invalid'; readonly error: string };
 
-/** the photo of `pageId` where it is the supporter's and not ended, or null otherwise. */
-async function editablePhoto(
+/** whether the page has not reached any planned end date as of `now`. */
+const notExpired = (now: Date) => or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
+
+/** the photo and stored end date of `pageId` where it is the supporter's and not ended, or null. */
+async function editableState(
 	db: Db,
 	supporterId: string,
-	pageId: string
-): Promise<{ readonly photoId: string | null } | null> {
+	pageId: string,
+	now: Date
+): Promise<{
+	readonly photoId: string | null;
+	readonly endsAt: Date | null;
+	readonly endsZone: string | null;
+} | null> {
 	const [row] = await db
-		.select({ photoId: supporterPage.photoId })
+		.select({
+			photoId: supporterPage.photoId,
+			endsAt: supporterPage.endsAt,
+			endsZone: supporterPage.endsZone
+		})
 		.from(supporterPage)
-		.where(and(owned(supporterId, pageId), ne(supporterPage.status, 'ended')));
+		.where(and(owned(supporterId, pageId), ne(supporterPage.status, 'ended'), notExpired(now)));
 	return row ?? null;
 }
 
 /**
- * writes a supporter's edit of their page's title, goal, story and photo, in one `batch()` with the
- * photo it let go of freed where nothing else names it (../images/free.ts). the update is guarded on
- * the page being the supporter's, not ended, and still holding the photo read before the write;
- * where another edit moved that photo first, the edit reads again and writes over it, so the photo
- * that edit set is the one freed.
+ * writes a supporter's edit of their page's title, goal, story, photo and planned end date, in one
+ * `batch()` with the photo it let go of freed where nothing else names it (../images/free.ts). the
+ * update is guarded on the page being the supporter's, not ended, and still holding the photo read
+ * before the write; where another edit moved that photo first, the edit reads again and writes over
+ * it, so the photo that edit set is the one freed.
  */
 export async function editOwnFundraiser(
 	db: Db,
@@ -167,12 +201,20 @@ export async function editOwnFundraiser(
 	input: SupporterEdit,
 	now: Date
 ): Promise<OwnEdit> {
-	let before = await editablePhoto(db, supporterId, pageId);
+	let before = await editableState(db, supporterId, pageId, now);
 	while (before !== null) {
+		const end = resolveSupporterEndDate({
+			day: input.end_date,
+			timeZone: input.time_zone,
+			now: now.getTime(),
+			held: before
+		});
+		if (!end.ok) return { kind: 'end_date_invalid', error: end.error };
 		const held = before.photoId;
 		const allowed = and(
 			owned(supporterId, pageId),
 			ne(supporterPage.status, 'ended'),
+			notExpired(now),
 			held === null ? isNull(supporterPage.photoId) : eq(supporterPage.photoId, held),
 			input.photo_id === null ? undefined : unheldBeyond(input.photo_id, { supporterPage: pageId })
 		);
@@ -185,6 +227,8 @@ export async function editOwnFundraiser(
 						goalMinor: input.goal,
 						story: input.story,
 						photoId: input.photo_id,
+						endsAt: end.endsAt,
+						endsZone: end.endsZone,
 						updatedAt: now
 					})
 					.where(allowed)
@@ -196,7 +240,7 @@ export async function editOwnFundraiser(
 			if (sqliteResultCode(error) === 'SQLITE_CONSTRAINT_FOREIGNKEY') return 'photo_missing';
 			throw error;
 		}
-		before = await editablePhoto(db, supporterId, pageId);
+		before = await editableState(db, supporterId, pageId, now);
 		if (before !== null && before.photoId === held) return 'photo_missing';
 	}
 	return 'not_found';
@@ -206,9 +250,9 @@ export async function editOwnFundraiser(
  * publishes a supporter's page from its edit screen: pending to live, stamped `now`, as opening
  * its confirm link does (`signInWithLink` in ./links.ts). the session proves the address the way
  * that link would, since every session starts from a mailed link. `published` too for a page
- * already live, which keeps its first stamp; `refused` where the page has ended, or is still
- * pending because the organisation has switched supporter campaigns off; `not_found` where it is
- * not the supporter's.
+ * already live and not past its planned end date, which keeps its first stamp; `refused` where the
+ * page has ended (by hand or by its planned end date), or is still pending because the organisation
+ * has switched supporter campaigns off; `not_found` where it is not the supporter's.
  */
 export async function publishOwnFundraiser(
 	db: Db,
@@ -223,6 +267,7 @@ export async function publishOwnFundraiser(
 			and(
 				owned(supporterId, pageId),
 				eq(supporterPage.status, 'pending'),
+				notExpired(now),
 				isNull(supporterPage.hiddenAt),
 				supporterFundraisersEnabledSql(db)
 			)
@@ -230,16 +275,17 @@ export async function publishOwnFundraiser(
 		.returning({ id: supporterPage.id });
 	if (written.length > 0) return 'published';
 	const [still] = await db
-		.select({ status: supporterPage.status })
+		.select({ status: supporterPage.status, endsAt: supporterPage.endsAt })
 		.from(supporterPage)
 		.where(owned(supporterId, pageId));
 	if (!still) return 'not_found';
-	return still.status === 'live' ? 'published' : 'refused';
+	return effectiveStatus(still, now.getTime()) === 'live' ? 'published' : 'refused';
 }
 
 /**
  * ends a supporter's page for good: pending or live to `ended`, stamped `now`. `ended` too for a page
- * already ended, which keeps its first stamp; `not_found` where it is not the supporter's.
+ * already ended (by hand or by its planned end date), which leaves the row unchanged; `not_found`
+ * where it is not the supporter's.
  */
 export async function endOwnFundraiser(
 	db: Db,
@@ -250,7 +296,13 @@ export async function endOwnFundraiser(
 	const written = await db
 		.update(supporterPage)
 		.set({ status: 'ended', endedAt: now, updatedAt: now })
-		.where(and(owned(supporterId, pageId), inArray(supporterPage.status, ['pending', 'live'])))
+		.where(
+			and(
+				owned(supporterId, pageId),
+				inArray(supporterPage.status, ['pending', 'live']),
+				notExpired(now)
+			)
+		)
 		.returning({ id: supporterPage.id });
 	if (written.length > 0) return 'ended';
 	const [still] = await db
