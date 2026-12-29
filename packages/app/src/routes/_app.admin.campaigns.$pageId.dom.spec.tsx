@@ -1226,7 +1226,7 @@ describe('Story', () => {
 });
 
 describe('the Published switch', () => {
-	/** each link under the switch that opens the campaign, by what it says. */
+	/** each link beside the switch that opens the campaign, by what it says. */
 	const links = () =>
 		[...document.querySelectorAll('a[target="_blank"]')].map((one) => [
 			one.textContent?.trim(),

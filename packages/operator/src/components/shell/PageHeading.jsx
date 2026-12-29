@@ -24,7 +24,8 @@ import { Mark } from '../status/Mark.jsx';
  *   with a sidebar entry.
  * @property {ReactNode} [description] a nested page's line under the trail. not drawn on a page
  *   with a sidebar entry.
- * @property {ReactNode} [primary] the page's one primary action, a `ds-btn-primary` press or link.
+ * @property {ReactNode} [primary] the page's one primary action, a `ds-btn-primary` press or link,
+ *   or the few controls that act on a nested page as a whole, as one node.
  * @property {readonly ActionMenuItem[] | undefined} [secondary] the page's other actions. drawn as
  *   secondary buttons from 40rem; under it they leave and a More button opens them as a menu.
  * @property {readonly ActionMenuItem[] | undefined} [more] actions shown in More at every width.

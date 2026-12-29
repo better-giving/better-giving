@@ -5370,8 +5370,8 @@
 	.adm-edit-header > :is([role='alert']:not(:empty), .adm-dash__link) {
 		margin-block-start: var(--admin-space-2);
 	}
-	/* raw-length-ok: the least width that holds a name and the group on one line, and the header's
-	   width at the registry's own 40rem, under which it gives the group a line to itself. */
+	/* raw-length-ok: how wide the header is in a window of 40rem, below which the registry gives the
+	   group a line to itself. next to the sidebar the header gets this narrow in wider windows. */
 	@container edit-header (width < 37.5rem) {
 		.adm-pageactions {
 			inline-size: 100%;
@@ -6039,8 +6039,8 @@
 	}
 
 	/* where the clipboard refused, the address on a line of its own at the width of what it stands
-	   in: under a card's head, a page editor's presses, or the press of an empty card. nothing in
-	   the row of the press that was refused moves or is covered. */
+	   in: under a card's head, a page editor's presses, or the press of an empty card. it takes
+	   no room in the row of the press that was refused, and covers nothing there. */
 	.adm-dash__link {
 		inline-size: 100%;
 		min-inline-size: 0;

@@ -4,8 +4,8 @@ import { LinkBox } from '../link-box';
 
 /**
  * a page's own links: open it, and copy its public URL. a blocked clipboard leaves the address
- * available to select by hand, in a box under the links, or wherever the caller given `onBlocked`
- * draws one.
+ * available to select by hand, in a box under the links. with `onBlocked` no box is drawn here: the
+ * caller is told of the refusal and draws its own.
  */
 export function PageLinks({
 	url,

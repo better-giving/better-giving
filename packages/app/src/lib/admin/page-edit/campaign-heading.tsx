@@ -10,8 +10,9 @@ import { PUBLISHED, PUBLISHED_FORM_ID } from '$lib/page/publish-form';
 import { PageLinks } from './home-page-links';
 import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 
-// the head of a campaign's edit screen, over its tabs: the campaign's name, and at the row's end the
-// Published switch, which says whether donors can open its page, beside the link that opens it.
+// the head of a campaign's edit screen, over its tabs: the campaign's name and one group of controls.
+// the group is the Published switch, which says whether donors can open the campaign's page, and
+// beside it the link that opens that page.
 //
 // the switch posts at once, the value wanted against the version drawn
 // ($lib/server/pages/published.ts), and shows that value while it is on its way. a press that did
@@ -19,8 +20,9 @@ import { formRefusal, useScreenAnswer, useScreenWrite } from './section-card';
 // controls, and the switch is described by it. the switch is held while any write from the screen is
 // in flight, and keeps the focus throughout.
 //
-// nothing a press answers with moves the switch: the link beside it holds one width whether it is
-// View page or Preview page, and the address a blocked copy leaves stands under the row.
+// pressing the switch does not move it: at the row's end, Preview page is given the room that View
+// page and its copy press take. the address a blocked copy leaves stands under the row. while the
+// copy press says "Copy blocked" it is wider, and only then does the switch move over.
 
 type CampaignHeadingProps = {
 	readonly name: string;
