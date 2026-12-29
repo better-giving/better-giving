@@ -73,6 +73,20 @@ describe('recordGiftInHand() — what the screens read back', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('leaves donation.donor_name null and reads contact.display_name', async () => {
+		const input = gift({
+			donor: { kind: 'new', contact: newDonor('Alice', 'inhand@example.org') }
+		});
+
+		const result = await recordGiftInHand(db, input);
+
+		expect(result.ok).toBe(true);
+		const [stored] = await db.select().from(donation).where(eq(donation.id, input.donationId));
+		expect(stored?.donorName).toBeNull();
+		const { donations } = await listDonations(db);
+		expect(donations.find((row) => row.id === input.donationId)?.donorName).toBe('Alice Okafor');
+	});
+
 	it('reads as completed on the gifts list rather than pending', async () => {
 		const input = gift();
 

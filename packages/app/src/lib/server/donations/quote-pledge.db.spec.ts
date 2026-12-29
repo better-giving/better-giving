@@ -264,6 +264,7 @@ describe('mintQuote() — a stock pledge', () => {
 			form_id: FORM_ID,
 			origin: ALLOWED,
 			note: 'For the pantry',
+			donor_name: 'Maya Okafor',
 			told_at: null,
 			donation_id: null,
 			supporter_page_id: null
@@ -494,6 +495,47 @@ describe('mintQuote() — the same press twice', () => {
 		expect(await save(stock())).toEqual(first);
 		expect(await pledges()).toHaveLength(1);
 	});
+
+	it.each([
+		['stock', stock],
+		['ira_qcd', ira]
+	] as const)(
+		'stores the second donor’s typed name on the %s pledge while keeping the contact’s display name',
+		async (_, make) => {
+			await run(
+				stmt(
+					`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+					 values ('019fb600-0000-7000-8000-000000000009', 'individual', 'Alice Smith', 'maya.okafor@example.org', 0, 0)`
+				)
+			);
+
+			const result = await save(make({ firstName: 'Bob', lastName: 'Smith' }));
+
+			expect(result.ok).toBe(true);
+			const [row] = await pledges();
+			expect(row?.donor_name).toBe('Bob Smith');
+			const contactRow = await first<{ display_name: string }>(
+				stmt(`select display_name from contact where primary_email = 'maya.okafor@example.org'`)
+			);
+			expect(contactRow?.display_name).toBe('Alice Smith');
+		}
+	);
+
+	it.each([
+		['stock', stock],
+		['ira_qcd', ira]
+	] as const)(
+		'refuses the same %s pledge id when another person sharing the email submits a different name',
+		async (_, make) => {
+			expect((await save(make({ firstName: 'Alice', lastName: 'Smith' }))).ok).toBe(true);
+
+			const result = await save(make({ firstName: 'Bob', lastName: 'Smith' }));
+
+			expect(result).toMatchObject({ ok: false, reason: 'pledge_id_taken' });
+			expect(await pledges()).toHaveLength(1);
+			expect((await pledges())[0]?.donor_name).toBe('Alice Smith');
+		}
+	);
 
 	it('answers the same donor again whatever case their email is typed in', async () => {
 		const first = await save(stock());

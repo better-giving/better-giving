@@ -164,6 +164,17 @@ describe('telling the organisation', () => {
 		expect(mail.sent[0]?.text).toContain('CFCP-AAPL-7Q2D');
 	});
 
+	it('uses the pledge’s own donor name instead of the contact’s display name', async () => {
+		await run(stmt(`update pledge set donor_name = 'Bob Smith' where id = ?`, STOCK_ID));
+		const { response, settled } = press();
+		expect((await response).status).toBe(200);
+		await settled();
+
+		expect(mail.sent[0]?.subject).toBe('Bob Smith says 50 shares of AAPL are on the way');
+		expect(mail.sent[0]?.text).toContain('Bob Smith');
+		expect(mail.sent[0]?.text).not.toContain('Maya Okafor');
+	});
+
 	it('says the amount and the custodian of an IRA (QCD) pledge', async () => {
 		const { response, settled } = press({ pledgeId: IRA_ID });
 		expect((await response).status).toBe(200);

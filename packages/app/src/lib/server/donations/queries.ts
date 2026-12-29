@@ -81,8 +81,8 @@ import { projectTribute } from '../../donations/tributes';
 //
 // no writes. a gift is written by ./record.ts, which composes four tables in one `batch()` and is
 // named for that; this file is the other half the name left room for. `contact` is not read here
-// either, even though the list names the donor: `readContactSummaries` in ../contacts/queries.ts is
-// what reads it, for the reason stated there.
+// either: online gifts keep the typed name on `donation.donor_name`, while `readContactSummaries`
+// in ../contacts/queries.ts supplies the donor's email and fallback name, for the reason stated there.
 
 /**
  * the part of a `payment` row the projections read.
@@ -338,7 +338,7 @@ export const DONATION_EXPORT_BATCH = 500;
 
 /**
  * the columns of `donation` the gifts list and its file are made from, and `contact_id`, which is
- * how the donor's name and email are looked up.
+ * how the donor's email and fallback name (when `donation.donor_name` is null) are looked up.
  *
  * derived from `Donation` rather than written out, for the reason `FormListRow` is in
  * ../forms/queries.ts: a column renamed or retyped is a compile error here rather than a field that
@@ -350,6 +350,7 @@ type DonationRow = Pick<
 	Donation,
 	| 'id'
 	| 'contactId'
+	| 'donorName'
 	| 'totalMinor'
 	| 'feeMinor'
 	| 'currency'
@@ -393,6 +394,7 @@ type DonationSelection = DonationRow & {
 const DONATION_COLUMNS = {
 	id: donation.id,
 	contactId: donation.contactId,
+	donorName: donation.donorName,
 	totalMinor: donation.totalMinor,
 	feeMinor: donation.feeMinor,
 	currency: donation.currency,
@@ -496,9 +498,15 @@ function projectOrigin(row: DonationSelection): GiftOrigin | null {
 /** one gift as a screen shows it: the row, the donor it came from, and the state it is in. */
 export type DonationListRow = Omit<
 	DonationSelection,
-	'contactId' | 'tributeKind' | 'tributeHonoree' | 'pageType' | 'pageName' | 'supporterPageTitle'
+	| 'contactId'
+	| 'donorName'
+	| 'tributeKind'
+	| 'tributeHonoree'
+	| 'pageType'
+	| 'pageName'
+	| 'supporterPageTitle'
 > & {
-	/** always populated — `contact.display_name` is denormalized so no list branches on kind. */
+	/** `donation.donor_name` when present, falling back to `contact.display_name`. */
 	donorName: string;
 	donorEmail: string | null;
 	/** see `projectOrigin`. */
@@ -676,6 +684,7 @@ async function projectDonations(
 	return rows.map((selected) => {
 		const {
 			contactId,
+			donorName: giftDonorName,
 			tributeKind,
 			tributeHonoree,
 			pageType: _pageType,
@@ -693,7 +702,7 @@ async function projectDonations(
 			// and its foreign key is `NO ACTION`, so the parent cannot be deleted out from under it.
 			// the fallback is here because the lookup is a `Map`, and a blank cell would be a worse
 			// answer to a state that cannot happen than a word saying so.
-			donorName: donor?.displayName ?? 'Unknown donor',
+			donorName: giftDonorName ?? donor?.displayName ?? 'Unknown donor',
 			donorEmail: donor?.primaryEmail ?? null,
 			origin: projectOrigin(selected),
 			status: projectStatus(attempts),
@@ -920,6 +929,7 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 			currency: donation.currency,
 			receivedAt: donation.receivedAt,
 			contactId: donation.contactId,
+			donorName: donation.donorName,
 			programId: donation.programId,
 			source: donation.source,
 			note: donation.note,
@@ -931,8 +941,9 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 		.limit(1);
 	if (row === undefined) return null;
 
+	const { donorName: giftDonorName, ...gift } = row;
 	const [summaries, [attempt]] = await Promise.all([
-		readContactSummaries(db, [row.contactId]),
+		readContactSummaries(db, [gift.contactId]),
 		db
 			.select({ method: payment.method })
 			.from(payment)
@@ -940,11 +951,11 @@ export async function findRecordedGift(db: Db, id: string): Promise<RecordedGift
 			.orderBy(payment.id)
 			.limit(1)
 	]);
-	const summary = summaries.get(row.contactId);
+	const summary = summaries.get(gift.contactId);
 	return {
-		...row,
+		...gift,
 		// the donor row cannot be missing — see `listDonations` above for why, and for the word.
-		donorName: summary?.displayName ?? 'Unknown donor',
+		donorName: giftDonorName ?? summary?.displayName ?? 'Unknown donor',
 		donorEmail: summary?.primaryEmail ?? null,
 		method: attempt?.method ?? null
 	};
@@ -991,6 +1002,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			receivedAt: donation.receivedAt,
 			receiptSentAt: donation.receiptSentAt,
 			contactId: donation.contactId,
+			donorName: donation.donorName,
 			benefitDescription: donation.benefitDescription,
 			benefitValueMinor: donation.nonDeductibleMinor
 		})
@@ -1022,7 +1034,13 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			.leftJoin(dispute, eq(dispute.paymentId, payment.id))
 			.where(and(eq(payment.donationId, id), refundStands(db, payment)))
 	]);
-	const { contactId, benefitDescription, benefitValueMinor, ...gift } = row;
+	const {
+		contactId,
+		donorName: giftDonorName,
+		benefitDescription,
+		benefitValueMinor,
+		...gift
+	} = row;
 	const summary = summaries.get(contactId);
 	const settled = attempts.filter((a) => a.direction === 'inbound' && a.status === 'succeeded');
 	const collected = sum(settled);
@@ -1031,7 +1049,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 		...gift,
 		benefit: benefitOf({ benefitDescription, benefitValueMinor }),
 		// the donor row cannot be missing — see `listDonations` above for why, and for the word.
-		donorName: summary?.displayName ?? 'Unknown donor',
+		donorName: giftDonorName ?? summary?.displayName ?? 'Unknown donor',
 		donorEmail: summary?.primaryEmail ?? null,
 		status: projectStatus(attempts),
 		method: projectRail(attempts)?.method ?? null,

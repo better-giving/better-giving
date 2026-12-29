@@ -5,6 +5,7 @@ import { donation, page } from '$lib/server/db/schema';
 import { createCampaign } from '$lib/server/pages/campaign';
 import {
 	gift,
+	noteGift,
 	receivedPledge,
 	waitingPledge,
 	refund,
@@ -303,6 +304,42 @@ describe('donations.list', () => {
 			await call('donor', `/donors/${String(data[0]?.donor_id)}`, { key })
 		).json()) as { gifts: { data: { donation_id: string }[] } };
 		expect(file.gifts.data.map((g) => g.donation_id)).toEqual([received]);
+	});
+
+	it('returns each gift’s own donor_name on /donations while keeping contact.display_name on /donors', async () => {
+		const key = await connect();
+		const coats = await campaign('Winter coats');
+		const alice = await noteGift(h.db, coats.formId, {
+			amountMinor: 10_000,
+			firstName: 'Alice',
+			lastName: 'Smith',
+			email: 'alice@example.org'
+		});
+		const bob = await noteGift(h.db, coats.formId, {
+			amountMinor: 5_000,
+			firstName: 'Bob',
+			lastName: 'Smith',
+			email: 'alice@example.org'
+		});
+
+		const giftsResponse = await call('donations', '/donations', { key });
+		expect(giftsResponse.status).toBe(200);
+		const gifts = (await giftsResponse.json()) as Listed;
+		const byDonationId = new Map(gifts.data.map((g) => [g.donation_id, g.donor_name]));
+		expect(byDonationId.get(alice.donationId)).toBe('Alice Smith');
+		expect(byDonationId.get(bob.donationId)).toBe('Bob Smith');
+
+		const donorsResponse = await call('donors', '/donors', { key });
+		expect(donorsResponse.status).toBe(200);
+		const donorList = (await donorsResponse.json()) as Listed;
+		expect(donorList.data).toEqual([
+			expect.objectContaining({
+				name: 'Alice Smith',
+				email: 'alice@example.org',
+				gift_count: 2,
+				total_given: usd('150.00')
+			})
+		]);
 	});
 
 	it('refuses a cursor it did not issue and a campaign that is not there', async () => {

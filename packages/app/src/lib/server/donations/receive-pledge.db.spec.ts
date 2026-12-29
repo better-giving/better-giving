@@ -5,7 +5,8 @@ import { createDb, type Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
 import { busyError } from '../db/rejection.testing';
 import { client, first, openUnmigrated, run, stmt } from '../db/database.testing';
-import { receivePledge } from './receive-pledge';
+import { receivePledge, sendReceivedPledgeMail } from './receive-pledge';
+import type { EmailMessage } from '../email/provider';
 
 // Mark received below its route (../../../routes/_app.admin.donations._index.pledges.db.spec.ts),
 // against a real database: the arms a press through the screen cannot reach on demand.
@@ -40,7 +41,8 @@ beforeEach(async () => {
 		'supporter_page',
 		'supporter',
 		'contact',
-		'form'
+		'form',
+		'org_profile'
 	]) {
 		await run(stmt(`delete from ${table}`));
 	}
@@ -92,6 +94,56 @@ const count = async (table: string) =>
 	(await first<{ n: number }>(stmt(`select count(*) as n from ${table}`)))?.n ?? 0;
 
 describe('receivePledge', () => {
+	it('copies the pledge’s donor name onto the gift and sends receipt and tribute mail with it', async () => {
+		await run(stmt('delete from org_profile'));
+		await run(
+			stmt(`insert into org_profile (id, legal_name, tax_id, deductibility_statement, address_line1,
+			                              city, country, created_at, updated_at)
+			 values ('default', 'Hope Foundation', '12-3456789', 'No goods or services were provided.',
+			         '1 Main St', 'Springfield', 'US', 0, 0)`)
+		);
+		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, MAYA));
+		await run(
+			stmt(
+				`update pledge set donor_name = 'Bob Smith', tribute_kind = 'honor',
+				                  tribute_honoree = 'Carol Smith', tribute_notify_name = 'Carol Smith',
+				                  tribute_notify_email = 'carol@example.org' where id = ?`,
+				PLEDGE_ID
+			)
+		);
+
+		const result = await receivePledge(db, ARRIVAL);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.gift.donorName).toBe('Bob Smith');
+		expect(
+			await first<{ donor_name: string | null }>(stmt('select donor_name from donation'))
+		).toEqual({
+			donor_name: 'Bob Smith'
+		});
+
+		const sent: EmailMessage[] = [];
+		await sendReceivedPledgeMail(
+			{
+				db,
+				email: {
+					async send(message) {
+						sent.push(message);
+						return { ok: true };
+					}
+				}
+			},
+			result.gift
+		);
+
+		const receipt = sent.find((m) => m.to === 'maya.okafor@example.org');
+		const tribute = sent.find((m) => m.to === 'carol@example.org');
+		expect(receipt?.text).toContain('Dear Bob,');
+		expect(receipt?.text).not.toContain('Alice');
+		expect(tribute?.text).toContain('Bob Smith');
+		expect(tribute?.text).not.toContain('Alice');
+	});
+
 	it('records the gift under the pledge’s own id and answers its donor', async () => {
 		const result = await receivePledge(db, ARRIVAL);
 

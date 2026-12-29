@@ -51,7 +51,12 @@ function settlement(over: Partial<Settlement> = {}): Settlement {
 
 /** a donor, their gift and the attempt that settled it, as the money path writes them. */
 async function gift(
-	over: { email?: string | null; displayName?: string; provider?: PaymentProviderName } = {}
+	over: {
+		email?: string | null;
+		displayName?: string;
+		donorName?: string | null;
+		provider?: PaymentProviderName;
+	} = {}
 ) {
 	const provider = over.provider ?? 'stripe';
 	const contactId = uuidv7();
@@ -69,7 +74,8 @@ async function gift(
 			contactId,
 			totalMinor: 10_000,
 			currency: 'USD',
-			receivedAt: OCCURRED_AT
+			receivedAt: OCCURRED_AT,
+			...(over.donorName === undefined ? {} : { donorName: over.donorName })
 		}),
 		db.insert(payment).values({
 			id: paymentId,
@@ -198,6 +204,16 @@ describe('a gift', () => {
 		expect(sendable).toMatchObject({
 			ok: true,
 			value: { gift: { donor: { displayName: 'Ada Lovelace', email: null } } }
+		});
+	});
+
+	it('carries the gift’s typed donor name when it differs from the contact’s display name', async () => {
+		const ids = await gift({ displayName: 'Alice Smith', donorName: 'Bob Smith' });
+		const { charge } = await postGift(ids);
+
+		expect(await readSendable(db, charge.group.id ?? '')).toMatchObject({
+			ok: true,
+			value: { gift: { donor: { displayName: 'Bob Smith', email: 'ada@example.org' } } }
 		});
 	});
 

@@ -1,4 +1,4 @@
-import { count, eq, sql } from 'drizzle-orm';
+import { count, eq, type SQL, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { applyPlanChange } from './changes';
 import type { Db } from '../db/client';
@@ -56,8 +56,14 @@ type RecurringPlanRecordRow = Pick<
 	| 'startedAt'
 	| 'nextChargeAt'
 	| 'endedAt'
->;
+> & {
+	/** the typed name on the series' opening gift, or null where none was recorded. */
+	donorName: string | null;
+};
 
+// raw table-qualified identifiers: drizzle omits the table qualifier in single-table selects
+// (`readRecurringPlan`), which would bind `id` to the subquery's `donation` row, and omits the
+// `as` clause on an aliased table inside `sql`.
 const RECORD_COLUMNS = {
 	id: recurringPlan.id,
 	contactId: recurringPlan.contactId,
@@ -70,8 +76,11 @@ const RECORD_COLUMNS = {
 	providerSubscriptionId: recurringPlan.providerSubscriptionId,
 	startedAt: recurringPlan.startedAt,
 	nextChargeAt: recurringPlan.nextChargeAt,
-	endedAt: recurringPlan.endedAt
-} satisfies Record<keyof RecurringPlanRecordRow, SQLiteColumn>;
+	endedAt: recurringPlan.endedAt,
+	donorName: sql<
+		string | null
+	>`(select opening_gift.donor_name from donation as opening_gift where opening_gift.recurring_id = recurring_plan.id order by opening_gift.received_at, opening_gift.id limit 1)`
+} satisfies Record<keyof RecurringPlanRecordRow, SQLiteColumn | SQL<string | null>>;
 
 export type RecurringPlanRecord = RecurringPlanRecordRow;
 

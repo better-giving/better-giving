@@ -207,7 +207,9 @@ const GIFT = record<ApiGift>(
 		dedication_honoree: nullableText('Whom the dedication names.'),
 		note: nullableText('What the donor wrote with the gift.'),
 		donor_id: text('The donor, an `id` on the donors list.'),
-		donor_name: text('The donor’s name as recorded.'),
+		donor_name: text(
+			'The name the donor gave with the gift, or the donor’s name on file when entered by hand.'
+		),
 		donor_email: nullableText('The donor’s email address.'),
 		coin: nullableText('A crypto gift’s coin; null on every other rail.'),
 		coin_amount: nullableText('How much of that coin arrived, as a decimal string.'),
@@ -223,7 +225,7 @@ const GIFT = record<ApiGift>(
 			description: 'A dispute on this gift is open, and its money is withdrawn until it closes.'
 		},
 		updated_at: instant(
-			'When this gift’s money last changed, in UTC: what `updated_since` compares. It moves when money on the gift is posted, and on nothing else: its settling, a refund of it recorded or failing, or a dispute on it opening, changing or closing. A write that posts no money, such as its method, time or reference restated, does not move it. Neither does a change to a name it carries (the donor’s name or email, the form’s or the program’s name), which each page reads fresh: a copy keeps the names it last read until the gift next moves, so join on `donor_id` and `form_id` for the current ones.'
+			'When this gift’s money last changed, in UTC: what `updated_since` compares. It moves when money on the gift is posted, and on nothing else: its settling, a refund of it recorded or failing, or a dispute on it opening, changing or closing. A write that posts no money, such as its method, time or reference restated, does not move it. Neither does a change to a donor, form or program field it carries (the donor’s email, the donor’s name on a gift entered by hand, or the form’s or program’s name), which each page reads fresh: a copy keeps the names it last read until the gift next moves, so join on `donor_id` and `form_id` for the current ones.'
 		)
 	}
 );

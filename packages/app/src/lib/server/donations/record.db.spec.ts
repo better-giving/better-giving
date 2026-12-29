@@ -582,6 +582,7 @@ describe('recordAuthorizedGift() — the gift a repeating commitment was authori
 		return {
 			donationId: `019fb400-0000-7000-8000-${String(authorizedSequence).padStart(12, '0')}`,
 			contactId: await committed(`repeating${authorizedSequence}@example.org`),
+			donorName: 'Ada Okafor',
 			formId,
 			origin: 'https://example.org',
 			currency: 'USD',
@@ -743,6 +744,60 @@ describe('recordAuthorizedGift() — the gift a repeating commitment was authori
 		expect((await recordAuthorizedGift(db, input)).ok).toBe(true);
 		const [stored] = await db.select().from(donation).where(eq(donation.id, input.donationId));
 		expect(stored?.programId).toBe(PROGRAM_ID);
+	});
+
+	it('stores the typed donor name on the gift without changing the contact', async () => {
+		const contactId = await committed('couple-recurring@example.org');
+		const input = await authorized({ contactId, donorName: 'Bob Smith' });
+
+		expect((await recordAuthorizedGift(db, input)).ok).toBe(true);
+		const [stored] = await db.select().from(donation).where(eq(donation.id, input.donationId));
+		expect(stored?.donorName).toBe('Bob Smith');
+		const [person] = await db.select().from(contact).where(eq(contact.id, contactId));
+		expect(person?.displayName).toBe('Ada Okafor');
+	});
+});
+
+describe('recordDonation() — donor name per gift', () => {
+	it('stores each donor’s typed name on the gift while keeping one contact with the first name', async () => {
+		const email = 'couple-oneoff@example.org';
+		const alice = parseContact({
+			kind: 'individual',
+			first_name: 'Alice',
+			last_name: 'Smith',
+			primary_email: email
+		});
+		const bob = parseContact({
+			kind: 'individual',
+			first_name: 'Bob',
+			last_name: 'Smith',
+			primary_email: email
+		});
+		if (!alice.ok || !bob.ok) throw new Error('the fixture donors did not parse');
+
+		const firstInput = gift({ donor: alice.value });
+		const secondInput = gift({ donor: bob.value });
+		const firstWritten = await recorded(firstInput);
+		const secondWritten = await recorded(secondInput);
+
+		expect(secondWritten.contactId).toBe(firstWritten.contactId);
+		const contacts = await db
+			.select()
+			.from(contact)
+			.where(sql`lower(${contact.primaryEmail}) = lower(${email})`);
+		expect(contacts).toHaveLength(1);
+		expect(contacts[0]?.displayName).toBe('Alice Smith');
+
+		const [firstGift] = await db
+			.select()
+			.from(donation)
+			.where(eq(donation.id, firstInput.donationId));
+		const [secondGift] = await db
+			.select()
+			.from(donation)
+			.where(eq(donation.id, secondInput.donationId));
+		expect(firstGift?.donorName).toBe('Alice Smith');
+		expect(secondGift?.donorName).toBe('Bob Smith');
 	});
 });
 

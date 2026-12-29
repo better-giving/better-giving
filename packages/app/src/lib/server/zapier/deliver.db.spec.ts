@@ -280,6 +280,52 @@ describe('sendDueZapierEvents()', () => {
 		]);
 	});
 
+	it('posts a new_donor hook named from the contact while keeping the typed name on the gift', async () => {
+		const giftHook = await listen('new_gift');
+		const donorHook = await listen('new_donor');
+		const contactId = uuidv7();
+		const donationId = uuidv7();
+		const paymentId = uuidv7();
+		const at = new Date('2026-09-10T12:00:00.000Z');
+		await db.batch([
+			db.insert(contact).values({ id: contactId, kind: 'individual', displayName: 'Alice Smith' }),
+			db.insert(donation).values({
+				id: donationId,
+				contactId,
+				donorName: 'Bob Smith',
+				totalMinor: 5_000,
+				currency: 'USD',
+				receivedAt: at
+			}),
+			db.insert(payment).values({
+				id: paymentId,
+				donationId,
+				amountMinor: 5_000,
+				currency: 'USD',
+				direction: 'inbound',
+				method: 'check',
+				status: 'succeeded',
+				provider: 'manual',
+				occurredAt: at
+			}),
+			...zapierStatements(db, { paymentId, contactId })
+		]);
+		const zapier = hooksAnswering();
+
+		await sendDueZapierEvents({ db, fetch: zapier.fetch }, new Date(Date.now() + 1_000));
+
+		const byUrl = new Map(zapier.posts.map((p) => [p.url, p.body]));
+		expect(byUrl.get(giftHook.hookUrl)).toMatchObject({
+			id: paymentId,
+			donor_name: 'Bob Smith'
+		});
+		expect(byUrl.get(donorHook.hookUrl)).toMatchObject({
+			id: contactId,
+			name: 'Alice Smith',
+			first_gift: { id: paymentId, donor_name: 'Bob Smith' }
+		});
+	});
+
 	it('posts a received stock and IRA (QCD) pledge to its new_gift hook on its own rail, at the value staff entered', async () => {
 		const formId = '019fb800-0000-7000-8000-000000000001';
 		await db

@@ -60,10 +60,11 @@ import { type Keyset, type PageOf, type PageQuery, pageOf, pastKeyset } from './
 // **those writes move it, and nothing else does.** any other settlement ../donations/settle.ts
 // writes with nothing to post — the row turned `succeeded`, its rail, time or reference corrected,
 // and no entry — moves nothing, so the gift is served at its row's first writing, likely behind
-// where a copy resumes. neither does a change to what a gift names rather than holds: the donor's
-// name or address, and the form's or the program's name. those are read fresh on every page, and a copy
-// keeps the value it last read until the gift next moves; the donors list announces a donor's
-// changes, and `donor_id` and `form_id` are what a copy joins on.
+// where a copy resumes. neither does a change to what a gift names rather than holds: `donor_email`,
+// the fallback name on `contact` when `donation.donor_name IS NULL` (in-hand gifts; online gifts
+// hold `donor_name` on `donation`), and the form's or the program's name. those are read fresh on
+// every page, and a copy keeps the value it last read until the gift next moves; the donors list
+// announces a donor's changes, and `donor_id` and `form_id` are what a copy joins on.
 //
 // **two orders.** with no `updated_since`, newest first by when the money moved, then id. with
 // `updated_since`, every gift whose `updated_at` is at or after it, oldest change first, then id.
@@ -456,7 +457,7 @@ function statusOf(amountMinor: number, refundedMinor: number): GiftStatus {
 	return refundedMinor >= amountMinor ? 'refunded' : 'partially_refunded';
 }
 
-/** every column a `GiftEvent` is rendered from, joined from the payment out. */
+/** every column a `GiftEvent` is rendered from, joined from the payment out, plus `contactName` for callers needing the contact's own display name. */
 export function selectGifts(db: Db) {
 	return db
 		.select({
@@ -477,7 +478,8 @@ export function selectGifts(db: Db) {
 			programName: program.name,
 			interval: recurringPlan.interval,
 			donorId: contact.id,
-			donorName: contact.displayName,
+			donorName: sql<string>`coalesce(${donation.donorName}, ${contact.displayName})`,
+			contactName: contact.displayName,
 			donorEmail: contact.primaryEmail
 		})
 		.from(payment)

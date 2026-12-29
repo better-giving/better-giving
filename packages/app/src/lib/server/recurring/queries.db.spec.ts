@@ -2,7 +2,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RecurringPlanStatus } from '$lib/recurring/statuses';
 import { createDb, type Db } from '../db/client';
 import { createDestination } from '../webhooks/destinations';
-import { readActiveRecurringCount, readRecurringPlan, stopRecurringPlan } from './queries';
+import {
+	readActiveRecurringCount,
+	readRecurringPlan,
+	readRecurringPlanOfGift,
+	stopRecurringPlan
+} from './queries';
 import { all, client, first, run, stmt } from '$lib/server/db/database.testing';
 
 // a real database, over the committed migrations — so the check constraints and the
@@ -27,7 +32,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	for (const table of ['recurring_plan', 'gift_match', 'donation', 'contact', 'form']) {
+	for (const table of ['gift_match', 'donation', 'recurring_plan', 'contact', 'form']) {
 		await run(stmt(`delete from ${table}`));
 	}
 	await run(
@@ -122,7 +127,8 @@ describe('readRecurringPlan', () => {
 			providerSubscriptionId: `sub_${id}`,
 			startedAt: new Date(Date.UTC(2026, 5, 1)),
 			nextChargeAt: new Date(Date.UTC(2026, 8, 4)),
-			endedAt: null
+			endedAt: null,
+			donorName: null
 		});
 	});
 
@@ -137,6 +143,89 @@ describe('readRecurringPlan', () => {
 		const record = await readRecurringPlan(db, id);
 		expect(record?.status).toBe('cancelled');
 		expect(record?.endedAt).toEqual(new Date(Date.UTC(2026, 6, 1)));
+	});
+
+	it('reads the opening gift’s donor name by earliest received_at', async () => {
+		const id = await plan();
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, recurring_id, total_minor, currency, received_at, donor_name, created_at)
+			 values ('019fb400-0000-7000-8000-100000000001', ?, ?, 2500, 'USD', ?, 'Carol Smith', 0),
+			        ('019fb400-0000-7000-8000-100000000002', ?, ?, 2500, 'USD', ?, 'Bob Smith', 0)`,
+				DONOR_ID,
+				id,
+				Date.UTC(2026, 6, 1),
+				DONOR_ID,
+				id,
+				Date.UTC(2026, 5, 1)
+			)
+		);
+
+		expect((await readRecurringPlan(db, id))?.donorName).toBe('Bob Smith');
+	});
+
+	it('breaks an opening-date tie by donation id', async () => {
+		const id = await plan();
+		const sameDate = Date.UTC(2026, 5, 1);
+		// insert the higher id first so rowid order opposes id order.
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, recurring_id, total_minor, currency, received_at, donor_name, created_at)
+			 values ('019fb400-0000-7000-8000-200000000002', ?, ?, 2500, 'USD', ?, 'Carol Smith', 0),
+			        ('019fb400-0000-7000-8000-200000000001', ?, ?, 2500, 'USD', ?, 'Bob Smith', 0)`,
+				DONOR_ID,
+				id,
+				sameDate,
+				DONOR_ID,
+				id,
+				sameDate
+			)
+		);
+
+		expect((await readRecurringPlan(db, id))?.donorName).toBe('Bob Smith');
+	});
+});
+
+describe('readRecurringPlanOfGift', () => {
+	it('reads the commitment and its opening gift’s donor name from any charge in the series', async () => {
+		const id = await plan();
+		const openingId = '019fb400-0000-7000-8000-300000000001';
+		const renewalId = '019fb400-0000-7000-8000-300000000002';
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, recurring_id, total_minor, currency, received_at, donor_name, created_at)
+			 values (?, ?, ?, 2500, 'USD', ?, 'Bob Smith', 0),
+			        (?, ?, ?, 2500, 'USD', ?, 'Carol Smith', 0)`,
+				openingId,
+				DONOR_ID,
+				id,
+				Date.UTC(2026, 5, 1),
+				renewalId,
+				DONOR_ID,
+				id,
+				Date.UTC(2026, 6, 1)
+			)
+		);
+
+		expect(await readRecurringPlanOfGift(db, renewalId)).toMatchObject({
+			id,
+			donorName: 'Bob Smith'
+		});
+	});
+
+	it('answers null for a one-time gift with no recurring commitment', async () => {
+		const oneTimeId = '019fb400-0000-7000-8000-300000000003';
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, recurring_id, total_minor, currency, received_at, donor_name, created_at)
+			 values (?, ?, null, 2500, 'USD', ?, 'Bob Smith', 0)`,
+				oneTimeId,
+				DONOR_ID,
+				Date.UTC(2026, 5, 1)
+			)
+		);
+
+		expect(await readRecurringPlanOfGift(db, oneTimeId)).toBeNull();
 	});
 });
 

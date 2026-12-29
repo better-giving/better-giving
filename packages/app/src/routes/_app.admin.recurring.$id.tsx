@@ -218,7 +218,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			// unreachable — `contact_id` is NOT NULL and its foreign key is `NO ACTION` — and answered
 			// rather than asserted away, because a heading with no name on the screen whose whole job is
 			// a named person is a worse answer to a state that cannot happen than a word saying so.
-			donorName: donor?.displayName ?? 'Unknown donor',
+			donorName: plan.donorName ?? donor?.displayName ?? 'Unknown donor',
 			donorEmail: donor?.primaryEmail ?? null,
 			// formatted here rather than in the page: the stored value is an integer number of minor
 			// units, so a component rendering it renders a gift a hundred times its size.

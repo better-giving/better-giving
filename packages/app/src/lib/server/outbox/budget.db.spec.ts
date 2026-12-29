@@ -208,6 +208,7 @@ describe('the Zapier run', () => {
 		const now = Date.now() + 1_000;
 		const paymentId = await gift();
 		await failingHook('gift_refunded', await refundOf(paymentId), now, 2 * DAY);
+		await failingHook('new_donor', await gift(), now, 2 * DAY);
 		for (let hook = 0; hook < PACE.zapier + 2; hook++) {
 			await failingHook('new_gift', paymentId, now, DAY);
 		}

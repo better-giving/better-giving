@@ -336,6 +336,8 @@ export type AuthorizedGiftInput = {
 	readonly giftToken?: string;
 	/** the donor's row, already committed — `commitDonor` in ./donor.ts. */
 	readonly contactId: string;
+	/** the full name the donor typed on this submission (`ParsedContact.displayName`). */
+	readonly donorName: string;
 	readonly formId: string;
 	/** the validated `Origin` header, or null. */
 	readonly origin: string | null;
@@ -459,6 +461,7 @@ export async function recordAuthorizedGift(
 	const donationRow: NewDonation & TributeColumns = {
 		id: input.donationId,
 		contactId: input.contactId,
+		donorName: input.donorName,
 		totalMinor: input.totalMinor,
 		currency: input.currency,
 		feeMinor: input.feeMinor,
@@ -576,6 +579,7 @@ async function write(db: Db, input: RecordDonationInput): Promise<RecordedDonati
 	const donationRow: NewDonation & TributeColumns = {
 		id: input.donationId,
 		contactId,
+		donorName: input.donor.displayName,
 		totalMinor: input.totalMinor,
 		currency: input.currency,
 		feeMinor: input.feeMinor,

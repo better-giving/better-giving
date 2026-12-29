@@ -102,14 +102,14 @@ import { supporterPageCountingOf } from '../supporters/gifts';
 //   at every charge and the fee is collected monthly and stated on no receipt. `coveredFeeOf`
 //   below is what spends them.
 //
-//   and who the gift was dedicated to, and which cause it went to — off that gift's own columns
-//   rather than off the commitment. a donor's honoree is a person's name and nothing donor-typed is
-//   exported to the processor, and a cause is a pointer at a row of ours that the processor has no
-//   name for. the charge that opens the series keeps what it was authorized with; every later one
-//   copies both from that opening charge (`openingGift` below), because a donor dedicates the gift
-//   rather than January's instalment and gives to the cause rather than to the month. the person
-//   the donor asked us to tell stays on the opening charge alone, which is what makes telling a
-//   family one act.
+//   and the donor's typed name, who the gift was dedicated to, and which cause it went to — off
+//   that gift's own columns rather than off the commitment. nothing donor-typed reaches the
+//   processor, and a cause is a pointer at a row of ours that the processor has no name for. the
+//   charge that opens the series keeps what it was authorized with; every later one copies all
+//   three from that opening charge (`openingGift` below), because a donor gives under that name,
+//   dedicates the gift rather than January's instalment, and gives to the cause rather than to the
+//   month. the person the donor asked us to tell stays on the opening charge alone, which is what
+//   makes telling a family one act.
 //
 //   which commitment row — `recurring_plan_provider_subscription_idx` (../db/schema.ts), the
 //   unique index on `(provider, provider_subscription_id)`. the subscription id is all a rebill
@@ -863,9 +863,9 @@ async function openCommitment(
  * outlives the form it was made on being archived, and this is the path every later charge takes.
  *
  * the opening gift costs a second read, spent only where a collection succeeded and only on this
- * arm. it buys the two things the commitment deliberately does not carry: a donor's honoree is a
- * person's name and the cause is a pointer at a row of ours, so both stay in this database and
- * every later charge copies them from the charge that opened the series.
+ * arm. it buys the three things the commitment deliberately does not carry: the donor's typed name
+ * and honoree never reach the processor, and the cause is a pointer at a row of ours, so all three
+ * stay in this database and every later charge copies them from the charge that opened the series.
  */
 async function writeAgainstPlan(
 	deps: SettleDeps,
@@ -904,8 +904,8 @@ async function writeAgainstPlan(
 		plan.contactId,
 		plan.formId,
 		giving.revenueAccountId,
-		// what the series was authorized with, off the charge that opened it — the only place either
-		// is written, since neither the dedication nor the cause reaches the processor.
+		// what the series was authorized with, off the charge that opened it — the only place the
+		// typed donor name, dedication and cause are written, since none of them reaches the processor.
 		await openingGift(deps.db, plan.id),
 		notice,
 		settlement
@@ -1025,7 +1025,7 @@ async function answerTo(
 					// opens it — `recurring_plan.amount_minor` is written from exactly these.
 					amountMinor: about.settlement.amountMinor,
 					currency: about.settlement.currency,
-					donorName: receipt.donor?.displayName ?? null,
+					donorName: receipt.donorName,
 					donorEmail: receipt.donor?.primaryEmail ?? null,
 					formName: about.announce.formName,
 					repeating: about.announce.repeating,
@@ -1080,8 +1080,9 @@ async function answerTo(
 /**
  * the donor's receipt for one collection, once the books have taken it — and who it was for.
  *
- * the donor is looked up here and nowhere earlier: this path plumbs a `contact_id` through every
- * write, and a name and an address are only needed once there is a gift to write about — a delivery
+ * the contact is looked up here and nowhere earlier: this path plumbs a `contact_id` (and the
+ * gift's `donor_name`) through every write, and the contact's email and fallback name (used when
+ * `charge.donorName` is null) are only needed once there is a gift to write about — a delivery
  * that posted nothing spends no read on it. `readContactSummaries` rather than a query of its own,
  * because every read of `contact` lives in ../contacts/queries.ts (its header says why).
  *
@@ -1099,12 +1100,17 @@ async function answerTo(
 async function receiptFor(
 	deps: SettleDeps,
 	charge: WrittenCharge
-): Promise<{ donor: ContactSummary | undefined; outcome: ReceiptOutcome }> {
+): Promise<{
+	donor: ContactSummary | undefined;
+	donorName: string | null;
+	outcome: ReceiptOutcome;
+}> {
 	const donor = (await readContactSummaries(deps.db, [charge.contactId])).get(charge.contactId);
+	const donorName = charge.donorName ?? donor?.displayName ?? null;
 
 	const outcome = await sendReceipt(deps, {
 		donationId: charge.donationId,
-		donorName: donor?.displayName ?? null,
+		donorName,
 		donorEmail: donor?.primaryEmail ?? null,
 		contribution: charge.contribution,
 		// the row just written, said back rather than the commitment read a second time — the same
@@ -1122,14 +1128,14 @@ async function receiptFor(
 	// one that opened the series names nobody, and ./tribute-notice.ts answers that without a query.
 	await sendTributeNotice(deps, {
 		donationId: charge.donationId,
-		donorName: donor?.displayName ?? null,
+		donorName,
 		tributeKind: charge.tribute?.kind ?? null,
 		tributeHonoree: charge.tribute?.honoree ?? null,
 		notifyName: charge.notifyName,
 		notifyEmail: charge.notifyEmail
 	});
 
-	return { donor, outcome };
+	return { donor, donorName, outcome };
 }
 
 /**
@@ -1201,12 +1207,14 @@ function refreshOf(plan: RecurringPlan, notice: RecurringGiftNotice, event: Recu
  * makes charge fifty's receipt say what charge fifty collected rather than what the commitment
  * says or what the first charge did.
  *
- * the donor is a `contact_id` and not a name: this path plumbs the id and nothing else, and who to
- * write to is a read of ../contacts/queries.ts taken once the books have taken the money.
+ * the donor is a `contact_id` and the gift's `donor_name` (null when none was captured): who to
+ * email, and the `contact.display_name` fallback when `donorName` is null, come from a read of
+ * ../contacts/queries.ts taken once the books have taken the money.
  */
 type WrittenCharge = {
 	readonly donationId: string;
 	readonly contactId: string;
+	readonly donorName: string | null;
 	/** what the row just written says the gift was dedicated to, or null where it says nothing. */
 	readonly tribute: Dedication | null;
 	/**
@@ -1277,6 +1285,7 @@ type Dedication = NonNullable<ReturnType<typeof projectTribute>>;
  * gift described two ways.
  */
 type OpeningGift = {
+	readonly donorName: string | null;
 	readonly dedication: Dedication | null;
 	readonly program: { readonly id: string; readonly name: string } | null;
 };
@@ -1286,8 +1295,8 @@ type OpeningGift = {
  *
  * every charge in a series but the one that opened it takes this path — the opening charge has a row
  * waiting and `claimWrites` below is what corrects it. `opening` is what the series was authorized
- * with — the dedication and the cause, which the opening charge kept and every later one copies
- * (`openingGift` above) — and both are null where the series names neither.
+ * with — the donor's typed name, the dedication, and the cause, which the opening charge kept and
+ * every later one copies (`openingGift` below) — and each is null where the series carries none.
  */
 function chargeWrites(
 	db: Db,
@@ -1308,6 +1317,7 @@ function chargeWrites(
 	const giftRow: NewDonation = {
 		id: donationId,
 		contactId,
+		donorName: opening.donorName,
 		totalMinor: settlement.amountMinor,
 		currency: settlement.currency,
 		// the fee the donor was quoted and chose to add on top, included in the total above
@@ -1402,6 +1412,7 @@ function chargeWrites(
 		charge: {
 			donationId,
 			contactId,
+			donorName: opening.donorName,
 			tribute: dedication,
 			// the two columns the gift row above leaves null, said back rather than read: a later
 			// collection names nobody to tell, which is what stops a family being mailed every month.
@@ -1515,6 +1526,7 @@ function claimWrites(
 		charge: {
 			donationId: gift.id,
 			contactId: gift.contactId,
+			donorName: gift.donorName,
 			tribute: dedication,
 			// the charge that opens a series is the one row of it that names anybody to tell, and the
 			// correction above leaves all three of these standing.
@@ -1695,13 +1707,14 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
 }
 
 /**
- * what a series was authorized with, read off the charge that opened it: the dedication and the
- * cause.
+ * what a series was authorized with, read off the charge that opened it: the donor's typed name,
+ * the dedication, and the cause.
  *
- * two facts in one read because they are copied together onto every later collection, for one
- * reason — a donor dedicates the gift and gives to the cause, rather than doing either to January's
- * instalment — and because neither reaches the processor, so this database is the only place they
- * are. splitting them would be a second query answering half a question.
+ * three facts in one read because they are copied together onto every later collection, for one
+ * reason — a donor gives under that name, dedicates the gift, and gives to the cause, rather than
+ * doing any of those to January's instalment — and because none reaches the processor, so this
+ * database is the only place they are. splitting them would be another query answering part of a
+ * question.
  *
  * `donation_recurring_id_idx` and `order by received_at`, which is how `recurring_plan`'s header
  * says a first charge is identified — there is no sequence number and no first-charge flag, and
@@ -1723,6 +1736,7 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
 async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 	const [row] = await db
 		.select({
+			donorName: donation.donorName,
 			kind: donation.tributeKind,
 			honoree: donation.tributeHonoree,
 			programId: donation.programId,
@@ -1733,8 +1747,9 @@ async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 		.where(eq(donation.recurringId, planId))
 		.orderBy(donation.receivedAt, donation.id)
 		.limit(1);
-	if (row === undefined) return { dedication: null, program: null };
+	if (row === undefined) return { donorName: null, dedication: null, program: null };
 	return {
+		donorName: row.donorName,
 		dedication: projectTribute(row.kind, row.honoree),
 		program:
 			row.programId === null || row.programName === null

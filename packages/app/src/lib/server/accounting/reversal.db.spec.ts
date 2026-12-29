@@ -290,6 +290,7 @@ describe('a refund of a monthly collection', () => {
 		const authorized = await recordAuthorizedGift(db, {
 			donationId,
 			contactId,
+			donorName: 'Ada Okafor',
 			formId: FORM_ID,
 			origin: 'https://acme.org',
 			currency: 'USD',

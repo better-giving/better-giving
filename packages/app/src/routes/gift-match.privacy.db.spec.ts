@@ -301,7 +301,7 @@ describe('the employer is absent from', () => {
 		if (gift === undefined) throw new Error('the seeded gift is not a Zapier gift event');
 		expect(gift).toMatchObject({ donor_email: 'maya@example.org' });
 		absent(gift);
-		absent(donorEventOf(gift));
+		absent(donorEventOf(gift, gift.donor_name));
 	});
 
 	it('the webhook payloads', async () => {

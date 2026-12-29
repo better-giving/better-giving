@@ -33,9 +33,9 @@ export type DonorEvent = {
 	readonly first_gift: GiftEvent;
 };
 
-/** the `new_donor` event for the donor whose first gift `gift` is. derived, never read. */
-export function donorEventOf(gift: GiftEvent): DonorEvent {
-	return { id: gift.donor_id, name: gift.donor_name, email: gift.donor_email, first_gift: gift };
+/** the `new_donor` event for the donor whose first gift `gift` is, named `donorName`. derived, never read. */
+export function donorEventOf(gift: GiftEvent, donorName: string): DonorEvent {
+	return { id: gift.donor_id, name: donorName, email: gift.donor_email, first_gift: gift };
 }
 
 /**
@@ -55,6 +55,27 @@ export async function readGiftEvents(
 ): Promise<Map<string, GiftEvent>> {
 	const rows = await selectGifts(db).where(inPage(payment.id, paymentIds));
 	return new Map(rows.map((row) => [row.id, renderGift(row)]));
+}
+
+/**
+ * the `new_gift` and `new_donor` events for `paymentIds`, keyed by payment id, from one read:
+ * each donor is named from the contact's display name rather than a name typed on the gift. an id
+ * with no payment behind it has no entry in either map.
+ */
+export async function readGiftAndDonorEvents(
+	db: Db,
+	paymentIds: readonly string[]
+): Promise<{ gifts: Map<string, GiftEvent>; donors: Map<string, DonorEvent> }> {
+	const gifts = new Map<string, GiftEvent>();
+	const donors = new Map<string, DonorEvent>();
+	if (paymentIds.length === 0) return { gifts, donors };
+	const rows = await selectGifts(db).where(inPage(payment.id, paymentIds));
+	for (const row of rows) {
+		const gift = renderGift(row);
+		gifts.set(row.id, gift);
+		donors.set(row.id, donorEventOf(gift, row.contactName));
+	}
+	return { gifts, donors };
 }
 
 /**
@@ -117,7 +138,7 @@ export const SAMPLE_GIFT: GiftEvent = {
 };
 
 /** the new-donor sample, the donor whose first gift is `SAMPLE_GIFT`. */
-export const SAMPLE_DONOR: DonorEvent = donorEventOf(SAMPLE_GIFT);
+export const SAMPLE_DONOR: DonorEvent = donorEventOf(SAMPLE_GIFT, SAMPLE_GIFT.donor_name);
 
 /** the refund sample: $20 of `SAMPLE_GIFT` given back. */
 export const SAMPLE_REFUND: RefundEvent = {
@@ -156,8 +177,14 @@ export async function readSamples<T extends ZapierTrigger>(
 		)
 		.orderBy(desc(payment.occurredAt), desc(payment.id))
 		.limit(SAMPLE_COUNT);
-	const gifts = rows.length === 0 ? [SAMPLE_GIFT] : rows.map(renderGift);
-	return (trigger === 'new_donor' ? gifts.map(donorEventOf) : gifts) as ZapierEvent[T][];
+	if (trigger === 'new_donor') {
+		return (
+			rows.length === 0
+				? [SAMPLE_DONOR]
+				: rows.map((row) => donorEventOf(renderGift(row), row.contactName))
+		) as ZapierEvent[T][];
+	}
+	return (rows.length === 0 ? [SAMPLE_GIFT] : rows.map(renderGift)) as ZapierEvent[T][];
 }
 
 /**
