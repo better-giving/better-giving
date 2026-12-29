@@ -2,6 +2,7 @@ import { data, href } from 'react-router';
 import { giveToProgram } from '$lib/donate/copy';
 import { donorPageRateLimitRefusal } from '$lib/server/api/rate-limit';
 import type { Db } from '$lib/server/db/client';
+import { readRunningCampaigns } from '$lib/server/pages/campaign';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { programGoal } from '$lib/server/pages/goal';
 import { loadProgramFrame, refusedPage } from '$lib/server/pages/view';
@@ -25,8 +26,9 @@ export async function loadProgramPage({
 	readonly request: Request;
 }) {
 	if (overLimit) return donorPageRateLimitRefusal();
+	const now = Date.now();
 	const donationPage = await ensureDonationPage(db);
-	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now: Date.now() });
+	const frame = await loadProgramFrame(db, env, donationPage.formId, request, { now });
 	if (frame === null) return refusedPage();
 	const { org, logo, look, config, reserve, money } = frame;
 	const found = await readProgram(db, programId);
@@ -36,6 +38,10 @@ export async function loadProgramPage({
 			headers: { 'cache-control': 'no-store' }
 		});
 	}
+	const [goal, campaigns] = await Promise.all([
+		programGoal(db, found, money.currency),
+		readRunningCampaigns(db, now, found.id)
+	]);
 	const url = new URL(request.url);
 	const program = {
 		id: found.id,
@@ -47,7 +53,8 @@ export async function loadProgramPage({
 		{
 			kind: 'program',
 			program,
-			goal: await programGoal(db, found, money.currency),
+			goal,
+			campaigns,
 			money,
 			org,
 			logo,

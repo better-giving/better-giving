@@ -33,6 +33,15 @@ export type PageSharing = {
 	readonly url: string;
 };
 
+/** one campaign or program a donor page lists (./ways-to-help.tsx): its page, and what names it. */
+export type WayToHelp = {
+	/** the path its page is at. */
+	readonly href: string;
+	readonly name: string;
+	/** its photo's address on this deployment, any shape; null where it has none. */
+	readonly photoSrc: string | null;
+};
+
 /** a campaign's or a program's goal and what has been given toward it, in the page's currency. */
 export type PageGoal = {
 	/**

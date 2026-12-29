@@ -137,6 +137,22 @@ export async function readActivePrograms(db: Db): Promise<ProgramOption[]> {
 }
 
 /**
+ * the active causes as the list on `/` draws them, newest first. one still under the name
+ * `createNewProgram` gave it is out, so a press of Create program puts nothing in front of donors
+ * until staff name the cause.
+ */
+export async function readListedPrograms(
+	db: Db
+): Promise<Pick<Program, 'id' | 'name' | 'imageId'>[]> {
+	const rows = await db
+		.select({ id: program.id, name: program.name, imageId: program.imageId })
+		.from(program)
+		.where(isNull(program.archivedAt))
+		.orderBy(desc(program.createdAt), desc(program.id));
+	return rows.filter((row) => !UNNAMED.test(row.name));
+}
+
+/**
  * one cause by id, or `null` when there is none.
  *
  * unlike `readActivePrograms` this does not filter archived rows, and the difference is the
@@ -152,6 +168,9 @@ export async function readProgram(db: Db, id: string): Promise<ProgramRecord | n
 
 /** what a cause made by one press is called until staff name it. */
 const NEW_NAME = 'New Program';
+
+/** that name, numbered or not. */
+const UNNAMED = new RegExp(`^${NEW_NAME}( \\d+)?$`);
 
 /** how many times a create picks its name again after losing it to another create. */
 const NAME_ATTEMPTS = 5;

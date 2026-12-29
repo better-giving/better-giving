@@ -44,7 +44,7 @@ import type {
 // messages from donors. on a phone they stand in that order; from 60rem the box and who it goes to
 // are a column beside the rest. the donation box is the page's one primary. the site nav heads it,
 // naming the organisation, with its share button, and the site footer closes it, as on every donor
-// page; "Start your own campaign", where the setting is on, stands over the footer.
+// page; "Create campaign", where the setting is on, stands over the footer.
 //
 // ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
 // pending and unknown alike are the plain notice an unknown campaign address gets, so a visitor
@@ -197,7 +197,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 				<aside className="page-end">
 					<div className="page-in">
 						<p>
-							<a href={copy.START_HREF}>{copy.START_YOUR_OWN}</a>
+							<a href={copy.START_HREF}>{copy.CREATE_CAMPAIGN}</a>
 						</p>
 					</div>
 				</aside>

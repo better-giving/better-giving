@@ -1,11 +1,11 @@
 /* the registry's link card as plain css, no tailwind: a card-css card that is
-   one link to a page of its own, with a mark, a name with one badge, a line of
-   text and a chevron. it has no React side to compare against:
+   one link to a page of its own, with a mark or none, a name with one badge, a
+   line of text and a chevron. it has no React side to compare against:
    link-card-css.test.tsx holds its layout, and its colors to the tokens the
    usage note names. reads only the variables the `variables` item declares; the
    card's fill, edge and corner are card-css's, the badge badge-css's.
 
-   the spacing step, the type size, the weights and the easing live only in
+   the spacing step, the type sizes, the weights and the easing live only in
    tailwind's theme; they are declared here under ds- names with the same
    values, and the test holds them equal. */
 .ds-link-cards {
@@ -98,6 +98,26 @@
 }
 .ds-link-card-note {
   color: var(--gray-11);
+}
+
+/* no mark: the name is a step larger and starts at the card's top, so the names
+   across a row of the list share a line, and the cards in it are equally tall.
+   the chevron stays centred on the card */
+.ds-link-cards > li > .ds-link-card:has(> .ds-link-card-text:first-child) {
+  block-size: 100%;
+}
+.ds-link-card-text:first-child {
+  align-self: start;
+  gap: calc(var(--ds-spacing) * 0.5);
+}
+.ds-link-card-text:first-child > .ds-link-card-head {
+  align-items: safe center;
+}
+.ds-link-card-text:first-child .ds-link-card-name {
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
 }
 
 .ds-link-card-chevron {

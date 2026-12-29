@@ -11,13 +11,11 @@ export function entryHeading(orgName: string): string {
 	return `Raise money for ${orgName}`;
 }
 
-export function entryBody(orgName: string): string {
-	return `Tell your story and set a goal, then share your page with friends and family. Every gift goes straight to ${orgName}, which sends the receipt.`;
-}
+export const ENTRY_BODY =
+	'Tell your story and set a goal, then share your page with friends and family.';
 
 /** the entry card's press, and the link over the footer of a supporter's own page. */
-export const START_YOUR_OWN = 'Start your own campaign';
-export const ENTRY_NOTE = 'Takes about two minutes. No password.';
+export const CREATE_CAMPAIGN = 'Create campaign';
 
 /** the byline's date line: "today" on the day it went live, by the UTC calendar day of `now`. */
 export function startedOn(startedAt: string, now: string, locale: string): string {
