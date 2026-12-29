@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.9.0",
+  "registryVersion": "11.10.0",
   "items": {
     "app-shell-css": {
       "version": "4.2.0",
@@ -122,6 +122,13 @@
         "helpers/filter-params.usage.md": "ccbbcf125be8c745558dccb74e5d5ea9933fe006c24d79ca55ceaa3688d60fe1"
       }
     },
+    "image-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/image-css.css": "d881411eea8efc0646af878d632da0fa79822fb4c4bf613f25ce16cca4fabcc0",
+        "styles/image-css.usage.md": "6c03d4df2544f1effd8cd5ab18b6bcdd82e754421bc12a708fc369bbdfb8d67f"
+      }
+    },
     "input-group-css": {
       "version": "1.2.0",
       "files": {
@@ -137,10 +144,10 @@
       }
     },
     "link-card-css": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "files": {
-        "styles/link-card-css.css": "229ac213d9dbb7ffa37be39601533800db1b49df23b700f9869f17d0b8b1ad12",
-        "styles/link-card-css.usage.md": "03dedec178d712e32cc98994ca0cee3fe72080c78e41ad4591afaef4234a0a3a"
+        "styles/link-card-css.css": "90f54bc9915d7512edd340aceae524618178fa7ce3e2117bf2a298fa175599e2",
+        "styles/link-card-css.usage.md": "13494d1005407b8adc4417267f10dac0d39c428b043d1c40a2c3fc564ee229c8"
       }
     },
     "list-row-css": {
@@ -211,6 +218,13 @@
         "styles/payment-logos/paypal.svg": "06ec9143bab81966d3ca4865316dfb7234eaf1d928ac1cef2c5e14f1fefe082b",
         "styles/payment-logos/stripe.svg": "f5cbf8f55db2a7fc6f332798b3c5a97d3b49b16d8694a9e72a314d0e7a3d8b09",
         "styles/payment-logos/venmo.svg": "0af744a6d3bb1ba3a3aaa23f5d7a3f79d48e713bbb2c48898d5f7ab7616682e6"
+      }
+    },
+    "photo-link-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/photo-link-css.css": "32a95b2e5eb075608395af786523f25b03fe0303a8c292456b60d327258d9454",
+        "styles/photo-link-css.usage.md": "e25985d708fc78444af7de2a3ed4ae85f1bc8e9bce062f71dd6dad1a87e89fbb"
       }
     },
     "progress-css": {

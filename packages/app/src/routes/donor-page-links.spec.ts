@@ -9,7 +9,8 @@ import { linkedSheets } from '$lib/supporter/linked-sheets.testing';
 // whose `links` drops that sheet, or falls back to `SITE_CHROME_SHEETS`, paints the bar bare and
 // errors nowhere. where a page forgets the share button's sheets, its dialog opens as the browser's
 // own bare box, the address field in it too. the preview draws the button and never opens the
-// dialog.
+// dialog. a way to help's photo is sized by registry classes alone, so without their sheets it
+// stands at its own full size.
 
 const PLAIN_PAGE = join(import.meta.dirname, '../lib/donate/plain-page.tsx');
 const PROGRAM_PAGE = join(import.meta.dirname, '../lib/donate/program-page.tsx');
@@ -18,12 +19,13 @@ const FUNDRAISER_PAGE = join(import.meta.dirname, '../lib/supporter/public/fundr
 const BUTTON = ['bare-icon-button-css.css', 'tooltip-css.css'];
 const SHARE = [...BUTTON, 'dialog-css.css', 'field-css.css'];
 const STORED = ['progress-css.css', ...SHARE];
+const WAYS = ['image-css.css', 'photo-link-css.css', 'card-css.css', 'link-card-css.css'];
 
 describe.each([
 	['$slug', STORED, () => import('./$slug')],
-	['_index', STORED, () => import('./_index')],
-	['preview.$pageId', ['progress-css.css', ...BUTTON], () => import('./preview.$pageId')],
-	['programs.$id', STORED, () => import('./programs.$id')],
+	['_index', [...STORED, ...WAYS], () => import('./_index')],
+	['preview.$pageId', ['progress-css.css', ...BUTTON, ...WAYS], () => import('./preview.$pageId')],
+	['programs.$id', [...STORED, ...WAYS], () => import('./programs.$id')],
 	['f.$slug', SHARE, () => import('./f.$slug')]
 ])('the %s route’s links', (_name, drawn, load) => {
 	it('link the registry’s sheets its page is drawn with', async () => {

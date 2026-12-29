@@ -5,8 +5,12 @@ import formMotion from '@better-giving/form/styles/motion.css?url';
 import formParts from '@better-giving/form/styles/parts.css?url';
 import formTokens from '@better-giving/form/styles/tokens.css?url';
 import registryIconButton from '@better-giving/operator/registry/styles/bare-icon-button-css.css?url';
+import registryCard from '@better-giving/operator/registry/styles/card-css.css?url';
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
+import registryImage from '@better-giving/operator/registry/styles/image-css.css?url';
 import registryLead from '@better-giving/operator/registry/styles/lead-css.css?url';
+import registryLinkCard from '@better-giving/operator/registry/styles/link-card-css.css?url';
+import registryPhotoLink from '@better-giving/operator/registry/styles/photo-link-css.css?url';
 import registryProgress from '@better-giving/operator/registry/styles/progress-css.css?url';
 import registrySiteFooter from '@better-giving/operator/registry/styles/site-footer-css.css?url';
 import registrySiteNav from '@better-giving/operator/registry/styles/site-nav-css.css?url';
@@ -148,6 +152,18 @@ export const STORED_PAGE_SHEETS: readonly string[] = [
 	...SITE_CHROME_SHEETS,
 	...SHARE_SHEETS,
 	registryProgress
+];
+
+/**
+ * the registry's sheets behind the ways to help (./sections/ways-to-help.tsx), for `donorPageLinks`
+ * on a page that draws them: its photo links and the frame they stand in, and its link cards and the
+ * card they are.
+ */
+export const WAYS_SHEETS: readonly string[] = [
+	registryImage,
+	registryPhotoLink,
+	registryCard,
+	registryLinkCard
 ];
 
 /** the registry's default accent, for a page with no brand colour to read. */

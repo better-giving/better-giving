@@ -1,4 +1,6 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { titleHeading } from '../../donate/page-view';
+import type { WayToHelp } from '../../donate/sections/types';
 import { NEW_FORM } from '../../forms/new-form';
 import { defaultCampaign } from '../../page/defaults';
 import { endDayOf } from '../../page/end-date';
@@ -7,7 +9,7 @@ import { imageSrc } from '../../page/image-src';
 import type { PageState } from '../../page/keys';
 import { freeSlug } from '../../page/slug';
 import type { Db } from '../db/client';
-import { page, type Page } from '../db/schema';
+import { form, page, type Page } from '../db/schema';
 import { formInputValuesFrom, type ParsedForm, parseFormInput } from '../forms/form-input';
 import { ownedFormInsert } from '../forms/queries';
 import { readContent } from './document';
@@ -48,6 +50,53 @@ export async function readServedCampaign(
 		.where(and(eq(page.type, 'campaign'), eq(page.slug, slug), eq(page.published, true)));
 	if (!row) return null;
 	return { ...row, name: campaignName(row), ended: hasEnded(row, now) };
+}
+
+/**
+ * the campaigns a donor page lists: every one `readServedCampaign` finds at its address and not
+ * ended as of `now`, newest first by `first_published_at`. with `programId`, only those whose
+ * donation form gives to that program alone. one the read rule refuses is left out: its title and
+ * photo can't be read.
+ *
+ * nothing here reads the form's served config: what refuses that refuses the page this list stands
+ * on too, save a campaign whose own ways to give leave nothing to pay with, and its page says so.
+ */
+export async function readRunningCampaigns(
+	db: Db,
+	now: number,
+	programId?: string
+): Promise<WayToHelp[]> {
+	const rows = await db
+		.select({ page })
+		.from(page)
+		.innerJoin(form, eq(form.id, page.formId))
+		.where(
+			and(
+				eq(page.type, 'campaign'),
+				eq(page.published, true),
+				isNotNull(page.slug),
+				...(programId === undefined
+					? []
+					: [eq(form.programMode, 'pinned'), eq(form.programId, programId)])
+			)
+		)
+		.orderBy(desc(page.firstPublishedAt), desc(page.id));
+	return rows.flatMap(({ page: row }) => {
+		// before the read rule: a campaign that ended stays published, and there are more every year.
+		if (hasEnded(row, now)) return [];
+		const read = readContent(row);
+		if (!read.ok) return [];
+		const { heading, hero } = read.page;
+		const name = campaignName(row);
+		return [
+			{
+				href: `/${row.slug}`,
+				// the title its own page draws; a campaign always has a name, so it never falls to `org`'s
+				name: titleHeading(heading, { type: 'campaign', pageName: name, org: { name } }),
+				photoSrc: hero === undefined ? null : imageSrc(hero.imageId)
+			}
+		];
+	});
 }
 
 /** a campaign as the Campaigns list reads it: its row, its gifts' total, and its page's goal, banner and end. */

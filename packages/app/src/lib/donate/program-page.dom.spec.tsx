@@ -110,6 +110,7 @@ function programPageTree(overrides: Partial<ProgramPageProps> = {}) {
 		<ProgramPage
 			program={COATS}
 			goal={null}
+			campaigns={[]}
 			money={{ locale: 'en-US', currency: 'USD' }}
 			org={ORG}
 			logo={null}
@@ -167,6 +168,31 @@ describe('an active program’s page', () => {
 		expect(one(goal, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('72');
 
 		expect((await programPage()).querySelector('[role="progressbar"]')).toBeNull();
+	});
+
+	it('lists the campaigns that give to it after the form', async () => {
+		const drive = (n: number) => ({ href: `/drive-${n}`, name: `Drive ${n}`, photoSrc: null });
+		const two = await programPage({ campaigns: [drive(1), drive(2)] });
+		const list = one(two, '[data-area="ways"]');
+		expect([...list.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+			'/drive-1',
+			'/drive-2'
+		]);
+		expect(
+			one(two, '[data-area="box"]').compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+	});
+
+	it('draws the organisation’s logo for a campaign with no photo', async () => {
+		const root = await programPage({
+			logo: { imageId: 'logo-1', width: 400, height: 400 },
+			campaigns: [
+				{ href: '/drive-1', name: 'Drive 1', photoSrc: '/image/photo-1' },
+				{ href: '/drive-2', name: 'Drive 2', photoSrc: null }
+			]
+		});
+		const [, second] = root.querySelectorAll('[data-area="ways"] li');
+		expect(second?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
 	});
 
 	it('draws no image element for a program with no photo', async () => {

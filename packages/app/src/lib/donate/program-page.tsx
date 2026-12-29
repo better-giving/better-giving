@@ -6,10 +6,11 @@ import * as copy from './copy';
 import { DonateForm, GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
 import type { PageLogo, PageLook } from './page-view';
-import { donorPageLinks, FIELD_SHEETS, STORED_PAGE_SHEETS } from './plain-page';
+import { donorPageLinks, FIELD_SHEETS, STORED_PAGE_SHEETS, WAYS_SHEETS } from './plain-page';
 import { Paragraphs } from './sections/about-us';
 import { GoalBar } from './sections/goal-bar';
-import type { PageGoal, PageMoney, PageOrg, PageSharing } from './sections/types';
+import type { PageGoal, PageMoney, PageOrg, PageSharing, WayToHelp } from './sections/types';
+import { WaysToHelp } from './sections/ways-to-help';
 import { SiteFooter } from './site-footer';
 import { MAIN_ID, SiteNav } from './site-nav';
 
@@ -18,8 +19,9 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // the page, in source and tab order: the site nav with its share button, then in `main` the
 // program — its photo where it has one, the eyebrow, the name, the description where it has one and
 // the goal bar where it has a goal — then the gift form, whose section is named "Give to {name}",
-// then the site footer. on a phone that is one column; from 60rem (./page.css) the form stands in a
-// column of its own beside the program. the nav and the footer say who runs it.
+// then the campaigns that give to it, then the site footer. on a phone that is one column; from
+// 60rem (./page.css) the form stands in a column of its own beside the program, a lone campaign
+// under the program and more on a row under both. the nav and the footer say who runs it.
 //
 // the form is the Donation page's own row, and the program goes to it as its `program-id`
 // attribute, so it draws no Program select and the server credits the program whatever the
@@ -35,7 +37,11 @@ import { MAIN_ID, SiteNav } from './site-nav';
  */
 export function programPageLinks() {
 	// the program's name, `.page-program-name`
-	return donorPageLinks([...STORED_PAGE_SHEETS, registryPageState], FIELD_SHEETS, 700);
+	return donorPageLinks(
+		[...STORED_PAGE_SHEETS, ...WAYS_SHEETS, registryPageState],
+		FIELD_SHEETS,
+		700
+	);
 }
 
 export type ProgramPageProgram = {
@@ -55,6 +61,8 @@ export type ProgramPageProps = {
 	readonly program: ProgramPageProgram;
 	/** null where the program has no goal, and then no bar is drawn. */
 	readonly goal: PageGoal | null;
+	/** the campaigns taking gifts for this program alone, newest first; none draws no list. */
+	readonly campaigns: readonly WayToHelp[];
 	readonly money: PageMoney;
 	readonly org: ProgramPageOrg;
 	/** the organisation's logo, in the site nav; null where it has none. */
@@ -73,6 +81,7 @@ export type ProgramPageProps = {
 export function ProgramPage({
 	program,
 	goal,
+	campaigns,
 	money,
 	org,
 	logo,
@@ -99,7 +108,10 @@ export function ProgramPage({
 			footer={<SiteFooter info={org.info} />}
 		>
 			<main className="page-body page-program" id={MAIN_ID} tabIndex={-1}>
-				<div className="page-in page-program-layout">
+				<div
+					className="page-in page-program-layout"
+					data-ways={campaigns.length === 0 ? undefined : campaigns.length === 1 ? 'beside' : 'row'}
+				>
 					<div>
 						{program.photoImageId === null ? null : (
 							<div className="page-program-photo" data-area="photo">
@@ -131,6 +143,12 @@ export function ProgramPage({
 						<GiftFormLanding />
 						<DonateForm config={config} reserve={reserve} programId={program.id} />
 					</section>
+					<WaysToHelp
+						heading={copy.programCampaigns(campaigns.length)}
+						noun={copy.CAMPAIGNS_NOUN}
+						ways={campaigns}
+						logoSrc={logo === null ? null : imageSrc(logo.imageId)}
+					/>
 				</div>
 			</main>
 		</PageRoot>

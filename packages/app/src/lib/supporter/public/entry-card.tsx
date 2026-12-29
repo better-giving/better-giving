@@ -12,7 +12,7 @@ export function FundraiserEntryCard({
 	boxed
 }: {
 	readonly orgName: string;
-	/** on a plane of its own; otherwise on the page's ground, its press as wide as its column. */
+	/** on a plane of its own; otherwise on the page's ground. */
 	readonly boxed: boolean;
 }) {
 	const headingId = useId();
@@ -21,25 +21,16 @@ export function FundraiserEntryCard({
 			className={boxed ? 'page-fundraise page-fundraise-boxed' : 'page-fundraise'}
 			aria-labelledby={headingId}
 		>
-			<div className="page-fundraise-words">
-				<h2 className="page-fundraise-heading" id={headingId}>
-					{copy.entryHeading(orgName)}
-				</h2>
-				<p>{copy.entryBody(orgName)}</p>
-			</div>
-			<div className="page-fundraise-act">
-				<a
-					className={
-						boxed
-							? 'ds-btn ds-btn-secondary ds-btn-sentence'
-							: 'ds-btn ds-btn-secondary ds-btn-sentence ds-btn-full'
-					}
-					href={copy.START_HREF}
-				>
-					{copy.START_YOUR_OWN}
-				</a>
-				<p className="page-fundraise-note">{copy.ENTRY_NOTE}</p>
-			</div>
+			<h2 className="page-fundraise-heading" id={headingId}>
+				{copy.entryHeading(orgName)}
+			</h2>
+			<p className="page-fundraise-body">{copy.ENTRY_BODY}</p>
+			<a
+				className="ds-btn ds-btn-secondary ds-btn-sentence page-fundraise-act"
+				href={copy.START_HREF}
+			>
+				{copy.CREATE_CAMPAIGN}
+			</a>
 		</section>
 	);
 }

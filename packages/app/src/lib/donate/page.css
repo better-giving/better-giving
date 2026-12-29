@@ -264,6 +264,17 @@ body {
 	--page-messages-foot-inset: 0.75rem 1.25rem;
 	--page-video-caption-gap: 0.125rem;
 	--page-profile-measure: 62ch;
+	/* the ways to help: their heading over them, the gap to Show all under them, which is the link
+	   cards' own gap from 48rem, a lone name's room over and under its line and the chevron after
+	   it, and how far under the form they stand on a program's page. from 60rem a lone one there
+	   stands `--page-program-beneath` under the program instead. */
+	--page-ways-under-heading: 0.75rem;
+	--page-ways-gap: 1.5rem;
+	--page-ways-press: 0.625rem;
+	--page-ways-mark: 1rem;
+	--page-ways-lead: 3rem;
+	/* the least height of a press as wide as a phone's column. */
+	--page-touch: 2.75rem;
 	/* the entry card's widest, where it stands on a plane. */
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
@@ -302,6 +313,8 @@ body {
 		--page-profile-lh-name-long: 2.25rem;
 		--page-program-lead: 3.5rem;
 		--page-program-photo-gap: 1.75rem;
+		--page-program-beneath: 2.5rem;
+		--page-ways-lead: 4rem;
 	}
 }
 
@@ -720,10 +733,16 @@ form.gift-end {
 	color: var(--_n12);
 }
 
-.page-ground a:not(.ds-btn):focus-visible,
+.page-ground a:not(.ds-btn, .ds-photo-link, .ds-link-card):focus-visible,
 .page-faq-question:focus-visible {
 	outline: var(--_focus-width) solid transparent;
 	box-shadow: 0 0 0 var(--_focus-width) var(--page-ring);
+}
+
+/* the ways to help ring themselves the registry's way, an outline stood off the item, so the form's
+   ring for any link goes. */
+.page-ground a:is(.ds-photo-link, .ds-link-card):focus-visible {
+	box-shadow: none;
 }
 
 .page-in {
@@ -1229,10 +1248,11 @@ form.gift-end {
    below 60rem it is one column in source order. from there the box stands in a column of its own,
    `--page-box` wide, and every row is named: `top` a banner or a cover, `who` the name, `words` the
    short words, `beside` what stands under them beside the box, `rest` and after what stands under
-   both columns. the box spans the rows from its own start to `rest`, and `under`, the one flexible
-   row, takes the height the box has over the column beside it: the parts beside the box hold still
-   when it arrives and when a step grows it, and only what stands under both columns is pushed down.
-   the rows are spaced by the parts' own margins, so a row left empty adds nothing.
+   both columns. the box spans the rows from its own start to `rest`, or to `under` where a part
+   stands under it, and `under`, the one flexible row, takes the height the box has over the column
+   beside it: the parts beside the box hold still when it arrives and when a step grows it, and only
+   what stands under both columns is pushed down. the rows are spaced by the parts' own margins, so
+   a row left empty adds nothing.
 
    `--page-profile-section` is section to section, `--page-profile-step` the name's block to what
    stands under it, and `--page-profile-measure-wide` the widest line of words. the EIN is drawn in
@@ -1410,10 +1430,10 @@ form.gift-end {
 
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
 		/* `fit-content(0)` keeps the name's rows at their own height where the box spans them and no
-		   flexible row, which is a lone video beside it with the entry card under it. */
+		   flexible row, which is where the entry card or a lone way to help stands under it. */
 		grid-template-rows:
 			[top] fit-content(0) [who] fit-content(0) [words] fit-content(0) [beside] auto
-			[under] 1fr [rest] auto [videos] auto [messages] auto [fundraise] auto;
+			[under] 1fr [rest] auto [ways] auto [videos] auto [messages] auto [fundraise] auto;
 		column-gap: var(--page-profile-col-gap);
 		align-items: start;
 	}
@@ -1443,8 +1463,12 @@ form.gift-end {
 		--page-profile-lh-name-long: 2.5rem;
 	}
 
-	/* the name beside its mark, over a story or a lone video. */
-	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside']) {
+	/* the name beside its mark, over a story, a lone way to help or a lone video. */
+	.page-profile[data-head='open']:is(
+		[data-words='story'],
+		[data-video='beside'],
+		[data-ways='beside']
+	) {
 		--page-profile-ein-gap: 0.25rem;
 		--page-profile-words-gap: 1.25rem;
 		--page-profile-name: 2.5rem;
@@ -1488,6 +1512,31 @@ form.gift-end {
 
 	.page-profile > [data-area='about-rest'] {
 		grid-row: rest;
+	}
+
+	.page-profile > [data-area='ways'] {
+		grid-row: ways;
+	}
+
+	/* a lone way to help stands under the words beside the box, or under the box where the story runs
+	   on below. there the box ends at `under`, and the story starts at the empty `words` row and
+	   runs on through `under`, so neither one's height moves the other. */
+	.page-profile:is([data-ways='beside'], [data-ways='under']) > [data-area='ways'] {
+		grid-column: 1;
+		grid-row: under;
+		margin-block-start: var(--page-profile-step);
+	}
+
+	.page-profile[data-ways='under'] > [data-area='ways'] {
+		grid-column: 2;
+	}
+
+	.page-profile[data-ways='under'] > .page-box {
+		grid-row-end: under;
+	}
+
+	.page-profile[data-ways='under'] > [data-area='about'] {
+		grid-row: words / rest;
 	}
 
 	.page-profile > [data-area='videos'] {
@@ -1590,7 +1639,11 @@ form.gift-end {
 		--page-profile-lh-name-long: 3rem;
 	}
 
-	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside']) {
+	.page-profile[data-head='open']:is(
+		[data-words='story'],
+		[data-video='beside'],
+		[data-ways='beside']
+	) {
 		--page-profile-name: 3.25rem;
 		--page-profile-lh-name: 3.5rem;
 		--page-profile-name-long: 2.5rem;
@@ -1627,7 +1680,11 @@ form.gift-end {
 }
 
 @container page (min-width: 60rem) {
-	.page-profile[data-head='open']:is([data-words='story'], [data-video='beside'])
+	.page-profile[data-head='open']:is(
+			[data-words='story'],
+			[data-video='beside'],
+			[data-ways='beside']
+		)
 		.page-profile-id:not(:has(> [data-wide])) {
 		flex-direction: row;
 		align-items: center;
@@ -1734,9 +1791,10 @@ form.gift-end {
 
 /* ── a program's page (./program-page.tsx) ── */
 
-/* on a phone the program, then the card, a group's step apart; from 60rem the card stands in the
-   box's column beside the program, both from the top. the name is drawn at `--page-profile-name`,
-   and at `--page-profile-name-hero` from 60rem. */
+/* on a phone the program, then the card a group's step under it, then the program's campaigns; from
+   60rem the card stands in the box's column beside the program, both from the top, with a lone
+   campaign under the program and more under both. the name is drawn at `--page-profile-name`, and at
+   `--page-profile-name-hero` from 60rem. */
 .page-body.page-program {
 	padding-block-start: var(--page-program-lead);
 }
@@ -1744,7 +1802,14 @@ form.gift-end {
 .page-program-layout {
 	display: flex;
 	flex-direction: column;
-	gap: var(--page-gap-group);
+}
+
+.page-program-layout > .page-box {
+	margin-block-start: var(--page-gap-group);
+}
+
+.page-program-layout > [data-area='ways'] {
+	margin-block-start: var(--page-ways-lead);
 }
 
 .page-program-layout > * {
@@ -1803,8 +1868,27 @@ form.gift-end {
 	.page-program-layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-box);
+		/* the second row takes the height the form has over the program, so a lone campaign stands
+		   close under the program however tall the form is. */
+		grid-template-rows: auto 1fr;
 		column-gap: var(--page-col-gap);
 		align-items: start;
+	}
+
+	.page-program-layout > .page-box {
+		grid-row: 1 / 3;
+		grid-column: 2;
+		margin-block-start: 0;
+	}
+
+	.page-program-layout > [data-area='ways'] {
+		grid-column: 1 / -1;
+	}
+
+	.page-program-layout[data-ways='beside'] > [data-area='ways'] {
+		grid-row: 2;
+		grid-column: 1;
+		margin-block-start: var(--page-program-beneath);
 	}
 
 	.page-program-name {
@@ -1875,7 +1959,8 @@ form.gift-end {
 	}
 }
 
-/* one gap under every heading of the profile head. */
+/* one gap under every heading of the profile head. the ways to help set their own below, since a
+   program's page draws them too. */
 .page-profile
 :is(
 	.page-profile-heading,
@@ -1893,6 +1978,7 @@ form.gift-end {
    quiet ink, which stands only on slate 1 and 2. */
 .page-messages-heading,
 .page-profile-heading,
+.page-ways-heading,
 .page-videos-heading {
 	margin-block-end: var(--_sp3);
 	font-family: var(--page-font-display);
@@ -1993,12 +2079,10 @@ form.gift-end {
 }
 
 /* the ask to start a supporter campaign ($lib/supporter/public/entry-card.tsx): a heading, one
-   sentence, and one secondary press with its note. under a campaign or the Donation page's own
-   layout it stands on a plane, a section's step below the layout at its start and held to
-   `--page-fundraise-width`, the note beside the press from 30rem. under the profile head it stands
-   on the page's ground, the press as wide as its column and the note centred under it: stacked, and
-   from 60rem the words and the press on the grid's two columns, unless a lone video leaves it one.
-   the press is the registry's, linked beside this sheet, and its ring the registry's; its ink is
+   sentence and one secondary press, close together at the start edge. under a campaign or the
+   Donation page's own layout it stands on a plane, a section's step below the layout at its start
+   and held to `--page-fundraise-width`; under the profile head it stands on the page's ground. the
+   press is the registry's, linked beside this sheet, and its ring the registry's; its ink is
    restated above, since the page's link ink outranks the variant's. */
 .page-fundraise-area {
 	margin-block-start: var(--page-gap-section);
@@ -2006,12 +2090,7 @@ form.gift-end {
 
 .page-fundraise {
 	display: grid;
-	gap: var(--page-gap-item);
-}
-
-.page-fundraise-words {
-	display: grid;
-	gap: var(--_sp2);
+	justify-items: start;
 }
 
 .page-fundraise-heading {
@@ -2023,33 +2102,12 @@ form.gift-end {
 	text-wrap: balance;
 }
 
-.page-fundraise-words > p {
-	max-inline-size: var(--page-profile-measure-wide);
-	overflow-wrap: anywhere;
-}
-
-.page-fundraise-act {
-	display: grid;
-	gap: var(--_sp3);
-	text-align: center;
-}
-
-.page-fundraise-note {
-	font-size: var(--_t-sm);
-	line-height: var(--page-profile-lh-small);
-	color: var(--page-quiet);
-}
-
-@container page (min-width: 60rem) {
-	.page-profile:not([data-video]) .page-fundraise {
-		grid-template-columns: minmax(0, 1fr) var(--page-box);
-		column-gap: var(--page-profile-col-gap);
-		align-items: center;
-	}
+.page-fundraise-body {
+	max-inline-size: var(--page-profile-measure);
+	margin-block: var(--_sp2) var(--_sp4);
 }
 
 .page-fundraise-boxed {
-	gap: var(--_sp4);
 	max-inline-size: var(--page-fundraise-width);
 	padding: var(--page-fundraise-inset);
 	background: var(--page-plane);
@@ -2057,29 +2115,66 @@ form.gift-end {
 	border-radius: var(--page-plane-radius);
 }
 
-.page-fundraise-boxed > .page-fundraise-words {
-	gap: var(--_sp4);
-}
-
-.page-fundraise-boxed > .page-fundraise-words > p {
-	max-inline-size: var(--page-profile-measure);
-}
-
-.page-fundraise-boxed > .page-fundraise-act {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--_sp3) var(--_sp4);
-	text-align: start;
-}
-
-.page-fundraise-boxed > .page-fundraise-act > .ds-btn {
+/* a section's one press as a phone draws it: the column's width, at a finger's height. */
+.page-fundraise-act,
+.page-ways-more {
 	inline-size: 100%;
+	min-block-size: var(--page-touch);
 }
 
 @container page (min-width: 30rem) {
-	.page-fundraise-boxed > .page-fundraise-act > .ds-btn {
+	.page-fundraise-act,
+	.page-ways-more {
 		inline-size: auto;
+		min-block-size: var(--ds-btn-size);
+	}
+}
+
+/* the ways to help (./sections/ways-to-help.tsx): the registry's photo links, which place and space
+   themselves from the list's own width; its link cards, whose columns are set here by the page's
+   width and their count, on slate 1 as every plane is; or a lone name with a chevron after it. */
+.page-ways-heading {
+	margin-block-end: var(--page-ways-under-heading);
+}
+
+.page-ways-cards {
+	--card: var(--page-plane);
+}
+
+.page-ways-more {
+	margin-block-start: var(--page-ways-gap);
+}
+
+/* the press is taller than its line, and the room it takes for that is given back outside it. the
+   chevron hangs in the press's own end padding, so it never falls to a line by itself. */
+.page-ground .page-ways-lone {
+	display: inline-block;
+	margin-block: calc(-1 * var(--page-ways-press));
+	padding-block: var(--page-ways-press);
+	padding-inline-end: calc(var(--page-ways-mark) + var(--_sp1));
+	color: var(--_n12);
+	font-weight: var(--_w-bold);
+	overflow-wrap: anywhere;
+}
+
+.page-ways-lone-mark {
+	inline-size: var(--page-ways-mark);
+	block-size: var(--page-ways-mark);
+	margin-inline: var(--_sp1) calc(-1 * (var(--page-ways-mark) + var(--_sp1)));
+	color: var(--page-quiet);
+	vertical-align: text-bottom;
+}
+
+@container page (min-width: 48rem) {
+	.page-ways-cards {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--page-ways-gap);
+	}
+}
+
+@container page (min-width: 60rem) {
+	.page-ways-cards:has(> :nth-child(3)):not(:has(> :nth-child(4):last-child)) {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 

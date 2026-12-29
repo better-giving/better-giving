@@ -1,4 +1,5 @@
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
+import { eq } from 'drizzle-orm';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RESUME_FORM_PARAM } from '@better-giving/form/embed/resume';
@@ -12,7 +13,7 @@ import {
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_FORM } from '$lib/donate/copy';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
-import { defaultDonationPage } from '$lib/page/defaults';
+import { defaultCampaign, defaultDonationPage } from '$lib/page/defaults';
 import { createDb } from '$lib/server/db/client';
 import { page, program } from '$lib/server/db/schema';
 import { edgeCache } from '$lib/server/edge-cache.testing';
@@ -23,7 +24,7 @@ import { gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing'
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { saveProfile } from '$lib/server/org/profile.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
-import { donationPageShowing } from '$lib/server/pages/page-row.testing';
+import { donationPageShowing, insertPage } from '$lib/server/pages/page-row.testing';
 import { giftFormReserve } from '$lib/server/pages/reserve';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
@@ -353,7 +354,8 @@ describe('the profile head / is handed', () => {
 			mission: MISSION,
 			vision: 'No family on Elm Street goes hungry.',
 			messages: { messages: [], total: 0, next: null },
-			videos: []
+			videos: [],
+			ways: []
 		});
 	});
 
@@ -362,6 +364,76 @@ describe('the profile head / is handed', () => {
 
 		if (answered.data.kind !== 'page') throw new Error(`drew ${answered.data.kind}`);
 		expect(answered.data.profile).toMatchObject({ banner: null, logo: null });
+	});
+});
+
+describe('the ways to help on /', () => {
+	/**
+	 * a campaign called `name` holding `content`, published on `day` of September unless `options`
+	 * say not.
+	 */
+	async function campaign(
+		name: string,
+		day: number,
+		content: Partial<ReturnType<typeof defaultCampaign>> = {},
+		options: Parameters<typeof insertPage>[3] = {}
+	): Promise<string> {
+		const id = await insertPage(
+			db,
+			'campaign',
+			{ ...defaultCampaign(), ...content },
+			{ published: true, ...options }
+		);
+		await db
+			.update(page)
+			.set({
+				name,
+				slug: name.toLowerCase().replaceAll(' ', '-'),
+				...(options.published === false ? {} : { firstPublishedAt: new Date(2026, 8, day) })
+			})
+			.where(eq(page.id, id));
+		return id;
+	}
+
+	async function listed() {
+		const { data } = await visit();
+		if (data.kind !== 'page') throw new Error(`drew ${data.kind}`);
+		return data.profile?.ways;
+	}
+
+	it('are the campaigns, newest published first, then the programs, newest first, each at its own page', async () => {
+		const photo = await createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/webp', width: 1600, height: 900, alt: null },
+			new Uint8Array([1])
+		);
+		await campaign('Coat drive', 2, { heading: 'Coats for every child' });
+		await campaign('Food drive', 1, { hero: { imageId: photo, alt: null } });
+		const [older, newer] = await db
+			.insert(program)
+			.values([
+				{ name: 'Meals', imageId: photo, createdAt: new Date(2026, 1, 1) },
+				{ name: 'Shelter', createdAt: new Date(2026, 1, 2) }
+			])
+			.returning({ id: program.id });
+
+		expect(await listed()).toEqual([
+			{ href: '/coat-drive', name: 'Coats for every child', photoSrc: null },
+			{ href: '/food-drive', name: 'Food drive', photoSrc: `/image/${photo}` },
+			{ href: `/programs/${newer?.id}`, name: 'Shelter', photoSrc: null },
+			{ href: `/programs/${older?.id}`, name: 'Meals', photoSrc: `/image/${photo}` }
+		]);
+	});
+
+	it('leave out what takes no gifts: a campaign unpublished or ended, and an archived program', async () => {
+		await campaign('Not yet', 1, {}, { published: false });
+		await campaign('Over', 1, { endsAt: 1, endsZone: 'UTC' });
+		await db
+			.insert(program)
+			.values({ name: 'Retired', status: 'archived', archivedAt: new Date() });
+		await campaign('Coat drive', 2);
+
+		expect((await listed())?.map(({ name }) => name)).toEqual(['Coat drive']);
 	});
 });
 

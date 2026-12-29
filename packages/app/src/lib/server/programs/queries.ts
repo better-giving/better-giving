@@ -136,6 +136,17 @@ export async function readActivePrograms(db: Db): Promise<ProgramOption[]> {
 		.orderBy(asc(program.name));
 }
 
+/** the active causes as the list on `/` draws them, newest first. */
+export async function readListedPrograms(
+	db: Db
+): Promise<Pick<Program, 'id' | 'name' | 'imageId'>[]> {
+	return db
+		.select({ id: program.id, name: program.name, imageId: program.imageId })
+		.from(program)
+		.where(isNull(program.archivedAt))
+		.orderBy(desc(program.createdAt), desc(program.id));
+}
+
 /**
  * one cause by id, or `null` when there is none.
  *

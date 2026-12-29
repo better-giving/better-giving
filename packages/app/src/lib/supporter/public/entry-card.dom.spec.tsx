@@ -27,7 +27,8 @@ const PROFILE: DonateProfile = {
 		total: 1,
 		next: null
 	},
-	videos: []
+	videos: [],
+	ways: []
 };
 
 const WIRING = {
@@ -82,19 +83,14 @@ const areas = (root: HTMLElement) =>
 	[...root.querySelectorAll<HTMLElement>('[data-area]')].map((node) => node.dataset.area);
 
 describe('the entry card', () => {
-	it('says what a supporter does, and links to /fundraise with its one press', () => {
+	it('is named by its heading, and links to /fundraise with its one press', () => {
 		const root = mount(<PageView {...props({ profile: PROFILE, fundraiserEntry: true })} />);
 		const entry = card(root);
 		expect(entry?.querySelector('h2')?.textContent).toBe('Raise money for Harbor Light');
 		expect(entry?.getAttribute('aria-labelledby')).toBe(entry?.querySelector('h2')?.id);
-		expect(entry?.textContent).toContain(
-			'Every gift goes straight to Harbor Light, which sends the receipt.'
-		);
-		expect(entry?.textContent).toContain('Takes about two minutes. No password.');
 		const presses = entry?.querySelectorAll('a, button') ?? [];
 		expect(presses).toHaveLength(1);
 		const start = presses[0];
-		expect(start?.textContent).toBe('Start your own campaign');
 		expect(start?.getAttribute('href')).toBe('/fundraise');
 	});
 

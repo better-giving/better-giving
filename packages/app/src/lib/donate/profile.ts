@@ -3,7 +3,7 @@ import { imageSrc } from '../page/image-src';
 import { type ShownVideo, shownVideos } from '../page/videos';
 import type { DonorMessages } from './messages';
 import type { PageLogo } from './page-view';
-import type { PageOrg } from './sections/types';
+import type { PageOrg, WayToHelp } from './sections/types';
 
 // what the Donation page's profile head draws at `/`: who the organisation is and how to reach
 // it, and never what it has raised: progress is drawn only on a page that raises toward a goal.
@@ -41,21 +41,28 @@ export type DonateProfile = {
 	 * `videoId` once a donor presses play (`youTubeEmbedUrl` in ../page/videos.ts).
 	 */
 	readonly videos: readonly ShownVideo[];
+	/** what the page lists under "Ways to help", in its order; none draws no list. */
+	readonly ways: readonly WayToHelp[];
 };
 
-/** the profile head's fields, from the organisation, its photos, messages and videos as read. */
+/**
+ * the profile head's fields, from the organisation, its photos, messages, videos and ways to help
+ * as read.
+ */
 export function donateProfile({
 	org,
 	logo,
 	bannerImageId,
 	messages,
-	videos
+	videos,
+	ways
 }: {
 	readonly org: PageOrg;
 	readonly logo: PageLogo | null;
 	readonly bannerImageId: string | null;
 	readonly messages: DonorMessages;
 	readonly videos: readonly Video[] | undefined;
+	readonly ways: readonly WayToHelp[];
 }): DonateProfile {
 	return {
 		name: org.name,
@@ -68,6 +75,7 @@ export function donateProfile({
 		mission: org.mission,
 		vision: org.vision,
 		messages,
-		videos: shownVideos(videos)
+		videos: shownVideos(videos),
+		ways
 	};
 }

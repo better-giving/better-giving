@@ -23,6 +23,8 @@ const MESSAGES = {
 	next: null
 };
 
+const WAYS = [{ href: '/coats', name: 'Winter coats', photoSrc: null }];
+
 describe('donateProfile()', () => {
 	it('hands every part its field, the photos at the addresses they are served from', () => {
 		expect(
@@ -38,7 +40,8 @@ describe('donateProfile()', () => {
 						durationSeconds: 222,
 						posterImageId: 'poster 1'
 					}
-				]
+				],
+				ways: WAYS
 			})
 		).toStrictEqual({
 			name: 'Riverbank Trust',
@@ -55,7 +58,8 @@ describe('donateProfile()', () => {
 					durationSeconds: 222,
 					posterUrl: '/image/poster%201'
 				}
-			]
+			],
+			ways: WAYS
 		});
 	});
 
@@ -65,7 +69,8 @@ describe('donateProfile()', () => {
 			logo: null,
 			bannerImageId: null,
 			messages: { messages: [], total: 0, next: null },
-			videos: undefined
+			videos: undefined,
+			ways: []
 		});
 
 		expect(profile).toMatchObject({
