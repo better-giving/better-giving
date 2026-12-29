@@ -146,17 +146,26 @@ function choice(root: HTMLElement, label: string): HTMLInputElement {
 	return found;
 }
 
-it('offers no goal, a fixed amount and a smart goal, and asks for an amount for the fixed one alone', () => {
+it('offers no goal, a fixed amount and a smart goal, and shows what only the picked one needs', () => {
 	const root = group({}, undefined, 'none');
 	const amount = box(root, GOAL);
+	const note = document.getElementById(
+		choice(root, 'Smart goal').getAttribute('aria-describedby') ?? ''
+	);
+	expect(note?.textContent).toBe(
+		'A smart goal starts at $100 and doubles each time gifts reach it.'
+	);
 	expect(choice(root, 'No goal').checked).toBe(true);
 	expect(amount.closest('[hidden]')).not.toBeNull();
+	expect(note?.hidden).toBe(true);
 
 	act(() => choice(root, 'Fixed amount').click());
 	expect(amount.closest('[hidden]')).toBeNull();
+	expect(note?.hidden).toBe(true);
 
 	act(() => choice(root, 'Smart goal').click());
 	expect(amount.closest('[hidden]')).not.toBeNull();
+	expect(note?.hidden).toBe(false);
 });
 
 it('posts an empty amount under another goal, and keeps the one typed for a second look', () => {

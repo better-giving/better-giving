@@ -968,17 +968,24 @@ describe('Goal and amounts', () => {
 		};
 	};
 
-	it('asks how much to raise only for a fixed goal', async () => {
+	it('asks how much to raise only for a fixed goal, and says what a smart one does only for it', async () => {
 		await screen();
 		const goal = card('Goal');
+		const shown = () =>
+			[...goal.querySelectorAll<HTMLElement>('.adm-hint')]
+				.filter((line) => !line.hidden)
+				.map((line) => line.textContent);
+		expect(shown()).toEqual([]);
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
 
 		await choose('fixed');
 		expect(goal.textContent).toContain('How much do you want to raise?');
+		expect(shown()).toEqual([]);
 		expect(held(button('Save changes', goal))).toBe(false);
 
 		await choose('smart');
 		expect(goal.textContent).not.toContain('How much do you want to raise?');
+		expect(shown()).toEqual(['A smart goal starts at $100 and doubles each time gifts reach it.']);
 		expect(held(button('Save changes', goal))).toBe(false);
 	});
 

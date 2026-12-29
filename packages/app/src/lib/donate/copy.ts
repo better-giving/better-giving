@@ -6,6 +6,9 @@
 // labels of the gift's amount, and its wording after refunds, are read from
 // @better-giving/emails/gift-amount by ./gift-page.tsx.
 
+import { FREQUENCY_LABELS } from '@better-giving/form/v1';
+import type { RecurringInterval } from '../server/db/schema';
+
 // ── the page ─────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -74,7 +77,7 @@ export const GIFT_CLOSED_BODY = 'There is nothing more to file. Your receipt is 
 
 export const FILING_HEADING = 'Details to ask your employer to match';
 export function filingHint(org: string): string {
-	return `Your employer’s giving portal asks for these. ${org} is the nonprofit you file for.`;
+	return `Your employer’s giving portal asks for these. ${org} is the nonprofit you file\u00a0for.`;
 }
 /**
  * the rows' labels but the amount's, which `giftAmountRows` in @better-giving/emails/gift-amount
@@ -137,4 +140,70 @@ export function orgCanSee(org: string): string {
 /** the matched row; a match staff recorded with no employer named reads as the donor's employer. */
 export function matchArrived(employer: string | null, day: string): string {
 	return `${employer ?? 'Your employer'}’s match arrived on ${day}. Thank you.`;
+}
+
+// a repeating gift, on the page of any of its charges: `interval` is the word a sentence says, and
+// `amount` what each charge takes.
+
+const PERIOD = { monthly: 'month', yearly: 'year' } as const satisfies Record<
+	RecurringInterval,
+	string
+>;
+export function commitmentHeading(interval: RecurringInterval): string {
+	return `${FREQUENCY_LABELS[interval]} gift`;
+}
+export const COMMITMENT_AMOUNT = 'Amount';
+export const COMMITMENT_NEXT_CHARGE = 'Next charge';
+
+/** the page's button and the one in the question it asks. */
+export function cancelCommitment(interval: RecurringInterval): string {
+	return `Cancel ${interval} gift`;
+}
+export function keepCommitment(interval: RecurringInterval): string {
+	return `Keep ${interval} gift`;
+}
+export function cancelQuestion(interval: RecurringInterval): string {
+	return `Cancel your ${interval} gift?`;
+}
+/** what a cancel stops; `nextDay` is `null` where no charge day still to come is known. */
+export function cancelStops(
+	amount: string,
+	interval: RecurringInterval,
+	nextDay: string | null
+): string {
+	return nextDay === null
+		? `You won’t be charged ${amount} again.`
+		: `You won’t be charged ${amount} on ${nextDay}, or any ${PERIOD[interval]}\u00a0after.`;
+}
+/** the same, where payments failed and nothing is being charged now. */
+export function cancelStopsLapsed(amount: string, interval: RecurringInterval): string {
+	return `Your ${amount} ${interval} charges won’t start again.`;
+}
+export const CANCEL_KEEPS_PAST = 'Charges already made stay as they are.';
+export const CANCEL_IS_FINAL = 'You can’t restart it, only give again.';
+
+export const CANCEL_UNREACHED = 'Couldn’t reach the payment company.';
+export function cancelFailed(interval: RecurringInterval): string {
+	return `Couldn’t cancel your ${interval} gift.`;
+}
+/** never that it is still running: a cancel whose answer was lost may have landed. */
+export function cancelAgain(interval: RecurringInterval): string {
+	return `Your ${interval} gift may not be cancelled yet. Try\u00a0again.`;
+}
+export function cancelAskOrg(org: string): string {
+	return `Ask ${org} to cancel it.`;
+}
+
+export function commitmentCancelledTitle(interval: RecurringInterval): string {
+	return `${FREQUENCY_LABELS[interval]} gift cancelled`;
+}
+export const COMMITMENT_CANCELLED_BODY = 'Nothing more will be charged.';
+export function commitmentLapsedTitle(interval: RecurringInterval): string {
+	return `Your ${interval} gift stopped because payments failed`;
+}
+export function commitmentLapsedBody(amount: string): readonly string[] {
+	return [
+		`The ${amount} charges can start again if your payment method works.`,
+		'Cancel to make sure they don’t.'
+	];
 }

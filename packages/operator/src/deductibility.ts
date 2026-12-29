@@ -14,8 +14,9 @@
 /**
  * the sentence `FormConfig.deductibilityStatement` (packages/form/src/v1.ts) carries by default.
  *
- * no screen of the form draws it, and the emailed receipt words its own (`goodsStatement` in
- * packages/emails/src/templates/receipt.tsx), so editing it changes neither.
+ * no screen of the form draws it, and the emailed receipt words its own (`GOODS_STATEMENTS` and
+ * `QCD_GOODS_STATEMENT` in packages/emails/src/templates/receipt.tsx), so editing it changes
+ * neither.
  */
 export const SUGGESTED_DEDUCTIBILITY_STATEMENT =
 	'No goods or services were provided in exchange for this gift.';

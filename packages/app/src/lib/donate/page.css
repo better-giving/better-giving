@@ -37,7 +37,8 @@
  * changes at three container widths and no others, `@container page (min-width: 30rem)`, `48rem`
  * and `60rem`, and the profile head's type at a fourth, `80rem`. the page's gutter and width alone
  * follow the window, `@media (width >= 48rem)` and `96rem`, as the site nav's and the site footer's
- * do, and the height of the card's cover steps with that width at `96rem`. a condition cannot read
+ * do, and the height of the card's cover steps with that width at `96rem`. the gift page's dialog
+ * stacks its buttons where the registry's does, under `40rem` of window. a condition cannot read
  * a custom property, so conditions are the one place a length is written at its call site.
  * this layer is `rem` where the card is `em`: the page is the host document, not a guest in one,
  * and its sizes follow the reader's root.
@@ -271,6 +272,10 @@ body {
 	   `--page-program-photo-gap` the space under the photo. */
 	--page-program-lead: 1.5rem;
 	--page-program-photo-gap: 1.5rem;
+	/* a gift's page (./gift-page.tsx): the least width of a label column, and the space from a
+	   question's words to its presses. */
+	--page-gift-label: 6rem;
+	--page-gift-answer: 1.5rem;
 	/* a mark beside a line of body text, lowered onto the line's centre. unregistered, so both `em`s
 	   resolve on the mark that spends it, whose size is the line's. */
 	--page-glyph-drop: calc((var(--_lh-body) * 1em - var(--_glyph-beside)) / 2);
@@ -383,8 +388,8 @@ body {
    the gift's figure and day, then its cards, at the page's reading measure. the identity row
    stands a group's step off the title and the cards an item's step apart. each card is a plane, its
    heading tight over its hint and its parts `--_sp4` apart; the details are a key-value list told
-   apart by space, the label column as wide as its longest label from 30rem, so a value stands close
-   to its label, and below 30rem the label stacked over its value. the registry's presses keep their
+   apart by space, in a label column with a least width from 30rem, so two cards' values start on
+   one line, and below 30rem the label stacked over its value. the registry's presses keep their
    own width from 30rem and run the card's width below it. the name and the title take the ground's
    `--page-profile-name-long` at every width. */
 .stage.gift {
@@ -458,9 +463,16 @@ body {
 .gift-details {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	row-gap: var(--_sp5);
+	row-gap: var(--_sp3);
 	margin: 0;
 	padding-block: var(--_sp2);
+}
+
+/* a list of two short rows keeps each value beside its label at every width. */
+.gift-details-short {
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--_sp2) var(--_sp4);
+	padding-block: 0;
 }
 
 .gift-detail {
@@ -544,13 +556,100 @@ body {
 	color: var(--_bad);
 }
 
+/* the press that ends the repeating gift, or its question without script: last on the page, and
+   further from the card over it than the cards are from each other. */
+.gift-end {
+	margin-block-start: var(--_sp3);
+}
+
+form.gift-end {
+	display: grid;
+}
+
+/* where a cancel moves the donor to, clear of the window's edge. */
+.gift-end,
+.gift > .ds-notice-card {
+	scroll-margin-block: var(--page-gap-item);
+}
+
+/* what the cancel's question says, the same in its dialog and in its card: what stops, then what
+   doesn't change and that it is final, in the quiet ink. */
+.gift-ask-lines {
+	display: grid;
+	gap: var(--_sp3);
+	margin-block-start: var(--_sp2);
+}
+
+.gift-ask-rest {
+	display: grid;
+	gap: var(--_sp1);
+	color: var(--gray-11);
+}
+
+.gift-ask-lines p,
+.gift-ask-beside p {
+	font-size: var(--_t-sm);
+	line-height: var(--page-profile-lh-small);
+}
+
+/* the question's presses, and over them why a cancel did not land and what to do. */
+.gift-ask-answer {
+	margin-block-start: var(--page-gift-answer);
+}
+
+.gift-ask-answer > .ds-dialog-foot {
+	margin-block-start: 0;
+}
+
+.gift-ask-beside {
+	margin-block-end: var(--_sp2);
+	overflow-wrap: anywhere;
+	color: var(--gray-11);
+}
+
+.gift-ask-beside .gift-ask-failed {
+	font-size: var(--_t-md);
+	line-height: var(--_lh-body);
+	color: var(--_bad);
+}
+
+/* the dialog's two buttons stand closer than the registry's own gap, on one row or stacked. */
+.gift-dialog .ds-dialog-actions {
+	gap: var(--_sp2);
+}
+
+.gift-dialog .gift-ask-beside {
+	text-align: end;
+}
+
+/* stacked, the cancel comes first under its failure and Keep last. Tab and a screen reader take that
+   order where the browser has `reading-flow`, and reach Keep first where it doesn't. */
+@media (width < 40rem) {
+	.gift-dialog .gift-ask-beside {
+		text-align: start;
+	}
+
+	.gift-dialog .ds-btn {
+		min-block-size: var(--_row-min);
+	}
+
+	.gift-dialog .ds-dialog-actions {
+		reading-flow: flex-visual;
+	}
+
+	.gift-dialog .ds-dialog-actions > .ds-btn-secondary {
+		order: 1;
+	}
+}
+
 @container page (min-width: 30rem) {
 	.gift-details {
-		grid-template-columns: max-content minmax(0, 1fr);
+		grid-template-columns: minmax(var(--page-gift-label), max-content) minmax(0, 1fr);
+		row-gap: var(--_sp2);
 		column-gap: var(--_sp4);
 	}
 
-	.gift-card > .ds-btn {
+	:is(.gift-card, .gift-end) > .ds-btn {
 		justify-self: start;
 	}
 

@@ -16,7 +16,7 @@ import { Counter, DonationBox, ShareMessage } from './page-fields';
 import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
-import { GOAL_CHOICES, type GoalMode, SMART_GOAL_HINT } from '$lib/forms/goal-modes';
+import { GOAL_CHOICES, type GoalMode } from '$lib/forms/goal-modes';
 import { choiceOnForm, leavesNoGift } from '$lib/forms/giving-choice';
 import type { FormGiving } from '$lib/forms/giving-choice-input';
 import {
@@ -414,7 +414,7 @@ function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 				id={`${id}-mode`}
 				name={fields.goal_mode.name}
 				legend="Goal"
-				hint={SMART_GOAL_HINT}
+				taken={mode}
 				error={firstError(errors, fields.goal_mode.name)}
 				options={GOAL_CHOICES.map((choice) => ({
 					...choice,
@@ -423,17 +423,19 @@ function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 				}))}
 			/>
 			{mode === 'fixed' ? (
-				<MoneyField
-					id={fields.goal_amount.id}
-					name={fields.goal_amount.name}
-					label="How much do you want to raise?"
-					currency={currency}
-					affix={symbolOf(currency)}
-					affixAt="start"
-					value={goal}
-					onValueChange={setGoal}
-					error={firstError(errors, fields.goal_amount.name)}
-				/>
+				<div className="adm-chosen-box">
+					<MoneyField
+						id={fields.goal_amount.id}
+						name={fields.goal_amount.name}
+						label="How much do you want to raise?"
+						currency={currency}
+						affix={symbolOf(currency)}
+						affixAt="start"
+						value={goal}
+						onValueChange={setGoal}
+						error={firstError(errors, fields.goal_amount.name)}
+					/>
+				</div>
 			) : (
 				// every box the card states arrives ($lib/server/conform.ts): any other goal posts an empty one.
 				<input type="hidden" name={fields.goal_amount.name} value="" />

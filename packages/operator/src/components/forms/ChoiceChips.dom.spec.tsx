@@ -126,6 +126,19 @@ describe('choice chips mounted into a document', () => {
 		}
 	});
 
+	it('draw a choice’s note only while it is taken, and describe that chip by it either way', () => {
+		const note = 'Every cat and dog in the county.';
+		const options = WHO.map((one) => (one.value === 'Animals' ? { ...one, note } : one));
+
+		for (const taken of ['Children', 'Animals']) {
+			const root = render(Bound, { options, other: undefined, taken });
+			const lines = [...root.querySelectorAll<HTMLElement>('.adm-hint')];
+			expect(lines.map((line) => line.hidden)).toEqual([taken !== 'Animals']);
+			expect(describedBy(chip(root, 'Animals'))).toEqual([note]);
+			expect(describedBy(chip(root, 'Children'))).toEqual([]);
+		}
+	});
+
 	describe('the tick no chip draws', () => {
 		// a taken chip is told by its tint and its edge, and a question taking several answers says
 		// so in its hint, so a checkbox chip is drawn as a radio chip is.

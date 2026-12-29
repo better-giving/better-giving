@@ -12,14 +12,13 @@
  * where a commitment stands.
  *
  *   active     charging on schedule.
- *   cancelled  stopped by the operator. the only deliberate end there is — the operator
- *              cancels from /admin and a donor who wants out writes to the organization,
- *              because the donation page serves a form and nothing else: there is nowhere
- *              a donor signs in to manage a commitment (CLAUDE.md).
+ *   cancelled  ended for good: by the operator from /admin, by the donor on the page their receipt
+ *              links to (src/routes/gift.$token.tsx), by a dispute over one of its charges
+ *              ($lib/server/donations/reverse.ts), or at the processor. the row does not say which.
  *   lapsed     the rail exhausted its own retries on a card that kept failing and gave up.
  *
  * no fourth member, and two omissions are decisions rather than gaps. cancelling stops the
- * charges at once, so there is no interval between the operator pressing cancel and the
+ * charges at once, so there is no interval between somebody pressing cancel and the
  * commitment ending for a state to describe. and there is no "created at the rail, nothing
  * charged yet" — that is a rule about when a row may be written, stated on the `recurring_plan`
  * table in `$lib/server/db/schema.ts`.

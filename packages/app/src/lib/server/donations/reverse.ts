@@ -847,6 +847,7 @@ async function stopPlanOf(deps: SettleDeps, donationId: string): Promise<PlanSto
 		outcome = {
 			outcome: 'refused',
 			retryable: false,
+			reason: null,
 			detail: `stopping it faulted: ${error instanceof Error ? error.message : String(error)}`,
 			processor: null
 		};

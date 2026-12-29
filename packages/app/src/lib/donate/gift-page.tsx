@@ -1,14 +1,17 @@
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
+import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
 import { amountAfterRefunds, giftAmountRows } from '@better-giving/emails/gift-amount';
 import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
 import { MAX_EMPLOYER } from '@better-giving/form/v1';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { Form, useNavigation } from 'react-router';
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { Form, Link, useNavigation } from 'react-router';
 import { formatMinor } from '../donations/money';
+import { Modal } from '../modal';
 import { imageSrc } from '../page/image-src';
-import type { GiftPageView } from '../server/matching/views';
+import type { GiftCommitmentView, GiftPageView } from '../server/matching/views';
+import type { CancelFailure } from '../server/recurring/stop';
 import { usePressOnce } from '../supporter/area/use-press-once';
 import * as copy from './copy';
 import { PageRoot } from './page-root';
@@ -19,28 +22,36 @@ import { ProfileMark } from './sections/profile';
 import { SETTLE_MS } from './sections/share';
 
 // the donor's own page for one gift, at /gift/{token}: the details their employer's giving portal
-// asks for, the employer they named, and that they filed it. no sign-in: the token is the key.
+// asks for, the employer they named, that they filed it, and the repeating gift it is a charge of,
+// with the cancel for it. no sign-in: the token is the key.
 //
 // a sibling of the plain donor pages in ./plain-page.tsx — the page root, its wash and the profile
-// head's identity row — at the ended page's reading column, with the registry's notice card, badge
-// and text button linked beside the donor sheets (`giftPageLinks`).
+// head's identity row — at the ended page's reading column, with the registry's notice card, badge,
+// text button and dialog linked beside the donor sheets (`giftPageLinks`).
 //
-// what renders is read off the stamps alone: the details unless the gift was refunded; the
+// what renders of the gift is read off its stamps alone: the details unless it was refunded; the
 // employer card on a live gift, one neither refunded nor voided, while its match is open or an
 // employer is named, since a matched gift takes no new name (the action refuses it CLOSED); the
 // filed card while nothing is filed, matched or voided, and a status row in its place once it is.
 // a voided gift states that the request is closed and never why — the view carries no reason.
 //
-// both posts are `<Form method="post">` to the page's own address with a flat `intent` field, and
-// work without script: `employer` with one `employer` box, `filed` with nothing else. with script,
-// a press whose post is out is held — `aria-disabled` and `aria-busy`, so it keeps the focus — and
-// its form refuses a second submit until the page the answer leads to is drawn; a blank Save is
-// refused here, under the box, with the sentence the action refuses one with.
+// the repeating gift reads off its own status, whatever became of this one charge: its amount and
+// next day while it runs, and a notice in the card's place once it stopped. the button that cancels
+// it stands last on the page, on a commitment that is running or that a processor can still revive.
+//
+// every post is a `<Form method="post">` to the page's own address with a flat `intent` field, and
+// works without script: `employer` with one `employer` box, `filed` and `cancel` with nothing else.
+// the cancel is asked about first, in a dialog, or without script in a card the server draws in the
+// button's place (`?confirm=cancel`). with script, a press whose post is out is held — `aria-busy`
+// and never `disabled`, so it keeps the focus — and its form refuses a second submit until the page
+// the answer leads to is drawn; a blank Save is refused here, under the box, with the sentence the
+// action refuses one with.
 
 /** what the action answers a post with. `intent` places a refusal at the control that was pressed. */
 export type GiftPageResult =
-	| { readonly done: 'employer' | 'filed' }
-	| { readonly intent: 'employer' | 'filed'; readonly error: string };
+	| { readonly done: 'employer' | 'filed' | 'cancel' }
+	| { readonly intent: 'employer' | 'filed'; readonly error: string }
+	| { readonly intent: 'cancel'; readonly failed: CancelFailure };
 
 export type GiftPageProps = {
 	/** the organisation's display name; the filing rows carry its legal name. */
@@ -48,16 +59,24 @@ export type GiftPageProps = {
 	readonly logo: PageLogo | null;
 	readonly look: PageLook;
 	readonly gift: GiftPageView;
+	/** the repeating gift this one is a charge of, `null` on a one-time gift. */
+	readonly commitment: GiftCommitmentView | null;
+	/** the address asks for the cancel's question on the page, as the button does without script. */
+	readonly confirmCancel: boolean;
 	readonly result?: GiftPageResult | undefined;
 };
 
 /**
  * the donor sheets with the registry's text box among their controls, for the employer box, and the
- * registry's notice card, badge and text button before the page's own.
+ * registry's notice card, badge, text button and dialog before the page's own.
  */
 export function giftPageLinks() {
 	// the page's heading, `.gift-title`
-	return donorPageLinks([registryNoticeCard, registryBadge, registryTextButton], FIELD_SHEETS, 700);
+	return donorPageLinks(
+		[registryNoticeCard, registryBadge, registryTextButton, registryDialog],
+		FIELD_SHEETS,
+		700
+	);
 }
 
 // a gift's day as the copied details spell it (`formatDate` in packages/emails/src/format.ts): en-US
@@ -75,6 +94,8 @@ const DAY_IN_YEAR = new Intl.DateTimeFormat('en-US', {
 });
 const day = (at: Date): string => DAY.format(at);
 const dayInYear = (at: Date): string => DAY_IN_YEAR.format(at);
+/** a day inside a sentence, which a line break never splits. */
+const dayWhole = (at: Date): string => day(at).replaceAll(' ', '\u00a0');
 
 // the gift's amount in `giftAmount`'s words and rule (packages/emails/src/templates/gift-amount.ts),
 // as the reminder states it, with the figures spelled the way a screen spells money.
@@ -85,7 +106,15 @@ function amountStated({ amountMinor, givenMinor, currency }: GiftPageView['filin
 		: left;
 }
 
-export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
+export function GiftPage({
+	orgName,
+	logo,
+	look,
+	gift,
+	commitment,
+	confirmCancel,
+	result
+}: GiftPageProps) {
 	const refunded = gift.refundedAt !== null;
 	const live = !refunded && gift.voidedAt === null;
 	// matched counts as filed, and its row says the money arrived.
@@ -103,20 +132,26 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 	const navigation = useNavigation();
 	// a press is held until the page the answer leads to is drawn: the router keeps the post's
 	// body through `loading`, so a press stays held between the answer and the reload it carries.
-	const posting = (intent: 'employer' | 'filed') =>
+	const posting = (intent: 'employer' | 'filed' | 'cancel') =>
 		navigation.state !== 'idle' && navigation.formData?.get('intent') === intent;
 
 	const employerShown = useRef<HTMLDivElement | null>(null);
 	const employerBox = useRef<HTMLInputElement | null>(null);
 	const filedRow = useRef<HTMLDivElement | null>(null);
+	const cancelledNotice = useRef<HTMLElement | null>(null);
+	const moved = useRef<GiftPageResult | undefined>(undefined);
+	const settled = navigation.state === 'idle';
 	// a post's answer moves the caret to what it changed, or to the box it refused; a refused filed
-	// press leaves it on the press, which the refusal describes.
+	// or cancel press leaves it on the press, which the refusal describes. once for each answer, when
+	// the router has settled: the answer is on the page before the fresh read that draws what changed.
 	useEffect(() => {
-		if (result === undefined) return;
+		if (result === undefined || !settled || moved.current === result) return;
+		moved.current = result;
 		if ('done' in result) {
-			(result.done === 'filed' ? filedRow : employerShown).current?.focus();
+			const changed = { employer: employerShown, filed: filedRow, cancel: cancelledNotice };
+			changed[result.done].current?.focus();
 		} else if (result.intent === 'employer') employerBox.current?.focus();
-	}, [result]);
+	}, [result, settled]);
 
 	return (
 		<PageRoot brandColour={look.brandColour} layout="plain">
@@ -165,6 +200,9 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 				) : gift.voidedAt !== null ? (
 					<Notice tone="info" title={copy.GIFT_CLOSED_TITLE} body={copy.GIFT_CLOSED_BODY} />
 				) : null}
+				{commitment === null ? null : (
+					<Commitment commitment={commitment} cancelledRef={cancelledNotice} />
+				)}
 				{refunded ? null : <FilingCard gift={gift} orgName={orgName} />}
 				{live && (gift.matchedAt === null || gift.employer !== null) ? (
 					<EmployerCard
@@ -193,6 +231,16 @@ export function GiftPage({ orgName, logo, look, gift, result }: GiftPageProps) {
 						result={result}
 					/>
 				) : null}
+				{commitment === null || commitment.status === 'cancelled' ? null : (
+					<CancelCommitment
+						commitment={commitment}
+						orgName={orgName}
+						onPage={confirmCancel}
+						sending={posting('cancel')}
+						result={result}
+						cancelledRef={cancelledNotice}
+					/>
+				)}
 			</main>
 		</PageRoot>
 	);
@@ -240,15 +288,31 @@ function Mark({
 function Notice({
 	tone,
 	title,
-	body
+	body,
+	id,
+	noticeRef
 }: {
 	readonly tone: 'info' | 'warning';
 	readonly title: string;
-	readonly body: string;
+	/** a paragraph, or one for each thing it says. */
+	readonly body: string | readonly string[];
+	/** with `noticeRef`, on a notice a post's answer moves the donor to. */
+	readonly id?: string | undefined;
+	readonly noticeRef?: RefObject<HTMLElement | null> | undefined;
 }) {
 	const titleId = useId();
+	const paragraphs = [body].flat().map((words, at) => ({ words, id: `${titleId}-${at}` }));
 	return (
-		<section className={`ds-notice-card ds-notice-card-${tone}`} aria-labelledby={titleId}>
+		<section
+			className={`ds-notice-card ds-notice-card-${tone}`}
+			aria-labelledby={titleId}
+			id={id}
+			ref={noticeRef}
+			tabIndex={noticeRef === undefined ? undefined : -1}
+			aria-describedby={
+				noticeRef === undefined ? undefined : paragraphs.map((paragraph) => paragraph.id).join(' ')
+			}
+		>
 			<span className="ds-notice-card-icon">
 				<Mark name={tone} className="gift-notice-mark" />
 			</span>
@@ -257,7 +321,11 @@ function Notice({
 					<h2 className="ds-notice-card-title" id={titleId}>
 						{title}
 					</h2>
-					<p className="ds-notice-card-body">{body}</p>
+					{paragraphs.map((paragraph) => (
+						<p className="ds-notice-card-body" id={paragraph.id} key={paragraph.id}>
+							{paragraph.words}
+						</p>
+					))}
 				</div>
 			</div>
 		</section>
@@ -312,8 +380,8 @@ function FilingCard({ gift, orgName }: { readonly gift: GiftPageView; readonly o
 		filing.receiptSentAt === null
 			? null
 			: filing.receiptEmail === null
-				? copy.receiptSent(day(filing.receiptSentAt))
-				: copy.receiptEmailed(filing.receiptEmail, day(filing.receiptSentAt));
+				? copy.receiptSent(dayWhole(filing.receiptSentAt))
+				: copy.receiptEmailed(filing.receiptEmail, dayWhole(filing.receiptSentAt));
 	const rows: [string, string | null, boolean][] = [
 		[copy.FILING_LABELS.nonprofit, filing.nonprofit, false],
 		[copy.FILING_LABELS.ein, filing.ein, true],
@@ -642,5 +710,251 @@ function FiledRow({
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/**
+ * where the page opens for a donor without script: at the cancel's question, and after the cancel at
+ * the notice that says it is done. one id, since one answer never holds both.
+ */
+const CANCEL_ID = 'cancel';
+
+/** the repeating gift's block: a card while it runs, a notice in its place once it has stopped. */
+function Commitment({
+	commitment: { status, interval, amountMinor, currency, nextChargeAt },
+	cancelledRef
+}: {
+	readonly commitment: GiftCommitmentView;
+	readonly cancelledRef: RefObject<HTMLElement | null>;
+}) {
+	const headingId = useId();
+	const amount = formatMinor(amountMinor, currency);
+	if (status === 'cancelled') {
+		return (
+			<Notice
+				tone="info"
+				title={copy.commitmentCancelledTitle(interval)}
+				body={copy.COMMITMENT_CANCELLED_BODY}
+				id={CANCEL_ID}
+				noticeRef={cancelledRef}
+			/>
+		);
+	}
+	if (status === 'lapsed') {
+		return (
+			<Notice
+				tone="warning"
+				title={copy.commitmentLapsedTitle(interval)}
+				body={copy.commitmentLapsedBody(amount)}
+			/>
+		);
+	}
+	return (
+		<section className="gift-card" aria-labelledby={headingId}>
+			<CardHead id={headingId} title={copy.commitmentHeading(interval)} />
+			<dl className="gift-details gift-details-short">
+				<div className="gift-detail">
+					<dt>{copy.COMMITMENT_AMOUNT}</dt>
+					<dd>{amount}</dd>
+				</div>
+				{nextChargeAt === null ? null : (
+					<div className="gift-detail">
+						<dt>{copy.COMMITMENT_NEXT_CHARGE}</dt>
+						<dd>{day(nextChargeAt)}</dd>
+					</div>
+				)}
+			</dl>
+		</section>
+	);
+}
+
+/**
+ * the button that cancels the repeating gift, and the question it asks before anything is posted.
+ * the question is a dialog, on Keep first so Enter never cancels by accident; `onPage` draws it as a
+ * card in the button's place, for a donor the button sent to the server.
+ *
+ * while the post is out nothing backs out of it: Keep and Escape are held with the press. a failure
+ * is said over the buttons until the next press or the dialog closing, but one that would come back
+ * the same holds the press until the page is loaded again. a processor this deployment cannot call
+ * holds it from the start, and who to ask is said there with no failure, since nothing was tried.
+ */
+function CancelCommitment({
+	commitment,
+	orgName,
+	onPage,
+	sending,
+	result,
+	cancelledRef
+}: {
+	readonly commitment: GiftCommitmentView;
+	readonly orgName: string;
+	readonly onPage: boolean;
+	readonly sending: boolean;
+	readonly result: GiftPageResult | undefined;
+	readonly cancelledRef: RefObject<HTMLElement | null>;
+}) {
+	const id = useId();
+	const { interval, status, nextChargeAt } = commitment;
+	const amount = formatMinor(commitment.amountMinor, commitment.currency);
+	const opener = useRef<HTMLButtonElement | null>(null);
+	const keep = useRef<HTMLButtonElement | null>(null);
+	const [open, setOpen] = useState(false);
+	/** the answer standing when the dialog last closed, not said again on reopening unless `refused`. */
+	const [leftOn, setLeftOn] = useState<GiftPageResult>();
+	const [refused, setRefused] = useState(false);
+	const answered = result !== undefined && 'failed' in result ? result.failed : null;
+	if (answered === 'refused' && !refused) setRefused(true);
+	const held = refused || commitment.unreachable;
+	const failure = sending ? null : refused ? 'refused' : result === leftOn ? null : answered;
+	const press = usePressOnce(sending, result);
+	// Keep on the card took its own link away with it, so the caret goes to the button drawn there.
+	const wasOnPage = useRef(onPage);
+	useEffect(() => {
+		if (wasOnPage.current && !onPage) opener.current?.focus();
+		wasOnPage.current = onPage;
+	}, [onPage]);
+	const close = () => {
+		if (sending) return;
+		setLeftOn(result);
+		setOpen(false);
+	};
+
+	const question = copy.cancelQuestion(interval);
+	const lines = (
+		<div className="gift-ask-lines" id={`${id}-lines`}>
+			<p>
+				{status === 'lapsed'
+					? copy.cancelStopsLapsed(amount, interval)
+					: copy.cancelStops(
+							amount,
+							interval,
+							nextChargeAt === null ? null : dayWhole(nextChargeAt)
+						)}
+			</p>
+			<div className="gift-ask-rest">
+				<p>{copy.CANCEL_KEEPS_PAST}</p>
+				<p>{copy.CANCEL_IS_FINAL}</p>
+			</div>
+		</div>
+	);
+	const beside =
+		failure === null && !held ? null : (
+			<div
+				className="gift-ask-beside"
+				id={`${id}-beside`}
+				role={failure === null ? undefined : 'alert'}
+			>
+				{failure === null ? null : (
+					<p className="gift-ask-failed">
+						{failure === 'unreached' ? copy.CANCEL_UNREACHED : copy.cancelFailed(interval)}
+					</p>
+				)}
+				<p>{held ? copy.cancelAskOrg(orgName) : copy.cancelAgain(interval)}</p>
+			</div>
+		);
+	const cancel = (
+		<button
+			// a held press posts nothing, with or without script.
+			type={held ? 'button' : 'submit'}
+			className="ds-btn ds-btn-destructive"
+			aria-disabled={held || undefined}
+			aria-busy={sending || undefined}
+			aria-describedby={beside === null ? undefined : `${id}-beside`}
+		>
+			{copy.cancelCommitment(interval)}
+		</button>
+	);
+	const form = {
+		method: 'post',
+		// a refusal leaves the page where the donor pressed; a cancel that lands moves them itself.
+		preventScrollReset: true,
+		onSubmit: (event: FormEvent) => {
+			if (!press.claim()) event.preventDefault();
+		}
+	} as const;
+
+	if (onPage) {
+		return (
+			<section className="gift-card gift-end" id={CANCEL_ID} aria-labelledby={`${id}-title`}>
+				<div>
+					<h2 className="gift-card-title" id={`${id}-title`}>
+						{question}
+					</h2>
+					{lines}
+					<div className="gift-ask-answer">
+						{beside}
+						<Form {...form} action={`?confirm=cancel#${CANCEL_ID}`} className="gift-presses">
+							<input type="hidden" name="intent" value="cancel" />
+							{cancel}
+							<Link
+								to="."
+								className="ds-btn ds-btn-secondary"
+								preventScrollReset
+								aria-disabled={sending || undefined}
+								onClick={(event) => {
+									if (sending) event.preventDefault();
+								}}
+							>
+								{copy.keepCommitment(interval)}
+							</Link>
+						</Form>
+					</div>
+				</div>
+			</section>
+		);
+	}
+
+	return (
+		<>
+			<form
+				className="gift-end"
+				action={`#${CANCEL_ID}`}
+				onSubmit={(event) => {
+					event.preventDefault();
+					setOpen(true);
+				}}
+			>
+				<input type="hidden" name="confirm" value="cancel" />
+				<button ref={opener} type="submit" className="ds-btn ds-btn-destructive-outline">
+					{copy.cancelCommitment(interval)}
+				</button>
+			</form>
+			{open ? (
+				<Modal
+					role="alertdialog"
+					labelledBy={`${id}-title`}
+					// a failure is announced as it lands, so only a hold that nobody announces is read here.
+					describedBy={held && failure === null ? `${id}-lines ${id}-beside` : `${id}-lines`}
+					onDismiss={close}
+					held={sending}
+					initialFocus={keep}
+					fallbackFocus={[opener, cancelledRef]}
+					className="ds-dialog-panel gift-dialog"
+				>
+					<h2 className="ds-dialog-title" id={`${id}-title`}>
+						{question}
+					</h2>
+					{lines}
+					<div className="gift-ask-answer">
+						{beside}
+						<div className="ds-dialog-foot">
+							<Form {...form} className="ds-dialog-actions">
+								<input type="hidden" name="intent" value="cancel" />
+								<button
+									ref={keep}
+									type="button"
+									className="ds-btn ds-btn-secondary"
+									aria-disabled={sending || undefined}
+									onClick={close}
+								>
+									{copy.keepCommitment(interval)}
+								</button>
+								{cancel}
+							</Form>
+						</div>
+					</div>
+				</Modal>
+			) : null}
+		</>
 	);
 }

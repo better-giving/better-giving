@@ -100,6 +100,30 @@ export const einAsTyped = (value: string): string => {
 	return digits.length <= 2 ? digits : `${digits.slice(0, 2)}-${digits.slice(2)}`;
 };
 
+/** the longest message to donors a receipt carries, measured as it is stored. */
+export const MAX_RECEIPT_MESSAGE = 500;
+
+/**
+ * the charity's message to its donors as it is stored: trimmed, its line breaks kept and each one
+ * character (a posted textarea sends two), and `null` for a blank box, which sends the standard
+ * thank-you. over the limit it is refused with how much to cut.
+ */
+export function readReceiptMessage(
+	typed: string
+):
+	| { readonly ok: true; readonly message: string | null }
+	| { readonly ok: false; readonly error: string } {
+	const message = typed.replace(/\r\n?/g, '\n').trim();
+	const over = message.length - MAX_RECEIPT_MESSAGE;
+	if (over > 0) {
+		return {
+			ok: false,
+			error: `Cut ${over.toLocaleString('en-US')} ${over === 1 ? 'character' : 'characters'}.`
+		};
+	}
+	return { ok: true, message: message === '' ? null : message };
+}
+
 /** a brand colour as it may be typed: `#` and six hex digits, either case. */
 export const BRAND_COLOUR = /^#[0-9a-f]{6}$/i;
 

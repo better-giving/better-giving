@@ -307,8 +307,8 @@ describe('recording a gift under a donor on file', () => {
 		expect(
 			await first(stmt('select benefit_description, non_deductible_minor from donation'))
 		).toEqual({ benefit_description: 'two gala tickets', non_deductible_minor: 10_000 });
-		expect(sent[0]?.text).toContain('you received two gala tickets');
-		expect(sent[0]?.text).toContain('fair market value of what you received at USD 100.00');
+		expect(sent[0]?.text).toContain('You received in exchange: two gala tickets');
+		expect(sent[0]?.text).toContain('Estimated fair market value: 100.00 USD');
 	});
 
 	it('records the gift and reports no address where the donor has none', async () => {

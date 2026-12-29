@@ -1663,7 +1663,10 @@ export type RecurringGift = {
 /** a commitment that has stopped, and when. */
 export type RecurringGiftEnd = {
 	readonly providerGiftId: string;
-	/** business time: when collection stopped, which is when the call was made. */
+	/**
+	 * business time: when collection stopped, which is when the call was made, or the earlier end the
+	 * processor holds where the gift had already stopped.
+	 */
 	readonly endedAt: Date;
 };
 
@@ -1911,10 +1914,11 @@ export interface PaymentProvider {
 	 * in a state that is neither collecting nor stopped, visible on the dashboard, cancellable again, and
 	 * needing its own word. a refund is a separate act with its own record.
 	 *
-	 * it takes no idempotency key, and that is the processor's rule rather than an omission: the
-	 * operation is a delete, and a delete is idempotent by definition — a key sent on one has no
-	 * effect (https://docs.stripe.com/api/idempotent_requests). the operator's button is therefore
-	 * safe to press twice by construction.
+	 * it takes no idempotency key, and each processor makes a second press safe its own way. Stripe's
+	 * operation is a delete, on which a key has no effect
+	 * (https://docs.stripe.com/api/idempotent_requests), and a gift already deleted is `not_found`.
+	 * PayPal refuses the second, so ./paypal.ts reads the subscription back before it reports a
+	 * refusal.
 	 */
 	cancelRecurringGift(providerGiftId: string): Promise<PaymentResult<RecurringGiftEnd>>;
 

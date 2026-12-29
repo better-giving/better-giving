@@ -6,12 +6,13 @@
 export const GOAL_MODES = ['none', 'fixed', 'smart'] as const;
 export type GoalMode = (typeof GOAL_MODES)[number];
 
-/** the modes as an editor offers them, in order. */
+/** the modes as an editor offers them, in order. a smart goal's name does not say what it does. */
 export const GOAL_CHOICES = [
 	{ value: 'none', label: 'No goal' },
 	{ value: 'fixed', label: 'Fixed amount' },
-	{ value: 'smart', label: 'Smart goal' }
-] as const satisfies readonly { value: GoalMode; label: string }[];
-
-/** the help over the choices: what a smart goal does, which its name does not say. */
-export const SMART_GOAL_HINT = 'A smart goal starts at $100 and doubles each time gifts reach it.';
+	{
+		value: 'smart',
+		label: 'Smart goal',
+		note: 'A smart goal starts at $100 and doubles each time gifts reach it.'
+	}
+] as const satisfies readonly { value: GoalMode; label: string; note?: string }[];
