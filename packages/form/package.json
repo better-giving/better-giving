@@ -29,11 +29,11 @@
 		"./registry/styles/field-css.css": "./src/registry/styles/field-css.css"
 	},
 	"scripts": {
-		"dev": "vite",
-		"build": "vite build --config vite.embed.config.ts --mode runtime && vite build --config vite.embed.config.ts --mode loader",
+		"dev": "vp dev",
+		"build": "vp build --config vite.embed.config.ts --mode runtime && vp build --config vite.embed.config.ts --mode loader",
 		"check": "tsc --noEmit",
-		"test": "vitest --run",
-		"test:browser": "vitest --config vitest.browser.config.ts --run"
+		"test": "vp test --run",
+		"test:browser": "vp test --config vitest.browser.config.ts --run"
 	},
 	"dependencies": {
 		"@paypal/paypal-js": "11.0.1",
@@ -47,13 +47,14 @@
 	"devDependencies": {
 		"@radix-ui/colors": "3.0.0",
 		"@types/node": "catalog:",
-		"@vitest/browser-playwright": "4.1.10",
+		"@vitest/browser-playwright": "5.1.2",
 		"bezier-easing": "2.1.0",
 		"colorjs.io": "0.5.2",
 		"happy-dom": "catalog:",
 		"playwright": "1.62.1",
 		"typescript": "catalog:",
 		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	}
 }

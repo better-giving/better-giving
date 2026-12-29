@@ -47,6 +47,7 @@ vite.config.ts.timestamp-*
 # Vitest browser mode — failure screenshots (test.browser writes these on a failed
 # assertion) and any locator/network attachments. Generated per run, on the machine
 # that ran `test:browser`, never a fixture.
+.vitest/
 .vitest-attachments/
 **/__screenshots__/
 
