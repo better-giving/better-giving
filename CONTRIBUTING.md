@@ -19,7 +19,7 @@ pnpm dev              # http://localhost:5321
 - `pnpm dev` runs no background work, so the local database is written by nobody but you.
 - A glibc host only. `pnpm-workspace.yaml`'s `ignoredOptionalDependencies` skips the libSQL musl bindings everywhere, so on Alpine or another musl Linux the driver has no native binding and the first database open fails.
 - `pnpm install` runs `prepare`: route typegen.
-- Run `pnpm run build` before testing the embed in `pnpm dev` and again after changing the form. The dev server serves the last staged copy. Keep the staging step before `vp build` in `packages/app/package.json` or the build can succeed with a missing or outdated `/embed.js`.
+- To test the embed, run `pnpm run build` before starting `pnpm dev`. After changing the form, rebuild, restart the dev server and reload the page with the browser cache disabled. The server indexes static files at startup and browsers can cache `/embed.js` for five minutes. Keep the staging step before `vp build` in `packages/app/package.json` or the build can succeed with a missing or outdated `/embed.js`.
 
 ## Dev servers
 
