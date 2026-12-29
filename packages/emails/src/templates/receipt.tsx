@@ -250,6 +250,11 @@ export interface ReceiptData {
 	 * absent, it does not.
 	 */
 	readonly giftPageUrl?: string;
+	/**
+	 * how often the gift repeats, or absent on a one-time gift. given beside `giftPageUrl`, the
+	 * letter says the page is where the donor cancels it; without a page it says nothing.
+	 */
+	readonly repeats?: 'monthly' | 'yearly';
 }
 
 /**
@@ -304,7 +309,13 @@ export function template(data: ReceiptData): EmailTemplate {
 		subject: `Your donation receipt from ${org.legalName}`,
 		greeting: greetingFor(data.donorName),
 		thanks: paragraphsOf(data.message ?? standardThanks(org.legalName)),
-		giftPageUrl: data.giftPageUrl ?? null,
+		giftPage:
+			data.giftPageUrl === undefined
+				? null
+				: {
+						url: data.giftPageUrl,
+						notes: [MATCH_NOTE, ...(data.repeats === undefined ? [] : [cancelNote(data.repeats)])]
+					},
 		signature: org.legalName,
 		record: [
 			[
@@ -370,8 +381,11 @@ interface ReceiptCopy {
 	readonly greeting: string;
 	/** the charity's message or the standard thank-you, as paragraphs, each a list of lines. */
 	readonly thanks: readonly (readonly string[])[];
-	/** the gift page the employer match sentence links, or `null` where there is no sentence. */
-	readonly giftPageUrl: string | null;
+	/**
+	 * the gift page and the sentences that link it, each a paragraph written up to `GIFT_PAGE`, or
+	 * `null` where there is no page and so no sentence.
+	 */
+	readonly giftPage: { readonly url: string; readonly notes: readonly string[] } | null;
 	readonly signature: string;
 	/** the record's lines, in groups. a group with no lines is not drawn. */
 	readonly record: readonly (readonly Line[])[];
@@ -495,6 +509,12 @@ const CLOSE = 'Warm regards,';
 const MATCH_NOTE =
 	'Does your employer match gifts? Everything their giving portal will ask for, including our ' +
 	"legal name, EIN and address and this gift's date and amount, is on your";
+
+/** where a donor cancels a repeating gift, after the employer match sentence. */
+const cancelNote = (repeats: 'monthly' | 'yearly') =>
+	`To see or cancel your ${repeats} gift, open your`;
+
+/** the words each of those sentences ends on, and the link in the html arm. */
 const GIFT_PAGE = 'gift page';
 
 /**
@@ -548,9 +568,7 @@ function textArm(copy: ReceiptCopy): string {
 	const letter = [
 		copy.greeting,
 		...copy.thanks.map((lines) => lines.join('\n')),
-		...(copy.giftPageUrl === null
-			? []
-			: [giftPageLine(`${MATCH_NOTE} ${GIFT_PAGE}:`, copy.giftPageUrl)]),
+		...giftPageLines(copy.giftPage),
 		`${CLOSE}\n${copy.signature}`
 	];
 	const [dated = [], ...groups] = copy.record;
@@ -564,6 +582,12 @@ function textArm(copy: ReceiptCopy): string {
 	return [...letter, ...record, ...disclosure, copy.closing].join('\n\n');
 }
 
+function giftPageLines(page: ReceiptCopy['giftPage']): string[] {
+	return page === null
+		? []
+		: page.notes.map((note) => giftPageLine(`${note} ${GIFT_PAGE}:`, page.url));
+}
+
 function textLine({ label, value }: Line): string {
 	return label === null ? value : `${label}: ${value}`;
 }
@@ -571,6 +595,7 @@ function textLine({ label, value }: Line): string {
 /** the HTML arm. same content, same order, same sentences — only the presentation differs. */
 function ReceiptDocument(copy: ReceiptCopy) {
 	const [dated = [], ...groups] = copy.record;
+	const { giftPage } = copy;
 	return (
 		<SheetLayout title={copy.subject}>
 			<p style={GREETING_STYLE}>{copy.greeting}</p>
@@ -579,15 +604,15 @@ function ReceiptDocument(copy: ReceiptCopy) {
 					<Broken lines={lines} />
 				</p>
 			))}
-			{copy.giftPageUrl === null ? null : (
-				<p style={LETTER_STYLE}>
-					{MATCH_NOTE}{' '}
-					<a href={copy.giftPageUrl} style={LINK_STYLE} target="_blank" rel="noopener">
+			{giftPage?.notes.map((note) => (
+				<p key={note} style={LETTER_STYLE}>
+					{note}{' '}
+					<a href={giftPage.url} style={LINK_STYLE} target="_blank" rel="noopener">
 						{GIFT_PAGE}
 					</a>
 					.
 				</p>
-			)}
+			))}
 			<p style={LETTER_STYLE}>
 				{CLOSE}
 				<br />
