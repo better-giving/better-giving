@@ -541,7 +541,12 @@ it('sends a change made while a save was failing to get there, with that save’
 });
 
 describe('when the list stands alone on its screen (plain)', () => {
-	it('omits the self-hosted sub-heading and note while keeping the list named and interactive', async () => {
+	it('shows the self-hosted note by default and omits it when plain, keeping the list named and saving changes', async () => {
+		const defaultMounted = screen(OFFER, () => saved());
+		expect(defaultMounted.root.textContent).toContain(
+			'Only payment methods set up above show here.'
+		);
+
 		const posted: FormData[] = [];
 		const Stub = createRoutesStub([
 			{
@@ -555,14 +560,15 @@ describe('when the list stands alone on its screen (plain)', () => {
 		]);
 		const { root } = mount(Stub);
 
-		expect(root.querySelector('hgroup')).toBeNull();
 		expect(root.textContent).not.toContain('Only payment methods set up above show here.');
-		expect(root.querySelector('h2')?.textContent).toBe('Ways to give');
+		const heading = root.querySelector('h2');
+		expect(heading?.textContent).toBe('Ways to give');
+		expect(heading?.id).toBeTruthy();
+		expect(root.querySelector('section')?.getAttribute('aria-labelledby')).toBe(heading?.id);
+		expect(root.querySelector('ul')?.getAttribute('aria-labelledby')).toBe(heading?.id);
 
-		const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
-		act(() => {
-			box?.click();
-		});
-		await vi.waitFor(() => expect(posted.length).toBe(1));
+		await tick(root, 'Venmo');
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(sent(posted[0])).not.toContain('venmo:one_time');
 	});
 });

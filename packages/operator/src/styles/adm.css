@@ -6818,8 +6818,12 @@
 	.adm-status-page {
 		display: grid;
 		justify-items: center;
-		gap: var(--admin-space-6);
+		gap: var(--admin-space-7);
 		text-align: center;
+	}
+
+	.adm-status-page > .adm-connect__head {
+		gap: var(--admin-space-5);
 	}
 
 	.adm-status-page__done {
@@ -6830,7 +6834,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: var(--admin-space-3);
+		gap: var(--admin-space-4);
 	}
 
 	/* a donation form's page (packages/app/src/routes/admin.forms.$id.tsx), outside the sidebar: the

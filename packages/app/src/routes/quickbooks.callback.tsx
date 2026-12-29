@@ -258,10 +258,12 @@ export default function QuickbooksCallback({ loaderData }: Route.ComponentProps)
 				tone="done"
 				title="QuickBooks is connected to a different company"
 			>
-				<p className="adm-prose">
-					{`The connection moved from ${loaderData.previousCompanyName ?? 'the company connected before'} to ${loaderData.companyName ?? 'a company QuickBooks hasn’t named yet'}.`}
-				</p>
-				<p className="adm-prose">Sync is paused until you choose the accounts again.</p>
+				<div className="adm-prose">
+					<p>
+						{`The connection moved from ${loaderData.previousCompanyName ?? 'the company connected before'} to ${loaderData.companyName ?? 'a company QuickBooks hasn’t named yet'}.`}
+					</p>
+					<p>Sync is paused until you choose the accounts again.</p>
+				</div>
 			</QuickbooksStatus>
 		);
 	}
@@ -273,8 +275,10 @@ export default function QuickbooksCallback({ loaderData }: Route.ComponentProps)
 	if (loaderData.refusal === 'unavailable') {
 		return (
 			<QuickbooksStatus mark="unplug" title="QuickBooks isn’t connected">
-				<p className="adm-prose">Intuit is having trouble.</p>
-				<p className="adm-prose">Try again in a few minutes.</p>
+				<div className="adm-prose">
+					<p>Intuit is having trouble.</p>
+					<p>Try again in a few minutes.</p>
+				</div>
 			</QuickbooksStatus>
 		);
 	}
