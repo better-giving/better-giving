@@ -36,10 +36,9 @@ describe('PanelRoute landmark and strip ordering', () => {
 
 		const children = [...(root.firstElementChild?.children ?? [])];
 		expect(children.map((node) => node.tagName.toLowerCase())).toEqual(['div', 'main']);
-		expect([...children[0].querySelectorAll('span')].map((node) => node.textContent)).toEqual([
-			'better-giving',
-			'v0.4.1'
-		]);
+		expect(
+			[...(children[0]?.querySelectorAll('span') ?? [])].map((node) => node.textContent)
+		).toEqual(['better-giving', 'v0.4.1']);
 		expect(children[1]?.textContent).toBe('Sign in');
 	});
 
@@ -75,9 +74,8 @@ describe('PanelRoute landmark and strip ordering', () => {
 		expect(children.map((node) => node.tagName.toLowerCase())).toEqual(['div', 'main', 'div']);
 		expect(children[0]?.textContent).toBe('better-giving');
 		expect(children[1]?.textContent).toBe('Sign in');
-		expect([...children[2].querySelectorAll('a')].map((node) => node.textContent)).toEqual([
-			'One',
-			'Two'
-		]);
+		expect([...(children[2]?.querySelectorAll('a') ?? [])].map((node) => node.textContent)).toEqual(
+			['One', 'Two']
+		);
 	});
 });
