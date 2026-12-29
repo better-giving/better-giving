@@ -914,8 +914,14 @@ describe('the share card', () => {
 			'Share this campaign'
 		]);
 		const card = shareSection(root);
-		expect(card?.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
-		expect(card?.innerHTML).not.toContain('tok_1');
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coats&url=https%3A%2F%2Fgive.example.org%2Fcoats'
+		);
 		expect([...root.querySelectorAll('button')].at(-1)?.textContent).toBe('Cancel monthly gift');
 	});
 

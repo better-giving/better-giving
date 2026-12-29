@@ -252,9 +252,14 @@ describe('an active program’s page', () => {
 			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
 			return heading?.textContent === 'Share this program';
 		});
-		expect(
-			card?.querySelector('a[href*="cedarfork.example%2Fprograms%2Fprog-coats"]')
-		).not.toBeNull();
+		expect(card).toBeDefined();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coats&url=https%3A%2F%2Fcedarfork.example%2Fprograms%2Fprog-coats'
+		);
 	});
 
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {

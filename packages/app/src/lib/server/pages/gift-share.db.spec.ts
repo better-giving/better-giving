@@ -159,7 +159,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'campaign'
 		});
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back to / when a supporter fundraiser is pending', async () => {
@@ -183,8 +182,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(pending.slug);
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back to / when a supporter fundraiser is hidden', async () => {
@@ -207,8 +204,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(fundraiser.slug);
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back to / when a supporter fundraiser has ended', async () => {
@@ -228,8 +223,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(fundraiser.slug);
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('shares a published running campaign with its share message on the pinned origin when set', async () => {
@@ -257,7 +250,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'campaign'
 		});
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back to the campaign heading when shareMessage is whitespace-only', async () => {
@@ -321,8 +313,6 @@ describe('resolveGiftPublicShare', () => {
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(ended.slug!);
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back from an ended campaign to an active program when the gift names one', async () => {
@@ -357,8 +347,45 @@ describe('resolveGiftPublicShare', () => {
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(draft.slug!);
-		expect(JSON.stringify(result)).not.toContain(token);
+	});
+
+	it('prefers a live fundraiser or running published campaign over an active program on the same gift', async () => {
+		const active = await insertProgram('Winter shelter');
+		const fundraiser = await liveFundraiser('Maya’s 10k for Greenfield');
+		const fundraiserToken = await recordGift({
+			formId: fundraiser.formId,
+			supporterPageId: fundraiser.pageId,
+			programId: active.id
+		});
+		const campaign = await pageRow(
+			await insertPage(
+				db,
+				'campaign',
+				{
+					...defaultCampaign(),
+					heading: 'Coats for Kids',
+					endsAt: END_FUTURE,
+					endsZone: 'UTC'
+				},
+				{ published: true }
+			)
+		);
+		const campaignToken = await recordGift({ formId: campaign.formId, programId: active.id });
+
+		expect(await shareOf(fundraiserToken)).toEqual({
+			sharing: {
+				url: `${ORIGIN}/f/${fundraiser.slug}`,
+				message: 'Maya’s 10k for Greenfield'
+			},
+			subject: 'campaign'
+		});
+		expect(await shareOf(campaignToken)).toEqual({
+			sharing: {
+				url: `${ORIGIN}/${campaign.slug}`,
+				message: 'Coats for Kids'
+			},
+			subject: 'campaign'
+		});
 	});
 
 	it('shares an active program gift on the donation page form at /programs/{id} on the pinned origin when set', async () => {
@@ -375,7 +402,6 @@ describe('resolveGiftPublicShare', () => {
 			},
 			subject: 'program'
 		});
-		expect(JSON.stringify(result)).not.toContain(token);
 	});
 
 	it('falls back to / when the gift program is archived', async () => {
@@ -389,7 +415,6 @@ describe('resolveGiftPublicShare', () => {
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
 			subject: 'page'
 		});
-		expect(JSON.stringify(result)).not.toContain(archived.id);
 	});
 
 	it('uses the Donation page share message for plain, embedded and staff gifts', async () => {
@@ -416,8 +441,6 @@ describe('resolveGiftPublicShare', () => {
 				},
 				subject: 'page'
 			});
-			expect(JSON.stringify(result)).not.toContain('Better Giving');
-			expect(JSON.stringify(result)).not.toContain(token);
 		}
 	});
 
@@ -449,6 +472,5 @@ describe('resolveGiftPublicShare', () => {
 			sharing: { url: `${ORIGIN}/`, message: `Donate to ${ORG_NAME}` },
 			subject: 'page'
 		});
-		expect(JSON.stringify(bare)).not.toContain('Better Giving');
 	});
 });

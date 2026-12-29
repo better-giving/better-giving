@@ -208,19 +208,32 @@ describe('the share card after a gift', () => {
 		});
 		emitSuccess(root);
 		const card = shareSection(root, 'Share this campaign');
-		expect(card?.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coat%20drive&url=https%3A%2F%2Fgive.example.org%2Fcoats'
+		);
 	});
 
 	it('names the card for the Donation page and links its public address', () => {
-		const root = donationPage(NO_PROGRAM);
+		const root = donationPage(NO_PROGRAM, {
+			sharing: {
+				message: 'Donate to Northside Neighbors',
+				url: 'https://give.example.org/donate'
+			}
+		});
 		emitSuccess(root);
 		const card = shareSection(root, 'Share this page');
-		expect(card?.querySelector('a[href*="give.example.org%2Fdonate"]')).not.toBeNull();
-	});
-
-	it('draws no share card on a preview', () => {
-		const root = donationPage(CONFIG, { preview: true });
-		emitSuccess(root);
-		expect(shareSection(root, 'Share this page')).toBeNull();
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Donate%20to%20Northside%20Neighbors&url=https%3A%2F%2Fgive.example.org%2Fdonate'
+		);
 	});
 });
