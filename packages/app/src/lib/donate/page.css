@@ -273,8 +273,6 @@ body {
 	--page-ways-press: 0.625rem;
 	--page-ways-mark: 1rem;
 	--page-ways-lead: 3rem;
-	/* the least height of a press as wide as a phone's column. */
-	--page-touch: 2.75rem;
 	/* the entry card's widest, where it stands on a plane. */
 	--page-fundraise-width: 44rem;
 	--page-fundraise-inset: 1.25rem 1.5rem;
@@ -739,8 +737,8 @@ form.gift-end {
 	box-shadow: 0 0 0 var(--_focus-width) var(--page-ring);
 }
 
-/* the ways to help ring themselves the registry's way, an outline stood off the item, so the form's
-   ring for any link goes. */
+/* a photo link and a link card ring themselves the registry's way, an outline stood off the item,
+   so the form's ring for any link goes. */
 .page-ground a:is(.ds-photo-link, .ds-link-card):focus-visible {
 	box-shadow: none;
 }
@@ -2119,7 +2117,7 @@ form.gift-end {
 .page-fundraise-act,
 .page-ways-more {
 	inline-size: 100%;
-	min-block-size: var(--page-touch);
+	min-block-size: var(--_row-min);
 }
 
 @container page (min-width: 30rem) {

@@ -32,8 +32,9 @@ import { MAIN_ID, SiteNav } from './site-nav';
 // between the site nav and the footer, with the way on to `/`.
 
 /**
- * a donor page's sheets with the site nav's, the footer's, the share button's and the goal bar's,
- * then the registry's page state, for the closed screen. both pages link the same ones.
+ * a donor page's sheets with the site nav's, the footer's, the share button's, the goal bar's and
+ * the ways to help's, then the registry's page state, for the closed screen. both pages link the
+ * same ones.
  */
 export function programPageLinks() {
 	// the program's name, `.page-program-name`

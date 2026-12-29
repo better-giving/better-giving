@@ -26,6 +26,7 @@ import { saveProfile } from '$lib/server/org/profile.testing';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { donationPageShowing, insertPage } from '$lib/server/pages/page-row.testing';
 import { giftFormReserve } from '$lib/server/pages/reserve';
+import { createNewProgram } from '$lib/server/programs/queries';
 import { ORIGIN, PASSWORD, signIn } from '../program-routes.testing';
 import { requestContext } from '../request-context';
 import { mountRoutes, queryDocument } from '../route-request.testing';
@@ -369,15 +370,15 @@ describe('the profile head / is handed', () => {
 
 describe('the ways to help on /', () => {
 	/**
-	 * a campaign called `name` holding `content`, published on `day` of September unless `options`
-	 * say not.
+	 * a campaign called `name` holding `content`, first published on `day` of September, and still
+	 * published unless `options` say not.
 	 */
 	async function campaign(
 		name: string,
 		day: number,
 		content: Partial<ReturnType<typeof defaultCampaign>> = {},
 		options: Parameters<typeof insertPage>[3] = {}
-	): Promise<string> {
+	): Promise<void> {
 		const id = await insertPage(
 			db,
 			'campaign',
@@ -389,10 +390,9 @@ describe('the ways to help on /', () => {
 			.set({
 				name,
 				slug: name.toLowerCase().replaceAll(' ', '-'),
-				...(options.published === false ? {} : { firstPublishedAt: new Date(2026, 8, day) })
+				firstPublishedAt: new Date(2026, 8, day)
 			})
 			.where(eq(page.id, id));
-		return id;
 	}
 
 	async function listed() {
@@ -409,6 +409,7 @@ describe('the ways to help on /', () => {
 		);
 		await campaign('Coat drive', 2, { heading: 'Coats for every child' });
 		await campaign('Food drive', 1, { hero: { imageId: photo, alt: null } });
+		await campaign('Toy drive', 3);
 		const [older, newer] = await db
 			.insert(program)
 			.values([
@@ -418,6 +419,7 @@ describe('the ways to help on /', () => {
 			.returning({ id: program.id });
 
 		expect(await listed()).toEqual([
+			{ href: '/toy-drive', name: 'Toy drive', photoSrc: null },
 			{ href: '/coat-drive', name: 'Coats for every child', photoSrc: null },
 			{ href: '/food-drive', name: 'Food drive', photoSrc: `/image/${photo}` },
 			{ href: `/programs/${newer?.id}`, name: 'Shelter', photoSrc: null },
@@ -426,7 +428,7 @@ describe('the ways to help on /', () => {
 	});
 
 	it('leave out what takes no gifts: a campaign unpublished or ended, and an archived program', async () => {
-		await campaign('Not yet', 1, {}, { published: false });
+		await campaign('Taken down', 1, {}, { published: false });
 		await campaign('Over', 1, { endsAt: 1, endsZone: 'UTC' });
 		await db
 			.insert(program)
@@ -434,6 +436,16 @@ describe('the ways to help on /', () => {
 		await campaign('Coat drive', 2);
 
 		expect((await listed())?.map(({ name }) => name)).toEqual(['Coat drive']);
+	});
+
+	it('leave out a program staff just created, until they name it', async () => {
+		const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+		await createNewProgram(db, first);
+		await createNewProgram(db, second);
+		expect(await listed()).toEqual([]);
+
+		await db.update(program).set({ name: 'New Programs Fund' }).where(eq(program.id, second));
+		expect((await listed())?.map(({ name }) => name)).toEqual(['New Programs Fund']);
 	});
 });
 

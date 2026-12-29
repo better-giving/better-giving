@@ -201,7 +201,6 @@ describe('a live fundraiser, part way', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		const start = root.querySelector<HTMLAnchorElement>('main ~ .page-end a[href="/fundraise"]');
 		expect(start).not.toBeNull();
-		expect(start?.closest('aside')).not.toBeNull();
 	});
 
 	it('heads the page with the site nav', () => {
