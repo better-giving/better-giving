@@ -240,6 +240,13 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// surface. what everything beneath it owes instead of a session starts here: the rate limit is
 	// mounted on this file, for the whole surface at once.
 	'routes/api.v1.ts',
+	// the live standalone forms on this deployment, read by integrations (such as the WordPress
+	// plugin) to discover live form ids by name from the site's address alone. unauthenticated so a
+	// site address is the only setup input; CORS from the live standalone forms' own `allowed_origins`
+	// plus the deployment's own origin; the limit from the layout above it; no spam check and no
+	// amount bounds, because it takes no submission and initiates no payment, and only `id` and `name`
+	// reach the body.
+	'routes/api.v1.forms._index.ts',
 	// the config the embedded donation form boots on, read from a page on somebody else's website.
 	// it is unauthenticated because the caller is a donor's browser on a site this deployment has
 	// never seen. CORS from the form's own `allowed_origins`; the limit from the layout above it;
@@ -830,9 +837,18 @@ describe('the route surface', () => {
 		{ address: '/fundraise/pages/new', file: 'routes/_supporter.fundraise.pages.new.tsx' },
 		{ address: PHOTO_LINK_PATH, file: 'routes/photo._index.ts' },
 		{ address: `${PHOTO_LINK_PATH}/some-token`, file: 'routes/photo.$token.tsx' },
-		{ address: API_BASE_PATH, file: API_LAYOUT }
+		{ address: API_BASE_PATH, file: API_LAYOUT },
+		{ address: `${API_BASE_PATH}/forms`, file: 'routes/api.v1.forms._index.ts' },
+		{ address: `${API_BASE_PATH}/forms/frm_1/config`, file: 'routes/api.v1.forms.$id.config.ts' }
 	])('keeps $address on $file', async ({ address, file }) => {
 		expect(await matchedFileAt(address)).toBe(file);
+	});
+
+	it('keeps /api/v1/forms/:id/config a sibling of the forms listing under the api.v1 layout', () => {
+		const config = routes.find((r) => r.file === 'routes/api.v1.forms.$id.config.ts');
+		expect(config?.ancestors).toEqual([API_LAYOUT]);
+		const listing = routes.find((r) => r.file === 'routes/api.v1.forms._index.ts');
+		expect(listing?.ancestors).toEqual([API_LAYOUT]);
 	});
 
 	it('keeps the token-in-path photo route a sibling of the bearer route, not nested under it', () => {

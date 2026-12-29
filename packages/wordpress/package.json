@@ -1,0 +1,18 @@
+{
+	"name": "@better-giving/wordpress",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node scripts/build-zip.mjs",
+		"check": "tsc --noEmit",
+		"test": "vitest --run",
+		"test:php": "php tests/php/PluginTest.php"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"happy-dom": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

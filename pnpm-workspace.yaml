@@ -3,7 +3,7 @@ packages:
 catalog:
   # a catalog entry earns its place by having a second package.json to drift against. `@types/node`,
   # `typescript`, `vite` and `vitest` are each declared by three or more of the packages, and
-  # `happy-dom` by packages/app, packages/form and packages/operator. `@ark-ui/react` is declared by
+  # `happy-dom` by packages/app, packages/form, packages/operator and packages/wordpress. `@ark-ui/react` is declared by
   # every package that renders an operator screen or previews one, and the drift it would carry is
   # sharper than a version number: two of them would be two copies of one state machine, and a
   # screen that renders a part from each is a trigger and a card that do not know about each

@@ -130,6 +130,15 @@
 									{
 										"group": ["**/packages/zapier/src/**", "**/zapier/src/**"],
 										"message": "packages/zapier is a leaf with no consumer — packages/form has no reason to reach it and a relative path is the one escape the graph does not catch."
+									},
+									{
+										"group": [
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
+										],
+										"message": "packages/wordpress is a leaf with no consumer — packages/form has no reason to reach it and a relative path is the one escape the graph does not catch."
 									}
 								]
 							}
@@ -189,6 +198,15 @@
 									{
 										"group": ["**/packages/zapier/src/**", "**/zapier/src/**"],
 										"message": "packages/zapier is a leaf with no consumer — the app's own zapier feature code lives under packages/app/src, and a relative path into packages/zapier/src is not that, it's a reach into a standalone Zapier CLI project that ships alone."
+									},
+									{
+										"group": [
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
+										],
+										"message": "packages/wordpress is a leaf with no consumer — it ships as a standalone WordPress plugin archive and nothing in packages/app imports it."
 									}
 								]
 							}
@@ -248,9 +266,13 @@
 											"**/packages/emails-preview/**",
 											"**/emails-preview/**",
 											"**/packages/zapier/src/**",
-											"**/zapier/src/**"
+											"**/zapier/src/**",
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
 										],
-										"message": "packages/operator is a leaf and may not reach into packages/app, packages/gallery, packages/form, packages/emails, packages/emails-preview or packages/zapier by relative path either — a leaf that names one consumer is not a leaf, and packages/zapier is a leaf with no consumer at all."
+										"message": "packages/operator is a leaf and may not reach into packages/app, packages/gallery, packages/form, packages/emails, packages/emails-preview, packages/zapier or packages/wordpress by relative path either — a leaf that names one consumer is not a leaf, and packages/zapier and packages/wordpress have no consumer at all."
 									}
 								]
 							}
@@ -288,9 +310,13 @@
 											"**/packages/emails-preview/**",
 											"**/emails-preview/**",
 											"**/packages/zapier/src/**",
-											"**/zapier/src/**"
+											"**/zapier/src/**",
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
 										],
-										"message": "packages/gallery may not reach packages/app, packages/emails-preview or packages/zapier by relative path — it is a consumer of packages/operator only, and reaches no app-like package, no preview, and not the zapier leaf, which has no consumer at all."
+										"message": "packages/gallery may not reach packages/app, packages/emails-preview, packages/zapier or packages/wordpress by relative path — it is a consumer of packages/operator only, and reaches no app-like package, no preview, and no standalone integration leaf."
 									},
 									{
 										"group": ["**/packages/operator/src/**", "**/operator/src/**"],
@@ -345,9 +371,13 @@
 											"**/packages/emails-preview/**",
 											"**/emails-preview/**",
 											"**/packages/zapier/src/**",
-											"**/zapier/src/**"
+											"**/zapier/src/**",
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
 										],
-										"message": "packages/emails reaches this repo only through @better-giving/operator's export map — a relative path is the one escape the graph does not catch, and packages/zapier is a leaf with no consumer at all."
+										"message": "packages/emails reaches this repo only through @better-giving/operator's export map — a relative path is the one escape the graph does not catch, and packages/zapier and packages/wordpress have no consumer at all."
 									}
 								]
 							}
@@ -387,9 +417,13 @@
 											"**/packages/gallery/src/**",
 											"**/gallery/src/**",
 											"**/packages/zapier/src/**",
-											"**/zapier/src/**"
+											"**/zapier/src/**",
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
 										],
-										"message": "packages/emails-preview may not reach any app-like package by relative path either, nor packages/zapier — it is a consumer of packages/emails only, and packages/zapier is a leaf with no consumer at all."
+										"message": "packages/emails-preview may not reach any app-like package by relative path either, nor packages/zapier or packages/wordpress — it is a consumer of packages/emails only."
 									}
 								]
 							}
@@ -429,9 +463,56 @@
 											"**/packages/emails/src/**",
 											"**/emails/src/**",
 											"**/packages/emails-preview/**",
-											"**/emails-preview/**"
+											"**/emails-preview/**",
+											"**/packages/wordpress/**",
+											"**/wordpress/src/**",
+											"**/wordpress/scripts/**",
+											"**/wordpress/plugin/**"
 										],
 										"message": "packages/zapier is a leaf and reaches no workspace package by relative path — it ships alone to Zapier's own infrastructure, never bundled with the rest of this repo."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			// packages/wordpress is a leaf with no consumer: it ships as a self-contained WordPress
+			// plugin archive and imports nothing from the other workspace packages.
+			"includes": [
+				"packages/wordpress/src/**/*.{ts,tsx,js,mjs}",
+				"packages/wordpress/scripts/**/*.{ts,js,mjs}",
+				"packages/wordpress/plugin/**/*.js",
+				"packages/wordpress/tests/**/*.{ts,js,mjs}",
+				"packages/wordpress/*.ts"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"**/app/src/**",
+											"**/app/scripts/**",
+											"**/packages/operator/src/**",
+											"**/operator/src/**",
+											"**/packages/form/src/**",
+											"**/form/src/**",
+											"**/packages/gallery/src/**",
+											"**/gallery/src/**",
+											"**/packages/emails/src/**",
+											"**/emails/src/**",
+											"**/packages/emails-preview/**",
+											"**/emails-preview/**",
+											"**/packages/zapier/src/**",
+											"**/zapier/src/**"
+										],
+										"message": "packages/wordpress is a leaf and reaches no workspace package by relative path — it ships as a standalone WordPress plugin archive."
 									}
 								]
 							}

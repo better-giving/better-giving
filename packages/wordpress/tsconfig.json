@@ -1,0 +1,15 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"target": "es2023",
+		"lib": ["es2023", "DOM", "DOM.Iterable"],
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
+		"verbatimModuleSyntax": true,
+		"isolatedModules": true,
+		"checkJs": true,
+		"types": ["node"],
+		"noEmit": true
+	},
+	"include": ["src/**/*.ts", "scripts/**/*.mjs", "vitest.config.ts"]
+}

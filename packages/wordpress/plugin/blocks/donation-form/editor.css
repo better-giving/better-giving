@@ -1,0 +1,64 @@
+.better-giving-block-preview {
+	position: relative;
+	width: 100%;
+}
+
+.better-giving-block-preview__meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 12px;
+	padding: 8px 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #f6f7f7;
+	color: #1d2327;
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.better-giving-block-preview__meta > * {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.better-giving-block-preview__surface {
+	position: relative;
+	width: 100%;
+}
+
+.better-giving-block-preview__surface bg-donate-form {
+	pointer-events: none;
+}
+
+.better-giving-block-placeholder .components-base-control {
+	width: 100%;
+	max-width: 360px;
+}
+
+.better-giving-block-placeholder .components-notice {
+	margin: 0 0 12px;
+	width: 100%;
+}
+
+.better-giving-block-inspector-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.better-giving-editor-notice {
+	padding: 12px 16px;
+	border-left: 4px solid #d63638;
+	background: #fcf0f1;
+	color: #1d2327;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.better-giving-editor-notice p {
+	margin: 0;
+}

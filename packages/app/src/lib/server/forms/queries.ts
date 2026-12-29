@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
@@ -48,9 +48,9 @@ export { mintFormId };
 // sum is taken in that currency and is null for a form no row carries, and `readGiftsThroughForms`
 // beside it reads the same column for the same sum over several forms. a read of a column that has
 // no decoding and no archived-row rule to keep is the shape that may do that. anything needing this table's JSON
-// columns, its `status` filter, or a write may not — `readForm` and `readForms` below are where the
-// decisions about those live, and a caller that reimplements one has reimplemented the rules with
-// it.
+// columns, its `status` filter, or a write may not — `readForm`, `readForms` and
+// `readPublishedForms` below are where the decisions about those live, and a caller that
+// reimplements one has reimplemented the rules with it.
 //
 // ---------------------------------------------------------------------------
 // execute, or return statements — the rule for every write added below.
@@ -144,6 +144,37 @@ export async function readForms(db: Db): Promise<FormListRow[]> {
 		// `created_at` orders the list without being selected: no reader of it asks when a form was
 		// made.
 		.orderBy(asc(form.createdAt), asc(form.id));
+	return rows.map((row) => ({
+		...row,
+		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
+	}));
+}
+
+/** a live standalone form as the public listing endpoint reads it. */
+export type PublishedFormRow = Pick<Form, 'id' | 'name'> & {
+	allowedOrigins: string[];
+};
+
+const PUBLISHED_FORM_COLUMNS = {
+	id: form.id,
+	name: form.name,
+	allowedOrigins: form.allowedOrigins
+} satisfies Record<keyof PublishedFormRow, SQLiteColumn>;
+
+/**
+ * live standalone forms, ordered case-insensitively by `name` (SQLite `COLLATE NOCASE`, ASCII
+ * folding) then `id` so pickers read in alphabetical order and two forms sharing a name stay
+ * deterministic. page-owned rows (`ownedByNoPage` above), drafts and archived forms stay out;
+ * callers project `id` and `name` for the wire and use `allowedOrigins` solely for CORS echoing.
+ * live forms are listed regardless of processor readiness so an integration can still pick a
+ * published form before keys are finished.
+ */
+export async function readPublishedForms(db: Db): Promise<PublishedFormRow[]> {
+	const rows = await db
+		.select(PUBLISHED_FORM_COLUMNS)
+		.from(form)
+		.where(and(isNull(form.archivedAt), eq(form.status, 'live'), ownedByNoPage(db)))
+		.orderBy(asc(sql`${form.name} collate nocase`), asc(form.id));
 	return rows.map((row) => ({
 		...row,
 		allowedOrigins: decodeAllowedOrigins(row.allowedOrigins)
