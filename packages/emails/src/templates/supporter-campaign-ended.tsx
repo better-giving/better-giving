@@ -8,11 +8,9 @@ import { MessagePanel, normalizeMessage, oneLine } from './message-panel';
 // the notice sent to a supporter when the organisation ends their campaign by hand, with an
 // optional message from staff.
 //
-// pure, the same discipline ./tribute.tsx states: a model in, a subject and a body out, no
-// database, no clock, no I/O. the optional message is shown verbatim in text and with web and
-// email addresses neutralized against client auto-linkers in HTML.
+// as in ./tribute.tsx, the caller supplies the data and time. both versions trim the message
+// and normalize line endings. only the HTML breaks up addresses to prevent automatic links.
 
-/** the anchor itself: coloured and undecorated, because a client that keeps neither still opens it. */
 const ANCHOR_STYLE: CSSProperties = { color: LINK, textDecorationLine: 'none' };
 
 export interface SupporterCampaignEndedData {
@@ -39,6 +37,7 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 			: `${data.orgName} ended your campaign on ${endedOn} and sent you this message:`;
 	const closed = 'Your campaign takes no more gifts and can’t be reopened.';
 	const summary = summaryLine(data);
+	const linkNote = 'Anyone with the link can still see it.';
 
 	return {
 		subject,
@@ -51,7 +50,7 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 			closed,
 			'',
 			...(summary === null ? [] : [summary, '']),
-			...(data.pageUrl === null ? [] : [`View your page: ${data.pageUrl}`, '']),
+			...(data.pageUrl === null ? [] : [linkNote, `View your page: ${data.pageUrl}`, '']),
 			'--',
 			data.orgName
 		].join('\n'),
@@ -64,6 +63,8 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 				{summary === null ? null : <Paragraph>{summary}</Paragraph>}
 				{data.pageUrl === null ? null : (
 					<Paragraph>
+						{linkNote}
+						<br />
 						<a href={data.pageUrl} style={ANCHOR_STYLE} target="_blank" rel="noopener">
 							View your page
 						</a>
@@ -77,10 +78,8 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 }
 
 function summaryLine(data: SupporterCampaignEndedData): string | null {
-	const linkNote = data.pageUrl === null ? null : 'Anyone with the link can still see it.';
-	if (data.donors <= 0) return linkNote;
+	if (data.donors <= 0) return null;
 	const donorWords =
 		data.donors === 1 ? '1 donor' : `${data.donors.toLocaleString('en-US')} donors`;
-	const raised = `Your page raised ${formatMoney(data.raisedMinor, data.currency)} from ${donorWords} for ${data.orgName}.`;
-	return linkNote === null ? raised : `${raised} ${linkNote}`;
+	return `Your page raised ${formatMoney(data.raisedMinor, data.currency)} from ${donorWords} for ${data.orgName}.`;
 }

@@ -83,7 +83,7 @@ function StartLayout({
 	const [form, fields] = useAdminForm(START, answered(START, lastResult), {
 		defaultValue: { goal_mode: 'none', goal: '' }
 	});
-	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none', lastResult);
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none');
 	// a second post would re-spend the single-use spam answer, and its refusal would be drawn over
 	// the first post's way on to Check your email.
 	const post = useFormPost(sending, lastResult ?? refused);
@@ -158,10 +158,10 @@ function StartLayout({
 							aria-busy={busy || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>
-							{sending ? START_SENDING.press : CREATE_CAMPAIGN}
+							{CREATE_CAMPAIGN}
 						</button>
 						<p className="sa-quiet" role="status">
-							{sending ? START_SENDING.note : null}
+							{sending ? START_SENDING : null}
 						</p>
 					</div>
 				</div>

@@ -511,6 +511,46 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
 	});
 
+	it('sends only the winning message when two staff requests end the same campaign together', async () => {
+		const { pageId } = await liveFundraiser(db, mailed);
+		const staff = await signInAsMember(db);
+		mailed.length = 0;
+		const messages = ['Thank you for running.', 'You made a difference.'];
+		const answers = await Promise.all(
+			messages.map((message) =>
+				pressWithMail(staff, { [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message })
+			)
+		);
+		const [first, second] = await Promise.all(answers.map((answer) => answer.json()));
+		expect(first).toMatchObject({ landed: 'ended', pageId });
+		expect(second).toEqual(first);
+		expect(mailed).toHaveLength(1);
+		expect(messages.filter((message) => mailed[0]?.text.includes(message))).toHaveLength(1);
+	});
+
+	it('confirms the end even if the email’s ledger read fails', async () => {
+		const { pageId, slug } = await liveFundraiser(db, mailed);
+		const staff = await signInAsMember(db);
+		mailed.length = 0;
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		// shadow the ledger on this connection only, leaving the campaign write available.
+		await client.execute('create temp view ledger_entry as select 1');
+		try {
+			const answer = await pressWithMail(staff, {
+				[WHICH_FORM]: 'supporter-page-end',
+				page_id: pageId,
+				message: ''
+			});
+			expect(answer.status).toBe(200);
+			expect(await answer.json()).toMatchObject({ landed: 'ended', pageId });
+			expect(mailed).toHaveLength(0);
+			expect(logged).toHaveBeenCalledWith(expect.stringContaining(pageId), expect.any(Error));
+		} finally {
+			await client.execute('drop view temp.ledger_entry');
+		}
+		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
+	});
+
 	it('omits the page link in the ended email when staff end a hidden campaign', async () => {
 		const { pageId, slug } = await liveFundraiser(db, mailed);
 		mailed.length = 0;
@@ -533,11 +573,37 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 	it('supports none and smart goal modes across list, edit and public views', async () => {
 		const { browser, pageId, formId, slug } = await liveFundraiser(db, mailed, {
 			...STARTED,
-			goal_mode: 'smart',
+			goal_mode: 'none',
 			goal: ''
 		});
 		await gift(db, formId, 10_000);
+		expect((await ownPagesList(browser)).pages).toMatchObject([
+			{ id: pageId, goalMinor: null, raisedMinor: 10_000 }
+		]);
+		expect(await edited(browser, pageId)).toMatchObject({ goalMinor: null, goalSmart: false });
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'live',
+			fundraiser: { goalMinor: null, goalReached: false, raisedMinor: 10_000 }
+		});
 
+		const saved = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({
+					intent: 'save',
+					title: STARTED.title,
+					goal_mode: 'smart',
+					goal: '',
+					story: STARTED.story,
+					photo_id: '',
+					end_date: '',
+					time_zone: ''
+				})
+			}),
+			{ id: pageId }
+		);
+		expect(saved.status).toBe(200);
 		expect((await ownPagesList(browser)).pages).toMatchObject([{ id: pageId, goalMinor: 20_000 }]);
 		expect(await edited(browser, pageId)).toMatchObject({
 			goalMinor: null,
@@ -591,6 +657,33 @@ describe('a supporter campaign with a planned end date', () => {
 	});
 	afterEach(() => {
 		vi.useRealTimers();
+	});
+
+	it('ends early on the same local day in the admin response, the public page and the email', async () => {
+		const { pageId, slug } = await liveFundraiser(db, mailed, {
+			...STARTED,
+			end_date: '2026-12-31',
+			time_zone: 'America/New_York'
+		});
+		mailed.length = 0;
+		vi.setSystemTime(new Date('2026-12-31T03:00:00.000Z'));
+		const staff = await signInAsMember(db);
+		const fields = { [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: '' };
+		const result = {
+			landed: 'ended',
+			pageId,
+			endedAt: '2026-12-31T03:00:00.000Z',
+			endedOn: '2026-12-30'
+		};
+		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'ended',
+			fundraiser: { endedOn: '2026-12-30' }
+		});
+		expect(mailed[0]?.text).toContain('ended your campaign on December 30, 2026.');
+		vi.setSystemTime(new Date('2026-12-31T06:00:00.000Z'));
+		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
+		expect(mailed).toHaveLength(1);
 	});
 
 	it('refuses today on start, stores tomorrow, and turns ended across public, supporter and admin once passed', async () => {

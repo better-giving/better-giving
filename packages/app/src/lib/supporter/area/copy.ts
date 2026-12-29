@@ -70,10 +70,7 @@ export const startNote = (orgName: string): string =>
 	`Your page stays hidden until you publish it from the link we email you. Only ${orgName} can see your email, not donors.`;
 
 /** while a start is out, which takes long enough to wonder at. */
-export const START_SENDING = {
-	press: 'Creating your campaign…',
-	note: 'Keep this tab open. It takes a few seconds.'
-} as const;
+export const START_SENDING = 'Keep this tab open while we create your campaign.';
 
 /** the press that takes a page public, on the confirm link's screen and on the page's own. */
 export const PUBLISH_PRESS = 'Publish';

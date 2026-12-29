@@ -49,7 +49,7 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 
 // Campaigns holds two tabs under one heading, the chosen one kept in the address as `?tab=`
 // (absent is your campaigns): the organization's own, below, and Supporter campaigns at
-// `?tab=supporters`, every one supporters have started, with View, Hide or Show again, and End
+// `?tab=supporters`, with an option to end a campaign only while it is live
 // ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is made only where the address asks
 // for it. any member may hide, show or end a campaign through $lib/server/supporters/screen.ts.
 // only the deployer may change whether supporters can start new campaigns.

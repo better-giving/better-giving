@@ -379,27 +379,17 @@ describe('hiding a fundraiser', () => {
 });
 
 describe('ending a fundraiser by staff', () => {
-	it('ends a live page atomically with supporter details and totals, and reports already_ended on repeat', async () => {
+	it('preserves the original end time on repeat', async () => {
 		const page = await livePage();
-		await gift(db, page.formId, 10_000);
-		await gift(db, page.formId, 5_000);
-
-		const ended = await endFundraiserByStaff(db, page.pageId, LATER);
-		expect(ended).toEqual({
+		expect(await endFundraiserByStaff(db, page.pageId, LATER)).toMatchObject({
 			kind: 'ended',
-			email: 'maya@example.org',
-			supporterName: 'Maya Rivera',
-			title: 'Run for the shelter',
-			slug: page.slug,
-			currency: 'USD',
-			hidden: false,
-			raisedMinor: 15_000,
-			donors: 1,
 			endedAt: LATER,
-			endsZone: null
+			endedOn: '2026-11-11'
 		});
 		expect(await endFundraiserByStaff(db, page.pageId, new Date(LATER.getTime() + 1_000))).toEqual({
-			kind: 'already_ended'
+			kind: 'already_ended',
+			endedAt: LATER,
+			endedOn: '2026-11-11'
 		});
 		expect(await readPublicFundraiser(db, page.slug, LATER)).toMatchObject({ kind: 'ended' });
 	});
@@ -414,7 +404,9 @@ describe('ending a fundraiser by staff', () => {
 			.set({ endsAt: LATER, endsZone: 'UTC' })
 			.where(eq(supporterPage.id, expired.pageId));
 		expect(await endFundraiserByStaff(db, expired.pageId, LATER)).toEqual({
-			kind: 'already_ended'
+			kind: 'already_ended',
+			endedAt: LATER,
+			endedOn: '2026-11-11'
 		});
 
 		expect(await endFundraiserByStaff(db, 'no-such-page', LATER)).toEqual({ kind: 'not_found' });

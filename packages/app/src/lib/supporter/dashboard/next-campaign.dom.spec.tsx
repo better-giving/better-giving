@@ -1,7 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { boxLabelled, button, mountScreen, one, submit, submitTwice } from '../area/area.testing';
-import { START_SENDING } from '../area/copy';
 import { NEXT_START_FORM } from '../area/forms';
 import { NextCampaign } from './next-campaign';
 
@@ -38,11 +37,21 @@ describe('NextCampaign', () => {
 		expect(boxLabelled(root, 'Campaign name')).toBeTruthy();
 		expect(boxLabelled(root, 'Story')).toBeTruthy();
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
-		expect(root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')).toBe('');
+		expect(root.textContent).not.toContain('Amount to raise');
 		expect(root.querySelector('input[name="name"]')).toBeNull();
 		expect(root.querySelector('input[name="email"]')).toBeNull();
 		expect(root.querySelector('[data-challenge]')?.textContent).toBe('Spam check');
 		expect(root.textContent).toContain('Harbor Light');
+	});
+
+	it('posts No goal when a signed-in supporter leaves the goal untouched', async () => {
+		const { root, posted } = mountNext();
+		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
+		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
+		await submit(one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`));
+		expect(posted).toHaveLength(1);
+		expect(posted[0]?.getAll('goal_mode')).toEqual(['none']);
+		expect(posted[0]?.getAll('goal').filter(Boolean)).toEqual([]);
 	});
 
 	it('reveals the Smart goal note only when Smart goal is selected, and posts Fixed amount when picked', async () => {
@@ -84,7 +93,10 @@ describe('NextCampaign', () => {
 		expect(button(refused.root, 'Create campaign').getAttribute('aria-describedby')).toBe(alert.id);
 
 		const sending = mountNext({ sending: true });
-		const press = button(sending.root, START_SENDING.press);
+		const press = button(sending.root, 'Create campaign');
+		expect(
+			[...sending.root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
+		).toContain('Keep this tab open while we create your campaign.');
 		expect(press.getAttribute('aria-busy')).toBe('true');
 		await submit(one<HTMLFormElement>(sending.root, `form#${NEXT_START_FORM.id}`));
 		expect(sending.posted).toHaveLength(0);

@@ -204,24 +204,22 @@ export async function showFundraiser(db: Db, pageId: string): Promise<'shown' | 
 export type StaffEndResult =
 	| {
 			readonly kind: 'ended';
-			readonly email: string;
-			readonly supporterName: string;
+			readonly supporterId: string;
 			readonly title: string;
 			readonly slug: string;
 			readonly currency: string;
 			readonly hidden: boolean;
-			readonly raisedMinor: number;
-			readonly donors: number;
 			readonly endedAt: Date;
+			readonly endedOn: string | null;
 			readonly endsZone: string | null;
 	  }
-	| { readonly kind: 'already_ended' }
+	| { readonly kind: 'already_ended'; readonly endedAt: Date; readonly endedOn: string | null }
 	| { readonly kind: 'not_live' }
 	| { readonly kind: 'not_found' };
 
 /**
- * ends a live fundraiser by hand atomically. only the single writer whose update flips `live` to
- * `ended` reads the supporter address and totals so concurrent presses cannot send two emails.
+ * only the request that changes a live campaign to `ended` gets the details that trigger
+ * the email in ./screen.ts. concurrent requests see `already_ended`.
  */
 export async function endFundraiserByStaff(
 	db: Db,
@@ -234,7 +232,7 @@ export async function endFundraiserByStaff(
 		.set({ status: 'ended', endedAt: now, updatedAt: now })
 		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
 		.returning({
-			id: supporterPage.id,
+			endsAt: supporterPage.endsAt,
 			supporterId: supporterPage.supporterId,
 			title: supporterPage.title,
 			slug: supporterPage.slug,
@@ -245,33 +243,38 @@ export async function endFundraiserByStaff(
 	const [row] = written;
 	if (!row) {
 		const [existing] = await db
-			.select({ status: supporterPage.status, endsAt: supporterPage.endsAt })
+			.select({
+				status: supporterPage.status,
+				endsAt: supporterPage.endsAt,
+				endedAt: supporterPage.endedAt,
+				endsZone: supporterPage.endsZone
+			})
 			.from(supporterPage)
 			.where(eq(supporterPage.id, pageId));
 		if (!existing) return { kind: 'not_found' };
-		return effectiveStatus(existing, now.getTime()) === 'ended'
-			? { kind: 'already_ended' }
-			: { kind: 'not_live' };
+		const endedAt = existing.endedAt ?? existing.endsAt;
+		if (!endedAt || !isFundraiserEnded(existing, now.getTime())) return { kind: 'not_live' };
+		return { kind: 'already_ended', endedAt, endedOn: endedDayOf(existing, now.getTime()) };
 	}
-	const [[owner], raised] = await Promise.all([
-		db
-			.select({ email: supporter.email, name: supporter.name })
-			.from(supporter)
-			.where(eq(supporter.id, row.supporterId)),
-		fundraiserRaised(db, pageId)
-	]);
-	if (!owner) throw new Error(`supporter ${row.supporterId} missing for page ${pageId}`);
 	return {
 		kind: 'ended',
-		email: owner.email,
-		supporterName: owner.name,
+		supporterId: row.supporterId,
 		title: row.title,
 		slug: row.slug,
 		currency: row.currency,
 		hidden: row.hiddenAt !== null,
-		raisedMinor: raised.raisedMinor,
-		donors: raised.donors,
 		endedAt: now,
+		endedOn: endedDayOf({ ...row, status: 'ended', endedAt: now }, now.getTime()),
 		endsZone: row.endsZone
 	};
+}
+
+/** ./screen.ts reads the totals after the write so a ledger failure cannot undo the end. */
+export async function readEndNotice(db: Db, pageId: string, supporterId: string) {
+	const [[owner], raised] = await Promise.all([
+		db.select({ email: supporter.email }).from(supporter).where(eq(supporter.id, supporterId)),
+		fundraiserRaised(db, pageId)
+	]);
+	if (!owner) throw new Error(`supporter ${supporterId} missing for page ${pageId}`);
+	return { email: owner.email, raisedMinor: raised.raisedMinor, donors: raised.donors };
 }

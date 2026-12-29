@@ -1,10 +1,6 @@
-// what a supporter's forms and staff's supporter controls post, as flat schemas (AGENTS.md → Forms):
-// start a campaign, edit one, edit one's profile, ask for a sign-in link, and staff's hide, end
-// (`SUPPORTER_END_INPUT`) and the organisation setting. a route parses each through
-// $lib/server/conform.ts and hands the value to $lib/server/supporters/; the shape, length and goal
-// rules are said here so a browser says them before a round trip.
-//
-// pure and not under `$lib/server/**`: a component imports every name here.
+// supporter forms and staff controls share flat schemas (AGENTS.md, Forms) with
+// $lib/server/conform.ts. keeping them outside `$lib/server/**` lets the browser check the
+// same lengths and goal rules before submitting.
 import { z } from 'zod';
 import { FORM_CURRENCY, readAmount } from '../forms/amounts';
 import { GOAL_MODES, type GoalMode } from '../forms/goal-modes';

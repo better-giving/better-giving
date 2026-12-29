@@ -92,14 +92,10 @@ export function formatFigure(minorUnits: number, currency: CurrencyUnit): string
 }
 
 /**
- * a calendar day spelled out — `January 5, 2026`, never `01/05/2026`, which reads as the 1st of
- * May to most of the world. the month-first order is `LOCALE`'s, and the specs assert it.
- *
- * defaults to `UTC`, because every time column in this schema is Unix ms UTC (AGENTS.md) and a
- * formatter left to the runtime's zone would shift a gift received at 23:30 UTC on the 31st into
- * the next tax year. callers pass an explicit IANA zone when showing a day chosen in one (such as
- * a supporter campaign's `endsZone`), and an unusable zone falls back to `UTC` so a template
- * never throws.
+ * spelling out the month avoids ambiguity between day-first and month-first dates.
+ * receipts use UTC so the server's local zone cannot move a late December gift into January.
+ * ./templates/supporter-campaign-ended.tsx uses the campaign's time zone when available.
+ * an unknown zone falls back to UTC so the email can still be rendered.
  */
 export function formatDate(at: Date, timeZone = 'UTC'): string {
 	try {

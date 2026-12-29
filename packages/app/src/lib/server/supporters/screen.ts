@@ -11,6 +11,8 @@ import {
 	hideFundraiser,
 	listAllFundraisers,
 	listedRow,
+	readEndNotice,
+	type StaffEndResult,
 	showFundraiser
 } from '$lib/server/supporters/admin';
 import { supporterLinkOrigin } from '$lib/server/supporters/area';
@@ -117,7 +119,7 @@ async function endPress(
 ) {
 	if (!submission.ok) return invalid(400, submission.reject(), postedPageId(body));
 	const pageId = submission.value[PAGE_ID_FIELD];
-	let result: Awaited<ReturnType<typeof endFundraiserByStaff>>;
+	let result: StaffEndResult;
 	try {
 		result = await endFundraiserByStaff(db, pageId, new Date());
 	} catch (e) {
@@ -131,45 +133,59 @@ async function endPress(
 		return invalid(400, submission.reject({ formErrors: [NOT_LIVE] }), { pageId });
 	}
 	if (result.kind === 'ended') {
+		deps.defer(sendEndNotice(db, deps.env, pageId, result, submission.value.message));
+	}
+	return {
+		landed: 'ended' as const,
+		pageId,
+		endedAt: result.endedAt.toISOString(),
+		endedOn: result.endedOn
+	};
+}
+
+async function sendEndNotice(
+	db: Db,
+	env: Env,
+	pageId: string,
+	result: Extract<StaffEndResult, { kind: 'ended' }>,
+	message: string | null
+) {
+	try {
 		let pageUrl: string | null = null;
 		if (!result.hidden) {
-			const pinned = supporterLinkOrigin(deps.env);
+			const pinned = supporterLinkOrigin(env);
 			if (pinned.ok) pageUrl = `${pinned.origin}${href('/f/:slug', { slug: result.slug })}`;
 			else console.error('supporter campaign ended email link omitted:', pinned.why);
 		}
-		deps.defer(
-			(async () => {
-				try {
-					const profile = await readOrgProfile(db);
-					const sent = await sendSupporterCampaignEndedEmail(
-						{ email: createEmailProvider(deps.env) },
-						{
-							to: result.email,
-							orgName: profile?.legalName ?? APP_NAME,
-							campaignTitle: result.title,
-							endedAt: result.endedAt,
-							timeZone: result.endsZone,
-							message: submission.value.message,
-							raisedMinor: result.raisedMinor,
-							donors: result.donors,
-							currency: result.currency,
-							pageUrl
-						}
-					);
-					if (!sent.ok) {
-						console.error(
-							'a supporter campaign ended email could not be sent:',
-							sent.reason,
-							sent.detail
-						);
-					}
-				} catch (e) {
-					console.error(`sending ended email for supporter campaign ${pageId} failed:`, e);
-				}
-			})()
+		const [profile, notice] = await Promise.all([
+			readOrgProfile(db),
+			readEndNotice(db, pageId, result.supporterId)
+		]);
+		const sent = await sendSupporterCampaignEndedEmail(
+			{ email: createEmailProvider(env) },
+			{
+				to: notice.email,
+				orgName: profile?.legalName ?? APP_NAME,
+				campaignTitle: result.title,
+				endedAt: result.endedAt,
+				timeZone: result.endsZone,
+				message,
+				raisedMinor: notice.raisedMinor,
+				donors: notice.donors,
+				currency: result.currency,
+				pageUrl
+			}
 		);
+		if (!sent.ok) {
+			console.error(
+				'a supporter campaign ended email could not be sent:',
+				sent.reason,
+				sent.detail
+			);
+		}
+	} catch (e) {
+		console.error(`sending ended email for supporter campaign ${pageId} failed:`, e);
 	}
-	return { landed: 'ended' as const, pageId };
 }
 
 async function rowPress<V extends { readonly [PAGE_ID_FIELD]: string }>(

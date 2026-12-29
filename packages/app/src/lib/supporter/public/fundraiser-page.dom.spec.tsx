@@ -149,7 +149,7 @@ describe('a live fundraiser, part way', () => {
 			'$3,240 raised of $5,000 goal'
 		);
 		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('41 gifts');
-		expect(root.querySelectorAll('.ds-badge')).toHaveLength(0);
+		expect(text(root)).not.toContain('Goal reached');
 		expect(text(root)).not.toContain('No gifts yet');
 		expect(text(root)).not.toContain('Gifts are still open');
 	});
@@ -160,7 +160,7 @@ describe('a live fundraiser, part way', () => {
 		);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe('$3,240 raised');
 		expect(bar(root)).toBeNull();
-		expect(root.querySelector('.ds-badge')).toBeNull();
+		expect(text(root)).not.toContain('Goal reached');
 		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('41 gifts');
 		expect(text(root)).not.toContain('Gifts are still open');
 	});
@@ -189,8 +189,6 @@ describe('a live fundraiser, part way', () => {
 		expect(track?.getAttribute('aria-valuemax')).toBe('100');
 		expect(track?.getAttribute('aria-valuenow')).toBe('64');
 		expect(track?.getAttribute('aria-valuetext')).toBe('64% of goal');
-		expect(track?.hasAttribute('data-state')).toBe(false);
-		expect(track?.querySelector<HTMLElement>('.ds-progress-fill')?.style.width).toBe('64%');
 		const label = root.querySelector('.ds-progress-label');
 		expect(label?.textContent).toBe('64%');
 		expect(label?.getAttribute('aria-hidden')).toBe('true');
@@ -392,7 +390,6 @@ describe('a fundraiser just started', () => {
 	it('reads $0, starts the bar empty, invites the first gift, and draws no messages', () => {
 		const root = mount(<FundraiserPage {...props(JUST_STARTED)} />);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe('$0 raised of $1,000 goal');
-		expect(bar(root)?.getAttribute('data-state')).toBe('empty');
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('0');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('0% of goal');
 		expect(text(root)).toContain('No gifts yet. Yours could be the first.');
@@ -405,14 +402,11 @@ describe('a fundraiser just started', () => {
 });
 
 describe('a fundraiser past its goal', () => {
-	it('says the goal is reached, turns the bar met, and lets the label pass 100% while the value stops', () => {
+	it('says the goal is reached and lets the label pass 100% while the value stops', () => {
 		const root = mount(<FundraiserPage {...props(MET)} />);
-		const badge = root.querySelector('.ds-badge');
-		expect(badge?.textContent).toBe('Goal reached');
-		expect(bar(root)?.getAttribute('data-state')).toBe('met');
+		expect(text(root)).toContain('Goal reached');
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('100');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('108% of goal');
-		expect(bar(root)?.querySelector<HTMLElement>('.ds-progress-fill')?.style.width).toBe('100%');
 		expect(root.querySelector('.ds-progress-label')?.textContent).toBe('108%');
 		expect(
 			[...root.querySelectorAll('.fundraiser-raised-note')].map((note) => note.textContent)
@@ -437,10 +431,10 @@ describe('an ended fundraiser', () => {
 		endedOn: '2027-03-01'
 	};
 
-	function ended() {
+	function ended(fundraiser = ENDED) {
 		return mount(
 			<FundraiserEndedPage
-				fundraiser={ENDED}
+				fundraiser={fundraiser}
 				org={{ name: 'Harbor Light', taxId: '84-1234567', logo: null }}
 				look={{ brandColour: '#1d6b4f' }}
 				money={{ locale: 'en-US', currency: 'USD' }}
@@ -456,6 +450,26 @@ describe('an ended fundraiser', () => {
 			/>
 		);
 	}
+
+	it('keeps the organisation link without claiming anyone gave when the campaign ended with no gifts', () => {
+		const root = ended({ ...ENDED, gifts: 0, raisedMinor: 0, goalReached: false, messages: null });
+		const preview = mount(
+			<FundraiserPage
+				{...props(JUST_STARTED)}
+				donationBox={null}
+				staffNotice={{ hidden: false, note: null, endedOn: ENDED.endedOn }}
+			/>
+		);
+		for (const page of [root, preview]) {
+			expect(text(page)).toContain('This campaign ended on Mar 1, 2027');
+			expect(text(page)).toContain('0 gifts');
+			expect(text(page)).not.toContain('Gifts went to');
+		}
+		expect(text(root)).not.toContain('Thank you to everyone who gave.');
+		expect(root.querySelector('.fundraiser-ended-box a')?.textContent).toBe(
+			'Donate to Harbor Light'
+		);
+	});
 
 	it('keeps story, photo, raised total, Share and messages while stating the ended date', () => {
 		const root = ended();

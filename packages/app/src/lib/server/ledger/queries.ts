@@ -488,12 +488,10 @@ export type RaisedThroughFundraiser = {
 };
 
 /**
- * the figure and the counts of gifts and distinct donors per supporter fundraiser, over the gifts
- * naming each in `donation.supporter_page_id` and in the page's own currency: one row per page
- * `where` admits that holds a gift with an entry, and none for a page with none. a gift is a
- * `donation` row, so each charge of a repeating gift counts as one as it settles; a gift refunded
- * in full nets to nothing and drops out of both counts. the gifts are found by that column alone,
- * never through the page's settings row.
+ * one row per page matching `where` with at least one ledger entry in the page's currency.
+ * `donation.supporter_page_id` identifies the page independently of its settings. each settled
+ * charge of a recurring gift counts separately, but its donor counts once per page. only gifts
+ * with a positive net amount count toward either figure, so fully refunded gifts drop out.
  *
  * one statement, since the gifts are unbounded: reading their payment ids first would bind one
  * parameter per payment, and SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766,

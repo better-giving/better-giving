@@ -179,7 +179,7 @@ describe('editing a fundraiser, as posted', () => {
 		});
 	});
 
-	it('refuses a fixed goal under 50 on edit and accepts smart or none', () => {
+	it('refuses a fixed goal under 50 on edit and accepts smart', () => {
 		const { email: _email, ...edit } = START;
 		expect(issuesAt(SUPPORTER_EDIT_INPUT.safeParse({ ...edit, goal: '49.99' }))).toEqual(['goal']);
 		expect(

@@ -3,13 +3,9 @@ import type { PageMoney } from '../../donate/sections/types';
 import * as copy from './copy';
 import type { FundraiserTotals } from './types';
 
-// what a live fundraiser has raised, on a plane: the figure, the goal beside it when there is one,
-// the registry's goal bar (`progress-css`, packages/operator/src/registry/styles), and the gift
-// count under it. no gift's amount is listed. without a goal it shows the raised figure and the
-// count alone, with no badge or bar. at 0% the bar is `empty`, and with no gifts a line in the
-// count's place invites the first one. at the goal or past it the bar is `met`, a badge says so
-// over the figure, and a line under the count says gifts are still open. the label may pass 100%;
-// the fill and `aria-valuenow` stop there.
+// only fixed goals can be reached ($lib/server/supporters/view.ts). the label may pass 100%,
+// but the fill and `aria-valuenow` stop there. campaigns without a goal still show the amount
+// raised. the first-gift invitation and the countdown apply only while gifts are open.
 
 /** the whole percent of the goal raised, rounded down, uncapped: the registry's own arithmetic. */
 export function percentOfGoal({

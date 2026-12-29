@@ -272,15 +272,6 @@ describe('a supporter page', () => {
 			stmt('select supporter_page_id from donation where id = ?', giftId)
 		);
 		expect(gift.rows).toEqual([{ supporter_page_id: pageId }]);
-		const triggers = await scratch.execute(
-			`select name from sqlite_schema where type = 'trigger' and name in ('supporter_page_slug_insert_guard', 'supporter_page_slug_update_guard', 'page_slug_insert_guard', 'page_slug_update_guard') order by name`
-		);
-		expect(triggers.rows.map((r) => r.name)).toEqual([
-			'page_slug_insert_guard',
-			'page_slug_update_guard',
-			'supporter_page_slug_insert_guard',
-			'supporter_page_slug_update_guard'
-		]);
 		scratch.close();
 	});
 

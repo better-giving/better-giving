@@ -3,7 +3,6 @@ import { keyInAmountBox, regroupAmountBox } from '$lib/admin/amount-box';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { GOAL_CHOICES, GOAL_MODES, type GoalMode } from '$lib/forms/goal-modes';
 import { type BoxState, TextField } from './field';
-import type { FormResult } from './supporter-form';
 
 const asGoalMode = (value: unknown, fallback: GoalMode): GoalMode =>
 	typeof value === 'string' && (GOAL_MODES as readonly string[]).includes(value)
@@ -14,16 +13,11 @@ const asGoalMode = (value: unknown, fallback: GoalMode): GoalMode =>
 export function useGoalMode(
 	formId: string,
 	field: { readonly initialValue?: unknown },
-	defaultMode: GoalMode,
-	lastResult: FormResult
+	defaultMode: GoalMode
 ): readonly [GoalMode, (next: GoalMode) => void] {
-	const initial = asGoalMode(field.initialValue, defaultMode);
-	const [mode, setMode] = useState<GoalMode>(initial);
-	const [seenResult, setSeenResult] = useState(lastResult);
-	if (lastResult !== seenResult) {
-		setSeenResult(lastResult);
-		setMode(initial);
-	}
+	// a failed submit can leave `initialValue` at its original value. keep the current choice
+	// until reset (the refused end date test in ./start-form.dom.spec.tsx).
+	const [mode, setMode] = useState(() => asGoalMode(field.initialValue, defaultMode));
 	useEffect(() => {
 		const form = document.forms.namedItem(formId);
 		if (form === null) return;
@@ -34,7 +28,7 @@ export function useGoalMode(
 	return [mode, setMode] as const;
 }
 
-/** three-way goal selector styled with area.css for public screens where adm.css is not loaded. */
+/** the public form uses the registry's native radio group. */
 export function GoalField({
 	id,
 	name,
@@ -54,26 +48,26 @@ export function GoalField({
 	return (
 		<div className="sa-goal">
 			<fieldset
-				className="sa-goal-group"
+				className="ds-check-group sa-goal-group"
 				aria-invalid={errorId ? 'true' : undefined}
 				aria-describedby={errorId}
 			>
-				<legend className="sa-goal-legend">Goal</legend>
-				<div className="sa-goal-chips">
+				<legend className="ds-label">Goal</legend>
+				<div className="sa-goal-choices">
 					{GOAL_CHOICES.map((choice) => {
 						const noteId = 'note' in choice ? `${id}-${choice.value}-note` : undefined;
 						return (
-							<label className="sa-goal-chip" key={choice.value}>
+							<label className="ds-radio" key={choice.value}>
 								<input
 									type="radio"
-									className="ds-sr-only"
+									aria-invalid={errorId ? 'true' : undefined}
 									name={name}
 									value={choice.value}
 									checked={mode === choice.value}
 									onChange={() => onModeChange(choice.value)}
 									aria-describedby={noteId}
 								/>
-								<span>{choice.label}</span>
+								{choice.label}
 							</label>
 						);
 					})}
@@ -87,7 +81,7 @@ export function GoalField({
 					'note' in choice ? (
 						<p
 							key={choice.value}
-							className="sa-quiet sa-goal-note"
+							className="ds-field-help"
 							id={`${id}-${choice.value}-note`}
 							hidden={choice.value !== mode}
 						>
@@ -97,21 +91,19 @@ export function GoalField({
 				)}
 			</fieldset>
 			{mode === 'fixed' ? (
-				<div className="sa-goal-amount">
-					<TextField
-						box={goal}
-						label="Amount to raise"
-						prefix="$"
-						inputMode="decimal"
-						onKeyDown={(event) => keyInAmountBox(event, FORM_CURRENCY)}
-						onInput={(event) => {
-							regroupAmountBox(event, FORM_CURRENCY);
-						}}
-						onCompositionEnd={(event) => {
-							regroupAmountBox(event, FORM_CURRENCY);
-						}}
-					/>
-				</div>
+				<TextField
+					box={goal}
+					label="Amount to raise"
+					prefix="$"
+					inputMode="decimal"
+					onKeyDown={(event) => keyInAmountBox(event, FORM_CURRENCY)}
+					onInput={(event) => {
+						regroupAmountBox(event, FORM_CURRENCY);
+					}}
+					onCompositionEnd={(event) => {
+						regroupAmountBox(event, FORM_CURRENCY);
+					}}
+				/>
 			) : (
 				<input type="hidden" name={goal.name} value="" />
 			)}

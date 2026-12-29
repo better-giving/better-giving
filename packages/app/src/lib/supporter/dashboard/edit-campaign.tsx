@@ -235,7 +235,7 @@ function EditableCampaignView({
 			time_zone: ''
 		}
 	});
-	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode, lastResult);
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode);
 	const post = useFormPost(
 		sending === INTENTS.save || sending === INTENTS.publish,
 		lastResult ?? savedAt

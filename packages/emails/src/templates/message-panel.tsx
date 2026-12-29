@@ -1,8 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { box, INK_MUTED, PANEL_BG, RADIUS_PLANE, SPACE_2, SPACE_6, TEXT_SMALL } from '../tokens';
 
-// shared message panel and text hygiene helpers used by tribute and supporter-campaign-ended mails.
-
 const WORD_JOINER = '\u2060';
 
 // separate collapse keeps border-radius on the cell intact in non-Word clients while spacing stays 0.
@@ -82,8 +80,9 @@ export function neutralizeLinks(text: string): string {
 }
 
 /**
- * a subject is one header line: every run of whitespace folds to one space, U+0085 included,
- * which `\s` leaves out, so the SMTP transport never rejects a header split.
+ * `parseHeaderValue` in packages/app/src/lib/server/email/smtp-config.ts rejects line breaks.
+ * fold whitespace in the subject only, including U+0085, which `\s` misses. the dedication
+ * in the body of ./tribute.tsx keeps the honoree's name as supplied.
  */
 export function oneLine(value: string): string {
 	return value.replace(/[\s\u0085]+/g, ' ').trim();

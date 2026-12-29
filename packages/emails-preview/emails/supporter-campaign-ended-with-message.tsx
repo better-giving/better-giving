@@ -1,7 +1,5 @@
 import { supporterCampaignEnded } from '@better-giving/emails';
 
-// a supporter campaign ended by staff with a message. the arm without one is
-// ./supporter-campaign-ended.tsx.
 export default function SupporterCampaignEndedWithMessage() {
 	return supporterCampaignEnded.template({
 		orgName: 'Harbor Light Community Rescue and Family Services Network',

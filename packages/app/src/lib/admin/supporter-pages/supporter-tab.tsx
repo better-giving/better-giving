@@ -45,7 +45,14 @@ export type SupporterTabData = {
 function rowOutcome(answer: AdminActionData): RowOutcome | null {
 	if (typeof answer?.pageId !== 'string') return null;
 	const landed = answer.landed;
-	if (landed === 'hidden' || landed === 'shown' || landed === 'ended') return { landed };
+	if (landed === 'hidden' || landed === 'shown') return { landed };
+	if (
+		landed === 'ended' &&
+		typeof answer.endedAt === 'string' &&
+		(typeof answer.endedOn === 'string' || answer.endedOn === null)
+	) {
+		return { landed, endedAt: answer.endedAt, endedOn: answer.endedOn };
+	}
 	const result = resultFor(HIDE, answer) ?? resultFor(SHOW, answer) ?? resultFor(END, answer);
 	const refused =
 		result?.error?.['']?.at(-1) ??

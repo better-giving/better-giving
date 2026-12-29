@@ -52,7 +52,7 @@ export function NextCampaign({
 	const [form, fields] = useAdminForm(START, answered(START, lastResult), {
 		defaultValue: { goal_mode: 'none', goal: '' }
 	});
-	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none', lastResult);
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none');
 	const post = useFormPost(sending, lastResult ?? refused);
 	const photoRefusals = usePhotoRefusals(refused === 'photo_missing', lastResult);
 	const refusal = startRefusal(refused, form.errors);
@@ -118,11 +118,11 @@ export function NextCampaign({
 							aria-busy={sending || post.waiting !== null || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>
-							{sending ? START_SENDING.press : CREATE_CAMPAIGN}
+							{CREATE_CAMPAIGN}
 						</button>
 					</div>
 					<p className="adm-ownsave__note" role="status">
-						{sending ? START_SENDING.note : null}
+						{sending ? START_SENDING : null}
 					</p>
 				</div>
 			</Form>

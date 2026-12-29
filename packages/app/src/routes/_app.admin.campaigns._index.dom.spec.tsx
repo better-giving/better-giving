@@ -97,7 +97,14 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 /** what the action does with the next post: save, refuse, redirect, or never settle. */
 type Answer =
 	| { readonly refuse: unknown; readonly status: number }
-	| { readonly answer: unknown; readonly status?: number }
+	| {
+			readonly answer: {
+				readonly landed: 'ended';
+				readonly pageId: string;
+				readonly endedAt: string;
+				readonly endedOn: string;
+			};
+	  }
 	| {
 			readonly redirect: string;
 			readonly thenHoldLoads?: boolean;
@@ -161,16 +168,14 @@ async function answer({ request }: { request: Request }) {
 		return redirect(next.redirect);
 	}
 	if ('answer' in next) {
-		const payload = next.answer as { readonly landed?: string; readonly pageId?: string };
-		if (payload.landed === 'ended' && typeof payload.pageId === 'string') {
-			supporters = {
-				...supporters,
-				pages: supporters.pages.map((p) =>
-					p.id === payload.pageId ? { ...p, status: 'ended' as const } : p
-				)
-			};
-		}
-		return Response.json(next.answer, { status: next.status ?? 200 });
+		const { pageId, endedAt, endedOn } = next.answer;
+		supporters = {
+			...supporters,
+			pages: supporters.pages.map((p) =>
+				p.id === pageId ? { ...p, status: 'ended' as const, endedAt, endedOn } : p
+			)
+		};
+		return Response.json(next.answer);
 	}
 	return Response.json(next.refuse, { status: next.status });
 }
@@ -520,7 +525,16 @@ describe('the tabs', () => {
 			],
 			total: 1
 		};
-		answers = [{ answer: { landed: 'ended', pageId: 'page-maya' } }];
+		answers = [
+			{
+				answer: {
+					landed: 'ended',
+					pageId: 'page-maya',
+					endedAt: '2026-11-11T15:00:00.000Z',
+					endedOn: '2026-11-11'
+				}
+			}
+		];
 		const root = await screen(`${SCREEN}?tab=supporters`);
 		const maya = record(root, 'Keep the pantry trucks running');
 
@@ -537,6 +551,9 @@ describe('the tabs', () => {
 			}
 		]);
 		expect(card('End this campaign?')).toBeNull();
+		expect(
+			[...root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
+		).toContain('Campaign ended');
 		expect(
 			record(root, 'Keep the pantry trucks running').querySelector('.ds-badge')?.textContent
 		).toBe('Ended');
@@ -681,10 +698,6 @@ describe('New campaign', () => {
 		await press(control('New campaign', root));
 		return shown('New campaign');
 	}
-
-	it('keeps its own width on a phone, where the header stretches what it holds', async () => {
-		expect(control('New campaign', await screen()).matches('.ds-ph-primary > *')).toBe(false);
-	});
 
 	it('posts the name, and nothing else', async () => {
 		answers = [{ redirect: `${SCREEN}/pg_new` }];

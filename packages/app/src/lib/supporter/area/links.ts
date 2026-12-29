@@ -1,3 +1,4 @@
+import registryRadio from '@better-giving/form/registry/styles/radio-css.css?url';
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
@@ -23,6 +24,7 @@ export function supporterAreaLinks() {
 		// a screen's heading, `.sa-h1` or `.sa-h1-sm`
 		...donorPageLinks(SITE_CHROME_SHEETS, FIELD_SHEETS, 700),
 		...[
+			registryRadio,
 			registryAvatar,
 			registryBadge,
 			registryNoticeCard,

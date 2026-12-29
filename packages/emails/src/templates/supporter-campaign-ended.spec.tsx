@@ -32,12 +32,13 @@ describe('supporterCampaignEnded.template', () => {
 			expect(arm).toContain(`${ORG} ended your campaign on November 11, 2026.`);
 			expect(arm).not.toContain('sent you this message');
 			expect(arm).toContain('Your campaign takes no more gifts and can’t be reopened.');
-			expect(arm).toContain(
-				`Your page raised USD 1,250.00 from 3 donors for ${ORG}. Anyone with the link can still see it.`
-			);
+			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors for ${ORG}.`);
 			expect(arm).toContain(ORG);
 		}
-		expect(message.text).toContain(`View your page: ${PAGE_URL}`);
+		expect(message.text).toContain(
+			`\n\nAnyone with the link can still see it.\nView your page: ${PAGE_URL}`
+		);
+		expect(message.html).toContain('Anyone with the link can still see it.');
 		expect(message.html).toContain(`href="${PAGE_URL}"`);
 		expect(message.html).toContain('>View your page</a>');
 	});
@@ -59,7 +60,6 @@ describe('supporterCampaignEnded.template', () => {
 	});
 
 	it('formats endedAt in the provided timeZone and defaults to UTC when omitted or null', async () => {
-		// 2026-11-12T03:00:00Z is November 12 in UTC, November 11 in America/New_York.
 		const at = new Date('2026-11-12T03:00:00.000Z');
 		const ny = await rendered({ endedAt: at, timeZone: 'America/New_York' });
 		for (const arm of [ny.text, ny.html]) {
@@ -83,9 +83,7 @@ describe('supporterCampaignEnded.template', () => {
 	it('uses singular donor wording for 1 donor and omits the raised sentence when 0 donors', async () => {
 		const single = await rendered({ donors: 1, raisedMinor: 5_000 });
 		for (const arm of [single.text, single.html]) {
-			expect(arm).toContain(
-				`Your page raised USD 50.00 from 1 donor for ${ORG}. Anyone with the link can still see it.`
-			);
+			expect(arm).toContain(`Your page raised USD 50.00 from 1 donor for ${ORG}.`);
 		}
 
 		const none = await rendered({ donors: 0, raisedMinor: 0 });

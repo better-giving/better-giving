@@ -94,7 +94,8 @@
 	font-size: max(16px, var(--_t-md)); /* raw-length-ok: iOS Safari zooms in on less. */
 }
 
-/* parts.css puts a focus box-shadow on bare inputs; the container already draws the ring. */
+/* the registry already draws the focus ring. parts.css would add a second one. */
+.sa-goal-choices .ds-radio > input:focus-visible,
 .ds-field-input-container > input:focus-visible {
 	box-shadow: none;
 }
@@ -135,10 +136,6 @@
    order where the browser has `reading-flow`. */
 @media (width < 40rem) {
 	.sa-main .ds-btn:not(.ds-btn-sm) {
-		min-block-size: var(--_row-min);
-	}
-
-	.sa-goal-chip {
 		min-block-size: var(--_row-min);
 	}
 
@@ -276,109 +273,33 @@
 
 .sa-goal-group {
 	display: grid;
+	gap: var(--_sp2);
 	min-inline-size: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
 }
 
-.sa-goal-legend {
-	font-size: var(--_t-md);
-	font-weight: var(--_w-bold);
-	line-height: var(--_lh-tight);
-	color: var(--_n12);
+.sa-goal-group > legend {
 	margin-block-end: var(--_sp2);
 	padding: 0;
 }
 
-.sa-goal-chips {
+.sa-goal-choices {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--_sp2);
+	gap: var(--_sp2) var(--_sp5);
 }
 
-.sa-goal-chip {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-inline-size: var(--_row-min);
-	padding: var(--_sp2) var(--_sp4);
-	font-size: var(--_t-sm);
-	font-weight: var(--_w-medium);
-	line-height: var(--_lh-tight);
-	color: var(--_n12);
-	background: var(--surface);
-	border: var(--_border) solid var(--input);
-	border-radius: 9999px; /* raw-length-ok: pill chip radius; tokens.css has no pill radius token. */
-	cursor: pointer;
-	transition:
-		background-color var(--_move-state),
-		border-color var(--_move-state),
-		color var(--_move-state);
-}
-
-.sa-goal-chip > span {
-	text-box: trim-both cap alphabetic;
-}
-
-@media (width >= 40rem) {
-	.sa-goal-chips {
-		row-gap: var(--_sp4);
-		column-gap: var(--_sp2);
+@media (width < 40rem) {
+	.sa-goal-choices {
+		display: grid;
+		gap: 0;
 	}
 
-	.sa-goal-chip::before {
-		content: '';
-		position: absolute;
-		inline-size: max(var(--_row-min), 100%);
-		block-size: max(var(--_row-min), 100%);
-		inset-block-start: calc((100% - max(var(--_row-min), 100%)) / 2);
-		inset-inline-start: calc((100% - max(var(--_row-min), 100%)) / 2);
+	.sa-goal-choices > .ds-radio {
+		min-block-size: var(--_row-min);
 	}
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.sa-goal-chip:hover {
-		border-color: var(--input-hover);
-		background: var(--gray-3);
-	}
-}
-
-.sa-goal-chip:has(input:checked) {
-	color: var(--accent-12);
-	background: var(--secondary);
-	border-color: var(--accent-7);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.sa-goal-chip:has(input:checked):hover {
-		border-color: var(--accent-8);
-	}
-}
-
-.sa-goal-chip:has(input:focus-visible) {
-	outline: var(--_focus-width) solid transparent;
-	box-shadow: 0 0 0 var(--_focus-width) var(--ring);
-}
-
-.sa-goal-chip:has(input:checked:focus-visible) {
-	box-shadow:
-		0 0 0 var(--_border) var(--page-plane),
-		0 0 0 calc(var(--_border) + var(--_focus-width)) var(--ring);
-}
-
-.sa-goal-note,
-.sa-goal-group > .ds-field-err {
-	margin-block-start: var(--_sp2);
-}
-
-.sa-goal-note[hidden] {
-	display: none;
-}
-
-.sa-goal-amount {
-	min-inline-size: 0;
 }
 
 /* ── the photo ── */

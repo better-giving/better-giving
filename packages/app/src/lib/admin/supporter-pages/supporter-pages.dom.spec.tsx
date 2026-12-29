@@ -32,6 +32,11 @@ const page = (
 	...over
 });
 
+const ENDED = {
+	landed: 'ended',
+	endedAt: '2026-11-04T01:00:00.000Z',
+	endedOn: '2026-11-03'
+} as const;
 const MAYA = page({ id: 'page-maya' });
 const JO = page({
 	id: 'page-jo',
@@ -117,11 +122,14 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 	};
 }
 
+const supporter = (li: HTMLElement) =>
+	[...li.querySelectorAll('span')]
+		.find((span) => span.textContent?.startsWith('by '))
+		?.textContent?.slice(3);
 const row = (host: HTMLElement, name: string) =>
-	[...host.querySelectorAll('li')].find((li) => li.textContent?.includes(`by ${name} `)) ?? null;
+	[...host.querySelectorAll('li')].find((li) => supporter(li) === name) ?? null;
 /** each row drawn, by its supporter. */
-const names = (host: HTMLElement) =>
-	[...host.querySelectorAll('li')].map((li) => /by (.+?) \(/.exec(li.textContent ?? '')?.[1]);
+const names = (host: HTMLElement) => [...host.querySelectorAll('li')].map(supporter);
 /** Load more's press, in whichever state it stands; null for none. */
 const more = (host: HTMLElement) =>
 	[...host.querySelectorAll('button')].find((b) =>
@@ -179,7 +187,8 @@ describe('the list', () => {
 		expect(live?.querySelector('h2')?.textContent).toBe(
 			'Keep the pantry trucks running this winter'
 		);
-		expect(live?.textContent).toContain('by Maya Reyes (maya@example.org)');
+		expect(live?.textContent).toContain('by Maya Reyes');
+		expect(live?.textContent).toContain('maya@example.org');
 		expect(live?.querySelector('.adm-campaign__raised')?.textContent).toBe(
 			'$3,240 Raised$5,000 Goal'
 		);
@@ -532,7 +541,7 @@ describe('End', () => {
 
 		rerender({
 			pages: [{ ...MAYA, status: 'ended' }, JO, DANA, SAM],
-			presses: { 'page-maya': { pending: false, outcome: { landed: 'ended' } } }
+			presses: { 'page-maya': { pending: false, outcome: ENDED } }
 		});
 		expect(dialog()).toBeNull();
 		expect(endPress(host, 'Maya Reyes')).toBeNull();
@@ -541,7 +550,58 @@ describe('End', () => {
 		expect(document.activeElement).toBe(press(host, 'Maya Reyes'));
 	});
 
-	it('marks a row brought by Load more as ended when a later re-read pushes it past the first batch', async () => {
+	it('announces the end of the only Live match and returns focus to the status filter', () => {
+		const { host, rerender } = mount({
+			pages: [MAYA],
+			total: 1,
+			filtered: true,
+			filtering: filteredBy('status=live'),
+			listedUnder: 'status=live'
+		});
+		const opener = endPress(host, 'Maya Reyes');
+		opener?.focus();
+		act(() => opener?.click());
+		act(() => dialogButton('End campaign')?.click());
+		rerender({
+			pages: [],
+			total: 0,
+			presses: { [MAYA.id]: { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(row(host, 'Maya Reyes')).toBeNull();
+		expect(statusLine(host)).toBe('Campaign ended');
+		expect(said(host, 'status')).toBe('0 supporter campaigns match these filters');
+		expect(document.activeElement).toBe(host.querySelector('[data-filter-trigger="status"]'));
+	});
+
+	it('removes an ended Live match after Load more, retaining other loaded campaigns and the revised count', async () => {
+		const priya = page({ id: 'page-priya', supporterName: 'Priya Shah' });
+		const { host, rerender } = mount({
+			pages: [MAYA],
+			total: 3,
+			filtered: true,
+			filtering: filteredBy('status=live'),
+			listedUnder: 'status=live',
+			next: 'after-maya',
+			onLoadMore: async () => ({ rows: [JO, priya], total: 3, next: null })
+		});
+		await loadMore(host);
+		const opener = endPress(host, 'Priya Shah');
+		opener?.focus();
+		act(() => opener?.click());
+		act(() => dialogButton('End campaign')?.click());
+		rerender({
+			total: 2,
+			presses: { [priya.id]: { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor']);
+		expect(statusLine(host)).toBe('Campaign ended');
+		expect(said(host, 'status')).toBe('2 supporter campaigns match these filters');
+		expect(document.activeElement).toBe(host.querySelector('[data-filter-trigger="status"]'));
+	});
+
+	it('shows the calendar day the campaign ended on a row brought by Load more', async () => {
 		const onEnd = vi.fn();
 		const { host, rerender } = mount({
 			pages: [MAYA, JO],
@@ -562,11 +622,12 @@ describe('End', () => {
 		expect(onEnd).toHaveBeenCalledTimes(1);
 		rerender({
 			pages: [MAYA, JO],
-			presses: { 'page-priya': { pending: false, outcome: { landed: 'ended' } } }
+			presses: { 'page-priya': { pending: false, outcome: ENDED } }
 		});
 		expect(dialog()).toBeNull();
 		expect(endPress(host, 'Priya Shah')).toBeNull();
 		expect(row(host, 'Priya Shah')?.querySelector('.ds-badge')?.textContent).toBe('Ended');
+		expect(row(host, 'Priya Shah')?.textContent).toContain('Ended Nov 3, 2026');
 		expect(statusLine(host)).toBe('Campaign ended');
 	});
 
@@ -612,7 +673,7 @@ describe('End', () => {
 		expect(onEnd).toHaveBeenCalledTimes(1);
 		rerender({
 			pages: [MAYA, JO],
-			presses: { 'page-priya': { pending: false, outcome: { landed: 'ended' } } }
+			presses: { 'page-priya': { pending: false, outcome: ENDED } }
 		});
 		expect(dialog()).toBeNull();
 		expect(press(host, 'Priya Shah')?.textContent).toBe('Show again');
@@ -621,7 +682,6 @@ describe('End', () => {
 		);
 		expect(endPress(host, 'Priya Shah')).toBeNull();
 		expect(statusLine(host)).toBe('Campaign ended');
-		// after the re-read moves on without a pending outcome, the held flags stay intact.
 		rerender({ pages: [MAYA, JO], presses: {} });
 		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
 			'/admin/supporter-pages/page-priya/preview'

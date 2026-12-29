@@ -55,6 +55,11 @@
 		gap: var(--admin-space-4);
 	}
 
+	/* the registry draws one focus ring around both the amount and its prefix. */
+	.adm-owngoal .ds-field-input-container > input:focus-visible {
+		box-shadow: none;
+	}
+
 	.adm-ownaddress {
 		font-size: var(--admin-hint-size);
 		overflow-wrap: anywhere;
@@ -134,17 +139,21 @@
 		justify-self: end;
 	}
 
-	/* three presses do not share a phone's row: they stand one over the other, the main one on top,
-	   and Tab and a screen reader take that order where the browser has `reading-flow`. */
+	.adm-ownedit .adm-ownsave > .ds-form-section-actions,
+	.adm-ownsave__three {
+		gap: var(--admin-space-4);
+	}
+
+	/* on phones, put Publish or Save first and keep Reset last. */
 	@media (width < 40rem) {
 		.adm-ownsave__refused {
 			justify-self: start;
 		}
 
+		.adm-ownedit .adm-ownsave > .ds-form-section-actions,
 		.adm-ownsave__three {
-			flex-direction: column-reverse;
+			flex-flow: column-reverse nowrap;
 			align-items: stretch;
-			gap: var(--admin-space-4);
 			reading-flow: flex-visual;
 		}
 	}

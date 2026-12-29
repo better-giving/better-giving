@@ -78,6 +78,13 @@ const FILLED = {
 	story: 'I drive the Thursday route.'
 };
 
+function fillStarter(root: HTMLElement) {
+	boxLabelled(root, 'Your name').value = FILLED.name;
+	boxLabelled(root, 'Email').value = FILLED.email;
+	boxLabelled(root, 'Campaign name').value = FILLED.title;
+	boxLabelled(root, 'Story').value = FILLED.story;
+}
+
 const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
 	act(() => {
 		one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click();
@@ -99,7 +106,7 @@ describe('the start form, empty', () => {
 			'End date'
 		]);
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
-		expect(root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')).toBe('');
+		expect(root.textContent).not.toContain('Amount to raise');
 		// the optional boxes say so (field-css).
 		expect(
 			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
@@ -117,7 +124,7 @@ describe('the start form, empty', () => {
 		expect(one(root, `#${noteId}`).textContent).toBe(
 			'A smart goal starts at $100 and doubles each time gifts reach it.'
 		);
-		expect(root.querySelector('input[type="hidden"][name="goal"]')?.getAttribute('value')).toBe('');
+		expect(root.textContent).not.toContain('Amount to raise');
 
 		chooseGoalMode(root, 'fixed');
 		expect(one(root, `#${noteId}`).hidden).toBe(true);
@@ -190,11 +197,8 @@ describe('a start', () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		chooseGoalMode(root, 'fixed');
-		for (const [name, value] of Object.entries(FILLED)) {
-			if (name === 'goal_mode') continue;
-			const box = form.elements.namedItem(name);
-			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
-		}
+		fillStarter(root);
+		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('start');
@@ -203,17 +207,14 @@ describe('a start', () => {
 		expect(posted[0]?.get('email')).toBe('maya@example.org');
 	});
 
-	it('posts once on a double press, before the router says the first is out', async () => {
+	it('posts No goal once on a double press without touching the goal choices', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
-		chooseGoalMode(root, 'fixed');
-		for (const [name, value] of Object.entries(FILLED)) {
-			if (name === 'goal_mode') continue;
-			const box = form.elements.namedItem(name);
-			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
-		}
+		fillStarter(root);
 		await submitTwice(form);
 		expect(posted).toHaveLength(1);
+		expect(posted[0]?.getAll('goal_mode')).toEqual(['none']);
+		expect(posted[0]?.getAll('goal').filter(Boolean)).toEqual([]);
 	});
 
 	it('posts after a press the form itself refused', async () => {
@@ -222,11 +223,8 @@ describe('a start', () => {
 		await submit(form);
 		expect(posted).toHaveLength(0);
 		chooseGoalMode(root, 'fixed');
-		for (const [name, value] of Object.entries(FILLED)) {
-			if (name === 'goal_mode') continue;
-			const box = form.elements.namedItem(name);
-			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
-		}
+		fillStarter(root);
+		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 	});
@@ -256,11 +254,7 @@ describe('a refused start', () => {
 		const { root, posted } = start();
 		chooseGoalMode(root, 'fixed');
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
-		for (const [name, value] of Object.entries(FILLED)) {
-			if (name === 'goal_mode' || name === 'goal') continue;
-			const box = form.elements.namedItem(name);
-			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
-		}
+		fillStarter(root);
 		await submit(form);
 		expect(posted).toHaveLength(0);
 		const goal = boxLabelled(root, 'Amount to raise');
@@ -295,14 +289,14 @@ describe('a refused start', () => {
 			fieldErrors: { goal_mode: ['required'] }
 		});
 		const { root } = start({ lastResult: refused });
-		const group = one(root, 'fieldset.sa-goal-group');
-		const error = one(group, 'p.ds-field-err');
-		expect(error.textContent).toBe('required');
-		expect(group.getAttribute('aria-invalid')).toBe('true');
-		expect(group.getAttribute('aria-describedby')).toBe(error.id);
-		expect(one(root, 'input[name="goal_mode"][value="fixed"]').hasAttribute('aria-invalid')).toBe(
-			false
-		);
+		const group = one(root, 'input[name="goal_mode"]').closest('fieldset');
+		if (!group) throw new Error('the goal choices have no fieldset');
+		const errorId = group.getAttribute('aria-describedby') ?? '';
+		expect(one(group, `#${CSS.escape(errorId)}`).textContent).toBe('required');
+		for (const mode of ['none', 'fixed', 'smart']) {
+			const radio = one(group, `input[type="radio"][name="goal_mode"][value="${mode}"]`);
+			expect(radio.getAttribute('aria-invalid')).toBe('true');
+		}
 	});
 
 	it('refuses a campaign name over its cap whole, and says the cap', async () => {
@@ -325,22 +319,42 @@ describe('a refused start', () => {
 		expect(boxLabelled(root, 'Your name').hasAttribute('aria-invalid')).toBe(false);
 	});
 
-	it('shows the server’s “pick a date after today” refusal directly under End date', () => {
-		const body = new FormData();
-		for (const [key, value] of Object.entries({
-			...FILLED,
-			end_date: '2026-12-29',
-			time_zone: 'UTC'
-		})) {
-			body.set(key, value);
+	it('keeps the fixed goal when correcting a refused end date on create', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-30T12:00:00Z') });
+		try {
+			const { root, posted } = mountScreen(
+				function Answered() {
+					return <StartFundraiser {...BASE} lastResult={useActionData<FormResult>()} />;
+				},
+				(body) =>
+					body.get('end_date') === '2026-12-29'
+						? parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
+								fieldErrors: { end_date: [END_DATE_PAST] }
+							})
+						: null
+			);
+			const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
+			chooseGoalMode(root, 'fixed');
+			fillStarter(root);
+			boxLabelled(root, 'Amount to raise').value = '500';
+			boxLabelled(root, 'End date').value = '2026-12-29';
+			await submit(form);
+
+			const endDate = boxLabelled(root, 'End date');
+			expect(endDate.getAttribute('aria-invalid')).toBe('true');
+			expect(one(root, `#${endDate.id}-err`).textContent).toBe(END_DATE_PAST);
+			expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
+				true
+			);
+			expect(boxLabelled(root, 'Amount to raise').value).toBe('500');
+			endDate.value = '2027-01-02';
+			await submit(form);
+			expect(posted[1]?.get('end_date')).toBe('2027-01-02');
+			expect(posted[1]?.get('goal_mode')).toBe('fixed');
+			expect(posted[1]?.get('goal')).toBe('500');
+		} finally {
+			vi.useRealTimers();
 		}
-		const refused = parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
-			fieldErrors: { end_date: [END_DATE_PAST] }
-		});
-		const { root } = start({ lastResult: refused });
-		const endDate = boxLabelled(root, 'End date');
-		expect(endDate.getAttribute('aria-invalid')).toBe('true');
-		expect(one(root, `#${endDate.id}-err`).textContent).toBe(END_DATE_PAST);
 	});
 
 	it('says a rate limit once, above the press, with the boxes kept', () => {
@@ -445,14 +459,6 @@ describe('a photo posted with the start', () => {
 		await act(async () => button(root, 'Use this photo').click());
 	}
 
-	function fill(form: HTMLFormElement) {
-		for (const [name, value] of Object.entries(FILLED)) {
-			if (name === 'goal_mode') continue;
-			const box = form.elements.namedItem(name);
-			if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.value = value;
-		}
-	}
-
 	it('posts the cropped photo as the start’s photo file, beside the boxes', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
@@ -463,7 +469,8 @@ describe('a photo posted with the start', () => {
 		);
 		expect(button(root, 'Replace photo')).toBeTruthy();
 		chooseGoalMode(root, 'fixed');
-		fill(form);
+		fillStarter(root);
+		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 		const photo = posted[0]?.get(PHOTO_FILE_FIELD);
@@ -491,7 +498,7 @@ describe('a photo posted with the start', () => {
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		await addPhoto(root);
 		chooseGoalMode(root, 'fixed');
-		fill(form);
+		fillStarter(root);
 		boxLabelled(root, 'Amount to raise').value = '20';
 		await submit(form);
 		expect(button(root, 'Replace photo')).toBeTruthy();
@@ -539,8 +546,9 @@ describe('a photo posted with the start', () => {
 		act(() => button(root, 'Remove photo').click());
 		expect(photoArea(root).getAttribute('role')).toBe('button');
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(0);
-		fill(form);
+		fillStarter(root);
 		await submit(form);
+		expect(posted).toHaveLength(1);
 		// a browser posts an empty file box as a nameless file of no bytes, and happy-dom posts none:
 		// the start reads both as no photo (`isPosted` in $lib/server/supporters/start.ts).
 		const photo = posted[0]?.get(PHOTO_FILE_FIELD) ?? null;
@@ -553,10 +561,10 @@ describe('sending', () => {
 		const { root } = start({ sending: true });
 		const press = one<HTMLButtonElement>(root, 'button[type="submit"]');
 		expect(press.getAttribute('aria-busy')).toBe('true');
-		expect(press.textContent).toBe('Creating your campaign…');
-		expect(one(root, '.sa-press > [role="status"]').textContent).toBe(
-			'Keep this tab open. It takes a few seconds.'
-		);
+		expect(press.textContent).toBe('Create campaign');
+		expect(
+			[...root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
+		).toContain('Keep this tab open while we create your campaign.');
 	});
 
 	it('posts nothing on a second press', async () => {

@@ -13,7 +13,7 @@ import { smartGoal } from '../pages/goal';
 // edits to it. every read and write takes the signed-in supporter and answers only for their own
 // pages, so another supporter's page id is not-found here exactly as an unknown one is.
 
-/** what a fundraiser has raised and from how many gifts and distinct donors: a `SUM` on every read, never stored. */
+/** the ledger supplies the amount, gift count and distinct donor count on every read. */
 export type Raised = {
 	readonly raisedMinor: number;
 	readonly gifts: number;
