@@ -39,7 +39,14 @@ const ORG = {
 	name: 'Harbor Light',
 	logo: null,
 	brandColour: null,
-	footer: { legalName: 'Harbor Light', ein: null, addressLines: [], email: null, socialLinks: [] }
+	footer: {
+		legalName: 'Harbor Light',
+		ein: null,
+		addressLines: [],
+		website: null,
+		email: null,
+		socialLinks: []
+	}
 };
 const CHALLENGE = { altchaChallengeUrl: '/api/v1/forms/frm_donationpage/challenge' };
 

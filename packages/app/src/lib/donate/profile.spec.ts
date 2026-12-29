@@ -12,6 +12,7 @@ const ORG = {
 		legalName: 'Riverbank Trust',
 		ein: '12-3456789',
 		addressLines: ['1 Main St', 'Springfield, IL 62701', 'US'],
+		website: null,
 		email: null,
 		socialLinks: [{ platform: 'instagram', href: 'https://instagram.com/riverbank' }]
 	}

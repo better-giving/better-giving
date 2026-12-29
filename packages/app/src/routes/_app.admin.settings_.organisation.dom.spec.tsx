@@ -79,6 +79,7 @@ const DETAILS = {
 };
 
 const SOCIAL = {
+	website: '',
 	facebook: '',
 	linkedin: '',
 	x: '',
@@ -290,7 +291,7 @@ describe('the Organization page', () => {
 		expect([...root.querySelectorAll('section h2')].map((h2) => h2.textContent)).toEqual([
 			'Organization',
 			'Receipt message',
-			'Social Media'
+			'Website and social media'
 		]);
 	});
 
@@ -322,7 +323,7 @@ describe('the Organization page', () => {
 	it.each([
 		['Organization', 'legal_name', 'Save organization'],
 		['Receipt message', 'receipt_message', 'Save receipt message'],
-		['Social Media', 'x', 'Save social media']
+		['Website and social media', 'x', 'Save website and social media']
 	])('draws one Save in %s, closed until a box changes', (heading, name, said) => {
 		const block = card(screen({}).root, heading);
 		const saves = [...block.querySelectorAll('form button[type="submit"]')];
@@ -589,9 +590,9 @@ describe('the receipt message', () => {
 	});
 });
 
-describe('the social media boxes', () => {
-	it('name each platform once, in the one order, over the site its address is on', () => {
-		const social = card(screen({}).root, 'Social Media');
+describe('the website and social media boxes', () => {
+	it('ask for the website, then each platform once, over the site its address is on', () => {
+		const social = card(screen({}).root, 'Website and social media');
 
 		expect(
 			[...social.querySelectorAll('label')].map((label) => [
@@ -600,6 +601,7 @@ describe('the social media boxes', () => {
 				social.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`)?.placeholder
 			])
 		).toEqual([
+			['Website', 'website', 'example.org'],
 			['Facebook', 'facebook', 'facebook.com/'],
 			['LinkedIn', 'linkedin', 'linkedin.com/'],
 			['X', 'x', 'x.com/'],
@@ -610,13 +612,26 @@ describe('the social media boxes', () => {
 		]);
 	});
 
+	it('refuse a website that is no web address before it is sent', async () => {
+		const { root, asked } = screen({});
+		const social = card(root, 'Website and social media');
+		const box = boxNamed(social, 'website');
+
+		type(box, 'hello@riverbank.example');
+		await press(social, 'Save website and social media');
+
+		expect(asked.saves).toEqual([]);
+		expect(box.getAttribute('aria-invalid')).toBe('true');
+		expect(social.textContent).toContain('Enter a web address, like example.org.');
+	});
+
 	it('refuse an address on another site before it is sent', async () => {
 		const { root, asked } = screen({});
-		const social = card(root, 'Social Media');
+		const social = card(root, 'Website and social media');
 		const box = boxNamed(social, 'facebook');
 
 		type(box, 'https://x.com/riverbank');
-		await press(social, 'Save social media');
+		await press(social, 'Save website and social media');
 
 		expect(asked.saves).toEqual([]);
 		expect(box.getAttribute('aria-invalid')).toBe('true');
@@ -625,7 +640,7 @@ describe('the social media boxes', () => {
 
 	it('draw https:// ahead of each box, and take a pasted full address without its own', async () => {
 		const { root, asked } = screen({});
-		const social = card(root, 'Social Media');
+		const social = card(root, 'Website and social media');
 		const box = boxNamed(social, 'x');
 		expect(
 			[...social.querySelectorAll('.ds-field-prefix')].map((prefix) => prefix.textContent)
@@ -633,7 +648,7 @@ describe('the social media boxes', () => {
 
 		type(box, ' https://x.com/riverbank');
 		expect(box.value).toBe('x.com/riverbank');
-		await press(social, 'Save social media');
+		await press(social, 'Save website and social media');
 
 		await vi.waitFor(() => expect(asked.saves).toHaveLength(1));
 		expect(asked.saves[0]?.get('x')).toBe('x.com/riverbank');
@@ -646,7 +661,7 @@ describe('the blocks', () => {
 	it.each([
 		['Organization', 'legal_name', 'Save organization', Object.keys(DETAILS)],
 		['Receipt message', 'receipt_message', 'Save receipt message', ['receipt_message']],
-		['Social Media', 'x', 'Save social media', Object.keys(SOCIAL)]
+		['Website and social media', 'x', 'Save website and social media', Object.keys(SOCIAL)]
 	])('%s posts its own boxes and no other’s', async (heading, name, save, boxes) => {
 		const { root, asked } = screen({});
 		const block = card(root, heading);
@@ -661,7 +676,7 @@ describe('the blocks', () => {
 	it.each([
 		['Organization', 'legal_name', 'Save organization', 'settings-details'],
 		['Receipt message', 'receipt_message', 'Save receipt message', 'settings-receipt-message'],
-		['Social Media', 'x', 'Save social media', 'settings-social']
+		['Website and social media', 'x', 'Save website and social media', 'settings-social']
 	])('%s says why its own save was refused, and no other does', async (heading, name, save, id) => {
 		const why = 'Someone else saved this while it was open.';
 		const { root } = screen({}, undefined, {}, () =>
@@ -689,16 +704,16 @@ describe('the blocks', () => {
 		expect(asked.saves).toEqual([]);
 	});
 
-	it('hold Save social media until the organization is saved, saying so over it', async () => {
+	it('hold Save website and social media until the organization is saved, saying so over it', async () => {
 		const { root, asked, reread } = screen({ version: 0 }, undefined, {}, () => {
 			reread({ version: 1 });
 			return null;
 		});
-		const social = card(root, 'Social Media');
+		const social = card(root, 'Website and social media');
 		type(boxNamed(social, 'x'), 'x.com/riverbank');
 		const save = social.querySelector('button[type="submit"]');
 
-		await press(social, 'Save social media');
+		await press(social, 'Save website and social media');
 		expect(asked.saves).toEqual([]);
 		expect(document.getElementById(save?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
 			'Save the Organization section first.'
@@ -709,7 +724,7 @@ describe('the blocks', () => {
 		await vi.waitFor(() =>
 			expect(social.textContent).not.toContain('Save the Organization section first.')
 		);
-		await press(social, 'Save social media');
+		await press(social, 'Save website and social media');
 		await vi.waitFor(() =>
 			expect(asked.saves.map((save) => [save.get('__form_id__'), save.get('x')])).toEqual([
 				['settings-details', null],
@@ -724,11 +739,11 @@ describe('the blocks', () => {
 			return null;
 		});
 		const details = card(root, 'Organization');
-		const social = card(root, 'Social Media');
+		const social = card(root, 'Website and social media');
 		type(boxNamed(details, 'legal_name'), 'Harbor Trust');
 		type(boxNamed(social, 'x'), 'x.com/riverbank');
 
-		await press(social, 'Save social media');
+		await press(social, 'Save website and social media');
 
 		await vi.waitFor(() => expect(boxNamed(details, '__version__').value).toBe('7'));
 		expect(asked.saves).toHaveLength(1);
@@ -744,7 +759,7 @@ describe('a save that lands', () => {
 	it.each([
 		['Organization', 'Save organization', 'legal_name', 'details'],
 		['Receipt message', 'Save receipt message', 'receipt_message', 'message'],
-		['Social Media', 'Save social media', 'x', 'social']
+		['Website and social media', 'Save website and social media', 'x', 'social']
 	])('leaves the page where %s was saved, and says so', async (heading, save, name, saved) => {
 		const { root, asked, reread } = screen({}, undefined, {}, () => {
 			reread({ version: 7, saved });

@@ -47,6 +47,7 @@ const FOOTER: SiteFooterInfo = {
 	legalName: 'Northside Neighbors Inc.',
 	ein: '84-2917453',
 	addressLines: ['410 Alder Street', 'Portland, OR 97214'],
+	website: null,
 	email: 'hello@northsideneighbors.org',
 	socialLinks: []
 };
@@ -76,7 +77,14 @@ describe('an ended campaign’s screen', () => {
 	});
 
 	it('draws no footer where the organisation has set no details and no marker is present', () => {
-		const none = { legalName: null, ein: null, addressLines: [], email: null, socialLinks: [] };
+		const none = {
+			legalName: null,
+			ein: null,
+			addressLines: [],
+			website: null,
+			email: null,
+			socialLinks: []
+		};
 		expect(ended(none).querySelector('footer')).toBeNull();
 	});
 });

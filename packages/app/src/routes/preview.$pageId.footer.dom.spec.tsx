@@ -20,6 +20,7 @@ vi.mock('$lib/donate/page-with-card', () => ({
 				legalName: 'Harbor Light',
 				ein: null,
 				addressLines: [],
+				website: null,
 				email: 'hello@harborlight.org',
 				socialLinks: []
 			}
@@ -80,6 +81,7 @@ function SiteFooterProbe() {
 			legalName: 'Harbor Light',
 			ein: null,
 			addressLines: [],
+			website: null,
 			email: 'hello@harborlight.org',
 			socialLinks: []
 		}

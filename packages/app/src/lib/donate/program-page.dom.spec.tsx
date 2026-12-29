@@ -81,6 +81,7 @@ const ORG: ProgramPageProps['org'] = {
 		legalName: 'Cedar Fork Community Pantry Inc.',
 		ein: '47-3829105',
 		addressLines: ['412 Alder Lane, Suite 3', 'Cedar Fork, OR 97330'],
+		website: null,
 		email: null,
 		socialLinks: []
 	}

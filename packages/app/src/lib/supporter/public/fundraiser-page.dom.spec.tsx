@@ -89,6 +89,7 @@ function props(
 		sharing: { message: '', url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p' },
 		contact: {
 			addressLines: ['2200 Lake Avenue', 'Cleveland, Ohio'],
+			website: null,
 			email: 'hello@harborlight.example',
 			socialLinks: []
 		},
@@ -418,7 +419,12 @@ describe('an ended fundraiser', () => {
 				org={{ name: 'Harbor Light', taxId: '84-1234567', logo: null }}
 				look={{ brandColour: '#1d6b4f' }}
 				money={{ locale: 'en-US', currency: 'USD' }}
-				contact={{ addressLines: ['2 Pier Road', 'Halifax, NS'], email: null, socialLinks: [] }}
+				contact={{
+					addressLines: ['2 Pier Road', 'Halifax, NS'],
+					website: null,
+					email: null,
+					socialLinks: []
+				}}
 			/>
 		);
 	}

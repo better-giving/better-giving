@@ -10,7 +10,11 @@ import {
 	ORG_PROFILE_FIELD_RULES,
 	readReceiptMessage
 } from '@better-giving/operator/console/org-rules';
-import { readSocialBox, readSocialLinks } from '@better-giving/operator/console/social-links';
+import {
+	readSocialBox,
+	readSocialLinks,
+	readWebsite
+} from '@better-giving/operator/console/social-links';
 import { fieldErrorsFrom } from '@better-giving/operator/zod-issues';
 import { z } from 'zod';
 
@@ -91,10 +95,10 @@ export type OrgProfileFieldErrors = Partial<
  *
  * `deductibilityStatement` is not here and no screen posts one: `org_profile`'s column is a fork's
  * to write and ./deductibility.ts is what reads it, so a profile save leaves it exactly as it
- * found it (`saveOrgProfile` in ./queries.ts), and neither are `logoImageId` and `receiptMessage`,
- * which have writes of their own there. the fields are otherwise `org_profile`'s writable columns
- * and no more — `id` is the singleton literal ./queries.ts writes, and `created_at`/`updated_at`
- * belong to the column defaults.
+ * found it (`saveOrgProfile` in ./queries.ts), and neither are `logoImageId`, `receiptMessage` and
+ * `website`, which have writes of their own there. the fields are otherwise `org_profile`'s
+ * writable columns and no more — `id` is the singleton literal ./queries.ts writes, and
+ * `created_at`/`updated_at` belong to the column defaults.
  *
  * the brand is what makes `parseOrgProfile` hard to skip. without it this is a structural
  * type, so `saveOrgProfile(db, { legalName: '', ... })` type-checks and the "the row's
@@ -344,7 +348,8 @@ type ParsedBlock<K extends keyof BaseOrgProfile> = Pick<BaseOrgProfile, K> & {
 };
 
 export type ParsedOrgDetails = ParsedBlock<Exclude<keyof BaseOrgProfile, 'socialLinks'>>;
-export type ParsedOrgSocialLinks = ParsedBlock<'socialLinks'>;
+/** the web addresses donors reach the organisation at. no whole-profile save states the website. */
+export type ParsedOrgLinks = ParsedBlock<'socialLinks'> & { readonly website: string | null };
 /** the message to donors, which no whole-profile save states. `null` for none. */
 export type ParsedOrgReceiptMessage = {
 	readonly receiptMessage: string | null;
@@ -388,19 +393,25 @@ export function parseOrgReceiptMessage(
 		: { ok: false, errors: { receipt_message: read.error } };
 }
 
-/** the social boxes, one named for each platform: every refusal under its own box, blanks left out. */
-export function parseOrgSocialLinks(
+/**
+ * the website's box and the social boxes, one named for each platform: every refusal under its own
+ * box, blanks left out.
+ */
+export function parseOrgLinks(
 	body: FormData
-): BlockParse<ParsedOrgSocialLinks, SocialPlatform> {
+): BlockParse<ParsedOrgLinks, SocialPlatform | 'website'> {
 	const socialLinks: SocialLink[] = [];
-	const errors: Partial<Record<SocialPlatform, string>> = {};
+	const errors: Partial<Record<SocialPlatform | 'website', string>> = {};
+	const typedWebsite = body.get('website');
+	const website = readWebsite(typeof typedWebsite === 'string' ? typedWebsite : '');
+	if (!website.ok) errors.website = website.error;
 	for (const platform of SOCIAL_PLATFORMS) {
 		const typed = body.get(platform);
 		const read = readSocialBox(platform, typeof typed === 'string' ? typed : '');
 		if (!read.ok) errors[platform] = read.error;
 		else if (read.link !== null) socialLinks.push(read.link);
 	}
-	return Object.keys(errors).length > 0
+	return !website.ok || Object.keys(errors).length > 0
 		? { ok: false, errors }
-		: { ok: true, value: { socialLinks } as unknown as ParsedOrgSocialLinks };
+		: { ok: true, value: { website: website.href, socialLinks } as unknown as ParsedOrgLinks };
 }
