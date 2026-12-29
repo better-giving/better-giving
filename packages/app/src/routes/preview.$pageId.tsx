@@ -9,7 +9,8 @@ import {
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
-	STORED_PAGE_SHEETS
+	STORED_PAGE_SHEETS,
+	WAYS_SHEETS
 } from '$lib/donate/plain-page';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { StaffMarkerContext } from '$lib/donate/staff-marker-context';
@@ -41,9 +42,10 @@ import type { Route } from './+types/preview.$pageId';
 // has ended ($lib/server/pages/view.ts).
 //
 // **nothing in it acts.** the renderer's preview mode lets no press through outside the messages
-// from donors and draws the donation box inert, so no gift can start here
-// ($lib/donate/page-view.tsx). a page the read rule refuses draws the box alone, inert here too.
-// Show more messages is a read, and asks the donation page's own (./donate_.messages.ts).
+// from donors and Show all under the ways to help, and draws the donation box inert, so no gift can
+// start here ($lib/donate/page-view.tsx). a page the read rule refuses draws the box alone, inert
+// here too. Show more messages is a read, and asks the donation page's own
+// (./donate_.messages.ts).
 //
 // nobody may frame it (../document-policy.ts), and no cache keeps it: it is read under a session.
 
@@ -86,7 +88,7 @@ export function headers(): Headers {
 export const handle: DonorPolicyHandle = { documentPolicy: 'donor' };
 
 export function links(): Route.LinkDescriptors {
-	return donorPageLinks(STORED_PAGE_SHEETS, FIELD_SHEETS);
+	return donorPageLinks([...STORED_PAGE_SHEETS, ...WAYS_SHEETS], FIELD_SHEETS);
 }
 
 // the preview is what a donor sees, and a donor carries no returning-staff marker: the footer is

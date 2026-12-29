@@ -230,7 +230,7 @@ async function count(table: string): Promise<number> {
 const STOCK_RECEIVED = { pledge_id: STOCK_PLEDGE, value: '9,512.40', received_on: '2026-11-18' };
 
 describe('a pledge waiting to arrive', () => {
-	it('is listed with its donor, what was pledged, its reference and where the donor is', async () => {
+	it('is listed with its donor, what was pledged and when, its reference and what the donor did', async () => {
 		const screen = await drawn();
 
 		expect(screen.waiting).toEqual({
@@ -244,6 +244,7 @@ describe('a pledge waiting to arrive', () => {
 					donorEmail: 'maya.okafor@example.org',
 					pledged: '50 shares of AAPL',
 					reference: 'CFCP-AAPL-7Q2D',
+					pledgedAt: new Date(1794000000000).toISOString(),
 					told: true
 				},
 				{
@@ -253,6 +254,7 @@ describe('a pledge waiting to arrive', () => {
 					donorEmail: 'j.whitfield@example.com',
 					pledged: '$5,000.00 from Fidelity Investments',
 					reference: 'CFCP-IRA-4K9M',
+					pledgedAt: new Date(1793000000000).toISOString(),
 					told: false
 				}
 			]

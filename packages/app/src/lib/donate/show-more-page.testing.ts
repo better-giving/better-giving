@@ -86,7 +86,8 @@ export const PAGE_LOADED = {
 		vision: null,
 		footer: { addressLines: [], website: null, email: null, socialLinks: [] },
 		messages: { messages: FIRST_SIX, total: 12, next: CURSOR },
-		videos: []
+		videos: [],
+		ways: []
 	},
 	now: NOW
 };

@@ -890,8 +890,8 @@ export const program = sqliteTable(
 		// the timestamp of the `status = 'archived'` transition, not a soft delete.
 		archivedAt: at('archived_at'),
 		/**
-		 * the cause's photo, on its own program page and the staff screens, null for none. it rides the
-		 * program's own save, so there is no `_previous` beside it.
+		 * the cause's photo, on its own program page, in the list on `/` and on the staff screens, null
+		 * for none. it rides the program's own save, so there is no `_previous` beside it.
 		 */
 		imageId: text('image_id').references(() => image.id),
 		// append new columns below this line — see rule 1 at the top of this file.
@@ -3309,8 +3309,8 @@ const noCampaignSettings = (doc: SQLiteColumn) =>
  *
  * **published is one fact**: `published` is whether donors may open the page, and nothing else.
  * `first_published_at` is when a campaign was first published, null where it never was, and stays
- * once set: it is what refuses the campaign's delete and asks before its link moves. the donation
- * page is always published.
+ * once set: it is what refuses the campaign's delete, asks before its link moves, and orders the
+ * campaigns a donor page lists. the donation page is always published.
  *
  * **ended is the end date's**, never stored apart: a campaign has ended once `content`'s `endsAt`
  * has come (../../page/ended.ts), published or not, and "End campaign" sets that date to now.
@@ -3976,8 +3976,7 @@ export type PledgeRail = typeof pledgeRail.$inferSelect;
 export type NewPledgeRail = typeof pledgeRail.$inferInsert;
 
 /**
- * a stock or IRA (QCD) gift a donor has pledged, from the moment the pending screen shows them where
- * to send it.
+ * a stock or IRA (QCD) gift a donor has pledged, saved when they press Continue on the review step.
  *
  * **a pledge is not a `donation` until staff mark it received.** a stock pledge has no dollar value
  * before then — the donor states shares, and no price is fetched — and `donation.total_minor` is

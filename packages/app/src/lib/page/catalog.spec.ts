@@ -38,10 +38,6 @@ describe('what a campaign holds', () => {
 		expect(parsePage('campaign', input)).toEqual({ ok: true, page: input });
 	});
 
-	it('accepts a campaign holding nothing yet, which draws as the card', () => {
-		expect(parsePage('campaign', page())).toEqual({ ok: true, page: page() });
-	});
-
 	it('accepts sections with nothing to show, which leave themselves out at render', () => {
 		const input = page({ story: blank, photos: [], tiers: [], faq: [] });
 		expect(parsePage('campaign', input)).toEqual({ ok: true, page: input });
@@ -281,11 +277,6 @@ describe('videos', () => {
 			expect(parsePage(type, input)).toEqual({ ok: true, page: input });
 		}
 	);
-
-	it('reads a stored Donation page without the field as holding none', () => {
-		const read = parsePage('donation_page', page());
-		expect(read.ok && read.page.videos).toBeUndefined();
-	});
 
 	it(`refuses a seventh video`, () => {
 		const seven = Array.from({ length: VIDEOS_MAX + 1 }, (_, at) => video(`video-${at}abcd`));

@@ -7,7 +7,8 @@ import {
 	FORM_LOOK,
 	PlainDonationPage,
 	PlainPage,
-	STORED_PAGE_SHEETS
+	STORED_PAGE_SHEETS,
+	WAYS_SHEETS
 } from '$lib/donate/plain-page';
 import { useShowMoreMessages } from '$lib/donate/show-more';
 import { NAMELESS_FOOTER, SiteFooter } from '$lib/donate/site-footer';
@@ -102,7 +103,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * parameter, a submission, a `revalidate()` — reads nothing a donor asked for. what it can do is
  * charge the address another view (`meterDonorPage`) and redraw the page around the
  * `<bg-donate-form>` holding a gift in progress: the rate limit's notice or a refusal drawn in the
- * page's place takes it off the document, which stops its flow (`disconnectedCallback` in packages/form/src/element.ts).
+ * page's place takes it off the document, which stops its flow (`disconnectedCallback` in
+ * packages/form/src/element.ts).
  *
  * the resume stamp is a search parameter and re-reads nothing either: the element scrubs it with
  * `history.replaceState` (packages/form/src/embed/resume.ts), out of react router's sight.
@@ -140,7 +142,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 
 export function links(): Route.LinkDescriptors {
 	// the profile head's name, `.page-profile-name`
-	return donorPageLinks(STORED_PAGE_SHEETS, FIELD_SHEETS, 700);
+	return donorPageLinks([...STORED_PAGE_SHEETS, ...WAYS_SHEETS], FIELD_SHEETS, 700);
 }
 
 export default function DonationPage({ loaderData }: Route.ComponentProps) {

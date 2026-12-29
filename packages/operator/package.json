@@ -137,6 +137,8 @@
 		"./registry/styles/locked-section-css.css": "./src/registry/styles/locked-section-css.css",
 		"./registry/styles/ext-link-css.css": "./src/registry/styles/ext-link-css.css",
 		"./registry/styles/link-card-css.css": "./src/registry/styles/link-card-css.css",
+		"./registry/styles/image-css.css": "./src/registry/styles/image-css.css",
+		"./registry/styles/photo-link-css.css": "./src/registry/styles/photo-link-css.css",
 		"./registry/styles/payment-logos/apple.svg": "./src/registry/styles/payment-logos/apple.svg",
 		"./registry/styles/payment-logos/bitcoin.svg": "./src/registry/styles/payment-logos/bitcoin.svg",
 		"./registry/styles/payment-logos/chariot.svg": "./src/registry/styles/payment-logos/chariot.svg",

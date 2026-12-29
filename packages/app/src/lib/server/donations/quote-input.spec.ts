@@ -830,7 +830,7 @@ describe('parseQuoteRequest() — a body that is not one', () => {
 	});
 });
 
-/** a stock pledge's body, as the form sends it once the pending screen is first shown. */
+/** a stock pledge's body, as the form sends it. */
 const stockBody = (over: Record<string, unknown> = {}): Record<string, unknown> => {
 	const {
 		amountMinor: _none,

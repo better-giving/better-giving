@@ -2,8 +2,8 @@
 // screens list, and the instructions a donor emails themselves.
 //
 // no DOM and no flow: ./checkout.machine.ts guards on `pledgeIsUsable`, and ./views.ts draws the rows
-// below and links `instructionsMailto` from the pending screen. the rows are stated once, so the
-// screen and the email a donor sends themselves list the same words in the same order.
+// below and links `instructionsMailto` from both of a pledge's screens. the rows are stated once, so
+// the screen and the email a donor sends themselves list the same words in the same order.
 
 import type { Pledge } from './v1';
 import type { PledgeRail } from './embed/rails';

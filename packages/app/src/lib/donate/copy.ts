@@ -40,6 +40,10 @@ export function donateTo(orgName: string | null): string {
 	return orgName === null ? 'Donate' : `Donate to ${orgName}`;
 }
 
+/** the heading over what `/` lists beside its own gift, and what its Show all counts. */
+export const WAYS_TO_HELP = 'Ways to help';
+export const WAYS_NOUN = 'ways to help';
+
 // ── the program page ─────────────────────────────────────────────────────────────────────────
 //
 // one program's public page ($lib/donate/program-page.tsx), and the screen an archived or unknown
@@ -49,6 +53,11 @@ export const PROGRAM_EYEBROW = 'Program';
 export function giveToProgram(name: string): string {
 	return `Give to ${name}`;
 }
+/** over the campaigns that give to the program. */
+export function programCampaigns(count: number): string {
+	return count === 1 ? 'Campaign' : 'Campaigns';
+}
+export const CAMPAIGNS_NOUN = 'campaigns';
 export const PROGRAM_CLOSED_TITLE = 'This program isn’t taking gifts';
 export function programClosedBody(orgName: string): string {
 	// a name often ends in a mark that already closes the sentence ("Inc.", "Hope Now!").

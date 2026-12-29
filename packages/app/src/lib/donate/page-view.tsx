@@ -7,6 +7,7 @@ import { type CampaignShape, campaignShape } from '../page/shape';
 import { shownVideos } from '../page/videos';
 import { isEmptyDocument } from '../rich-text/document';
 import { FundraiserEntryCard } from '../supporter/public/entry-card';
+import * as copy from './copy';
 import { GiftFormLanding } from './donate-form';
 import { PageRoot } from './page-root';
 import type { DonateProfile } from './profile';
@@ -20,6 +21,7 @@ import { ProfileBanner, ProfileCover, ProfileMark, ProfileName } from './section
 import { Story } from './sections/story';
 import { Tiers } from './sections/tiers';
 import { Videos } from './sections/videos';
+import { WAYS_AREA, WaysToHelp } from './sections/ways-to-help';
 import type { PageGoal, PageMoney, PageOrg, PageSharing } from './sections/types';
 import { SiteFooter } from './site-footer';
 import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
@@ -51,7 +53,8 @@ import { isWordmark, MAIN_ID, SiteNav } from './site-nav';
 //   ./profile.ts): in place of its own layout, the letter or the feature, picked from the profile's
 //   content ($lib/page/profile-shape.ts). either stands its parts in one grid, in the order a phone
 //   reads them: the banner or the cover, the logo with the name and the EIN, the words where they
-//   are short, the box, About us where they are a story, the videos and the messages.
+//   are short, the box, About us where they are a story, the ways to help, the videos and the
+//   messages.
 //   - letter: wide, the banner stands over the name, and the box beside the two of them.
 //   - feature: the cover runs the page's width at every width, the saved banner or the brand's own
 //     band; wide, the box stands over its right side.
@@ -338,8 +341,9 @@ const LINE_MAX = 100;
  * the profile head's one grid. its attributes are what ./page.css places the parts by: `data-head`
  * is what the name stands on, a banner, the open ground, the cover's photo or the brand's band;
  * `data-words` how much there is to read; `data-video` where a lone video stands, beside the box or
- * on a row of its own under a story; `data-alone` a page with no story, video, message or entry
- * card.
+ * on a row of its own under a story or the ways to help; `data-ways` where the ways to help stand:
+ * a lone one `beside` the box, or `under` it where the story runs on below, and more on a `row` of
+ * their own; `data-alone` a page with no story, way to help, video, message or entry card.
  */
 function ProfileLayout(
 	props: PageViewProps & { readonly profile: DonateProfile; readonly shape: ProfileShape }
@@ -348,7 +352,17 @@ function ProfileLayout(
 	const { words, storyLength } = shape;
 	const heading = props.page.heading.trim() === '' ? undefined : props.page.heading;
 	const long = isLong(profile.name);
-	const alone = shape.extras === 0 && words.kind !== 'story' && props.fundraiserEntry !== true;
+	const story = words.kind === 'story';
+	const alone =
+		shape.extras === 0 && !story && profile.ways.length === 0 && props.fundraiserEntry !== true;
+	const ways =
+		profile.ways.length === 0
+			? undefined
+			: profile.ways.length > 1
+				? 'row'
+				: story && words.rest !== null
+					? 'under'
+					: 'beside';
 	const head =
 		shape.layout === 'feature'
 			? profile.banner === null
@@ -367,8 +381,13 @@ function ProfileLayout(
 			data-head={head}
 			data-words={line ? 'line' : words.kind}
 			data-video={
-				profile.videos.length === 1 ? (words.kind === 'story' ? 'row' : 'beside') : undefined
+				profile.videos.length === 1
+					? story || profile.ways.length > 0
+						? 'row'
+						: 'beside'
+					: undefined
 			}
+			data-ways={ways}
 			data-alone={alone ? '' : undefined}
 		>
 			{shape.layout === 'feature' ? (
@@ -390,6 +409,12 @@ function ProfileLayout(
 			{words.kind === 'short' ? <ShortWords lead={words.lead} beneath={words.beneath} /> : null}
 			<Box props={props} heading={heading} />
 			{words.kind === 'story' ? <ProfileStory beside={words.beside} rest={words.rest} /> : null}
+			<WaysToHelp
+				heading={copy.WAYS_TO_HELP}
+				noun={copy.WAYS_NOUN}
+				ways={profile.ways}
+				logoSrc={profile.logo?.src ?? null}
+			/>
 			<Videos videos={profile.videos} />
 			{profile.messages.total > 0 && donorMessages !== undefined ? (
 				<DonorMessages
@@ -497,10 +522,11 @@ const TAB_STOPS =
 	'a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable]';
 
 /**
- * the one part of the preview a press still reaches: messages from donors, whose Show more is a read
- * of what `/` shows (../../routes/preview.$pageId.tsx), not an act on the page.
+ * the parts of the preview a press still reaches: messages from donors, whose Show more is a read
+ * of what `/` shows (../../routes/preview.$pageId.tsx), not an act on the page, and Show all under
+ * the ways to help, which draws what the page already holds. a link in that list goes nowhere.
  */
-const PREVIEW_LIVE = `[data-area='${MESSAGES_AREA}']`;
+const PREVIEW_LIVE = `[data-area='${MESSAGES_AREA}'], [data-area='${WAYS_AREA}'] button`;
 
 /**
  * in the preview a press reaches nothing outside `PREVIEW_LIVE`: the preview is a picture of the
@@ -508,8 +534,9 @@ const PREVIEW_LIVE = `[data-area='${MESSAGES_AREA}']`;
  * nothing else in it takes a tab stop either — the donation box is inert, and every other stop is
  * taken out of the order, a stop a later render adds as well.
  *
- * the stops are taken out by `tabindex` rather than by `inert` on everything but the messages, which
- * would also take the preview out of the accessibility tree, and the preview is there to be read.
+ * the stops are taken out by `tabindex` rather than by `inert` on everything outside `PREVIEW_LIVE`,
+ * which would also take the preview out of the accessibility tree, and the preview is there to be
+ * read.
  */
 export function usePreviewStill(preview: boolean) {
 	useEffect(() => {

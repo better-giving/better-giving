@@ -8,8 +8,9 @@
 // (`run` in ./deposit.ts).
 //
 // the order is the screen's: the info notice heads the block, on the thank-you and on a pending
-// screen whose pledge was saved again, and the error notice stands under the panel it follows on the
-// pending screen, directly over the press it asks the donor to make again.
+// screen whose pledge was saved again, where a donor who has already asked for the transfer reads it
+// before the lead that says to ask. the error notice stands under the panel it follows on the pending
+// screen, directly over the press it asks the donor to make again.
 
 import { type GlyphName, glyph } from './glyph';
 import type { PledgeRail } from './embed/rails';
@@ -20,8 +21,20 @@ import { part } from './parts';
 export type PledgeNotice = {
 	readonly tone: 'info' | 'destructive';
 	readonly title: string;
-	readonly body: string;
+	/** one fact each, a paragraph of its own under the title. */
+	readonly lines: readonly NoticeLine[];
 };
+
+/** a notice's line, `opening` the bold words that say which donor the rest of it is for. */
+export type NoticeLine = { readonly opening?: string; readonly words: string };
+
+/** a notice as one string, for the card's live region (`pledgedScreen` in ./views.ts). */
+export function spokenNotice(notice: PledgeNotice): string {
+	const lines = notice.lines.map(({ opening, words }) =>
+		opening === undefined ? words : `${opening} ${words}`
+	);
+	return [`${notice.title}.`, ...lines].join(' ');
+}
 
 /** the benefits panel's words. */
 export type Benefits = { readonly title: string; readonly body: string; readonly fine: string };
@@ -46,9 +59,11 @@ export const BENEFITS: Readonly<Record<PledgeRail, Benefits>> = {
 /** the block's words for one screen, as the card writes them. */
 export type PledgeScreen = {
 	readonly notice: PledgeNotice | null;
+	/** what the donor does next, then when the gift counts. `null` on the thank-you. */
+	readonly lead: readonly [instruction: string, fact: string] | null;
 	readonly summary: readonly PledgeRow[];
-	/** where the gift is sent, `null` on the thank-you, which lists what was pledged alone. */
-	readonly details: readonly PledgeRow[] | null;
+	/** where the gift is sent. */
+	readonly details: readonly PledgeRow[];
 	readonly benefits: Benefits | null;
 };
 
@@ -97,6 +112,13 @@ export function createPledgeBlock(
 		return element;
 	};
 
+	const noticeLine = ({ opening, words }: NoticeLine): HTMLElement =>
+		make(
+			'p',
+			'notice-line',
+			opening === undefined ? [words] : [make('span', 'notice-opening', [opening]), ` ${words}`]
+		);
+
 	/**
 	 * one notice, in its tone, and no live region of its own. a role set in the patch that shows the
 	 * card is a region created and filled in one breath, which assistive technology drops
@@ -115,6 +137,7 @@ export function createPledgeBlock(
 		]);
 		node.setAttribute('aria-labelledby', id);
 		node.hidden = true;
+		let drawn = '';
 		return {
 			node,
 			set(next: PledgeNotice | null) {
@@ -124,7 +147,10 @@ export function createPledgeBlock(
 				node.className = `ds-notice-card ds-notice-card-${next.tone}`;
 				icon.replaceChildren(glyph(doc, mark, 'notice-glyph'));
 				if (title.textContent !== next.title) title.textContent = next.title;
-				if (body.textContent !== next.body) body.textContent = next.body;
+				const key = JSON.stringify(next.lines);
+				if (key === drawn) return;
+				drawn = key;
+				body.replaceChildren(...next.lines.map(noticeLine));
 			}
 		};
 	};
@@ -184,6 +210,9 @@ export function createPledgeBlock(
 
 	const topNotice = notice('pledge-notice-top');
 	const footNotice = notice('pledge-notice-foot');
+	const instruction = make('p', 'pledge-instruction');
+	const fact = make('p', 'pledge-fact');
+	const lead = make('div', 'pledge-lead', [instruction, fact]);
 	const summary = list('pledge-summary', 'pledge-summary');
 	const details = list('pledge-details', 'pledge-detail');
 	const benefits = make('div', 'pledge-benefits');
@@ -191,6 +220,7 @@ export function createPledgeBlock(
 
 	const root = make('div', 'pledge', [
 		topNotice.node,
+		lead,
 		summary.node,
 		details.node,
 		benefits,
@@ -205,6 +235,10 @@ export function createPledgeBlock(
 			if (screen === null) return;
 			topNotice.set(screen.notice?.tone === 'info' ? screen.notice : null);
 			footNotice.set(screen.notice?.tone === 'destructive' ? screen.notice : null);
+			lead.hidden = screen.lead === null;
+			const [next, counts] = screen.lead ?? ['', ''];
+			if (instruction.textContent !== next) instruction.textContent = next;
+			if (fact.textContent !== counts) fact.textContent = counts;
 			summary.set(screen.summary);
 			details.set(screen.details);
 			benefits.hidden = screen.benefits === null;

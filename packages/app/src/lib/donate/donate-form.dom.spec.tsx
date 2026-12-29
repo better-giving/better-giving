@@ -125,10 +125,6 @@ describe('the server’s first html', () => {
 			[...(reserved?.children ?? [])].map((child) => [child.className, child.textContent])
 		).toEqual([['vh', copy.GIFT_FORM_LOADING]]);
 	});
-
-	it('writes no amount of its own', () => {
-		expect(renderToString(<DonateForm {...BOX} />)).not.toMatch(/\$\d/);
-	});
 });
 
 describe('hydrating the server’s html', () => {

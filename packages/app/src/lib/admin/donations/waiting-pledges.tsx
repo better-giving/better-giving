@@ -13,6 +13,7 @@ import { defineForm, type FormRejection } from '$lib/forms/definition';
 import { localDay } from '../local-day';
 import { MoneyField } from '../page-edit/money-field';
 import { boxProps, useAdminForm, whichForm } from '../use-admin-form';
+import { LocalTime } from '../viewer-time.react';
 import { GIFTS_FRAME_ID } from './gifts-table';
 
 // the "Waiting to arrive" card on the Donations screen (../../../routes/_app.admin.donations._index.tsx,
@@ -30,7 +31,9 @@ export type WaitingPledge = {
 	/** what was pledged, in words: `50 shares of AAPL`, `$5,000.00 from Fidelity Investments`. */
 	readonly pledged: string;
 	readonly reference: string;
-	/** whether the donor pressed the button saying it is sent. */
+	/** when the donor pledged it, as an ISO instant. */
+	readonly pledgedAt: string;
+	/** whether the donor pressed the button saying they asked their broker or custodian for it. */
 	readonly told: boolean;
 };
 
@@ -41,6 +44,12 @@ export type WaitingCardProps = {
 		readonly receipts: boolean;
 		readonly pledges: readonly WaitingPledge[];
 	};
+};
+
+/** what a row says the donor did once its pledge is `told`, by how they give. */
+const DONOR_ACTED: Readonly<Record<WaitingPledge['method'], string>> = {
+	stock: 'Donor contacted broker',
+	ira_qcd: 'Donor asked custodian'
 };
 
 /** what Mark received answers, or its refusal. */
@@ -150,7 +159,7 @@ export function WaitingCard({ waiting }: WaitingCardProps) {
 				them received.
 			</p>
 			{/* biome-ignore lint/a11y/noRedundantRoles: base.css takes the marker off every list, which stops a browser reporting this as a list. */}
-			<ul role="list" aria-labelledby={headingId}>
+			<ul role="list" className="adm-pledges" aria-labelledby={headingId}>
 				{waiting.pledges.map((one) => (
 					<li key={one.id} className="adm-pledges__row">
 						<div>
@@ -162,9 +171,18 @@ export function WaitingCard({ waiting }: WaitingCardProps) {
 							{one.method === 'ira_qcd' ? <p className="adm-hint">IRA (QCD)</p> : null}
 						</div>
 						<div>
-							<p className="adm-pledges__ref">{one.reference}</p>
-							<p className="adm-hint">{one.told ? 'Donor says it’s sent' : 'Instructions shown'}</p>
+							<p>
+								<span className="adm-hint">Pledged</span>{' '}
+								<LocalTime at={one.pledgedAt} style="us-day" />
+							</p>
+							<p className="adm-hint">
+								{one.told ? DONOR_ACTED[one.method] : 'Instructions shown'}
+							</p>
 						</div>
+						<p>
+							<span className="adm-hint">Reference</span>{' '}
+							<span className="adm-pledges__ref">{one.reference}</span>
+						</p>
 						<Button
 							type="button"
 							onClick={() => {

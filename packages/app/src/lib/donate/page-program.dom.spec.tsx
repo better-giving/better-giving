@@ -90,7 +90,8 @@ const PROFILE: DonateProfile = {
 			durationSeconds: 192,
 			posterUrl: '/images/poster-1'
 		}
-	]
+	],
+	ways: []
 };
 
 /** the Donation page with its gift form, on the served config `config`. */

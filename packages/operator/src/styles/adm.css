@@ -5237,11 +5237,18 @@
 
 	/* the Donations screen's waiting pledges (packages/app/src/lib/admin/donations/waiting-pledges.tsx):
 	   one row a pledge, space between rows, each row's facts stacked over its
-	   full-width press at the floor and laid abreast in the layer below. */
+	   full-width press at the floor and laid abreast in the layer below. a donor's email address is
+	   one unbroken word, so it breaks anywhere rather than widening the page. */
+	.adm-pledges {
+		container: pledges / inline-size;
+	}
+
 	.adm-pledges__row {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-4);
 		padding-block: var(--admin-space-5);
+		overflow-wrap: anywhere;
 	}
 
 	.adm-pledges__row > .adm-btn {
@@ -5252,7 +5259,9 @@
 		font-weight: var(--admin-label-weight);
 	}
 
+	/* a box of its own, so one that doesn't fit beside its label drops under it whole. */
 	.adm-pledges__ref {
+		display: inline-block;
 		font-family: var(--admin-font-mono);
 		font-size: var(--admin-code-size);
 	}
@@ -5286,7 +5295,7 @@
 	.adm-edit-card--bare > .adm-edit-footer {
 		margin-inline: calc(-1 * var(--admin-space-4));
 	}
-	.adm-edit-card--bare .ds-card-footer {
+	.adm-edit-card--bare > .adm-edit-footer > .adm-actions {
 		padding-inline: var(--admin-space-4);
 		padding-block-end: var(--admin-space-4);
 	}
@@ -6543,16 +6552,38 @@
 		}
 	}
 
-	/* a waiting pledge's three facts abreast with its press at the end, from the middle breakpoint. */
-	@media (min-width: 44rem) {
+	/* a waiting pledge's press at the end of its row, once the list's own column is wider than a phone.
+	   raw-length-ok: the width from which a press as wide as the list reads as a bar. */
+	@container pledges (32rem <= width < 61rem) {
 		.adm-pledges__row {
-			grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-			align-items: center;
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: var(--admin-space-6);
+		}
+
+		.adm-pledges__row > * {
+			grid-column: 1;
+		}
+
+		/* beside the row's four facts, which are its rows here. */
+		.adm-pledges__row > .adm-btn {
+			grid-area: 1 / 2 / span 4;
+			inline-size: auto;
+			align-self: start;
+		}
+	}
+
+	/* and its four facts abreast, once the list itself has room for them: the side rail takes some of
+	   the window, so no breakpoint of the window's says when that is.
+	   raw-length-ok: from here the usual email address, day and reference each fit on one line. */
+	@container pledges (width >= 61rem) {
+		.adm-pledges__row {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr) auto;
 			gap: var(--admin-space-6);
 		}
 
 		.adm-pledges__row > .adm-btn {
 			inline-size: auto;
+			align-self: start;
 		}
 	}
 

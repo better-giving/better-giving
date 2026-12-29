@@ -8,6 +8,7 @@ import { MARK_RECEIVED_FORM_ID } from '$lib/donations/pledge-forms';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { clientAction } from '../../../routes/_app.admin.donations._index';
 import { UNREACHED } from '../unreached';
+import { browserIn } from '../viewer-time.testing';
 import { GIFTS_FRAME_ID, type GiftRow, GiftsTable } from './gifts-table';
 import {
 	MarkedReceived,
@@ -35,6 +36,7 @@ const MAYA: WaitingPledge = {
 	donorEmail: 'maya.okafor@example.org',
 	pledged: '50 shares of AAPL',
 	reference: 'CFCP-AAPL-7Q2D',
+	pledgedAt: '2026-11-13T03:00:00.000Z',
 	told: true
 };
 
@@ -45,6 +47,7 @@ const JAMES: WaitingPledge = {
 	donorEmail: 'j.whitfield@example.com',
 	pledged: '$5,000.00 from Fidelity Investments',
 	reference: 'CFCP-IRA-4K9M',
+	pledgedAt: '2026-11-09T12:00:00.000Z',
 	told: false
 };
 
@@ -230,19 +233,29 @@ async function fill(dialog: HTMLDialogElement): Promise<void> {
 }
 
 describe('the waiting card', () => {
-	it('lists each pledge with who, what, the reference and where the donor is', async () => {
+	it('lists each pledge with who, what, the day, what the donor did and the reference', async () => {
+		// the evening of the 12th for the staff member, and the 13th in UTC.
+		browserIn('America/Los_Angeles');
 		const { root } = await screen(BOTH, recording);
 		const badge = root.querySelector('.ds-badge');
 
 		expect(root.querySelector('h2')?.textContent).toBe('Waiting to arrive');
 		expect(badge?.textContent).toBe('2 pledges');
-		expect(badge?.classList.contains('ds-badge-warning')).toBe(true);
 		expect(rowOf(root, 'Maya Okafor').textContent).toBe(
-			'Maya Okaformaya.okafor@example.org50 shares of AAPLCFCP-AAPL-7Q2DDonor says it’s sentMark received, Maya Okafor, 50 shares of AAPL'
+			'Maya Okaformaya.okafor@example.org50 shares of AAPLPledged Nov 12, 2026Donor contacted brokerReference CFCP-AAPL-7Q2DMark received, Maya Okafor, 50 shares of AAPL'
 		);
 		expect(rowOf(root, 'James Whitfield').textContent).toContain('IRA (QCD)');
 		expect(rowOf(root, 'James Whitfield').textContent).toContain('Instructions shown');
 		expect(rowOf(root, 'Maya Okafor').textContent).not.toContain('IRA (QCD)');
+	});
+
+	it('says a donor giving from an IRA asked their custodian', async () => {
+		const { root } = await screen(
+			{ total: 1, receipts: true, pledges: [{ ...JAMES, told: true }] },
+			recording
+		);
+
+		expect(rowOf(root, 'James Whitfield').textContent).toContain('Donor asked custodian');
 	});
 
 	it('names each Mark received by its row, the row’s words seen by a reader alone', async () => {

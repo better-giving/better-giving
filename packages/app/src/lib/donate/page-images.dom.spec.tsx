@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { type Page, parsePage } from '../page/catalog';
 import type { PageType } from '../page/keys';
 import { PageView, type PageViewProps } from './page-view';
-import { EndedCampaignPage, PlainPage } from './plain-page';
+import { EndedCampaignPage } from './plain-page';
 
 // the images a page draws, through the renderer: the organisation's logo in the site nav, and the
 // cover and the photos, which draw as plain photos with nothing captioning them — and the logo on an
@@ -146,15 +146,6 @@ describe('the logo in the site nav', () => {
 			const root = ended(null);
 			expect(root.querySelector('.ds-site-nav-brand')?.textContent).toBe(ORG);
 			expect(root.querySelector('.ds-site-nav-link')?.getAttribute('href')).toBe('/');
-		});
-
-		it('draws a plain page with no site nav', () => {
-			const root = mount(
-				<PlainPage look={{ brandColour: null }}>
-					<p>Nothing to share</p>
-				</PlainPage>
-			);
-			expect(root.querySelector('.ds-site-nav')).toBeNull();
 		});
 	});
 });

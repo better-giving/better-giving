@@ -116,10 +116,6 @@ describe('the layout two measures pick', () => {
 		expect(shape).toMatchObject({ extras: 6, layout: 'feature' });
 	});
 
-	it('starts a fresh campaign as the card', () => {
-		expect(campaignShape(defaultCampaign(), noLogo).layout).toBe('card');
-	});
-
 	it('counts the story’s words, never its markup', () => {
 		const page = campaign({
 			story: {

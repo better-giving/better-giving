@@ -23,7 +23,8 @@ const BARE: DonateProfile = {
 	mission: null,
 	vision: null,
 	messages: { messages: [], total: 0, next: null },
-	videos: []
+	videos: [],
+	ways: []
 };
 
 /** a banner, a logo and short words. */
@@ -66,6 +67,13 @@ const LONG_STORY = {
 	mission: ['a', 'b', 'c'].map((letter) => letter.repeat(400)).join('\n\n'),
 	vision: 'd'.repeat(400)
 };
+
+const ways = (count: number): DonateProfile['ways'] =>
+	Array.from({ length: count }, (_, n) => ({
+		href: `/campaign-${n + 1}`,
+		name: `Campaign ${n + 1}`,
+		photoSrc: `/image/photo-${n + 1}`
+	}));
 
 const WIRING = {
 	now: '2026-11-09T12:00:00.000Z',
@@ -170,7 +178,7 @@ describe('the layout the Donation page’s content picks', () => {
 		'stands the %s’s box after the short words, ahead of everything else',
 		(_, profile) => {
 			const areas = order(
-				draw({ ...profile, messages: messages(6, 48) }, { fundraiserEntry: true })
+				draw({ ...profile, messages: messages(6, 48), ways: ways(2) }, { fundraiserEntry: true })
 			);
 			expect(areas).toEqual([
 				'banner',
@@ -178,6 +186,7 @@ describe('the layout the Donation page’s content picks', () => {
 				'title',
 				'words',
 				'box',
+				'ways',
 				'videos',
 				'messages',
 				'fundraise'
@@ -189,15 +198,9 @@ describe('the layout the Donation page’s content picks', () => {
 		['letter', LETTER],
 		['feature', FEATURE]
 	] as const)('stands the %s’s box ahead of a story', (_, profile) => {
-		expect(order(draw({ ...profile, ...STORY, messages: messages(6, 48) }))).toEqual([
-			'banner',
-			'who',
-			'title',
-			'box',
-			'about',
-			'videos',
-			'messages'
-		]);
+		expect(order(draw({ ...profile, ...STORY, messages: messages(6, 48), ways: ways(1) }))).toEqual(
+			['banner', 'who', 'title', 'box', 'about', 'ways', 'videos', 'messages']
+		);
 	});
 });
 
@@ -214,6 +217,11 @@ describe('what the head tells the stylesheet to place its parts by', () => {
 	] as const)('reads %s', (_, profile, head, video) => {
 		const grid = draw(profile).querySelector<HTMLElement>('.page-profile');
 		expect({ head: grid?.dataset.head, video: grid?.dataset.video }).toEqual({ head, video });
+	});
+
+	it('keeps a lone video out of the cell a lone way to help stands in', () => {
+		const root = draw({ ...LETTER, ways: ways(1) });
+		expect(root.querySelector<HTMLElement>('.page-profile')?.dataset.video).toBe('row');
 	});
 });
 
@@ -296,6 +304,13 @@ describe('the videos and the messages', () => {
 });
 
 describe('the logo', () => {
+	it('stands in for the photo of a way to help that has none', () => {
+		const bare = { href: '/campaign-2', name: 'Campaign 2', photoSrc: null };
+		const [, second] =
+			part(draw({ ...FULL, ways: [...ways(1), bare] }), 'ways')?.querySelectorAll('li') ?? [];
+		expect(second?.querySelector('img')?.getAttribute('src')).toBe('/image/logo-1');
+	});
+
 	it('names the organisation’s logo', () => {
 		const logo = draw(FULL).querySelector('.page-profile-logo');
 		expect(logo?.tagName).toBe('IMG');
@@ -424,6 +439,17 @@ describe('the preview’s stillness', () => {
 
 		expect(press.defaultPrevented).toBe(false);
 		expect(onShowMore).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows all the ways to help in the preview, and follows none of them', () => {
+		const root = draw({ ...FULL, ways: ways(7) }, { preview: true });
+		act(() => part(root, 'ways')?.querySelector('button')?.click());
+
+		const links = part(root, 'ways')?.querySelectorAll('a') ?? [];
+		expect(links).toHaveLength(7);
+		const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+		act(() => links[0]?.dispatchEvent(press));
+		expect(press.defaultPrevented).toBe(true);
 	});
 
 	it('leaves the same stop in the tab order with the preview off', () => {

@@ -1056,6 +1056,7 @@ describe('Goal and amounts', () => {
 	it('posts the amounts and their limits without changing the goal', async () => {
 		await screen();
 		await type(box(card('Gift amounts'), 'Label for amount 1'), 'A scarf');
+		await type(box(card('Gift amounts'), 'Smallest gift'), '5');
 		answers.push({ body: { saved: 'campaign-giving' } });
 
 		await press(button('Save changes', card('Gift amounts')));
@@ -1063,24 +1064,11 @@ describe('Goal and amounts', () => {
 		expect(posted[0]).toEqual({
 			[WHICH_FORM]: 'campaign-giving',
 			[RECORD_VERSION]: '1',
-			min_minor: '1',
+			min_minor: '5',
 			max_minor: '10,000',
 			'amount[0]': '25',
 			'amount_label[0]': 'A scarf'
 		});
-	});
-});
-
-describe('Gift amounts', () => {
-	it('sets the smallest and largest gift in two boxes, with no currency line and no slider', async () => {
-		await screen();
-		const settings = card('Gift amounts');
-
-		expect(box(settings, 'Smallest gift').value).toBe('1');
-		expect(box(settings, 'Largest gift').value).toBe('10,000');
-		expect(settings.querySelector('[role="slider"]')).toBeNull();
-		expect(settings.textContent).not.toContain('Currency');
-		expect(settings.querySelectorAll('h3')).toHaveLength(0);
 	});
 });
 

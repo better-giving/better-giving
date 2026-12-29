@@ -286,6 +286,7 @@ it('says no gifts are received yet while a pledge waits to arrive above it', () 
 				donorEmail: null,
 				pledged: '50 shares of AAPL',
 				reference: 'BG-7Q4K',
+				pledgedAt: '2026-11-12T16:12:00.000Z',
 				told: false
 			}
 		]
