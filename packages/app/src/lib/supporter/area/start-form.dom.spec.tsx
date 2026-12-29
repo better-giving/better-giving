@@ -93,9 +93,9 @@ const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
 describe('the start form, empty', () => {
 	it('draws the boxes in order, defaulting Goal to No goal without the amount box', () => {
 		const { root } = start();
-		const labels = [...root.querySelectorAll('form .ds-label, form .sa-goal-legend')].map((label) =>
-			label.textContent?.trim()
-		);
+		const labels = [...root.querySelectorAll('form .ds-label, form .sa-goal-legend')]
+			.filter((label) => !label.closest('[hidden]'))
+			.map((label) => label.textContent?.trim());
 		expect(labels).toEqual([
 			'Your name',
 			'Email',
@@ -106,7 +106,6 @@ describe('the start form, empty', () => {
 			'End date'
 		]);
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
-		expect(root.textContent).not.toContain('Amount to raise');
 		// the optional boxes say so (field-css).
 		expect(
 			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
@@ -124,11 +123,11 @@ describe('the start form, empty', () => {
 		expect(one(root, `#${noteId}`).textContent).toBe(
 			'A smart goal starts at $100 and doubles each time gifts reach it.'
 		);
-		expect(root.textContent).not.toContain('Amount to raise');
+		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
 
 		chooseGoalMode(root, 'fixed');
 		expect(one(root, `#${noteId}`).hidden).toBe(true);
-		expect(boxLabelled(root, 'Amount to raise')).toBeTruthy();
+		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).toBeNull();
 	});
 
 	it('sets End date min to tomorrow in the browser time zone and records the hidden time_zone', () => {
@@ -193,6 +192,24 @@ describe('the start form, empty', () => {
 });
 
 describe('a start', () => {
+	it('keeps the fixed amount while comparing goals and posts only the active choice', async () => {
+		const { root, posted } = start();
+		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
+		fillStarter(root);
+		chooseGoalMode(root, 'fixed');
+		const amount = boxLabelled(root, 'Amount to raise');
+		act(() => {
+			amount.value = '7500';
+			amount.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		chooseGoalMode(root, 'smart');
+		expect(new FormData(form).getAll('goal')).toEqual(['']);
+		chooseGoalMode(root, 'fixed');
+		expect(boxLabelled(root, 'Amount to raise').value).toBe('7,500');
+		await submit(form);
+		expect(posted[0]?.getAll('goal')).toEqual(['7,500']);
+	});
+
 	it('posts every box with the intent', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);

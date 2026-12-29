@@ -127,11 +127,11 @@ describe('editing a page', () => {
 		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
 			true
 		);
-		expect(none.root.textContent).not.toContain('Amount to raise');
+		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
 		act(() => {
 			one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="fixed"]').click();
 		});
-		expect(boxLabelled(none.root, 'Amount to raise')).toBeTruthy();
+		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).toBeNull();
 		await act(async () => {
 			button(none.root, 'Reset changes').click();
 			await new Promise((done) => setTimeout(done));
@@ -139,12 +139,29 @@ describe('editing a page', () => {
 		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
 			true
 		);
-		expect(none.root.textContent).not.toContain('Amount to raise');
+		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
 
 		const smart = edit({}, { goalMinor: null, goalSmart: true });
 		expect(
 			one<HTMLInputElement>(smart.root, 'input[name="goal_mode"][value="smart"]').checked
 		).toBe(true);
+	});
+
+	it('retains edits and a cleared amount across goal choices until Reset changes', async () => {
+		const { root } = edit();
+		const choose = (mode: 'none' | 'fixed' | 'smart') =>
+			act(() => one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click());
+		const amount = () => boxLabelled(root, 'Amount to raise');
+		amount().value = '7,500';
+		choose('smart');
+		choose('fixed');
+		expect(amount().value).toBe('7,500');
+		amount().value = '';
+		choose('none');
+		choose('fixed');
+		expect(amount().value).toBe('');
+		await act(async () => button(root, 'Reset changes').click());
+		expect(amount().value).toBe('5,000');
 	});
 
 	it.each(['none', 'smart'] as const)(
@@ -157,7 +174,7 @@ describe('editing a page', () => {
 			await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 			expect(posted).toHaveLength(1);
 			expect(posted[0]?.get('goal_mode')).toBe(mode);
-			expect(posted[0]?.get('goal')).toBe('');
+			expect(posted[0]?.getAll('goal')).toEqual(['']);
 		}
 	);
 

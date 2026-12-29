@@ -1,8 +1,7 @@
 import { ChoiceChips } from '@better-giving/operator/components/forms/ChoiceChips';
-import { keyInAmountBox, regroupAmountBox } from '$lib/admin/amount-box';
-import { FORM_CURRENCY } from '$lib/forms/amounts';
 import { GOAL_CHOICES, type GoalMode } from '$lib/forms/goal-modes';
-import { type BoxState, TextField } from '../area/field';
+import type { BoxState } from '../area/field';
+import { GoalAmount } from '../area/goal-field';
 
 /** three-way goal selector for signed-in supporter forms where adm.css is loaded. */
 export function DashboardGoalField({
@@ -34,25 +33,7 @@ export function DashboardGoalField({
 					onChange: () => onModeChange(choice.value)
 				}))}
 			/>
-			{mode === 'fixed' ? (
-				<div className="adm-chosen-box">
-					<TextField
-						box={goal}
-						label="Amount to raise"
-						prefix="$"
-						inputMode="decimal"
-						onKeyDown={(event) => keyInAmountBox(event, FORM_CURRENCY)}
-						onInput={(event) => {
-							regroupAmountBox(event, FORM_CURRENCY);
-						}}
-						onCompositionEnd={(event) => {
-							regroupAmountBox(event, FORM_CURRENCY);
-						}}
-					/>
-				</div>
-			) : (
-				<input type="hidden" name={goal.name} value="" />
-			)}
+			<GoalAmount goal={goal} mode={mode} className="adm-chosen-box" />
 		</div>
 	);
 }

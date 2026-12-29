@@ -37,7 +37,7 @@ describe('NextCampaign', () => {
 		expect(boxLabelled(root, 'Campaign name')).toBeTruthy();
 		expect(boxLabelled(root, 'Story')).toBeTruthy();
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
-		expect(root.textContent).not.toContain('Amount to raise');
+		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
 		expect(root.querySelector('input[name="name"]')).toBeNull();
 		expect(root.querySelector('input[name="email"]')).toBeNull();
 		expect(root.querySelector('[data-challenge]')?.textContent).toBe('Spam check');
@@ -76,6 +76,11 @@ describe('NextCampaign', () => {
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
 		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
 		boxLabelled(root, 'Amount to raise').value = '500';
+		chooseGoalMode(root, 'none');
+		expect(new FormData(form).getAll('goal')).toEqual(['']);
+		chooseGoalMode(root, 'fixed');
+		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).toBeNull();
+		expect(boxLabelled(root, 'Amount to raise').value).toBe('500');
 
 		await submitTwice(form);
 		expect(posted).toHaveLength(1);

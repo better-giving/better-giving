@@ -90,9 +90,28 @@ export function GoalField({
 					) : null
 				)}
 			</fieldset>
-			{mode === 'fixed' ? (
+			<GoalAmount goal={goal} mode={mode} />
+		</div>
+	);
+}
+
+/** Keep the draft through mode changes. Only the active amount or its blank substitute posts. */
+export function GoalAmount({
+	goal,
+	mode,
+	className
+}: {
+	readonly goal: BoxState;
+	readonly mode: GoalMode;
+	readonly className?: string;
+}) {
+	const fixed = mode === 'fixed';
+	return (
+		<>
+			{fixed ? null : <input type="hidden" name={goal.name} value="" />}
+			<div className={className} hidden={!fixed}>
 				<TextField
-					box={goal}
+					box={fixed ? goal : { ...goal, name: '' }}
 					label="Amount to raise"
 					prefix="$"
 					inputMode="decimal"
@@ -104,9 +123,7 @@ export function GoalField({
 						regroupAmountBox(event, FORM_CURRENCY);
 					}}
 				/>
-			) : (
-				<input type="hidden" name={goal.name} value="" />
-			)}
-		</div>
+			</div>
+		</>
 	);
 }
