@@ -50,10 +50,10 @@ describe('check your email', () => {
 		);
 	});
 
-	it('never says whether the address has a campaign after a sign-in request', () => {
+	it('never says whether the address has given or started a campaign after a sign-in request', () => {
 		const { root } = check({ kind: 'sign-in', differentAddressHref: '/fundraise/sign-in' });
 		expect(root.textContent).toContain(
-			'If maya@example.org has a campaign here, a link is on its way.'
+			'If maya@example.org has given or started a campaign here, a link is on its way.'
 		);
 		expect(root.textContent).not.toMatch(/publish/);
 	});
@@ -158,9 +158,9 @@ describe('check your email', () => {
 });
 
 describe('the sign-in request', () => {
-	it('asks for the address the page was started with', async () => {
+	it('asks for the address the person gave with or started a campaign with', async () => {
 		const { root, posted } = signIn();
-		expect(one(root, 'h1').textContent).toBe('Manage your campaigns');
+		expect(one(root, 'h1').textContent).toBe('See your gifts and campaigns');
 		const box = boxLabelled(root, 'Email');
 		expect(box.type).toBe('email');
 		box.value = 'maya@example.org';

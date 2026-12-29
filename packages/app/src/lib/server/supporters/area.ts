@@ -1,5 +1,7 @@
 import { href, redirect } from 'react-router';
 import { APP_NAME } from '../../app-name';
+import type { SiteNavAccount } from '../../donate/site-nav';
+import { initialsOf } from '../../initials';
 import type { SupporterOrg } from '../../supporter/area/shell';
 import { type ChallengeResult, verifyChallenge } from '../api/challenge';
 import { readAuthEnv, readPin } from '../auth/env';
@@ -11,8 +13,13 @@ import { redirectWithFlash, SUPPORTER_SIGN_IN_FLASH } from '../flash';
 import { readOrgProfile, readOrgProfileLogo } from '../org/queries';
 import { endedFooter, pageTakesGifts } from '../pages/view';
 import type { SendLink } from './links';
-import { type OwnFundraiser, type OwnFundraiserListing, readOwnFundraiser } from './pages';
-import { requireSupporter, type SignedInSupporter } from './session';
+import {
+	countOwnFundraisers,
+	type OwnFundraiser,
+	type OwnFundraiserListing,
+	readOwnFundraiser
+} from './pages';
+import { readSupporterSession, requireSupporter, type SignedInSupporter } from './session';
 
 // what the routes under /fundraise share: the organisation as every supporter screen names it, the
 // mail a link goes out in, the spam check a start runs, and the signed-in supporter. the rules are
@@ -130,8 +137,31 @@ export function signedInSupporter(db: Db, request: Request): Promise<SignedInSup
 	return requireSupporter(db, request, new Date(), SIGN_IN_PATH);
 }
 
-/** where a signed-in supporter lands. */
+/** where a signed-in supporter with a campaign lands. */
 export const DASHBOARD_PATH = href('/fundraise/pages');
+
+/** where a signed-in donor with no campaign lands. */
+export const GIFTS_PATH = '/fundraise/gifts';
+
+/** My campaigns for someone with a campaign, otherwise My gifts. */
+export async function landingPath(db: Db, supporterId: string): Promise<string> {
+	return (await countOwnFundraisers(db, supporterId)) > 0 ? DASHBOARD_PATH : GIFTS_PATH;
+}
+
+/**
+ * what the public header's account slot needs when a person is signed in, and null otherwise.
+ * carries only their initials, photo id and landing link — never their name or email — so a shared
+ * screen does not display them.
+ */
+export async function readSiteNavAccount(db: Db, request: Request): Promise<SiteNavAccount | null> {
+	const signedIn = await readSupporterSession(db, request, new Date());
+	if (signedIn === null) return null;
+	return {
+		initials: initialsOf(signedIn.name),
+		photoId: signedIn.photoId,
+		href: await landingPath(db, signedIn.supporterId)
+	};
+}
 
 /**
  * whether a visitor who opens a supporter's page at its address is shown it, as

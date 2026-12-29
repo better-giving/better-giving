@@ -6,7 +6,7 @@ import { usePosting } from '$lib/supporter/area/use-posting';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { redirectWithFlash, SUPPORTER_PUBLISHED_FLASH } from '$lib/server/flash';
 import { supporterFundraisersEnabled } from '$lib/server/org/queries';
-import { readSupporterOrg, toExpiredLink } from '$lib/server/supporters/area';
+import { landingPath, readSupporterOrg, toExpiredLink } from '$lib/server/supporters/area';
 import { readOpeningLink, signInWithLink } from '$lib/server/supporters/links';
 import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database } from '../context';
@@ -64,10 +64,11 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	refuseWriteFromAnotherOrigin(request);
 	const posted = (await request.formData()).get('token');
 	const token = typeof posted === 'string' ? posted : '';
+	const db = context.get(database);
 	const opened =
 		token === ''
 			? ({ ok: false, reason: 'expired' } as const)
-			: await signInWithLink(context.get(database), request, token, new Date());
+			: await signInWithLink(db, request, token, new Date());
 	if (!opened.ok) {
 		return unstored(
 			opened.reason === 'closed'
@@ -77,7 +78,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 	}
 	const answer =
 		opened.purpose !== 'confirm' || opened.page === null
-			? redirectDocument(href('/fundraise/pages'), 303)
+			? redirectDocument(await landingPath(db, opened.supporterId), 303)
 			: opened.published
 				? await redirectWithFlash(
 						request,

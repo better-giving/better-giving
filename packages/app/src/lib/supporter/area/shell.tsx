@@ -29,7 +29,7 @@ export function SupporterShell({ org, children }: SupporterShellProps) {
 		<PageRoot
 			brandColour={org.brandColour}
 			layout="plain"
-			header={<SiteNav name={org.name} logo={org.logo} current={false} />}
+			header={<SiteNav name={org.name} logo={org.logo} current={false} account={null} />}
 			footer={<SiteFooter info={org.footer} />}
 		>
 			<main className="page-in sa-main" id={MAIN_ID} tabIndex={-1}>

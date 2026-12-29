@@ -4,6 +4,7 @@ import { Form } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { NoticeCard } from './cards';
+import { SIGN_IN_TITLE } from './copy';
 import { TextField } from './field';
 import { INTENT, INTENTS, SIGN_IN_FORM } from './forms';
 import { Mark } from './glyph';
@@ -77,8 +78,8 @@ export function CheckEmail({
 					</p>
 				) : (
 					<p>
-						If <b>{email}</b> has a campaign here, a link is on its way. It works once and expires
-						in an hour.
+						If <b>{email}</b> has given or started a campaign here, a link is on its way. It works
+						once and expires in an hour.
 					</p>
 				)}
 				<Form
@@ -187,13 +188,13 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 				formProps.onSubmit(event);
 				if (event.defaultPrevented) press.release();
 			}}
-			className="sa-plane sa-form"
+			className="sa-signin"
 		>
 			{state.kind === 'ask' ? (
-				<>
-					<h1 className="sa-h1-sm">Manage your campaigns</h1>
-					<p>Enter the email you used to start your page. We’ll send you a link.</p>
-				</>
+				<div className="sa-signin-head">
+					<h1 className="sa-h1-sm">{SIGN_IN_TITLE}</h1>
+					<p>Enter the email you gave with or used to start a{'\u00A0'}campaign.</p>
+				</div>
 			) : null}
 			<input type="hidden" name={INTENT} value={INTENTS.requestLink} />
 			<TextField
@@ -205,7 +206,7 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 			/>
 			<button
 				type="submit"
-				className="ds-btn ds-btn-primary ds-btn-lg ds-btn-sentence"
+				className="ds-btn ds-btn-primary ds-btn-lg ds-btn-full ds-btn-sentence"
 				aria-disabled={waiting || undefined}
 				aria-busy={sending || undefined}
 			>
@@ -216,7 +217,9 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 						: 'Send a new link'}
 			</button>
 			{state.kind === 'ask' ? (
-				<p className="sa-quiet">No password. The link works once and expires in an hour.</p>
+				<p className="sa-quiet">
+					No password. The link works once and expires in an{'\u00A0'}hour.
+				</p>
 			) : null}
 		</Form>
 	);

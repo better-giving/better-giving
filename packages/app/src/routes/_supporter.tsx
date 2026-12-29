@@ -3,9 +3,9 @@ import { parseRail } from '@better-giving/operator/rail-preference';
 import { href, Link, Outlet, useLocation, useRouteError, useRouteLoaderData } from 'react-router';
 import { operatorLinks } from '$lib/admin/operator-links';
 import { ErrorState, errorTitle, readAnswer } from '$lib/error-state';
-import { CAMPAIGNS_TITLE } from '$lib/supporter/area/copy';
+import { CAMPAIGNS_TITLE, GIFTS_TITLE } from '$lib/supporter/area/copy';
 import { DashboardFrame } from '$lib/supporter/dashboard/frame';
-import { DASHBOARD_PATH, readSupporterOrg, signedInSupporter } from '$lib/server/supporters/area';
+import { landingPath, readSupporterOrg, signedInSupporter } from '$lib/server/supporters/area';
 import { database } from '../context';
 import type { SupporterPolicyHandle } from '../document-policy';
 import { UnframedError } from '../unframed-error';
@@ -30,12 +30,12 @@ export const handle: SupporterPolicyHandle = { documentPolicy: 'photo-and-challe
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
-	const { name, email, photoId } = await signedInSupporter(db, request);
-	const org = await readSupporterOrg(db);
+	const { supporterId, name, email, photoId } = await signedInSupporter(db, request);
+	const [org, homeHref] = await Promise.all([readSupporterOrg(db), landingPath(db, supporterId)]);
 	return {
 		org: { name: org.name, logo: org.logo, brandColour: org.brandColour },
 		person: { name, email, photoId },
-		homeHref: DASHBOARD_PATH,
+		homeHref,
 		// as ./_app.tsx reads it, so the server draws the sidebar the way it was left.
 		railCollapsed: parseRail(request.headers.get('cookie'))
 	};
@@ -73,8 +73,8 @@ export function ErrorBoundary() {
 				arrival={arrival}
 				donor
 				ownList={
-					<Button as={Link} to={href('/fundraise/pages')} variant="primary">
-						{CAMPAIGNS_TITLE}
+					<Button as={Link} to={data.homeHref} variant="primary">
+						{data.homeHref === href('/fundraise/pages') ? CAMPAIGNS_TITLE : GIFTS_TITLE}
 					</Button>
 				}
 			/>

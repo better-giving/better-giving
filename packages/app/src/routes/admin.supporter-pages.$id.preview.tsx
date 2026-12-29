@@ -86,7 +86,7 @@ export default function FundraiserPreviewRoute({ loaderData }: Route.ComponentPr
 	// drawn as a visitor sees it, whose footer holds no staff link (./root.tsx provides the marker).
 	return (
 		<StaffMarkerContext value={false}>
-			<FundraiserPage {...loaderData} donationBox={null} />
+			<FundraiserPage {...loaderData} account={null} donationBox={null} />
 		</StaffMarkerContext>
 	);
 }

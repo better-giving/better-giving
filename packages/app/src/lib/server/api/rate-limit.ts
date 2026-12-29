@@ -257,6 +257,15 @@ export function supporterPhotoRateLimitKey(supporterId: string): string {
 }
 
 /**
+ * what one "Email receipt" press on My gifts counts against, on `SUPPORTER_RECEIPT_RATE_LIMITER`:
+ * the signed-in supporter, whichever session or network posts it, so one person's resends are
+ * bounded without holding another donor behind the same address.
+ */
+export function supporterReceiptRateLimitKey(supporterId: string): string {
+	return `supporter-receipt ${supporterId}`;
+}
+
+/**
  * what one request on `/zapier` that failed the key check counts against: that surface and the
  * caller, charged against the surface limiter in `src/routes/zapier.ts`'s middleware.
  *

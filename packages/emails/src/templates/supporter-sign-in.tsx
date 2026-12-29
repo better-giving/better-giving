@@ -86,8 +86,8 @@ function firstTime(org: string): Words {
 
 function returning(org: string): Words {
 	return {
-		subject: `Sign in to your ${org} campaigns`,
-		opening: 'Open the link below to manage them.',
+		subject: `Sign in to ${org}`,
+		opening: 'Open the link below to see your gifts and campaigns.',
 		closing: 'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
 	};
 }

@@ -652,6 +652,17 @@ form.gift-end {
 	.gift-dialog .ds-dialog-actions > .ds-btn-secondary {
 		order: 1;
 	}
+
+	/* on a phone, let the nonprofit's name wrap to two lines at 16px on a 20px line so Donate and
+	   the account slot stay beside it without clipping short names (until DS-312 / DS-347). */
+	.page-site-name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+		font-size: var(--_t-md);
+		line-height: var(--page-profile-lh-small);
+	}
 }
 
 @container page (min-width: 30rem) {
@@ -794,6 +805,12 @@ form.gift-end {
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* Sign in in the public header lines up with Donate, which has a 2px bottom border. */
+.page-site-signin {
+	margin-block-end: var(--_border-strong);
+	white-space: nowrap;
 }
 
 .page-body {

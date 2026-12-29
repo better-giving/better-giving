@@ -196,6 +196,22 @@
 	padding: var(--page-card-inset);
 }
 
+/* Sign in stands directly on the page ground without a card, aligned to the header's leading edge. */
+.sa-signin {
+	display: grid;
+	gap: var(--page-gap-item);
+	align-content: start;
+}
+
+.sa-signin-head {
+	display: grid;
+	gap: var(--_sp2);
+}
+
+.sa-signin :is(input, textarea) {
+	scroll-margin-block-start: calc(var(--ds-bar-h) + 2 * var(--_row-min));
+}
+
 .sa-narrow {
 	inline-size: 100%;
 	max-inline-size: var(--page-measure);

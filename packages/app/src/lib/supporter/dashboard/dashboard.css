@@ -191,6 +191,65 @@
 		gap: var(--admin-space-8);
 	}
 
+	/* ── My gifts ── */
+
+	.adm-ownlist--gifts tbody :is(th, td) {
+		vertical-align: baseline;
+	}
+
+	.adm-owngift__supports {
+		white-space: normal;
+		max-inline-size: min(
+			17.5rem,
+			max(9rem, 100cqi - 13.5rem)
+		); /* raw-length-ok: leaves room for the widest status badge on a 375px phone. */
+	}
+
+	.adm-owngift__sub {
+		display: block;
+		margin-block-start: var(--admin-space-1);
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+	}
+
+	.adm-owngift__receipt {
+		display: grid;
+		justify-items: end;
+		gap: var(--admin-space-2);
+		max-inline-size: 12rem; /* raw-length-ok: keeps wrapped status lines inside the pinned end column. */
+		white-space: normal;
+		text-align: end;
+	}
+
+	.adm-owngift__sent {
+		font-size: var(--admin-hint-size);
+		color: var(--admin-ink-muted);
+		overflow-wrap: anywhere;
+	}
+
+	.adm-owngift__sent:focus {
+		outline: none;
+	}
+
+	.adm-owngift__err {
+		display: grid;
+		gap: var(--admin-space-1);
+		text-align: end;
+	}
+
+	.adm-owngift__sending {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--admin-space-2);
+	}
+
+	.adm-table__more-err {
+		display: grid;
+		gap: var(--admin-space-1);
+		margin-block-end: var(--admin-space-3);
+		text-align: center;
+	}
+
 	/* a name wraps where it would push the status out of a narrow list. */
 	@container (width < 63rem) {
 		.adm-owncampaign > :last-child {

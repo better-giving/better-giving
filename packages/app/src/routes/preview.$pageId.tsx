@@ -105,9 +105,16 @@ function PreviewBody({ loaderData }: Route.ComponentProps) {
 	usePreviewStill(loaderData.kind === 'ended');
 	switch (loaderData.kind) {
 		case 'ended':
-			return <EndedCampaignPage {...loaderData} />;
+			return <EndedCampaignPage {...loaderData} account={null} />;
 		case 'page':
-			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
+			return (
+				<CardPage
+					{...loaderData.view}
+					profile={loaderData.profile}
+					account={null}
+					now={loaderData.now}
+				/>
+			);
 		case 'plain':
 			return (
 				<div inert>

@@ -405,6 +405,10 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// $lib/server/supporters/session.ts), which each screen asks for itself, which sends a caller with
 	// none to the sign-in, and which no staff session satisfies.
 	SUPPORTER_LAYOUT,
+	'routes/_supporter.fundraise.gifts._index.tsx',
+	'routes/_supporter.fundraise.gifts.more.ts',
+	'routes/_supporter.fundraise.gifts.export.ts',
+	'routes/_supporter.fundraise.gifts.$id.receipt.ts',
 	'routes/_supporter.fundraise.profile.tsx',
 	'routes/_supporter.fundraise.pages._index.tsx',
 	'routes/_supporter.fundraise.pages.new.tsx',

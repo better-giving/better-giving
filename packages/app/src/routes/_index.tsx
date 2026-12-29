@@ -19,6 +19,7 @@ import { identityMissing } from '$lib/server/org/identity';
 import { readOrgProfile } from '$lib/server/org/queries';
 import { ensureDonationPage } from '$lib/server/pages/donation-page';
 import { loadPageView, refusedPage, withFundraiserEntry } from '$lib/server/pages/view';
+import { readSiteNavAccount } from '$lib/server/supporters/area';
 import { database, overDonorPageLimit, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/_index';
@@ -86,11 +87,14 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		if (identityMissing(await readOrgProfile(db)).length > 0) return redirect('/admin', 302);
 		return refusedPage();
 	}
-	const drawn = await withFundraiserEntry(db, loaded);
+	const [drawn, account] = await Promise.all([
+		withFundraiserEntry(db, loaded),
+		readSiteNavAccount(db, request)
+	]);
 	// the instant the page was read, which every donor message's age is counted from on the server
 	// and in the browser alike, so the two renders say the same.
 	return data(
-		{ ...drawn, now: new Date(now).toISOString() },
+		{ ...drawn, account, now: new Date(now).toISOString() },
 		{ headers: { 'cache-control': 'no-store' } }
 	);
 }
@@ -148,7 +152,14 @@ export function links(): Route.LinkDescriptors {
 export default function DonationPage({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
 		case 'page':
-			return <CardPage {...loaderData.view} profile={loaderData.profile} now={loaderData.now} />;
+			return (
+				<CardPage
+					{...loaderData.view}
+					profile={loaderData.profile}
+					account={loaderData.account}
+					now={loaderData.now}
+				/>
+			);
 		case 'plain':
 			return (
 				<PlainDonationPage

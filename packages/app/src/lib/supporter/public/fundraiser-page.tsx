@@ -131,6 +131,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 					current={false}
 					ownForm={props.donationBox !== null}
 					share={{ sharing: props.sharing, subject: 'campaign' }}
+					account={props.account}
 				/>
 			}
 			footer={<SiteFooter info={{ ...props.contact, legalName: org.name, ein: org.taxId }} />}
@@ -288,7 +289,8 @@ export function FundraiserEndedPage({
 	org,
 	look,
 	money,
-	contact
+	contact,
+	account
 }: FundraiserEndedPageProps) {
 	const raised = formatOffer(fundraiser.raisedMinor, money.locale, money.currency);
 	const total = copy.endedTotal(
@@ -304,6 +306,7 @@ export function FundraiserEndedPage({
 			logo={org.logo ?? null}
 			look={look}
 			footer={{ ...contact, legalName: org.name, ein: org.taxId }}
+			account={account}
 		>
 			<p className="fundraiser-ended-total">
 				{total.before}

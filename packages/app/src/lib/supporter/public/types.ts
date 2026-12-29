@@ -1,6 +1,7 @@
 import type { DonorMessages } from '../../donate/messages';
 import type { PageLogo, PageLook } from '../../donate/page-view';
 import type { OrgInfo, PageMoney, PageSharing } from '../../donate/sections/types';
+import type { SiteNavAccount } from '../../donate/site-nav';
 
 // what the public pages at /f/<slug> are handed: plain values the route maps from
 // `readPublicFundraiser` in $lib/server/supporters/view.ts and from the organisation's own reads.
@@ -62,6 +63,7 @@ export type FundraiserPageProps = {
 	readonly fundraiserEntry: boolean;
 	/** the caller's placement of the page root. */
 	readonly className?: string;
+	readonly account?: SiteNavAccount | null | undefined;
 };
 
 /** what staff's preview says of the page's standing, which a visitor's page never draws. */
@@ -85,4 +87,5 @@ export type FundraiserEndedPageProps = {
 	readonly money: PageMoney;
 	/** the ways to reach the organisation, the footer's line. */
 	readonly contact: FundraiserPageProps['contact'];
+	readonly account?: SiteNavAccount | null | undefined;
 };

@@ -22,6 +22,7 @@ import {
 	refusedPage,
 	withFundraiserEntry
 } from '$lib/server/pages/view';
+import { readSiteNavAccount } from '$lib/server/supporters/area';
 import { database, overDonorPageLimit, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/$slug';
@@ -71,9 +72,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const campaign = await readServedCampaign(db, address.slug, now);
 	if (campaign === null) return refusedPage();
 	if (campaign.ended) {
-		return data(await loadEndedCampaign(db, campaign.name), {
-			headers: { 'cache-control': 'no-store' }
-		});
+		const [ended, account] = await Promise.all([
+			loadEndedCampaign(db, campaign.name),
+			readSiteNavAccount(db, request)
+		]);
+		return data({ ...ended, account }, { headers: { 'cache-control': 'no-store' } });
 	}
 	const loaded = await loadPageView(
 		db,
@@ -90,8 +93,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		{ now }
 	);
 	if (loaded.kind === 'refused') return refusedPage();
-	const drawn = await withFundraiserEntry(db, loaded);
-	return data(drawn, { headers: { 'cache-control': 'no-store' } });
+	const [drawn, account] = await Promise.all([
+		withFundraiserEntry(db, loaded),
+		readSiteNavAccount(db, request)
+	]);
+	return data({ ...drawn, account }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**
@@ -137,7 +143,7 @@ export function links(): Route.LinkDescriptors {
 export default function CampaignPage({ loaderData }: Route.ComponentProps) {
 	switch (loaderData.kind) {
 		case 'page':
-			return <PageWithCard {...loaderData.view} />;
+			return <PageWithCard {...loaderData.view} account={loaderData.account} />;
 		case 'plain':
 			return (
 				<PlainDonationPage
@@ -154,6 +160,7 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
 					look={loaderData.look}
 					logo={loaderData.logo}
 					footer={loaderData.footer}
+					account={loaderData.account}
 				/>
 			);
 		case 'refused':

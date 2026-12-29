@@ -1,4 +1,5 @@
 import { formatMinorBrief } from '$lib/donations/money';
+import { DONATION_STATUS_LABELS, type DonationStatus } from '$lib/donations/statuses';
 import { SUPPORTER_GOAL_MIN_MINOR } from '$lib/supporters/input';
 
 // every sentence the supporter's own screens say, in a fundraiser's words.
@@ -125,12 +126,30 @@ export const NOT_SAVED: Refusal = { wrong: 'Couldn’t save your changes.', fix:
 
 export const NOT_PUBLISHED: Refusal = { wrong: 'Couldn’t publish it.', fix: 'Try again.' };
 
+/** Email receipt failures on My gifts, over the row's button. */
+export const RECEIPT_FAILED: Refusal = { wrong: 'Couldn’t send it.', fix: 'Try again.' };
+
+export const RECEIPT_TOO_MANY: Refusal = {
+	wrong: 'Too many tries.',
+	fix: 'Wait a few minutes, then try again.'
+};
+
+/** Load more failure on My gifts, over the button. */
+export const LOAD_MORE_GIFTS_FAILED: Refusal = {
+	wrong: 'Couldn’t load more gifts.',
+	fix: 'Try again.'
+};
+
 /** the dashboard's screens, as the menu and the browser's tab name them. */
+export const GIFTS_TITLE = 'My gifts';
+
 export const PROFILE_TITLE = 'Edit profile';
 
 export const CAMPAIGNS_TITLE = 'My campaigns';
 
 export const EDIT_CAMPAIGN_TITLE = 'Edit campaign';
+
+export const SIGN_IN_TITLE = 'See your gifts and campaigns';
 
 /** the press that starts a campaign, and the name of the screen it opens. */
 export const CREATE_CAMPAIGN = 'Create campaign';
@@ -164,8 +183,36 @@ export function statusBadge(state: PageState): {
 	}
 }
 
+/** the status badge's words and tone on My gifts: colour only when waiting or wrong. */
+export function giftStatusBadge(status: DonationStatus): {
+	readonly word: string;
+	readonly className: string;
+} {
+	const word = DONATION_STATUS_LABELS[status];
+	switch (status) {
+		case 'pending':
+		case 'disputed':
+			return { word, className: 'ds-badge ds-badge-warning' };
+		case 'completed':
+			return { word, className: 'ds-badge ds-badge-neutral' };
+		case 'failed':
+			return { word, className: 'ds-badge ds-badge-destructive' };
+		case 'cancelled':
+		case 'refunded':
+		case 'partially_refunded':
+			return { word, className: 'ds-badge ds-badge-outline' };
+	}
+}
+
 const DAY = new Intl.DateTimeFormat('en-US', {
 	month: 'short',
+	day: 'numeric',
+	year: 'numeric',
+	timeZone: 'UTC'
+});
+
+const FULL_DAY = new Intl.DateTimeFormat('en-US', {
+	month: 'long',
 	day: 'numeric',
 	year: 'numeric',
 	timeZone: 'UTC'
@@ -176,6 +223,12 @@ const DAY = new Intl.DateTimeFormat('en-US', {
  * server's render and the browser's agree.
  */
 export const longDay = (iso: string): string => DAY.format(new Date(iso));
+
+/** `Dec\u00A028,\u00A02026`: a date in a table cell, kept whole with no-break spaces. */
+export const shortDay = (iso: string): string => longDay(iso).replaceAll(' ', '\u00A0');
+
+/** `December 15, 2026`: a date as spoken in an `aria-label`. */
+export const fullDay = (iso: string): string => FULL_DAY.format(new Date(iso));
 
 /** `41 gifts`, `1 gift`. */
 export const giftCount = (gifts: number): string =>
