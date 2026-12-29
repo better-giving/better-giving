@@ -1981,6 +1981,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	font-size: max(12px, var(--_t-xs));
 }
 
+/* the plus or minus before the notify press's words, no taller than they are. */
+.notify-glyph {
+	flex: none;
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+}
+
 /*
  * busy is reported beside the label, and in its place only where a narrow card may leave no room
  * (`.employer-actions` in ./layout.css): the registry's busy ring

@@ -156,8 +156,8 @@ export const STORED_PAGE_SHEETS: readonly string[] = [
 
 /**
  * the registry's sheets behind the ways to help (./sections/ways-to-help.tsx), for `donorPageLinks`
- * on a page that draws them: its photo links and the frame they stand in, and its link cards and the
- * card they are.
+ * on a page that draws them: its photo links and the frame each photo stands in, and its link cards
+ * and the card they are.
  */
 export const WAYS_SHEETS: readonly string[] = [
 	registryImage,

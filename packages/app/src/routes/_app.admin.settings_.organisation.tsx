@@ -11,7 +11,11 @@ import {
 	ORG_PROFILE_FIELD_RULES,
 	readReceiptMessage
 } from '@better-giving/operator/console/org-rules';
-import { readSocialBox, SOCIAL_PLATFORM_NAMES } from '@better-giving/operator/console/social-links';
+import {
+	readSocialBox,
+	readWebsite,
+	SOCIAL_PLATFORM_NAMES
+} from '@better-giving/operator/console/social-links';
 import { useSaveState } from '@better-giving/operator/save-state.react';
 import { getFormProps } from '@conform-to/react';
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from 'react';
@@ -56,24 +60,24 @@ import { toFormValues } from '$lib/server/org/form-values';
 import {
 	orgProfileValues,
 	parseOrgDetails,
-	parseOrgReceiptMessage,
-	parseOrgSocialLinks
+	parseOrgLinks,
+	parseOrgReceiptMessage
 } from '$lib/server/org/org-input';
 import {
 	type OrgSave,
 	orgProfileVersion,
 	readOrgProfile,
 	updateOrgDetails,
-	updateOrgReceiptMessage,
-	updateOrgSocialLinks
+	updateOrgLinks,
+	updateOrgReceiptMessage
 } from '$lib/server/org/queries';
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.organisation';
 
 // what this site knows about the organization it serves, a card for each block that saves on its
-// own: who it is, what it says to its donors on a receipt, and its social media. the logo is
-// written by an address of its own (./_app.admin.settings_.logo.ts), and what the page at `/` says
-// of the organization is the Home page's to edit (./_app.admin.donation-page.tsx).
+// own: who it is, what it says to its donors on a receipt, and its website and social media. the
+// logo is written by an address of its own (./_app.admin.settings_.logo.ts), and what the page at
+// `/` says of the organization is the Home page's to edit (./_app.admin.donation-page.tsx).
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — checked by loader and action alike, and by ./_app.tsx
@@ -157,7 +161,8 @@ const DETAILS_BOXES = z.object({
 	brand_colour: box
 });
 
-const SOCIAL_BOXES = z.object({
+const LINK_BOXES = z.object({
+	website: box,
 	facebook: box,
 	linkedin: box,
 	x: box,
@@ -165,7 +170,10 @@ const SOCIAL_BOXES = z.object({
 	youtube: box,
 	tiktok: box,
 	discord: box
-} satisfies Record<SocialPlatform, typeof box>);
+} satisfies Record<LinkField, typeof box>);
+
+/** the social block's boxes: the website's, and one named for each platform. */
+type LinkField = 'website' | SocialPlatform;
 
 type DetailsField = keyof typeof DETAILS_BOXES.shape;
 
@@ -203,9 +211,14 @@ const MESSAGE_FORM = defineForm({
 	})
 });
 
+/** the social block's boxes in the order it asks for them. */
+const LINK_FIELDS: readonly LinkField[] = ['website', ...SOCIAL_PLATFORMS];
+
 const SOCIAL_FORM = defineForm({
 	id: 'settings-social',
-	schema: SOCIAL_BOXES.superRefine((held, ctx) => {
+	schema: LINK_BOXES.superRefine((held, ctx) => {
+		const website = readWebsite(held.website ?? '');
+		if (!website.ok) ctx.addIssue({ code: 'custom', message: website.error, path: ['website'] });
 		for (const network of SOCIAL_PLATFORMS) {
 			const read = readSocialBox(network, held[network] ?? '');
 			if (!read.ok) ctx.addIssue({ code: 'custom', message: read.error, path: [network] });
@@ -213,8 +226,9 @@ const SOCIAL_FORM = defineForm({
 	})
 });
 
-/** how each network's address starts. */
-const SOCIAL_PLACEHOLDERS: Readonly<Record<SocialPlatform, string>> = {
+/** how each network's address starts, and an example of a website. */
+const LINK_PLACEHOLDERS: Readonly<Record<LinkField, string>> = {
+	website: 'example.org',
 	facebook: 'facebook.com/',
 	linkedin: 'linkedin.com/',
 	x: 'x.com/',
@@ -224,7 +238,7 @@ const SOCIAL_PLACEHOLDERS: Readonly<Record<SocialPlatform, string>> = {
 	discord: 'discord.com/'
 };
 
-/** what a social box draws ahead of what is typed, and the start of every address stored. */
+/** what a link's box draws ahead of what is typed, and the start of every address stored. */
 const SCHEME = 'https://';
 
 /** an address without the scheme the box draws for it. */
@@ -261,9 +275,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 				DETAILS_FIELDS.map((field) => [field, stored[field] ?? ''])
 			) as Record<DetailsField, string>,
 			message: { receipt_message: profile?.receiptMessage ?? '' },
-			social: Object.fromEntries(
-				SOCIAL_PLATFORMS.map((network) => [network, withoutScheme(links.get(network) ?? '')])
-			) as Record<SocialPlatform, string>,
+			social: {
+				website: withoutScheme(profile?.website ?? ''),
+				...Object.fromEntries(
+					SOCIAL_PLATFORMS.map((network) => [network, withoutScheme(links.get(network) ?? '')])
+				)
+			} as Record<LinkField, string>,
 			countries: countriesByName(),
 			logo:
 				profile?.logoImageId == null
@@ -341,8 +358,8 @@ export async function action({ context, request }: Route.ActionArgs) {
 			return saveBlock({
 				block: 'social',
 				submission: parseForm(body, SOCIAL_FORM),
-				parsed: parseOrgSocialLinks(body),
-				write: (version, links) => updateOrgSocialLinks(db, version, links)
+				parsed: parseOrgLinks(body),
+				write: (version, links) => updateOrgLinks(db, version, links)
 			});
 	}
 }
@@ -632,20 +649,20 @@ function SocialCard({ data: { social, version }, actionData }: CardProps) {
 	const save = useBlockSave(SOCIAL_FORM, form.dirty);
 	return (
 		<BlockCard
-			title="Social Media"
+			title="Website and social media"
 			form={form}
 			formProps={getFormProps(form)}
 			version={version}
 			save={save}
-			saves="social media"
+			saves="website and social media"
 			held={version === 0 ? NO_DETAILS : undefined}
 		>
-			{SOCIAL_PLATFORMS.map((network) => (
+			{LINK_FIELDS.map((field) => (
 				<Field
-					key={fields[network].key ?? network}
-					{...marked(fields[network])}
-					label={SOCIAL_PLATFORM_NAMES[network]}
-					placeholder={SOCIAL_PLACEHOLDERS[network]}
+					key={fields[field].key ?? field}
+					{...marked(fields[field])}
+					label={field === 'website' ? 'Website' : SOCIAL_PLATFORM_NAMES[field]}
+					placeholder={LINK_PLACEHOLDERS[field]}
 					prefix={SCHEME}
 					inputMode="url"
 					// a pasted address brings the scheme the box already draws. taken off before conform,

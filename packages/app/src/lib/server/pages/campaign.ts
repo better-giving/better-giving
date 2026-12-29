@@ -58,8 +58,9 @@ export async function readServedCampaign(
  * donation form gives to that program alone. one the read rule refuses is left out: its title and
  * photo can't be read.
  *
- * nothing here reads the form's served config: what refuses that refuses the page this list stands
- * on too, save a campaign whose own ways to give leave nothing to pay with, and its page says so.
+ * nothing here reads the form's served config. what refuses a campaign's config refuses the page
+ * this list stands on too, and then no list is drawn. the exception is a campaign whose own ways to
+ * give or benefit leave nothing to pay with: it is listed, and its page says it takes no gifts.
  */
 export async function readRunningCampaigns(
 	db: Db,

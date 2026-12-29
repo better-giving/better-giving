@@ -60,12 +60,12 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 //
 // the organisation's mission, vision and banner are the Donation page's document's: `/` draws the
 // document it is handed, and a campaign the mission and vision of the Donation page's. the brand
-// colour, social links and logo are the organisation profile's, read live on every draw, so a save
-// in the console reaches every page at once, the preview included. so is a campaign's raised figure
-// (./goal.ts), a sum over the books that is never cached. the Donation page alone is handed its
-// profile head beside the view (`DonateProfile` in ../../donate/profile.ts) from those same reads,
-// with its donors' newest messages (`readShownMessages` in ./messages.ts) and the ways to help
-// (`readWaysToHelp` below), likewise never cached.
+// colour, website, social links and logo are the organisation profile's, read live on every draw,
+// so a save in the console reaches every page at once, the preview included. so is a campaign's
+// raised figure (./goal.ts), a sum over the books that is never cached. the Donation page alone is
+// handed its profile head beside the view (`DonateProfile` in ../../donate/profile.ts) from those
+// same reads, with its donors' newest messages (`readShownMessages` in ./messages.ts) and the ways
+// to help (`readWaysToHelp` below), likewise never cached.
 // the only raised figure a page is handed is its own campaign's, for its goal bar.
 
 /** a page as its loader holds it: its row's facts, its stored document, and its public address. */
@@ -338,7 +338,7 @@ export type FundraiserFrame = {
 	readonly org: FundraiserOrg;
 	readonly look: PageLook;
 	readonly money: PageMoney;
-	readonly contact: Pick<OrgInfo, 'addressLines' | 'email' | 'socialLinks'>;
+	readonly contact: Pick<OrgInfo, 'addressLines' | 'website' | 'email' | 'socialLinks'>;
 };
 
 /**
@@ -459,8 +459,9 @@ function openingOf({ openOnMonthly, dedicationOn }: Page['switches']): {
 }
 
 /**
- * the identity and the social links the site footer states. the EIN is the served config's,
- * which the ladder has already refused without. `org_profile` holds no email, so none is drawn.
+ * the identity, the website and the social links the site footer states. the EIN is the served
+ * config's, which the ladder has already refused without. `org_profile` holds no email, so none is
+ * drawn.
  */
 function orgInfo(config: FormConfig, profile: OrgProfile | null): OrgInfo {
 	return { legalName: config.orgLegalName, ein: config.ein, ...donorContact(profile) };
@@ -494,9 +495,10 @@ export function endedFooter(profile: OrgProfile | null): SiteFooterInfo {
 /** the ways to reach the organisation a donor page's footer states, off its profile alone. */
 export function donorContact(
 	profile: OrgProfile | null
-): Pick<OrgInfo, 'addressLines' | 'email' | 'socialLinks'> {
+): Pick<OrgInfo, 'addressLines' | 'website' | 'email' | 'socialLinks'> {
 	return {
 		addressLines: profile === null ? [] : addressLines(profile),
+		website: profile?.website ?? null,
 		email: null,
 		socialLinks: profile?.socialLinks ?? []
 	};

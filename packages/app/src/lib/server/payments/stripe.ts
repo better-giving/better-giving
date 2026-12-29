@@ -2111,8 +2111,8 @@ export function createStripeProvider(
 						'This deployment cannot check that a payment notification came from Stripe: ' +
 						'`STRIPE_WEBHOOK_SECRET` is not set, so the delivery was refused and its body was not ' +
 						'read. Stripe is posting to an endpoint already registered for this address, and the ' +
-						'value is that endpoint’s signing secret: in Stripe’s dashboard open Workbench → ' +
-						'Webhooks, select the endpoint for this address and reveal its signing secret, put it ' +
+						'value is that endpoint’s signing secret: in Stripe’s dashboard open Webhooks ' +
+						'in Workbench, select the endpoint for this address and reveal its signing secret, put it ' +
 						`in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\`, then recreate the app: ` +
 						`\`${RECREATE_APP}\`. Keep that endpoint: Stripe redelivers this notification only ` +
 						'while it exists. A local `stripe listen` prints its own secret instead.'

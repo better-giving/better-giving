@@ -39,7 +39,14 @@ function props(type: PageType, shown: Page, over: Partial<PageViewProps> = {}): 
 			name: ORG,
 			mission: null,
 			vision: null,
-			info: { legalName: ORG, ein: null, addressLines: [], email: null, socialLinks: [] }
+			info: {
+				legalName: ORG,
+				ein: null,
+				addressLines: [],
+				website: null,
+				email: null,
+				socialLinks: []
+			}
 		},
 		look: { brandColour: '#1d6b4f' },
 		sharing: { message: '', url: 'https://give.example.org/donate' },
@@ -117,7 +124,14 @@ describe('the logo in the site nav', () => {
 					orgName={ORG}
 					logo={logo}
 					look={{ brandColour: '#1d6b4f' }}
-					footer={{ legalName: ORG, ein: null, addressLines: [], email: null, socialLinks: [] }}
+					footer={{
+						legalName: ORG,
+						ein: null,
+						addressLines: [],
+						website: null,
+						email: null,
+						socialLinks: []
+					}}
 				/>
 			);
 

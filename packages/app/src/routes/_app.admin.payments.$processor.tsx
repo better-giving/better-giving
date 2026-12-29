@@ -226,7 +226,7 @@ type ServerPart = { readonly says: string; readonly commands: readonly string[] 
 
 /** where Stripe's dashboard keeps an endpoint's signing secret. */
 const STRIPE_SECRET_AT =
-	'Stripe’s dashboard lists an endpoint for this address under Workbench → Webhooks';
+	'Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench';
 
 /**
  * Stripe's server steps, by whether its account lists an endpoint at this address. a re-run of the

@@ -81,6 +81,7 @@ const ORG: ProgramPageProps['org'] = {
 		legalName: 'Cedar Fork Community Pantry Inc.',
 		ein: '47-3829105',
 		addressLines: ['412 Alder Lane, Suite 3', 'Cedar Fork, OR 97330'],
+		website: null,
 		email: null,
 		socialLinks: []
 	}
@@ -170,7 +171,7 @@ describe('an active program’s page', () => {
 		expect((await programPage()).querySelector('[role="progressbar"]')).toBeNull();
 	});
 
-	it('lists the campaigns that give to it after the form', async () => {
+	it('lists the campaigns that give to it, after the form', async () => {
 		const drive = (n: number) => ({ href: `/drive-${n}`, name: `Drive ${n}`, photoSrc: null });
 		const two = await programPage({ campaigns: [drive(1), drive(2)] });
 		const list = one(two, '[data-area="ways"]');

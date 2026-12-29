@@ -111,7 +111,14 @@ it('keeps the ended message readable without following the donation link in prev
 		orgName: 'Harbor Light',
 		look: { brandColour: null },
 		logo: null,
-		footer: { legalName: 'Harbor Light', ein: null, addressLines: [], email: null, socialLinks: [] }
+		footer: {
+			legalName: 'Harbor Light',
+			ein: null,
+			addressLines: [],
+			website: null,
+			email: null,
+			socialLinks: []
+		}
 	});
 	const heading = host.querySelector('main h1');
 	expect(heading?.textContent).toContain('Coat drive');

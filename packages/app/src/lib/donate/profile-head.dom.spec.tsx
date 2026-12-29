@@ -95,6 +95,7 @@ function props(profile: DonateProfile | null, over: Partial<PageViewProps> = {})
 				legalName: profile?.name ?? 'Harbor Light',
 				ein: profile?.taxId ?? null,
 				addressLines: ['2200 Lake Avenue', 'Cleveland, Ohio', 'United States'],
+				website: null,
 				email: null,
 				socialLinks: [{ platform: 'instagram', href: 'https://instagram.com/harborlight' }]
 			}
