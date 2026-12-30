@@ -1498,6 +1498,7 @@ export function createPaymentSurface(
 	 *
 	 * the form is offered again only where no gift an earlier window closed on was approved while this
 	 * one was open either, since the next press may be on a rail `handOver` does not stand in front of.
+	 * a declined closing is not checked against earlier gifts.
 	 */
 	async function settled(
 		{ attempt, repeating, rail }: PressWindow,
@@ -1526,8 +1527,9 @@ export function createPaymentSurface(
 	 * the cancel callback alone does not say nothing was approved (`outcomeOfTermination`).
 	 *
 	 * the donor goes back to the form only where the deployment says nothing was approved every time it
-	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval ends the reads early. a read
-	 * that fails, or a card that lets go between two, is an answer nobody has.
+	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval or a decline ends
+	 * the reads early, and a decline is told to the donor. a read that fails, or a card that lets go
+	 * between two, is an answer nobody has.
 	 */
 	async function outcomeOfClosing(
 		handed: string,

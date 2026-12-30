@@ -1081,18 +1081,18 @@ export type DonationStatus = {
  *
  * `approved` says nothing about the money: it stays the answer once the gift is collected.
  * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later.
- * `declined` is an approval whose capture the processor refused, so
- * nothing was taken on that order when it was read and a fresh attempt is the donor's to make;
- * an order that later collects answers `approved` again. a
- * vocabulary under this file's add-never-rename rule.
+ * `declined` is an approval whose capture the processor refused: nothing was taken when it was read,
+ * and a fresh attempt is the donor's to make. an order that later collects answers `approved` again.
+ * a vocabulary under this file's add-never-rename rule.
  */
 export const APPROVAL_STATES = ['unapproved', 'approved', 'declined'] as const;
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
 /**
  * `GET /api/v1/forms/:id/approvals/:paymentToken` — read when PayPal's window closed without saying
- * the donor approved, and again before the next window is handed a gift, so a second payment is
- * offered only where nothing was approved.
+ * the donor approved, again before the next window is handed a gift, and on a timer while a one-time
+ * gift settles on screen. a second payment is offered only where nothing was approved or the capture
+ * was refused.
  *
  * keyed by `Quote.paymentToken` on a `paypal` or `venmo` quote. a refusal of any kind is an answer
  * nobody has, never `unapproved`.

@@ -311,8 +311,8 @@ const APPROVAL_DEADLINE_MS = 15_000;
  * `GET /api/v1/forms/:id/approvals/:paymentToken`.
  *
  * every way it can fail is a rejection, a state outside `APPROVAL_STATES` included, because the
- * caller offers the form again on `unapproved` and on nothing else (`outcomeOfClosing` in
- * ./paypal.ts). `credentials: 'omit'` for `createQuote`'s reason.
+ * form offers another payment on `unapproved` and `declined` and on nothing else
+ * (`outcomeOfClosing` in ./paypal.ts). `credentials: 'omit'` for `createQuote`'s reason.
  */
 export function createApprovalRead(
 	origin: string | null

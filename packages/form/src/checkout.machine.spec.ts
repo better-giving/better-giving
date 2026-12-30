@@ -3957,15 +3957,18 @@ describe('a gift through PayPal or Venmo', () => {
 		});
 	});
 
-	// an answer nobody has — the read refused or lost — never offers the second payment a
-	// decline does: the money may have moved, so the settling screen simply stands.
-	it('leaves the settling screen standing when the approval read fails', async () => {
-		const { actor, calls, clock } = readyToSubmit({
+	// an answer nobody has — the read refused or lost — never offers the second payment a decline
+	// does, and the next read is still made: a decline after it is still told.
+	it('keeps the settling screen through a failed approval read, and reads again', async () => {
+		let reads = 0;
+		const { actor, clock } = readyToSubmit({
 			config: WALLET_CONFIG,
 			method: 'paypal',
 			confirm: async () => ({ kind: 'processing' as const }),
 			approval: async () => {
-				throw new Error('unreachable');
+				reads += 1;
+				if (reads === 1) throw new Error('unreachable');
+				return { state: 'declined' as const };
 			}
 		});
 
@@ -3973,18 +3976,21 @@ describe('a gift through PayPal or Venmo', () => {
 		await settle();
 		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
 		await settle();
-		clock.advance(DEPOSIT_POLL_MS * 2);
+		clock.advance(DEPOSIT_POLL_MS);
 		await settle();
-
+		expect(reads).toBe(1);
 		expect(actor.getSnapshot().matches('processing')).toBe(true);
-		expect(calls.approval.length).toBeGreaterThan(0);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().value).toBe('failed');
 	});
 
-	// a gift settling on a rail with no approval to read back asks nothing: the reads are a
-	// window rail's alone, and an ACH debit in flight would otherwise be read for a capture
-	// nobody on that rail makes.
-	it('reads no approval back while a gift on another rail settles', async () => {
+	// a donor back from their bank holds a Stripe secret, which must never be sent as a PayPal id,
+	// even on a form whose first payment method is PayPal.
+	it('reads no approval back while a gift resumed from a Stripe return settles', async () => {
 		const { actor, calls, clock } = harness({
+			config: WALLET_CONFIG,
 			resume: { paymentToken: 'pi_ach_secret_x' },
 			resumeWith: async () => ({ kind: 'processing' as const }),
 			approval: async () => ({ state: 'declined' as const })

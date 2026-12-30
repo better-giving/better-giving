@@ -915,17 +915,13 @@ export type SettlementEvent = VerifiedDelivery & {
 	readonly providerTxnId: string;
 	/**
 	 * the settlement as the verified body itself states it — an exception to `VerifiedDelivery`'s
-	 * rule. NOWPayments states one because its IPNs carry no version to replay an older shape
-	 * under, and a payment it minted itself (a repeat deposit) may not answer the read. the
-	 * same field is the contract a processor whose read is built from its own rows would state
-	 * a capture it refused on, where that refusal wrote no row for its read to find; no adapter
-	 * in this app states one for that reason.
+	 * rule, and NOWPayments' alone: its IPNs carry no version to replay an older shape under, and a
+	 * payment NOWPayments minted itself (a repeat deposit) may not answer the read.
 	 *
 	 * a fallback and never the source: a caller reaches for it only where
-	 * `readSettlement` refused `not_found` or `not_configured`, or for the ended status alone
-	 * where the read answered `pending` against a `failed` or `cancelled` stated here, and
-	 * only for a `succeeded`, `failed` or `cancelled` status. absent where the body could not
-	 * be read into a settlement.
+	 * `readSettlement` refused `not_found` or `not_configured`, and only for a `succeeded`, `failed` or
+	 * `cancelled` status. absent on every other processor, and where the body could not be read into
+	 * a settlement.
 	 */
 	readonly delivered?: Settlement;
 };

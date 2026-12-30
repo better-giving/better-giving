@@ -93,36 +93,88 @@ describe('GET /api/v1/forms/:id/approvals/:paymentToken', () => {
 		expect(asked).toEqual([`GET /v2/checkout/orders/${ORDER}`]);
 	});
 
-	// the row this app settled from outranks the order's own word: a capture refused for the
-	// payer's funding can leave nothing on the order to decline from, so PayPal still calls
-	// this gift APPROVED after its attempt here already stands failed.
-	it('answers declined where this app has already ended the attempt as failed', async () => {
+	/** one attempt this app holds under `token`, on a gift given through `formId`. */
+	async function attempt(token: string, status: string, formId = FORM_ID): Promise<void> {
+		const contact = crypto.randomUUID();
+		const donation = crypto.randomUUID();
 		await run(
 			stmt(
 				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
-				 values ('019fba00-0000-7000-8000-000000000101', 'individual', 'Ada Okafor', 'ada@example.org', 0, 0)`
+				 values (?, 'individual', 'Ada Okafor', ?, 0, 0)`,
+				contact,
+				`${contact}@example.org`
 			)
 		);
 		await run(
 			stmt(
 				`insert into donation (id, contact_id, form_id, total_minor, currency, fee_minor, received_at, created_at)
-				 values ('019fba00-0000-7000-8000-000000000102', '019fba00-0000-7000-8000-000000000101', ?, 2500, 'USD', 0, 0, 0)`,
-				FORM_ID
+				 values (?, ?, ?, 2500, 'USD', 0, 0, 0)`,
+				donation,
+				contact,
+				formId
 			)
 		);
 		await run(
 			stmt(
 				`insert into payment (id, donation_id, amount_minor, currency, direction, method, status, provider, provider_txn_id, occurred_at, created_at)
-				 values ('019fba00-0000-7000-8000-000000000103', '019fba00-0000-7000-8000-000000000102', 2500, 'USD', 'inbound', 'paypal', 'failed', 'paypal', ?, 0, 0)`,
-				ORDER
+				 values (?, ?, 2500, 'USD', 'inbound', 'paypal', ?, 'paypal', ?, 0, 0)`,
+				crypto.randomUUID(),
+				donation,
+				status,
+				token
 			)
 		);
-		paypalAnswers(200, { id: ORDER, status: 'APPROVED' });
+	}
 
-		const response = await get();
+	// the row this app settled from outranks the order's own word: a refused capture can leave
+	// nothing on the order to decline from, whatever status PayPal gives it afterwards.
+	it.each([
+		{ order: 'APPROVED', token: '1AB23456CD789012E' },
+		{ order: 'PAYER_ACTION_REQUIRED', token: '2FG34567HJ890123K' }
+	])(
+		'answers declined for a gift that stands failed here, its order $order',
+		async ({ order, token }) => {
+			await attempt(token, 'failed');
+			paypalAnswers(200, { id: token, status: order });
 
-		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ state: 'declined' });
+			const response = await get({ token });
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({ state: 'declined' });
+		}
+	);
+
+	// the form offers a second payment on `declined`, and every gift being captured stands pending.
+	it.each([
+		{ status: 'pending', token: '3LM45678NP901234Q' },
+		{ status: 'succeeded', token: '4RS56789TU012345V' }
+	])(
+		'answers approved for an approved gift that stands $status here',
+		async ({ status, token }) => {
+			await attempt(token, status);
+			paypalAnswers(200, { id: token, status: 'APPROVED' });
+
+			expect(await (await get({ token })).json()).toEqual({ state: 'approved' });
+		}
+	);
+
+	it('answers nothing off a failed gift on another form', async () => {
+		const other = 'frm_approvalroute02';
+		await run(
+			stmt(
+				`insert into form (id, name, status, revenue_account_id, currency, min_minor, max_minor,
+				                   suggested_amounts, allowed_origins, created_at, updated_at)
+				 select ?, 'Other Fund', status, revenue_account_id, currency, min_minor, max_minor,
+				        suggested_amounts, allowed_origins, 0, 0 from form where id = ?`,
+				other,
+				FORM_ID
+			)
+		);
+		const token = '5WX67890YZ123456A';
+		await attempt(token, 'failed', other);
+		paypalAnswers(200, { id: token, status: 'APPROVED' });
+
+		expect(await (await get({ token })).json()).toEqual({ state: 'approved' });
 	});
 
 	it('answers no state where PayPal refused the read, and logs why', async () => {

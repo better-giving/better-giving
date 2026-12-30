@@ -888,12 +888,14 @@ export type CheckoutEvent =
 export const MICRODEPOSIT_WINDOW_MS = 10 * 24 * 60 * 60 * 1000;
 
 /**
- * how long the address screen waits between two readings of where the gift stands.
+ * how long a waiting screen rests between two reads: the address screen's of where the gift
+ * stands, and the settling screen's of a one-time PayPal or Venmo approval.
  *
- * the read is metered by the `/api/v1` bucket every endpoint there shares, per client IP
- * (`API_RATE_LIMITER` in packages/app/src/lib/server/runtime/rate-limiter.ts), and a chain
- * confirms in minutes rather than seconds — so every few seconds is as soon as a donor could be told and still leaves the bucket to
- * the presses that spend it. exported for the reason `MICRODEPOSIT_WINDOW_MS` is.
+ * both reads are metered by the `/api/v1` bucket every endpoint there shares, per client IP, and the
+ * approval read by a count of its own on `QUOTE_RATE_LIMITER` as well (both in
+ * packages/app/src/lib/server/runtime/rate-limiter.ts). every few seconds is soon enough to tell a
+ * donor and leaves the buckets to the presses that spend them. exported for the reason
+ * `MICRODEPOSIT_WINDOW_MS` is.
  */
 export const DEPOSIT_POLL_MS = 5000;
 
@@ -4479,8 +4481,8 @@ export const checkoutMachine = setup({
 		 * sends the receipt (`src/routes/api.stripe.webhook.ts` →
 		 * `src/lib/server/donations/settle.ts`), and this state is the client saying so.
 		 *
-		 * while it stands, a window rail's approval is read again every `DEPOSIT_POLL_MS`, the
-		 * one cadence a waiting screen here reads on: capture on those rails is the server's and
+		 * while it stands, a one-time gift's approval on a window rail is read again every
+		 * `DEPOSIT_POLL_MS`, the one cadence a waiting screen here reads on: capture on those rails is the server's and
 		 * lands after this screen does, so a capture it refused would otherwise leave the donor
 		 * in front of a gift said to be coming. only that decline, read back off the processor,
 		 * leaves this state — to `failed`, whose Retry is a fresh attempt on the form as filled
@@ -4499,12 +4501,13 @@ export const checkoutMachine = setup({
 						input: ({ context }) => ({
 							ports: context.ports,
 							formId: context.config.formId,
-							paymentToken: context.quote?.paymentToken ?? context.resumeToken,
-							// the rail the gift in flight was committed on, not the first step's
-							// pick: a rail ruled out while this screen stands rewrites that pick
-							// and must not stop the reads for the gift already on it. a resumed
-							// gift committed nothing on this load, so the pick is its only word.
-							method: context.payer?.method ?? pickedMethod(context)
+							// a window rail's order committed on this load, and no other gift: a
+							// resumed token is Stripe's (`RESUME_TOKEN_PARAMS` in
+							// ./embed/resume.ts), and a repeating gift's is a subscription, which
+							// never reads `declined`. the committed rail, not the first step's
+							// pick, which a rail ruled out while this screen stands rewrites.
+							paymentToken: context.quote?.paymentToken ?? null,
+							method: context.fv?.frequency === 'one_time' ? context.payer?.method : undefined
 						}),
 						onDone: [
 							{

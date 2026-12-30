@@ -1605,11 +1605,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 			if (issues.includes(ALREADY_CAPTURED)) {
 				return { order: (await orders.getOrder({ id: orderId })).result, refused: false };
 			}
-			// a funding source PayPal refused at capture is the capture's result rather than a
-			// failed call: nothing was taken, and repeating the identical capture answers the
-			// same way until the payer picks another way to pay on a fresh order. the order is
-			// re-read for the capture it now carries, and `refused` covers an order carrying
-			// none a reader can see.
+			// a payment PayPal refused at capture is the capture's result rather than a failed
+			// call: nothing was taken. the order is re-read for the capture it may now carry, and
+			// `refused` covers an order carrying none a reader can see.
 			if (issues.some((issue) => REFUSED_CAPTURE_ISSUES.includes(issue))) {
 				return { order: (await orders.getOrder({ id: orderId })).result, refused: true };
 			}
@@ -1963,11 +1961,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
 		 * included, because the form offers a second payment on `unapproved`.
 		 *
-		 * an order whose capture PayPal refused is `declined` rather than
-		 * `approved`, read off the capture the order now carries: the payer did approve, and saying
-		 * only that would leave the donor on a screen that says the gift is coming. it is the same
-		 * `DECLINED`/`FAILED` split `CAPTURE_STATUSES` maps a settlement by. no other answer here
-		 * offers a second payment by itself (`PayerApproval` in ./provider.ts).
+		 * an order whose capture PayPal refused is `declined`, read off the capture it carries through
+		 * `CAPTURE_STATUSES`: the payer did approve, and saying only that would leave the donor on a
+		 * screen that says the gift is coming. `declined` and `unapproved` are the two answers the
+		 * form offers a second payment on (`PayerApproval` in ./provider.ts).
 		 */
 		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {
 			try {
@@ -2875,20 +2872,30 @@ function unstatedFailure(event: RecurringEvent): PaymentFailure {
 const ALREADY_CAPTURED = 'ORDER_ALREADY_CAPTURED';
 
 /**
- * the issue codes PayPal answers a capture with where nothing was taken and another attempt
- * is the payer's to make.
+ * the issue codes PayPal answers a capture with where it refused this payment.
  *
- * they are not the same refusal. `INSTRUMENT_DECLINED` is the instrument the payer picked
- * saying no: PayPal's own recovery is a different way to pay. `PAYER_ACTION_REQUIRED` is
- * PayPal wanting the payer back in its window before the same order can be captured, which
- * a capture driven by a delivery after that window closed cannot ask for — a fresh order
- * and a fresh window are the only way back to it here. what they share, and what separates
- * both from every other 422 a capture can answer, is the outcome this adapter reports:
- * nothing was taken on this order, so the settlement failed rather than the call. those
- * others stay refusals of the call (`classify`). read off the error where PayPal made no
- * capture for `CAPTURE_STATUSES` to state it from.
+ * each says nothing was taken, whether the payer's bank, PayPal or a fraud filter said no, so the
+ * settlement failed rather than the call, and the way back is a fresh order.
+ * `PAYER_ACTION_REQUIRED` is here because it wants the payer back in PayPal's window, which a
+ * capture driven by a delivery cannot ask for. an issue naming a defect in the request or a setting
+ * on the receiving account is not here: it stays a refusal of the call (`classify`), which tells an
+ * operator. (https://developer.paypal.com/api/orders/v2/error-messages, capture order)
  */
-const REFUSED_CAPTURE_ISSUES: readonly string[] = ['INSTRUMENT_DECLINED', 'PAYER_ACTION_REQUIRED'];
+const REFUSED_CAPTURE_ISSUES: readonly string[] = [
+	'INSTRUMENT_DECLINED',
+	'PAYER_ACTION_REQUIRED',
+	'REDIRECT_PAYER_FOR_ALTERNATE_FUNDING',
+	'TRANSACTION_REFUSED',
+	'PAYMENT_DENIED',
+	'PAYER_CANNOT_PAY',
+	'PAYER_ACCOUNT_LOCKED_OR_CLOSED',
+	'PAYER_ACCOUNT_RESTRICTED',
+	'COMPLIANCE_VIOLATION',
+	'TRANSACTION_LIMIT_EXCEEDED',
+	'MAX_NUMBER_OF_PAYMENT_ATTEMPTS_EXCEEDED',
+	'PAYEE_BLOCKED_TRANSACTION',
+	'TRANSACTION_BLOCKED_BY_PAYEE'
+];
 
 /**
  * capture states onto this schema's four (`PAYMENT_STATUSES` in ../db/schema.ts).

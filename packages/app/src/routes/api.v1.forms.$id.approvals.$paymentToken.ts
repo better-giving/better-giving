@@ -13,9 +13,9 @@ import { database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.approvals.$paymentToken';
 
 // whether the donor approved a PayPal or Venmo gift, read by the donation form when PayPal's window
-// closed without saying so, and again before the next window is handed a gift: a window closed at
-// PayPal's sign-in and one closed right after Pay Now are reported alike, and offering the form again
-// after the second would take a second payment.
+// closed without saying so, again before the next window is handed a gift, and on a timer while the
+// gift settles on screen: a window closed at PayPal's sign-in and one closed right after Pay Now are
+// reported alike, and offering the form again after the second would take a second payment.
 // `ApprovalStatus` in packages/form/src/v1.ts is the body.
 //
 // a resource route: `GET`, `HEAD` and `OPTIONS` reach the loader, and react router answers every
@@ -29,10 +29,11 @@ import type { Route } from './+types/api.v1.forms.$id.approvals.$paymentToken';
 // spam-checked submission (./api.v1.forms.$id.donations.ts) hands out, and the answer is one word
 // about it with no amount and no donor detail. the order read is not matched to a gift on this
 // form — a repeating gift's id is on no row until its first charge settles — except where this
-// app has already ended the attempt the token names as failed, which outranks `approved` below.
+// app has already ended the attempt the token names as failed, which outranks the order's own word
+// below.
 //
 // an id PayPal holds nothing under is a 404, and a read it refused or did not answer is a 503.
-// neither is `unapproved`, because the form offers a second payment on that word alone.
+// neither is `unapproved`, because the form offers a second payment on that word.
 
 export async function loader({ context, params, request }: Route.LoaderArgs): Promise<Response> {
 	const db = context.get(database);
@@ -58,15 +59,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 	}
 	const read = await createPaymentProviders(env).for('paypal').readApproval(params.paymentToken);
 	if (read.ok) {
-		// an approval this app has already ended as failed outranks the order's own word: a
-		// capture refused for the payer's funding can leave nothing on the order for the read
-		// above to decline from, and answering `approved` then would leave the donor in front
-		// of a gift said to be coming. the row is only ever an upgrade of that one answer — a
-		// refused or unanswered read below stays a refusal here, never a second payment.
-		const state =
-			read.value === 'approved' && (await attemptFailed(db, params.id, params.paymentToken))
-				? 'declined'
-				: read.value;
+		// a gift this app has already ended as failed is `declined` whatever the order says: a refused
+		// capture can leave the order approved with no capture on it, or asking for the payer again,
+		// and either would leave the donor in front of a gift said to be coming.
+		const state = (await attemptFailed(db, params.id, params.paymentToken))
+			? 'declined'
+			: read.value;
 		return Response.json({ state } satisfies ApprovalStatus, { headers });
 	}
 	if (read.reason === 'not_found') {
