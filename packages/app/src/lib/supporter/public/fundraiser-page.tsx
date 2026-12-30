@@ -48,7 +48,7 @@ import type {
 // naming the organisation, with its share button, and the site footer closes it, as on every donor
 // page; "Create campaign", where the setting is on, stands over the footer.
 //
-// ended, it is an ended campaign's screen with the final total under the thanks and no box. hidden,
+// ended, it shows the final total and thanks any donors, with no donation box. hidden,
 // pending and unknown alike are the plain notice an unknown campaign address gets, so a visitor
 // learns nothing of a page that is not public.
 
@@ -182,7 +182,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								<div>{props.donationBox}</div>
 							</section>
 						)}
-						{org.name === null ? null : (
+						{org.name === null || (endedPreview && fundraiser.gifts === 0) ? null : (
 							<p className="fundraiser-recipient">
 								{endedPreview ? copy.WENT_TO : copy.SUPPORTS}{' '}
 								<a className="fundraiser-recipient-name" href="/">
@@ -311,7 +311,7 @@ export function FundraiserPageWithCard({
 
 /**
  * an ended fundraiser: keeps its title, byline, photo, raised total, story, messages and Share in
- * the same layout as a live page, replacing the donation box with the ended date, thanks and a
+ * the same layout as a live page, replacing the donation box with the ended date, thanks for any gifts and a
  * direct link to give to the organisation.
  */
 export function FundraiserEndedPage({
@@ -330,6 +330,7 @@ export function FundraiserEndedPage({
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
 	const endedHeading = useId();
+	const hasGifts = fundraiser.gifts > 0;
 	const storyHeading = useId();
 	const first = firstName(fundraiser.name);
 	const messages =
@@ -378,12 +379,17 @@ export function FundraiserEndedPage({
 									{dayWords(fundraiser.endedOn)}
 								</time>
 							</h2>
-							<p className="fundraiser-ended-note">{donateCopy.CAMPAIGN_ENDED_THANKS}</p>
-							<a className="ds-btn ds-btn-primary" href="/">
+							{hasGifts ? (
+								<p className="fundraiser-ended-note">{donateCopy.CAMPAIGN_ENDED_THANKS}</p>
+							) : null}
+							<a
+								className="ds-btn ds-btn-primary ds-btn-sentence ds-btn-full page-ended-act"
+								href="/"
+							>
 								{donateCopy.donateTo(org.name)}
 							</a>
 						</section>
-						{org.name === null ? null : (
+						{org.name === null || !hasGifts ? null : (
 							<p className="fundraiser-recipient">
 								{copy.WENT_TO}{' '}
 								<a className="fundraiser-recipient-name" href="/">

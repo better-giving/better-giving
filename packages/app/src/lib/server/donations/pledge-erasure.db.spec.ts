@@ -36,6 +36,11 @@ const OTHER = '019fb700-0000-7000-8000-000000000103';
 
 const PERSONAL = [
 	'donor_name',
+	'donor_street',
+	'donor_city',
+	'donor_state',
+	'donor_postal_code',
+	'donor_country',
 	'note',
 	'note_public',
 	'note_anonymous',
@@ -47,8 +52,21 @@ const PERSONAL = [
 	'tribute_notify_message'
 ] as const;
 
+const JAMES_ADDRESS = {
+	donor_street: '82 Pine Ave',
+	donor_city: 'Portland',
+	donor_state: 'OR',
+	donor_postal_code: '97205',
+	donor_country: 'United States'
+};
+
 const CLEARED = {
 	donor_name: null,
+	donor_street: null,
+	donor_city: null,
+	donor_state: null,
+	donor_postal_code: null,
+	donor_country: null,
 	note: null,
 	note_public: 0,
 	note_anonymous: 0,
@@ -105,16 +123,20 @@ beforeEach(async () => {
 			`insert into pledge (id, method, contact_id, currency, reference, ticker, shares_millionths,
 			                     custodian, amount_minor, form_id, note, note_public, note_anonymous,
 			                     note_shown_name, tribute_kind, tribute_honoree, tribute_notify_name,
-			                     tribute_notify_email, created_at, donor_name, tribute_notify_message)
+			                     tribute_notify_email, created_at, donor_name, tribute_notify_message,
+			                     donor_street, donor_city, donor_state, donor_postal_code, donor_country)
 			 values (?, 'stock', ?, 'USD', 'CFCP-AAPL-7Q2D', 'AAPL', 50000000, null, null, ?,
 			         'For my mother', 1, 0, 'Maya O.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000, 'Maya Okafor', 'Thinking of Ada always.'),
+			         'ben.okafor@example.org', 1794000000000, 'Maya Okafor', 'Thinking of Ada always.',
+			         '17 Elm St', 'Austin', 'TX', '78701', 'United States'),
 			        (?, 'ira_qcd', ?, 'USD', 'CFCP-IRA-3K9P', null, null, 'Fidelity', 500000, ?,
 			         'From the IRA', 1, 1, 'Anonymous', 'honor', 'Grace Lin', null, null,
-			         1794000000000, 'Maya Okafor', null),
+			         1794000000000, 'Maya Okafor', null,
+			         '12 Birch St', 'Boston', 'MA', '02108', 'United States'),
 			        (?, 'stock', ?, 'USD', 'CFCP-MSFT-8H4T', 'MSFT', 10000000, null, null, ?,
 			         'For my mother', 1, 0, 'James W.', 'memory', 'Ada Okafor', 'Ben Okafor',
-			         'ben.okafor@example.org', 1794000000000, 'James Whitfield', 'Thinking of Ada always.')`,
+			         'ben.okafor@example.org', 1794000000000, 'James Whitfield', 'Thinking of Ada always.',
+			         '82 Pine Ave', 'Portland', 'OR', '97205', 'United States')`,
 			NAMED,
 			MAYA,
 			FORM_ID,
@@ -164,6 +186,7 @@ describe('erasing a donor’s pledges', () => {
 			{ id: ANONYMOUS, ...CLEARED },
 			expect.objectContaining({
 				id: OTHER,
+				...JAMES_ADDRESS,
 				donor_name: 'James Whitfield',
 				note: 'For my mother',
 				tribute_honoree: 'Ada Okafor',
@@ -176,6 +199,7 @@ describe('erasing a donor’s pledges', () => {
 			expect(received).toMatchObject({
 				ok: true,
 				gift: {
+					donorAddress: null,
 					tributeKind: null,
 					tributeHonoree: null,
 					tributeNotifyName: null,
@@ -185,6 +209,9 @@ describe('erasing a donor’s pledges', () => {
 			});
 			expect(await giftOf(id)).toEqual(CLEARED);
 		}
+
+		expect(await receivePledge(db, arrival(OTHER))).toMatchObject({ ok: true });
+		expect(await giftOf(OTHER)).toMatchObject(JAMES_ADDRESS);
 	});
 
 	it.each([

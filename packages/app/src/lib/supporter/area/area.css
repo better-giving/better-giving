@@ -226,7 +226,7 @@
 /* an amount, an end date and a photo take what they need of it. */
 @media (width >= 40rem) {
 	.sa-wide .ds-field:has(> .ds-field-input-container),
-	.sa-wide .ds-field:has(> input[type='date']) {
+	.sa-wide .ds-field > input[type='date'] {
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 

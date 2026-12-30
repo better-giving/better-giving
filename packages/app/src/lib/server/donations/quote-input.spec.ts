@@ -600,8 +600,9 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		};
 		const atCap = `${'a'.repeat(249)}\r\n`;
 		expect(parseQuoteRequest(body({ ...base, tributeNotifyMessage: atCap }), CONFIG).ok).toBe(true);
-		expect(refusal({ ...base, tributeNotifyMessage: `${'a'.repeat(250)} ` }).message).toContain(
-			'tributeNotifyMessage'
+		const overCap = `${'a'.repeat(247)}💛\r\n `;
+		expect(refusal({ ...base, tributeNotifyMessage: overCap }).message).toBe(
+			'`tributeNotifyMessage` is 251 characters, over the 250-character maximum.'
 		);
 	});
 
@@ -629,9 +630,9 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 	it.each(['tributeHonoree', 'tributeNotifyName'] as const)(
 		'bounds a %s by its folded length',
 		(field) => {
-			// 203 characters as sent, 200 once the breaks are one space: the stored value is in bounds.
-			const atMaximum = `${'a'.repeat(100)}\r\n\r\n${'b'.repeat(99)}`;
-			const pastMaximum = `${'a'.repeat(100)}\r\n${'b'.repeat(100)}`;
+			// after folding, the name has 200 code points but takes 201 UTF-16 units.
+			const atMaximum = `${'a'.repeat(100)}\r\n\r\n${'b'.repeat(98)}𠮷`;
+			const pastMaximum = `a${atMaximum}`;
 			const tribute = {
 				tributeKind: 'memory',
 				tributeHonoree: 'Grace',
@@ -641,7 +642,9 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 
 			const accepted = parseQuoteRequest(body({ ...tribute, [field]: atMaximum }), CONFIG);
 			expect(accepted.ok).toBe(true);
-			expect(refusal({ ...tribute, [field]: pastMaximum }).message).toContain(field);
+			expect(refusal({ ...tribute, [field]: pastMaximum }).message).toBe(
+				`\`${field}\` is 201 characters, over the 200-character maximum.`
+			);
 		}
 	);
 

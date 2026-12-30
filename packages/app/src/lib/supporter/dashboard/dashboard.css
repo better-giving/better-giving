@@ -41,7 +41,7 @@
 
 	/* an amount, an end date and a photo take what they need of it. */
 	.adm-ownedit .ds-field:has(> .ds-field-input-container),
-	.adm-ownedit .ds-field:has(> input[type='date']) {
+	.adm-ownedit .ds-field > input[type='date'] {
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 
