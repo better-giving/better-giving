@@ -84,7 +84,7 @@ export function ShareMessage({
 	const id = useId();
 	const shareCount = typeof value === 'string' ? value.trim().length : 0;
 	return (
-		<div className="adm-stack adm-stack--tight">
+		<div className="adm-counted">
 			<Field
 				id={field.id}
 				name={field.name}

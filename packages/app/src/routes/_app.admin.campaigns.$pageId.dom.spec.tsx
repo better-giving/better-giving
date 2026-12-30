@@ -1193,25 +1193,32 @@ describe('Goal and amounts', () => {
 		await press(button('Remove amount 1'));
 		expect(button('Add an amount').isConnected).toBe(true);
 	});
-	it('counts a label’s characters against its forty', async () => {
+	it('counts a label’s characters only once it passes forty', async () => {
 		await screen();
 		const label = box(card('Gift amounts'), 'Label for amount 1');
-		const counter = document.getElementById(`${label.id}-count`);
-		expect(counter?.textContent).toBe('0/40');
+		expect(document.getElementById(`${label.id}-count`)).toBeNull();
+		expect(label.getAttribute('aria-describedby')).toBeNull();
 
 		await type(label, 'A scarf');
 
-		expect(counter?.textContent).toBe('7/40');
+		expect(document.getElementById(`${label.id}-count`)).toBeNull();
 		expect(held(button('Save changes', card('Gift amounts')))).toBe(false);
+
+		await type(label, 'a'.repeat(41));
+
+		expect(document.getElementById(`${label.id}-count`)?.textContent).toBe('41/40');
+		expect(label.getAttribute('aria-describedby')).toBe(`${label.id}-count`);
 	});
 
 	it('counts a label without the spaces it ends in', async () => {
 		await screen();
 		const label = box(card('Gift amounts'), 'Label for amount 1');
 
-		await type(label, 'A scarf   ');
+		await type(label, `${'a'.repeat(40)}   `);
+		expect(document.getElementById(`${label.id}-count`)).toBeNull();
 
-		expect(document.getElementById(`${label.id}-count`)?.textContent).toBe('7/40');
+		await type(label, `${'a'.repeat(41)}   `);
+		expect(document.getElementById(`${label.id}-count`)?.textContent).toBe('41/40');
 	});
 
 	it('says how many amounts to remove before saving, when the saved list holds more than five', async () => {

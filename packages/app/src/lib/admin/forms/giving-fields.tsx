@@ -191,7 +191,7 @@ function LabelBox({ id, defaultValue, ...field }: ComponentProps<typeof Field> &
 	const count = text.trim().length;
 	const over = count > AMOUNT_LABEL_MAX;
 	return (
-		<div className="adm-stack adm-stack--tight">
+		<div className="adm-counted">
 			<Field
 				{...field}
 				id={id}
