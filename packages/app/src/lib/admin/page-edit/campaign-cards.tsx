@@ -343,7 +343,7 @@ function MediaCardFields({ seed, version }: CardProps<CampaignMediaSeed>) {
 				frame="banner"
 				noun="photo"
 			/>
-			<div className="adm-stack adm-stack--tight">
+			<div className="adm-counted">
 				<RichTextEditor
 					id={fields.story.id}
 					name={fields.story.name}
@@ -493,6 +493,8 @@ function GivingCardFields({ seed, version }: CardProps<CampaignGivingSeed>) {
 						</div>
 						{rows.map((row, at) => {
 							const labelId = `${id}-label-${row.key}`;
+							const labelCount = row.label.trim().length;
+							const labelOver = labelCount > AMOUNT_LABEL_MAX;
 							const amountError = firstError(errors, `${EDIT_BOXES.amount}[${at}]`);
 							const labelError = firstError(errors, `${EDIT_BOXES.amountLabel}[${at}]`);
 							return (
@@ -508,21 +510,19 @@ function GivingCardFields({ seed, version }: CardProps<CampaignGivingSeed>) {
 										onValueChange={(amount) => edit(row.key, { amount })}
 										error={amountError}
 									/>
-									<div className="adm-stack adm-stack--tight">
+									<div className="adm-counted">
 										<Field
 											id={labelId}
 											name={`${EDIT_BOXES.amountLabel}[${at}]`}
 											aria-label={`Label for amount ${at + 1}`}
 											value={row.label}
-											aria-describedby={`${labelId}-count`}
+											aria-describedby={labelOver ? `${labelId}-count` : undefined}
 											onChange={(event) => edit(row.key, { label: event.currentTarget.value })}
 											error={labelError}
 										/>
-										<Counter
-											id={`${labelId}-count`}
-											count={row.label.trim().length}
-											max={AMOUNT_LABEL_MAX}
-										/>
+										{labelOver ? (
+											<Counter id={`${labelId}-count`} count={labelCount} max={AMOUNT_LABEL_MAX} />
+										) : null}
 									</div>
 									<Button
 										type="button"

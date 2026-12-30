@@ -4852,6 +4852,10 @@
 		text-align: end;
 	}
 
+	.adm-counter[data-over] {
+		color: var(--admin-tone-blocker-ink);
+	}
+
 	/* a refusal said in the card's quiet ink rather than the attention hue, its circle-alert mark
 	   carrying what it is: the hide confirm (packages/app/src/lib/admin/messages/public-messages.tsx),
 	   as its frame draws it (https://doop-justin.fly.dev/c/nbLLq_xn6I, gSY9BfLEKp). */
@@ -5350,8 +5354,7 @@
 			}
 		}
 	}
-	.adm-edit-card .adm-field,
-	.adm-edit-card .adm-amount > .adm-stack {
+	.adm-edit-card .adm-field {
 		min-inline-size: 0;
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -5546,11 +5549,17 @@
 	.adm-amount > * {
 		min-inline-size: 0;
 	}
-	.adm-amount > .adm-btn {
-		align-self: center;
+	/* a field and its character count: tighter than a stack so the count reads as part of the field,
+	   and never hidden on blur so a click on Save never loses the button beneath it. */
+	.adm-counted {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--admin-space-2);
+		min-inline-size: 0;
 	}
-	.adm-stack:not(:focus-within) > .adm-counter:not([data-over]) {
-		display: none;
+	.adm-amount > .adm-btn {
+		align-self: start;
+		min-block-size: var(--admin-field-height);
 	}
 	@media (max-width: 48rem) {
 		/* reach the registry's hit target (24px fine, 44px coarse) vertically inside the link's own

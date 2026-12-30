@@ -113,6 +113,7 @@ it('sets the memo into the sentence only where the payment carries one', () => {
 });
 
 it('states how long is left as one whole figure, in the coarsest unit that has one', () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: 0 });
 	const at = (left: number) => mounted(left).reads();
 
 	expect([
