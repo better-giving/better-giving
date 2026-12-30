@@ -40,7 +40,7 @@ function props(over: Partial<GiftDetailProps> = {}): GiftDetailProps {
 			currency: 'USD',
 			benefit: null,
 			receivedAt: '2026-11-12T16:12:00.000Z',
-			paidWith: 'Card',
+			method: 'Card',
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:12:30.000Z'
 		},
@@ -367,12 +367,12 @@ describe('the gift card', () => {
 		return dd;
 	};
 
-	it('states the amount, dates the gift in the viewer’s zone and says how it was paid', () => {
+	it('states the amount, dates the gift in the viewer’s zone and names its method', () => {
 		browserIn('Asia/Manila');
 		const { root } = screen();
 		expect(value(root, 'Amount').textContent).toBe('$150.00');
 		expect(value(root, 'Date').textContent).toBe('13 Nov 2026');
-		expect(value(root, 'Paid with').textContent).toBe('Card');
+		expect(value(root, 'Method').textContent).toBe('Card');
 	});
 
 	it('states the receipt as one run with one space between the word and the day', () => {

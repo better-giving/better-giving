@@ -93,7 +93,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 			...(isDatedByDay(gift.method)
 				? { receivedOn: gift.receivedAt.toISOString().slice(0, 10) }
 				: { receivedAt: gift.receivedAt.toISOString() }),
-			paidWith: gift.method === null ? null : RAIL_LABELS[gift.method],
+			method: gift.method === null ? null : RAIL_LABELS[gift.method],
 			status: gift.status,
 			receiptSentAt: gift.receiptSentAt === null ? null : gift.receiptSentAt.toISOString()
 		},

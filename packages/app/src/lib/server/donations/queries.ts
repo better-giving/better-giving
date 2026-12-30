@@ -270,7 +270,7 @@ export function earlierSettledGiftOfDonor(db: Db) {
 }
 
 /**
- * how a gift arrived and who moved the money, off its settlement attempts alone.
+ * how a gift arrived and who moved the money, or the rail chosen where nothing was attempted.
  *
  * the two columns and not one. Venmo is a rail PayPal settles, so a Venmo gift is
  * `provider = 'paypal'` with `method = 'venmo'` (../db/schema.ts) — collapsing them names a
@@ -288,7 +288,7 @@ export type GiftRail = {
 /**
  * which rail a gift arrived on. where nothing has been attempted it is `chosen`, the rail the donor
  * picked for a repeating gift (`donation.chosen_method`), and `null` where that is null too. no
- * processor is named beside a chosen rail, because none has moved anything.
+ * processor is named beside a chosen rail: a processor is read off an attempt, and there is none.
  *
  * the deciding attempt is the one `projectStatus` above decides on, and it has to be: a gift whose
  * money moved is the attempt that moved it, and a gift whose money has not is the latest one tried.
@@ -393,9 +393,9 @@ type DonationRow = Pick<
 >;
 
 /**
- * the row plus the columns that are not on it, each off a left join and `null` where the gift has
- * no such row: what its cause is called, what it was made through, and how often it is given
- * (`GIFT_INTERVAL`), which is null on a one-time gift.
+ * the row plus what is read through a left join, `null` where the gift has no such row: what its
+ * cause is called and what it was made through. how often it is given (`GIFT_INTERVAL`) falls back
+ * to the row's own `chosen_interval`, and is null on a one-time gift.
  *
  * kept apart from `DonationRow` above because that type is derived from `Donation`, and a key no
  * column of that table carries would have to be written out and so could not be checked against

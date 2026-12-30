@@ -719,9 +719,9 @@ describe('/admin/donations load', () => {
 		expect(JSON.stringify(donations)).not.toContain(firstPayment);
 	});
 
-	it('leaves a gift nothing has been attempted on with no rail', async () => {
-		// the quote is written with its own attempt, so this is a shape the app does not produce —
-		// and the page draws the absence rather than a rail nobody used, the same as a cause.
+	it('leaves a gift with no attempt and no chosen rail with no rail', async () => {
+		// a gift is written with its own attempt or with the rail chosen for it, so this is a shape the
+		// app does not produce, and the page draws the absence rather than a rail nobody used.
 		await gift();
 		expect((await runLoad()).donations[0]?.method).toBeNull();
 	});

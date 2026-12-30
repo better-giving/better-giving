@@ -147,7 +147,7 @@ type Loaded = {
 		currency: string;
 		benefit: { description: string; valueMinor: number } | null;
 		receivedAt?: string;
-		paidWith: string | null;
+		method: string | null;
 		status: string;
 		receiptSentAt: string | null;
 	};
@@ -202,7 +202,7 @@ describe('the gift and its match, as the page is handed them', () => {
 			currency: 'USD',
 			benefit: null,
 			receivedAt: '2026-11-12T16:00:00.000Z',
-			paidWith: 'Card',
+			method: 'Card',
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:01:00.000Z'
 		});
@@ -211,7 +211,7 @@ describe('the gift and its match, as the page is handed them', () => {
 	it('names the way chosen for a repeating gift nobody finished', async () => {
 		await run(stmt('delete from payment'));
 		await run(stmt(`update donation set chosen_method = 'paypal' where id = ?`, GIFT_ID));
-		expect((await load(deployer)).gift).toMatchObject({ status: 'pending', paidWith: 'PayPal' });
+		expect((await load(deployer)).gift).toMatchObject({ status: 'pending', method: 'PayPal' });
 	});
 
 	it('shows the gift’s own donor name instead of the contact’s display name', async () => {

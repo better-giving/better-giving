@@ -409,6 +409,8 @@ export type AuthorizedGiftResult = { readonly ok: true } | RecordFailure;
  * beforehand — which is exactly what the settlement half does to this column: it overwrites it
  * with what the charge reports. until then the row says what was quoted, which is the only thing
  * anybody knows.
+ *
+ * it also fills `donation.chosen_method`, which settlement leaves as the donor chose it.
  */
 const QUOTED_RAIL_METHODS: Readonly<Record<QuotedRail, SettledRail>> = Object.freeze({
 	card: 'card',

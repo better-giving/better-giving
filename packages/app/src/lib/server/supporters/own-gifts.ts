@@ -65,7 +65,7 @@ export type OwnGift = {
 		readonly href: string | null;
 	};
 	readonly frequency: string;
-	/** rail label (`RAIL_LABELS`): the one it was paid on, or the one chosen while nothing has been. */
+	/** rail label (`RAIL_LABELS`): the one paid on or tried, else the one chosen, or null without either. */
 	readonly method: string | null;
 	/** formatted coin received on a crypto gift (`0.05 ETH`), or null. */
 	readonly coin: string | null;

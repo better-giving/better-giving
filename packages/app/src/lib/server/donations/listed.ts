@@ -91,9 +91,9 @@ export async function listedGifts(
 		// the value, not the word. `DONATION_STATUS_LABELS` in `$lib/donations/statuses.ts` is
 		// what the page renders it with, and a state with no label there is a type error.
 		status: d.status,
-		// the rail the gift arrived on, as the word for it — see `RAIL_LABELS` in
-		// `$lib/server/donations/rails.ts` for why this one is resolved here and the state
-		// above is not. null on a gift with neither a settlement attempt nor a chosen rail, which the
+		// the rail the gift arrived on, or the one chosen for a repeating gift nothing was attempted
+		// on, as the word for it — see `RAIL_LABELS` in `$lib/server/donations/rails.ts` for why this
+		// one is resolved here and the state above is not. null on a gift with neither, which the
 		// table dashes itself.
 		//
 		// the rail and never the processor behind it, which is where the provider the read

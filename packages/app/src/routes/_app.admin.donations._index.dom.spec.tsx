@@ -362,7 +362,7 @@ it('prints the rail under the column headed for it', () => {
 	expect(cell(root, 'Method')).toBe('Venmo');
 });
 
-it('leaves the rail empty on a gift nothing has been attempted on', () => {
+it('leaves the rail empty on a gift that names none', () => {
 	// `DataTable` dashes and mutes an empty cell itself, which is why the page reaches for no
 	// fallback — a rail invented for a gift that has none is a claim about money that never moved.
 	const root = screen([gift({ method: null })]);
