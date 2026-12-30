@@ -695,8 +695,13 @@ export type PayableCoin = {
 /**
  * whether the payer approved a payment in the processor's own window. `approved` says nothing about
  * the money, and stays the answer once it is collected.
+ *
+ * `declined` is an approval whose capture the processor then refused for the payer's funding:
+ * nothing was taken on that order. it and `unapproved` are the two answers the form offers a
+ * second payment on, each for its own reason — nothing approved, or approved and refused at
+ * capture — and no other answer here may be read as either.
  */
-export type PayerApproval = 'unapproved' | 'approved';
+export type PayerApproval = 'unapproved' | 'approved' | 'declined';
 
 /** an amount of a coin to price, as `estimateCoinValue` takes it. */
 export type CoinValueRequest = {
@@ -908,11 +913,14 @@ export type SettlementEvent = VerifiedDelivery & {
 	readonly providerTxnId: string;
 	/**
 	 * the settlement as the verified body itself states it — an exception to `VerifiedDelivery`'s
-	 * rule, and NOWPayments' alone: its IPNs carry no version to replay an older shape under, and a
-	 * payment NOWPayments minted itself (a repeat deposit) may not answer the read.
+	 * rule. NOWPayments states one because its IPNs carry no version to replay an older shape
+	 * under, and a payment it minted itself (a repeat deposit) may not answer the read; a
+	 * processor whose read is built from its own rows states one where a capture it refused
+	 * wrote no row for that read to find.
 	 *
 	 * a fallback and never the source: a caller reaches for it only where
-	 * `readSettlement` refused `not_found` or `not_configured`, and only for a `succeeded`, `failed` or
+	 * `readSettlement` refused `not_found` or `not_configured`, or answered `pending` against a
+	 * `failed` or `cancelled` stated here, and only for a `succeeded`, `failed` or
 	 * `cancelled` status. absent on every other processor, and where the body could not be read into
 	 * a settlement.
 	 */

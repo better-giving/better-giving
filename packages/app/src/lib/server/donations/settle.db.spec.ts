@@ -965,6 +965,32 @@ describe('settleDelivery() — a transaction that did not settle', () => {
 
 		expect(mail.sent).toHaveLength(0);
 	});
+
+	/**
+	 * a verified delivery stating the attempt ended corrects a read still calling it
+	 * `pending`, which is the shape of a processor whose read is built from rows a refused
+	 * capture never wrote: on the read alone the gift would stand forever as if the money
+	 * were coming.
+	 */
+	it('ends a gift a verified delivery states as failed where the read still says pending', async () => {
+		const gift = await pendingGift();
+
+		const result = await settleDelivery(
+			deps({
+				provider: provider(
+					{ ok: true, value: settledEvent({ delivered: settlement({ status: 'failed' }) }) },
+					{ ok: true, value: settlement({ status: 'pending' }) }
+				)
+			}),
+			DELIVERY
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'updated' });
+		const [row] = await db.select().from(payment).where(eq(payment.id, gift.paymentId));
+		expect(row?.status).toBe('failed');
+		const [groups] = await db.select({ n: sql<number>`count(*)` }).from(entryGroup);
+		expect(groups?.n).toBe(0);
+	});
 });
 
 describe('settleDelivery() — a gift that could not be collected', () => {

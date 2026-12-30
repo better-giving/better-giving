@@ -1080,10 +1080,12 @@ export type DonationStatus = {
  * whether the donor approved a PayPal or Venmo gift in the window it was opened in.
  *
  * `approved` says nothing about the money: it stays the answer once the gift is collected.
- * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later. a
+ * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later.
+ * `declined` is an approval whose capture the processor refused for the payer's funding, so
+ * nothing was taken on that order and a fresh attempt is the donor's to make. a
  * vocabulary under this file's add-never-rename rule.
  */
-export const APPROVAL_STATES = ['unapproved', 'approved'] as const;
+export const APPROVAL_STATES = ['unapproved', 'approved', 'declined'] as const;
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
 /**

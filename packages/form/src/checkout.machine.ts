@@ -935,6 +935,19 @@ const CHECK_UNFINISHED =
 const GENERIC_FAILURE = 'This gift was not started, and nothing was charged. Try again.';
 
 /**
+ * what a donor is told when the window rail they approved in then refused the capture.
+ *
+ * it names the rail, for `WINDOW_BLOCKED`'s reason in ./embed/paypal.ts: PayPal and Venmo are
+ * names donors know as ways to pay, where a card donor never chose their processor. it is said
+ * only on a server-read decline (`readApprovalOutcome` below), which is what makes offering
+ * another attempt in the same sentence safe: nothing was taken on that order.
+ */
+function captureDeclined(method: PaymentMethod | undefined): string {
+	const name = method === 'venmo' ? 'Venmo' : 'PayPal';
+	return `${name} declined the payment. Please try again or use another payment method.`;
+}
+
+/**
  * what a donor is told when a pledge's save answered without the pledge, or its answer was lost
  * (`pledgeMayBeSaved` below). it may have been saved, so it promises nothing about a second save: a
  * Try again of the same request resends its `pledgeId` and is answered with that pledge, but a
@@ -2101,6 +2114,37 @@ export const checkoutMachine = setup({
 		>(({ input }) =>
 			input.ports.status({ formId: input.formId, paymentToken: input.paymentToken })
 		),
+		/**
+		 * one read of what became of a window approval, as an outcome.
+		 *
+		 * only a `declined` the deployment itself read off the processor becomes a decline here,
+		 * for ./embed/outcome.ts's rule: `failed` offers a Retry, and that press mints a second
+		 * order, so an answer nobody has — no port, no token, another rail, a state this build
+		 * does not name — stays `processing` and the settling screen stands. no port and another
+		 * rail answer without a call, so a gift settling on any other rail reads nothing.
+		 */
+		readApprovalOutcome: fromPromise<
+			ConfirmOutcome,
+			{
+				ports: CheckoutPorts;
+				formId: string;
+				paymentToken: string | null;
+				method: PaymentMethod | undefined;
+			}
+		>(async ({ input }) => {
+			const { ports, formId, paymentToken, method } = input;
+			if (
+				ports.approval === undefined ||
+				paymentToken === null ||
+				(method !== 'paypal' && method !== 'venmo')
+			) {
+				return { kind: 'processing' };
+			}
+			const { state } = await ports.approval({ formId, paymentToken });
+			return state === 'declined'
+				? { kind: 'declined', message: captureDeclined(method) }
+				: { kind: 'processing' };
+		}),
 		/** `POST /api/v1/forms/:id/gifts/:token/employer`, reached only past `asksForEmployer`. */
 		writeEmployer: fromPromise<
 			void,
@@ -4434,8 +4478,47 @@ export const checkoutMachine = setup({
 		 * webhook has not made yet. a verified delivery is what puts the gift in the books and
 		 * sends the receipt (`src/routes/api.stripe.webhook.ts` →
 		 * `src/lib/server/donations/settle.ts`), and this state is the client saying so.
+		 *
+		 * while it stands, a window rail's approval is read again every `DEPOSIT_POLL_MS`, the
+		 * one cadence a waiting screen here reads on: capture on those rails is the server's and
+		 * lands after this screen does, so a capture it refused would otherwise leave the donor
+		 * in front of a gift said to be coming. only that decline, read back off the processor,
+		 * leaves this state — to `failed`, whose Retry is a fresh attempt on the form as filled
+		 * in. every other answer, a rejection included, changes nothing and says nothing, for
+		 * `awaitingDeposit`'s reason. the donor is still free to go: the reads stop with the
+		 * screen, and a gift that settles or fails after they leave is the receipt's and the
+		 * deployment's mail to say.
 		 */
-		processing: {},
+		processing: {
+			initial: 'resting',
+			states: {
+				resting: { after: { [DEPOSIT_POLL_MS]: 'asking' } },
+				asking: {
+					invoke: {
+						src: 'readApprovalOutcome',
+						input: ({ context }) => ({
+							ports: context.ports,
+							formId: context.config.formId,
+							paymentToken: context.quote?.paymentToken ?? context.resumeToken,
+							method: pickedMethod(context)
+						}),
+						onDone: [
+							{
+								guard: { type: 'outcomeGoesTo', params: { route: 'failed' } },
+								target: '#checkout.failed',
+								actions: {
+									type: 'rememberDecline',
+									params: ({ event }) => ({ outcome: event.output })
+								}
+							},
+							{ target: 'resting' }
+						],
+						onError: { target: 'resting' }
+					},
+					after: { portTimeout: 'resting' }
+				}
+			}
+		},
 
 		/**
 		 * microdeposits are on their way and the donor must go and find them.

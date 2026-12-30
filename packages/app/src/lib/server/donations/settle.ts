@@ -395,6 +395,22 @@ export async function settleTransaction(
 	let settlement: Settlement;
 	if (read.ok) {
 		settlement = read.value;
+		// a verified delivery stating this same transaction ended, against a read stating it is
+		// still in flight, is the delivery's to win: a processor whose read is built from its
+		// own rows can keep saying `pending` after a capture it refused without writing that
+		// refusal to a row, so the read alone would leave this row standing as if the money
+		// were coming. no other reading is overridden — a read that settled, failed or
+		// cancelled is the freshest word either way, and a `succeeded` row is never walked
+		// back by the write below whatever a late delivery states.
+		const delivered = transaction.delivered;
+		if (
+			settlement.status === 'pending' &&
+			delivered !== undefined &&
+			delivered.providerTxnId === settlement.providerTxnId &&
+			(delivered.status === 'failed' || delivered.status === 'cancelled')
+		) {
+			settlement = delivered;
+		}
 	} else {
 		const fallback = fallbackFor(read.reason, transaction.delivered);
 		if (fallback === 'pending') {

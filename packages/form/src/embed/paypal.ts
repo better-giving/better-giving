@@ -449,6 +449,18 @@ const WINDOW_BLOCKED =
 	'try again.';
 
 /**
+ * what a donor is told when the capture of an order they approved was refused for their funding.
+ *
+ * named by the rail the window opened on, for `WINDOW_BLOCKED`'s reason above. the same words
+ * the machine says where the refusal lands after the settling screen (`captureDeclined` in
+ * ../checkout.machine.ts): one refusal, one sentence, whichever read brought it.
+ */
+function captureDeclined(rail: PaypalRail): string {
+	const name = rail === 'venmo' ? 'Venmo' : 'PayPal';
+	return `${name} declined the payment. Please try again or use another payment method.`;
+}
+
+/**
  * what a donor is told when no PayPal button ever appeared.
  *
  * four things reach it — the core never arriving, `createInstance` refusing, an eligibility read
@@ -1283,6 +1295,8 @@ export function createPaymentSurface(
 		readonly session: PaypalSessionLike;
 		readonly attempt: Attempt;
 		readonly repeating: boolean;
+		/** the rail this window was opened on, which is the name a refused capture is told by. */
+		readonly rail: PaypalRail;
 	};
 
 	/**
@@ -1317,7 +1331,7 @@ export function createPaymentSurface(
 		session
 			.start({ presentationMode: 'auto' }, approval)
 			.catch((thrown: unknown) => attempt.answer(thrownTermination(thrown)));
-		return { session, attempt, repeating };
+		return { session, attempt, repeating, rail };
 	}
 
 	/** a press's session cancelled and destroyed, each separately and neither allowed to throw. */
@@ -1460,7 +1474,7 @@ export function createPaymentSurface(
 	 */
 	async function handOver(press: WaitingWindow, paymentToken: string): Promise<ConfirmOutcome> {
 		confirming = press.attempt;
-		if (closedOn.size > 0 && (await mayStand([...closedOn]))) {
+		if (closedOn.size > 0 && (await mayStand([...closedOn], press.rail))) {
 			press.attempt.answer({ kind: 'silent' });
 			press.refuse(new Error('the gift before this one may have been approved'));
 			retire(press.session);
@@ -1486,7 +1500,7 @@ export function createPaymentSurface(
 	 * one was open either, since the next press may be on a rail `handOver` does not stand in front of.
 	 */
 	async function settled(
-		{ attempt, repeating }: PressWindow,
+		{ attempt, repeating, rail }: PressWindow,
 		handed: string | null
 	): Promise<ConfirmOutcome> {
 		confirming = attempt;
@@ -1498,8 +1512,8 @@ export function createPaymentSurface(
 			// listed before `handed` joins `closedOn`, so `handed` is not read again here, and read after
 			// it, so an earlier gift approved during those reads counts too.
 			const earlier = [...closedOn];
-			outcome = await outcomeOfClosing(handed, repeating ? SUBSCRIPTION_READS : 1);
-			if (outcome.kind === 'unfinished' && (await mayStand(earlier))) {
+			outcome = await outcomeOfClosing(handed, repeating ? SUBSCRIPTION_READS : 1, rail);
+			if (outcome.kind === 'unfinished' && (await mayStand(earlier, rail))) {
 				outcome = outcomeOfTermination({ kind: 'silent' });
 			}
 		}
@@ -1515,11 +1529,23 @@ export function createPaymentSurface(
 	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval ends the reads early. a read
 	 * that fails, or a card that lets go between two, is an answer nobody has.
 	 */
-	async function outcomeOfClosing(handed: string, reads: number): Promise<ConfirmOutcome> {
+	async function outcomeOfClosing(
+		handed: string,
+		reads: number,
+		rail: PaypalRail
+	): Promise<ConfirmOutcome> {
 		try {
 			for (let left = reads; ; left -= 1) {
-				if ((await readApproval(handed)) === 'approved') {
+				const state = await readApproval(handed);
+				if (state === 'approved') {
 					return outcomeOfTermination({ kind: 'approved' });
+				}
+				// approved, then refused at capture: nothing was taken on this order, which is
+				// the one reading besides `unapproved` the form may be offered again on — here
+				// with the refusal said out loud, because the donor did approve and would
+				// otherwise read the press as having done nothing.
+				if (state === 'declined') {
+					return { kind: 'declined', message: captureDeclined(rail) };
 				}
 				if (left <= 1) break;
 				await new Promise<void>((resolve) => void delay(resolve, READ_AGAIN_MS));
@@ -1533,10 +1559,17 @@ export function createPaymentSurface(
 		}
 	}
 
-	/** whether PayPal may hold an approval for any gift an earlier window closed on, each read again. */
-	async function mayStand(earlier: readonly string[]): Promise<boolean> {
-		const outcomes = await Promise.all(earlier.map((token) => outcomeOfClosing(token, 1)));
-		return outcomes.some(({ kind }) => kind !== 'unfinished');
+	/**
+	 * whether PayPal may hold an approval for any gift an earlier window closed on, each read again.
+	 *
+	 * a capture refused on an earlier gift does not stand either: nothing was taken on it, so it
+	 * counts with `unfinished` here and only here — its sentence is discarded with the read.
+	 * the rail naming that sentence is this window's, which is wrong for an earlier gift in
+	 * exactly the case where nobody reads it.
+	 */
+	async function mayStand(earlier: readonly string[], rail: PaypalRail): Promise<boolean> {
+		const outcomes = await Promise.all(earlier.map((token) => outcomeOfClosing(token, 1, rail)));
+		return outcomes.some(({ kind }) => kind !== 'unfinished' && kind !== 'declined');
 	}
 
 	/**

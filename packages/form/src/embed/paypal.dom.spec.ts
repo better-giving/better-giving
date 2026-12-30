@@ -1570,7 +1570,7 @@ describe('the Donate press with PayPal chosen', () => {
 		sessionFor(k, 'paypal').options.onCancel({});
 		await nextTask();
 		expect(k.approvalReads).toEqual(['o_corrected']);
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	// a 2xx the flow refuses is a quote nothing will ever confirm, so the window opened for it closes.
