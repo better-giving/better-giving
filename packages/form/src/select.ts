@@ -1,7 +1,5 @@
-// the closed choice a donor makes in one control: the cause a gift is credited to, and how a
-// tribute is dedicated. zag's select machine (`@zag-js/select`, driven through `@zag-js/vanilla`)
-// runs it — the machine `@ark-ui/react`'s `Select` is built on, so a react surface drawing that
-// component answers a key the way this one does.
+// the program chooser uses zag's select machine (`@zag-js/select` through `@zag-js/vanilla`),
+// so it handles the same keys as `@ark-ui/react`'s `Select`.
 //
 // what the machine owns and nothing here overrides: the listbox pattern
 // (https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) with the box as its `role="combobox"`, the
@@ -65,9 +63,8 @@ export function createSelect(
 	if (hideLabel) label.className = 'vh';
 	label.textContent = labelText;
 
-	// every option's words stacked in one cell, the chosen one visible: the box is as wide as its
-	// longest option whichever is chosen, so the tribute's name beside it does not move when the kind
-	// changes (`.dedication` in ./styles/layout.css).
+	// stack the options so changing the selection keeps the same intrinsic width.
+	// `./styles/layout.css` clips long names to the space before the chevron.
 	const words = doc.createElement('span');
 	words.className = 'select-words';
 	const trigger = doc.createElement('button');
@@ -75,9 +72,7 @@ export function createSelect(
 	// rather than left to the machine's props, which reach it only on the first `update`.
 	trigger.type = 'button';
 	trigger.setAttribute('part', part('field'));
-	// the registry's text box, on the button a closed choice opens from: field-css has no select of
-	// its own, and a box drawn by the form beside the registry's would stand a different height on the
-	// tribute's line.
+	// field-css has no select, so the program button uses the registry's text box styles.
 	trigger.className = REGISTRY_CLASS.field;
 	trigger.appendChild(words);
 	trigger.appendChild(glyph(doc, 'chevron', 'glyph'));

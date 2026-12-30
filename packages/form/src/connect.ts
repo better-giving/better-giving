@@ -175,8 +175,8 @@ export type WorkingPhase = 'quoting' | 'authorizing' | 'confirming' | 'resuming'
  *
  * `select` and `group` are both closed choices and are separate because they are drawn
  * differently, not because the flow does: a `group` spends a row per option and says every option
- * out loud, and a `select` spends one control. the tribute's kind is the second — it sits beside
- * the name it qualifies and reads as the start of the sentence that name finishes.
+ * out loud, and a `select` projects one value. the element draws the program as a dropdown
+ * and the two kinds of dedication as radios.
  */
 export type PropTypes<
 	T extends { button: unknown; group: unknown; field: unknown; select: unknown } = {
@@ -673,6 +673,7 @@ export type CheckoutApi<
 	readonly tributeNotifyEmailField: T['field'];
 	readonly tributeNotifyMessageField: T['field'];
 	readonly continueButton: T['button'];
+	readonly cancelHeldContinue: () => void;
 	readonly emailField: T['field'];
 	readonly firstNameField: T['field'];
 	readonly lastNameField: T['field'];
@@ -1536,6 +1537,7 @@ export function connect<
 		}),
 
 		continueButton: button({ onClick: () => send({ type: 'CONTINUE' }) }),
+		cancelHeldContinue: () => send({ type: 'CANCEL_HELD_CONTINUE' }),
 
 		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail;
 		// returning to the first step picks another.

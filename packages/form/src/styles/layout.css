@@ -7,7 +7,7 @@
  *
  * two mechanisms answer instead, and which one a rule takes is a decision rather than a habit. a
  * container query against the card is for a change the card makes as a whole — the interior's inset,
- * the tribute's dedication row. the frequency track (`.segment`) is a query container too, and
+ * the dedication drawer's recipient fields. the frequency track (`.segment`) is a query container too, and
  * ./parts.css queries it for the lines between its options.
  *
  * nothing in this file transitions. a reflow here is caused by a host resizing their own layout
@@ -36,9 +36,7 @@
  * silence a sixth would otherwise be written in is what that sweep refuses.
  *
  * the `100%`, `50%`, `1fr` and `1lh` written elsewhere are relative constructions rather than
- * values — a share of the box, of the grid's free space, of the line's own height — and the
- * `-0.75` the tribute's press is pulled up by is a multiplier on a token rather than a length of
- * its own. none of them is what the count above is counting.
+ * values — a share of the box, of the grid's free space, of the line's own height. none of them is what the count above is counting.
  *
  * ../../package.json exports this file as `./styles/layout.css`, third of the four the card is
  * dressed from. it comes after ./parts.css so that `[hidden]` is the last word on what is on
@@ -104,7 +102,7 @@ form {
 
 /*
  * present to a screen reader and absent from the page. carries the labels the layout states
- * positionally — the entry's own `Amount`, the note's, the tribute's — a donor can see what a box
+ * positionally — the entry's own `Amount` and the note's — a donor can see what a box
  * under a heading is for; a screen reader is told. the two legends on the amount step are not
  * among them: they are drawn, and `.group > legend` below is what puts them in the flow.
  */
@@ -177,7 +175,7 @@ form {
  */
 .loading {
 	/* raw-length-ok: the reserve, a default deployment's first step, as argued above. */
-	min-height: var(--donate-reserve, 528px);
+	min-height: var(--donate-reserve, 480px);
 	max-height: var(--donate-reserve, none);
 	contain: paint;
 }
@@ -194,7 +192,7 @@ form {
 .card-body {
 	display: grid;
 	/*
-	 * the one column shrinks under its content, which is what the dedication row below promises of
+	 * the one column shrinks under its content, which is what the recipient pair below promises of
 	 * every column in this file: left implicit the column is as wide as the widest min-content on the
 	 * step, and a line holding an address a donor typed sets that past the card at 375px — whatever
 	 * else the step draws at its end then stands outside a card that scrolls nowhere.
@@ -481,12 +479,12 @@ form {
 }
 
 /*
- * a fieldset's first legend is its rendered legend, laid on the fieldset's border outside any flow
- * the fieldset lays out — outside the gap above, so a legend left alone stands on the tray's own
- * edge with nothing between the two. a float is the one thing that stops it being the rendered
- * legend, and a flex item is never floated, so what is left is a plain first item of the column.
- * the platform's own inline pad on a legend is taken back so the word starts where the tray does.
+ * a legend can sit outside the fieldset's flex layout. putting the gap on the cadence
+ * track keeps the spacing the same whether or not the legend participates.
  */
+fieldset.group:has(> legend) {
+	gap: 0;
+}
 .group > legend {
 	float: left;
 	inline-size: 100%;
@@ -562,6 +560,9 @@ form {
 	gap: var(--_sp2);
 	container-type: inline-size;
 }
+fieldset.group > .segment {
+	margin-block-start: var(--_column-gap);
+}
 
 /*
  * the amount grid: its cells are the org's presets and the Other tile after them, three across on a
@@ -607,7 +608,7 @@ form {
 .names {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--_sp3);
+	gap: var(--_sp2);
 }
 
 /* the message's `.ds-field-meta` carries its own 4px top margin, so the row drops its gap. */
@@ -617,98 +618,8 @@ form {
 }
 
 /*
- * the tribute's first line: how the gift is dedicated, and who it is dedicated to.
- *
- * the two read as one sentence — `In honor of` starts it and the name finishes it — and where the
- * card can hold both they share a line, which is what makes the select a phrase the donor is
- * completing instead of a second question above the name.
- *
- * the columns are unequal: a select is as wide as its longest option and a name is as wide as
- * whatever is left. `auto` gives the select its own measure and `minmax(0, 1fr)` lets the name take
- * the remainder and shrink under its content rather than pushing the row wider than the card — the
- * same `minmax(0, …)` every column in this file carries, and the whole of what keeps the card off a
- * horizontal scrollbar at 375px.
- *
- * `start` in block, so the two boxes sit on the same line whatever either of them is drawn at.
- */
-.dedication {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: start;
-	--_column-gap: var(--_sp2);
-	gap: var(--_column-gap);
-}
-
-/*
- * what the remainder is worth is the whole question on a phone, and below the breakpoint it is not
- * worth a line: `In memory of` takes the better part of half a 375px card, so the name is left
- * under 150px holding text a donor typed and an `<input>` does not wrap — they read the front of a
- * name and no more of it. so the name drops to a row of its own and takes the width the sentence
- * under it already takes, and the select keeps the intrinsic track above it rather than stretching
- * into a second question.
- *
- * the select's measure is the track's and never the select's own: the registry's text box it is
- * drawn as sets `width: 100%` (../registry/styles/field-css.css), so what the box is drawn at is
- * whatever the column it stands in resolved to, and `auto` here is the longest option.
- */
-.dedication > input {
-	grid-column: 1 / -1;
-}
-
-/*
- * the sentence under the name takes the name's column: the whole row here, where the name has a line
- * of its own, and the name's own column once the two share a line (the breakpoint at the end of this
- * file), so it starts under the box it refuses rather than under the kind beside it.
- */
-.dedication .message {
-	grid-column: 1 / -1;
-}
-
-/*
- * the tribute's body holds two groups where the note's holds one control, so the step between them
- * is `--_sp3` rather than the step this file spends between a label and the box it names.
- *
- * an override on the shared rule rather than a class of its own: what the two disclosures share is
- * the construction, and this is the one length that follows from what is inside them.
- */
-.tribute .disclosure-inner {
-	--_column-gap: var(--_sp3);
-}
-
-/*
- * the press that opens and shuts the notify pair, paying back the slack it carries above its words.
- *
- * it is drawn as words and stands at `--_row-min` like every other target, so half the difference
- * between that floor and its own line stands over the words — and the words are what a donor reads
- * the step above them off, not the box. the negation is that slack, so the line comes to sit the
- * block's own gap below the dedication row instead of twice it.
- *
- * the take-back is the slack or that gap, whichever is the smaller, and the bound is what keeps
- * the two boxes from overlapping: the press is set smaller than the card's own text (./parts.css),
- * so its line is shorter, its slack is wider than the gap it is spent out of, and an unbounded
- * negation lifts the target box into the honoree's — a finger reaching the press lands in the
- * field above it. where the gap is the smaller the two boxes come to meet at it; where the slack
- * is, the words sit the gap below and the boxes stand apart by the difference. that is where this
- * parts from the two ticks below (`.disclosure:has(+ .disclosure)`), which take back a gap that is
- * already spent and pay for it in overlap.
- *
- * the gap is `--_sp3` spelled off the card's own size, because an `em` in this rule resolves
- * against the press's smaller text rather than against the size the block spent its gap at. the
- * step is carried here by hand, the way `--_inset` carries `--_sp5`'s in ./tokens.css: a step moved
- * there is moved here.
- *
- * in both states: the same control stands there once the pair is open, reading with a minus over
- * the boxes it drew, and the slack over its words is the same slack.
- */
-.tribute [part~='action-quiet'] {
-	margin-block-start: max(calc(-0.75 * var(--_root-size)), calc(-1 * (var(--_row-min) - 1lh) / 2));
-}
-
-/*
- * the closed choices' box (../select.ts): its words, then the chevron. every option's words stand in
- * the one cell with only the chosen one visible, so the box is as wide as its longest option
- * whichever is chosen — the measure `.dedication`'s `auto` column is spent on — and a name longer
- * than the box is cut at its end.
+ * all program names share a cell so choosing a different name keeps the intrinsic width.
+ * on a narrow card the visible name ends in an ellipsis before the chevron.
  */
 [data-scope='select'][data-part='trigger'] {
 	display: grid;
@@ -741,15 +652,6 @@ form {
 	display: grid;
 }
 
-/*
- * the dedication's box is only as wide as its longest option (`.dedication`'s `auto` column), and a
- * row of the list, with its tick beside the words, does not fit in that. so this list is as wide as
- * its rows.
- */
-.dedication [data-scope='select'][data-part='content'] {
-	inline-size: max-content;
-}
-
 [data-scope='select'][data-part='item'],
 [data-scope='combobox'][data-part='item'] {
 	display: grid;
@@ -779,15 +681,8 @@ form {
  * close under its box, nearer it than the next row" in ./parts.browser.spec.ts measures it against
  * `--_sp1`, and goes red if the rung moves.
  *
- * the gap taken back is `--_column-gap`, which every column a refusal stands in states on itself and
- * spends as its `gap`, so a column drawn at another step keeps its refusals at `--_sp1` (the
- * tribute's body, above). a column nested in another states its own and never reads its parent's.
- *
- * the three columns such a refusal stands in: a row, a disclosure's body and the honoree's dedication.
- * on the dedication's wide layout the select shares the name's line and the sentence spans the row
- * under both, so a margin on the sentence moves it and holds neither box's track open.
  */
-:is(.field-row, .disclosure-inner, .dedication) > [part~='field'] ~ .message {
+.field-row > [part~='field'] ~ .message {
 	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.875);
 }
 
@@ -820,133 +715,191 @@ form {
 	cursor: pointer;
 }
 
-/*
- * the consent rows under the note. no gap: each row's `--_row-min` slack is what stands between
- * them, and the rows abut, each keeping its whole target.
- */
-.consent {
+/* extend the actions' targets into the step gap so each gets 44px even when they wrap. */
+.gift-extras {
+	display: flex;
+	flex-wrap: wrap;
+	row-gap: var(--_sp5);
+	column-gap: calc(var(--_root-size) * 0.625);
+	margin-inline: calc(var(--_root-size) * -0.3125);
+}
+.gift-extra {
+	display: inline-flex;
+	align-items: center;
+	gap: calc(var(--_root-size) * 0.25);
+	min-block-size: var(--_target-min);
+	padding-inline: calc(var(--_root-size) * 0.3125);
+}
+.gift-extra::after {
+	inset-block: calc((var(--_target-min) - var(--_row-min)) / 2);
+	inset-inline: 0;
+}
+.gift-icon {
 	display: grid;
+	flex: none;
+}
+.gift-icon > svg {
+	grid-area: 1 / 1;
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
 }
 
-/*
- * a row that qualifies the one above it, its box under that row's words: the registry box's
- * width (four of `--ds-spacing`, which is one `--ds-rem` in ./tokens.css) and the row's own gap.
- */
-.check-row.sub {
-	margin-inline-start: calc(var(--ds-rem) + var(--_sp3));
+/* raw-length-ok: the two 12px semibold labels (64 + 100px), icons, gap and insets. */
+@container donate (width < 16em) {
+	.gift-extras {
+		flex-direction: column;
+		align-items: start;
+	}
 }
 
-/*
- * a disclosure: the tick, and what it reveals directly under it. two on the amount step — the note
- * and the tribute — and one rule, so the pair cannot come to sit differently.
- *
- * the pair is one item on the step so that the step's own rhythm falls above it rather than inside
- * it — a revealed field a full `--_sp5` below the tick that revealed it reads as a second thing on
- * the step rather than as the disclosure opening.
- *
- * no gap of its own, and it is not the same as no space: `.check-row` above carries `--_row-min`
- * and its content is centred in it, so what stands between the words and the field is the slack the
- * target leaves under them. that is a target's height doing the spacing, which is why nothing is
- * added to it — a step on top would put the pair back where this rule took it from.
- *
- * a `grid` rather than a `flex` column, because a `gap` is the thing being refused here: there is
- * no direction to state and nothing to distribute.
- */
-.disclosure {
-	display: grid;
-}
-
-/*
- * the two disclosures are a pair in the same way, one level up: the note and the tribute are the
- * two optional asks on the step, and the step's rhythm belongs above and below the two of them
- * rather than between them.
- *
- * a flex `gap` is spent between every pair of items on the step, so what puts these two together is
- * taking that one back, and a step of the rows' own slack with it. it is the step's own token
- * negated rather than a length of its own, so a step drawn at a different rhythm keeps the pair
- * closed.
- *
- * with the gap alone taken back, what stands between the two ticks is the slack `--_row-min` leaves
- * over and under each row's words (`.check-row` above) twice over, and the two asks read as two
- * things rather than as a pair. the `--_sp4` on top of the gap closes that: the two rows overlap by
- * that much of their slack, and the words come to sit a `--_sp2` apart, the step this card spends
- * inside one thing. the pair still sits a step from the amount block above it and from the button
- * below it, because the gaps the step spends there are untouched.
- *
- * where the two rows overlap the later one takes the press, so the later row keeps its whole
- * target. the earlier one is given back what it lost above itself instead (the rule after the next),
- * so both are a full row tall to a pointer and neither reaches into the other.
- *
- * a rule about adjacency rather than about the note and the tribute by name: the two are a pair by
- * standing next to each other on the step, and a third ask put beside them joins the pair on the
- * same terms. the skeleton's two rows stand in for the pair (`.skeleton-row` in ./parts.css) and
- * sit by this same rule, so the shape is the height of the step it holds the place of.
- */
-.disclosure + .disclosure,
-.skeleton-row + .skeleton-row {
-	margin-block-start: calc(-1 * var(--_sp5) - var(--_sp4));
-}
-
-/*
- * and what the rule above costs, paid back where it is owed: with the step's gap and a step of
- * slack gone from between the two, a disclosure the donor opened would leave the next tick less
- * than one row's slack under the field it revealed — which reads as that tick belonging to the
- * block that was just opened rather than as the next ask. a step's rhythm there is what tells them
- * apart again, and it is the step's own token because it is the step's own rhythm, with the
- * `--_sp4` the rule above took returned beside it so the two lengths cancel to exactly the step.
- *
- * inside the row the disclosure opens rather than under the box it opens, and that is the whole
- * reason it is stated on the inner: the body is a grid row that grows from `0fr` (`.disclosure-body`
- * in ./parts.css and ./motion.css), so a length inside that row is revealed with the content and a
- * length outside it would appear whole on the press.
- *
- * only while another disclosure follows. the last one on a step already has the step's own gap
- * under it, and a second length there would set the button further from an opened block than from a
- * closed one.
- */
-.disclosure:has(+ .disclosure) .disclosure-inner {
-	padding-block-end: calc(var(--_sp5) + var(--_sp4));
-}
-
-/*
- * a body that ends on the note's consent ticks ends on a row rather than on a field, and that row's
- * `--_row-min` slack already stands under its words. so the `--_sp4` the pair rule took is returned
- * there and only the step the card spends inside one thing is put back with it: the last consent
- * row and the next tick abut no closer than a step apart, neither takes any of the other's target,
- * and the next ask stands no further under the last consent row's words than under an opened field
- * and still further than the two closed ticks stand apart ("the two ticks a step ends on" in
- * ./layout.browser.spec.ts).
- */
-.disclosure:has(+ .disclosure) .disclosure-inner:has(> .consent > .check-row) {
-	padding-block-end: calc(var(--_sp4) + var(--_sp2));
-}
-
-/*
- * the earlier tick's target, given back above it. the later row overlaps the bottom `--_sp4` of this
- * one (`.disclosure + .disclosure` above) and takes the press there, so this row reaches the same
- * `--_sp4` up into the step's gap over the pair instead, the way a registry text button's hit area
- * overflows its box (`.ds-text-btn::after` in ../registry/styles/text-button-css.css): the drawn
- * rows close up while each stays `--_row-min` tall to a pointer. the step's gap is `--_sp5`, so the
- * strip stops short of whatever stands above the pair.
- *
- * the strip is `--_sp4` spelled off the card's own size, because an `em` here resolves against the
- * row's smaller words (`.check-row` in ./parts.css) rather than against the size the pair rule took
- * the step at; it is carried by hand, the way `--_inset` carries `--_sp5`'s in ./tokens.css.
- *
- * both ticks are positioned, not only the one carrying the strip: a positioned row paints over an
- * unpositioned one wherever they overlap, which would hand the earlier row the strip the later one
- * is owed. positioned alike, the later row is the one on top.
- */
-.disclosure > .check-row {
+/* keep the drawer inside the card so opening it leaves the host page in place. */
+.ds-bottom-sheet-host {
 	position: relative;
 }
-
-.disclosure:has(+ .disclosure) > .check-row::after {
-	content: '';
+.ds-bottom-sheet-layer[data-gift] {
 	position: absolute;
-	inset-inline: 0;
-	inset-block-start: calc(-1 * var(--_root-size));
-	block-size: var(--_root-size);
+	inset: 0;
+	grid-template-rows: minmax(0, 1fr);
+	--_gift-inset: calc(var(--_root-size) * 1.5);
+	--_gift-limit: var(--_adorn-trail);
+	--_gift-hit: var(--_target-min);
+}
+[data-gift] .ds-bottom-sheet {
+	display: flex;
+	flex-direction: column;
+	max-block-size: calc(100% - var(--_gift-limit));
+	padding: var(--_sp2) 0 0;
+	border-block-start-width: 0;
+}
+[data-gift] .ds-bottom-sheet-grabber {
+	flex: none;
+}
+[data-gift] .ds-bottom-sheet-head {
+	padding: var(--_gap-inside) var(--_gift-inset) var(--_sp2);
+	justify-content: start;
+	flex: none;
+}
+[data-gift] .ds-icon-bare {
+	--ds-hit-target: var(--_gift-hit);
+}
+[data-gift] .ds-bottom-sheet-head > [data-ds-bottom-sheet-close] {
+	margin-inline-start: auto;
+}
+.gift-form {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+}
+.gift-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--_sp4);
+	padding: var(--_sp1) var(--_gift-inset) var(--_sp4);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scroll-padding-block-end: var(--_sp4);
+}
+.gift-body > * {
+	flex: none;
+}
+.gift-body[data-more] {
+	mask-image: linear-gradient(to bottom, var(--_n12) calc(100% - var(--_sp4)), transparent);
+}
+.gift-footer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	gap: var(--_sp2);
+	padding: var(--_sp3) var(--_gift-inset) var(--_sp5);
+	flex: none;
+}
+.gift-footer .ds-btn {
+	min-inline-size: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	padding-inline: calc(var(--_root-size) * 0.375);
+}
+.gift-dedication,
+.gift-notify,
+.gift-consent {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--_sp2);
+}
+.gift-kinds {
+	display: flex;
+	gap: var(--_sp4) var(--_sp2);
+	flex-wrap: wrap;
+}
+.gift-kinds label {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--_target-min);
+	padding-inline: calc(var(--_root-size) * 0.375);
+	position: relative;
+}
+.gift-kinds input {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+.gift-body .check-row {
+	min-block-size: 0;
+	gap: calc(var(--_root-size) * 0.375);
+}
+.gift-consent .hint {
+	margin: 0 0 0 calc(var(--_root-size) * 1.375);
+}
+.message-label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 calc(var(--_root-size) * 0.5);
+}
+.stock-receipt {
+	display: grid;
+	gap: var(--_sp2);
+}
+/* a program or honoree name can be one unbroken word beside its label. */
+.gift-detail {
+	display: grid;
+	grid-template-columns: auto auto minmax(0, 1fr);
+	gap: calc(var(--_root-size) * 0.25);
+	justify-content: start;
+	overflow-wrap: anywhere;
+}
+.gift-detail > svg {
+	inline-size: var(--_glyph-among);
+	block-size: var(--_glyph-among);
+	margin-block-start: calc((1lh - var(--_glyph-among)) / 2);
+}
+
+/* raw-length-ok: the same card breakpoint as the padded interior. */
+@container donate not (min-width: calc(26em - 2px)) {
+	.ds-bottom-sheet-layer[data-gift] {
+		--_gift-inset: var(--_sp4);
+		--_gift-hit: var(--_row-min);
+	}
+	.ds-bottom-sheet-layer[data-gift='tribute'] {
+		--_gift-limit: calc(var(--_root-size) * 0.875);
+	}
+	[data-gift] .gift-remove {
+		margin-inline-end: calc(var(--_row-min) - var(--_root-size) * 1.875);
+	}
+	[data-gift='tribute'] .gift-body {
+		padding-block: var(--_border-strong) var(--_sp1);
+	}
+	.gift-body {
+		padding-block-end: var(--_sp2);
+	}
+	.gift-footer {
+		padding-block: calc(var(--_root-size) * 0.625) calc(var(--_root-size) * 0.875);
+	}
+	.gift-footer .ds-btn {
+		min-block-size: var(--_row-min);
+	}
 }
 
 .skeleton {
@@ -1124,7 +1077,7 @@ form {
  * as a defect rather than as prose.
  *
  * it stands `--_sp4` over the first button under it, a step inside the takeover's own gap: that gap
- * negated and the nearer step put back, as `.disclosure + .disclosure` does.
+ * negated and the nearer step put back, to keep the two together.
  */
 .pledge {
 	display: flex;
@@ -1283,12 +1236,6 @@ form {
 	.names {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-
-	/* back onto the select's line, which is the sentence the two of them are. */
-	.dedication > input,
-	.dedication .message {
-		grid-column: 2;
-	}
 }
 
 /*
@@ -1297,7 +1244,7 @@ form {
  * and no step. a border snapped to device pixels, or one a host restyles through `::part(card)`,
  * moves the turn by up to that hairline's difference either way.
  *
- * the 24em breakpoint above stays on the content box. it turns on whether the dedication select and
+ * the 24em breakpoint above stays on the content box. it turns on whether the recipient email and
  * name fit the room inside the card, which is what the content box measures, while this one is the
  * card's own width as drawn, hairlines and all.
  */

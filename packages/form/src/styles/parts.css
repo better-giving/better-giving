@@ -3,27 +3,16 @@
  * one role token those names carry. every colour and every step of a scale here comes from
  * ./tokens.css, so a host's seed reaches every surface without a second copy of the ramp existing.
  *
- * seven lengths are literals and each is a floor, a shape or a drawn size rather than a step of a
- * scale, which is what a token apiece would misrepresent — a scale nobody counts along. they are
- * stated here so an eighth is a decision rather than a habit, and each is argued at its own rule:
+ * these literal lengths describe floors and shapes outside the spacing scale:
  *
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
  *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
  *     this form is on someone else's page.
- *   - `max(12px, var(--_t-xs))`, six times: `.mandate`, `.fee-note` with `.contribution-note`, the
- *     `.hint` under the note's consent, the notify press inside the tribute, the benefits panel's
- *     `.benefits-fine` and the labels of a saved pledge's transfer details. `em` compounds against
- *     a parent already at `--_t-sm`, so the step documented as 12px draws at 10.5px and lower — the
- *     floor is what stops the compounding, and the token is what the size still follows above it.
- *     the fee's and the contribution's lines, the press, the pledge's detail labels and the benefits
- *     panel's fine print compound against nothing and take the floor for the clamp band alone. the
- *     registry's badge text (`.ds-badge`), its floated field label (`.ds-float-label`) and its
- *     field counter (`.ds-field-counter`) take the same floor over their own step off the root,
- *     for the same band.
- *   - `min-block-size: 5em` on the textarea. how many lines the box opens at, which is a shape of
- *     that box and not a measure anything else on the card shares.
- *   - `overflow-clip-margin: 6px` on `.disclosure-inner`. the room a focus ring painted outside a
- *     box needs to survive the clip, which is the ring's own geometry rather than a spacing step.
+ *   - `max(12px, var(--_t-xs))` keeps small print legible at the bottom of the root clamp,
+ *     including the note consent hint and the personal message label. the registry's badges,
+ *     floating labels and field counters use the same floor on their own scale.
+ *   - `min-block-size: 5em` gives textareas a minimum writing area. the personal message
+ *     has its own two-line box with the label and count inside it.
  *   - `margin-inline-start: 1ch` on the mark inside the deposit's copy run. one character of the
  *     words the mark follows, which no step of a scale expresses.
  *   - `font-size: 0.9375em` on a pledge's monospace details. the size the design draws a code at
@@ -279,9 +268,7 @@ textarea[part~='field'] {
 }
 
 /*
- * the closed choices (../select.ts): the cause a gift is credited to and how a tribute is dedicated.
- * the box is a `field` like every other box on the card and takes the rules above; what is drawn
- * here is what a field has and a text box does not — a chevron, and the list the box opens.
+ * the program chooser (../select.ts) shares the text field's part and adds a chevron and list.
  *
  * a surface that is not a part is selected by the `data-scope`/`data-part` pair zag writes onto it,
  * which is the anatomy `@ark-ui/react`'s `Select` writes too, so a page drawing that component is
@@ -349,11 +336,9 @@ textarea[part~='field'] {
  * step-1 face are what set it over the card it stands in front of. it stands in the top layer
  * rather than on the card (../zag.ts).
  *
- * as wide as its box (`sameWidth` in ../select.ts), so a cause an operator named at length wraps in
- * its row and the list stays inside the card; the dedication's is the one that is wider
- * (./layout.css). four and a half rows at most, so the half row says there is more to scroll to; no
- * token names a list's height, and the rows are the token's. the margin is the step between the box
- * and the list, on both ends because the list opens under the box or over it by where there is room.
+ * `sameWidth` in ../select.ts and ../country-combobox.ts keeps each list as wide as its
+ * trigger, so long names wrap. a partial row hints at more choices below. the list can open
+ * above or below the trigger, so it needs a margin on both ends.
  */
 [part~='select-list'] {
 	margin-block: var(--_sp1);
@@ -391,10 +376,7 @@ textarea[part~='field'] {
 }
 
 /*
- * a row that is not the chosen one keeps its tick's box and hides the mark. zag hides the indicator
- * with `hidden`, which the sheets take to `display: none`, and a row without the column would make
- * the dedication's list as wide as its longest option plus a tick only while that option is the
- * chosen one.
+ * reserve the tick's column on every row so changing the selection cannot rewrap a long name.
  */
 [part~='select-option'] .tick[hidden] {
 	display: block;
@@ -575,13 +557,7 @@ textarea[part~='field'] {
 	display: block;
 	color: var(--_n11);
 	/*
-	 * the same floor the mandate carries, and here for a reason of arithmetic rather than of law:
-	 * `font-size` in `em` resolves against the parent's computed size, and this one's parent is
-	 * `.check-row` above at `--_t-sm`. the two compound — 0.75 of 0.875 of the root — so the step
-	 * named and documented as 12px draws at 10.5px on a default card and 9.84px at the bottom of the
-	 * clamp band. the floor is what stops the compounding; the token is what the size still follows
-	 * above it.
-	 *
+	 * the card's clamped root can otherwise take the hint below the small print floor.
 	 * raw-length-ok: the floor, for that reason.
 	 */
 	font-size: max(12px, var(--_t-xs));
@@ -1396,29 +1372,14 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	text-align: end;
 }
 
-/*
- * the cause the gift is credited to, which is the one entry in this block holding words rather
- * than an amount. it takes the figures' alignment, because it stands in the same column and a
- * value starting at that column's left edge reads as a second label.
- *
- * `.figure` is deliberately not reused for it: that class is what the money is in, and this is a
- * name.
- *
- * the label column stays `auto` (with `overflow-wrap: normal` on `.row.program .row-label` so
- * `Program` stays on one line) while the cause takes `minmax(0, 1fr)`; `anywhere` keeps a single
- * unbroken cause name from overflowing that track and taking the receipt with it.
- */
-.row.program {
-	grid-template-columns: auto minmax(0, 1fr);
+.gift-details {
+	font-size: var(--_t-xs);
+	line-height: calc(1 / 0.75);
+	color: var(--_n11);
 }
-
-.row.program .row-label {
-	overflow-wrap: normal;
-}
-
-.row .program-name {
-	text-align: end;
-	overflow-wrap: anywhere;
+.gift-detail span + span {
+	color: var(--_n12);
+	font-weight: var(--_w-medium);
 }
 
 /*
@@ -1538,10 +1499,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the switch, and the one control on this card drawn as a shape instead of painted by the platform.
- * confined to this selector: the two disclosures and the contact consent carry the same part name
- * and stay the platform's own box, because a tick is what a donor expects of a thing they are
- * agreeing to and a switch is what they expect of a thing that is on or off.
+ * the switch shares its part name with the drawer and contact checkboxes. scope these rules
+ * to the fee decision so the consent controls keep the registry's tick box.
  *
  * the box stays a real `<input type="checkbox">` and keeps the part name. everything a control has
  * to be — the state, the keyboard, the accessible name off the label around it, the change event —
@@ -1971,32 +1930,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 
 /*
- * the one of these that stands inside a block rather than under one, and it takes the floor and the
- * token `.hint` above takes: it is a qualification on the dedication, and a qualification set
- * larger than the tick's words ranks the two the wrong way round. the other quiet actions keep
- * `--_t-sm` — each of those is the second control on a full-card screen, where there is nothing
- * above it for its size to be read against.
- *
- * scoped rather than written on the part, because `::part(action-quiet)` is one name over both
- * shapes and a host is still able to overrule this from outside.
- *
- * the floor `.hint` carries, and here for the clamp band rather than for compounding: this
- * one's parent is the card's own base, so `--_t-xs` draws at 11.25px at the bottom of the band
- * with nothing else on the card to read it against.
- */
-.tribute [part~='action-quiet'] {
-	/* raw-length-ok: the floor, for the reason above. */
-	font-size: max(12px, var(--_t-xs));
-}
-
-/* the plus or minus before the notify press's words, no taller than they are. */
-.notify-glyph {
-	flex: none;
-	inline-size: var(--_glyph-among);
-	block-size: var(--_glyph-among);
-}
-
-/*
  * busy is reported beside the label, and in its place on a narrow card, which may leave no room
  * beside it (./layout.css): the registry's busy ring
  * (`.ds-spinner`, ../registry/styles/spinner-css.css), which draws itself. out of flow, so the words
@@ -2108,37 +2041,101 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	cursor: not-allowed;
 }
 
-/*
- * a grid of one row rather than a stack, because `0fr` to `1fr` is the only way to open a
- * disclosure to a height nobody measured. this is the one place the card's height is allowed to
- * change: it is user-initiated and it grows downward, so it moves nothing already being read.
- */
-.disclosure-body {
-	display: grid;
-	grid-template-rows: 1fr;
+.gift-icon .filled {
+	opacity: 0;
+	color: var(--_p);
+}
+.gift-icon .filled path:first-child {
+	fill: currentColor;
+}
+.gift-icon .filled path + path {
+	stroke: var(--_n1);
+}
+.gift-extra[data-saved] .outline {
+	opacity: 0;
+}
+.gift-extra[data-saved] .filled {
+	opacity: 1;
+}
+[data-gift] .gift-remove {
+	color: var(--_bad);
+}
+.gift-body .check-row {
+	line-height: calc(1.25 / 0.875);
+}
+.gift-body .check-row label,
+.message-label label {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.gift-body .check-row a {
+	color: var(--link);
+	text-decoration: underline;
+}
+.gift-body .hint,
+.message-label {
+	/* raw-length-ok: preserve the same floor as the registry counter. */
+	font-size: max(12px, var(--_t-xs));
+	line-height: calc(1 / 0.75);
+	color: var(--_n11);
+}
+.gift-body .ds-float-input {
+	block-size: calc(var(--ds-spacing) * 14 - 2 * var(--_border));
+	font-size: var(--_t-md);
+	line-height: var(--_lh-tight);
+}
+.gift-body textarea {
+	resize: none;
+	line-height: var(--_lh-body);
+}
+.gift-body #note {
+	block-size: calc(var(--_root-size) * 6.125);
+}
+.gift-kinds label {
+	cursor: pointer;
+	border: var(--_border) solid var(--input);
+	border-radius: var(--_r-in);
+	color: var(--_n11);
+	font-size: var(--_t-sm);
+}
+.gift-kinds label:has(:checked) {
+	color: var(--_n12);
+	background-color: var(--accent-3);
+	border-color: var(--_a7);
+	font-weight: var(--_w-bold);
+}
+.gift-kinds label:has(:focus-visible),
+.message-box:has(:focus-visible) {
+	outline: var(--_border-strong) solid var(--ring);
+	outline-offset: var(--_border-strong);
+}
+.message-box {
+	border: var(--_border) solid var(--input);
+	border-radius: var(--_r-in);
+	background: var(--surface);
+	padding: calc(var(--_sp2) - var(--_border)) calc(var(--_sp3) - var(--_border));
+}
+.message-box:has([aria-invalid='true']) {
+	border-color: var(--_bad-edge);
+}
+.message-box .ds-field-input {
+	min-block-size: 0;
+	padding: 0;
+	margin-block-start: var(--_sp1);
+	border: 0;
+	outline: none;
+	block-size: 2lh;
+}
+.message-box .ds-field-input:focus-visible {
+	box-shadow: none;
 }
 
-/*
- * `min-block-size: 0` is what lets the row collapse under the textarea's own minimum. `clip` with
- * a margin rather than `hidden`, because the focus ring paints outside the box and a scroll
- * container would otherwise cut it off while the row is open.
- *
- * the gap is the step's own inner one, so a disclosure holding four controls reads as a block
- * rather than as four things that appeared — the tribute's two rows and the line between them are
- * laid out by this and nothing of their own.
- */
-.disclosure-inner {
-	display: flex;
-	flex-direction: column;
-	--_column-gap: var(--_sp2);
-	gap: var(--_column-gap);
-	min-block-size: 0;
-	overflow: clip;
-	/*
-	 * raw-length-ok: the room a ring painted outside a box needs to survive the clip, which is the
-	 * ring's own geometry rather than a spacing step — as this file's header states.
-	 */
-	overflow-clip-margin: 6px;
+/* raw-length-ok: same card breakpoint as the padded interior. */
+@container donate (min-width: calc(26em - 2px)) {
+	.gift-body #note {
+		block-size: calc(var(--_root-size) * 6.625);
+	}
 }
 
 /*
@@ -2207,13 +2204,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	block-size: var(--_row-min);
 }
 
-/*
- * the two optional asks the step ends on, one row each at the target the real row carries
- * (`.check-row` in ./layout.css). where the pair sits is the real pair's rule, which ./layout.css
- * states once for both (`.disclosure + .disclosure`).
- */
 .skeleton-row {
-	block-size: var(--_row-min);
+	block-size: var(--_target-min);
 }
 
 /*
@@ -2267,7 +2259,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  *
  * a donor's address is one token: an email carries no break opportunity at the dot or at the at, so
  * without `anywhere` the line is as wide as whatever the donor typed and widens the column it stands
- * in rather than breaking inside it. `.row .program-name` above is the same rule for the same reason.
+ * in rather than breaking inside it. `.gift-detail` in ./layout.css has the same constraint.
  */
 .aside {
 	margin: 0;

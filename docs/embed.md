@@ -7,7 +7,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <style>
 	bg-donate-form:not(:defined) {
 		display: block;
-		min-height: var(--donate-reserve, 528px);
+		min-height: var(--donate-reserve, 480px);
 	}
 </style>
 <bg-donate-form form="frm_…"></bg-donate-form>
@@ -15,7 +15,7 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 
 The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is the first step of a default form on a desktop card 480px wide; a form with more suggested amounts, labels under its amounts, a goal or a program to pick stands taller and moves the page down by the difference once, and a narrower card, on a phone, stands a little shorter.
 
-If you know how tall your form's first step stands on your page, set it as `--donate-reserve` on the element or anything above it, in `px` (`bg-donate-form { --donate-reserve: 612px; }`). The box before the script lands and the card the form shows while it reads its configuration both hold that height instead of 528px, so nothing moves as the form mounts. Loading content of your own taller than that height is cut at it. Whether you set it or not, the loading card cuts what your loading content paints outside the card, such as a shadow or a tooltip, and anything `position: fixed` in it is placed against the card rather than the window. It covers the wait only: every step after it stands at its own height.
+If you know the height of your form's first step, set `--donate-reserve` in pixels on the element or an ancestor. For example, `bg-donate-form { --donate-reserve: 612px; }` replaces the 480px default before the script loads and while the form reads its configuration. The loading card clips content taller than the height you set. Even at the default height, it clips shadows and tooltips at its edges and positions any `position: fixed` content relative to the card. Once the form loads, each step takes its own height.
 
 Pasting into a CMS content block: put the rule in the theme stylesheet and paste only the script tag and the element. `<style>` is not valid inside `<body>`, and a CMS sanitizer strips it, leaving the jump with nothing on screen to say why.
 
@@ -144,7 +144,7 @@ Every attribute is read as an attribute. Setting a property of the same name doe
 - `program`, for a form that lets the donor choose a program and a page with its own program chooser: one of the form's program ids, or `""` for where it's needed most. While it names one, the form hides its own Program select and the gift carries that program. Change it and the form follows without starting over; a change made after Donate is pressed is taken when the donor is back on a step they edit. An id the form does not offer is ignored, and the form draws its own select. Pair it with `bg-donate:program`.
 - `program-id`, set by the deployment's own program pages: the program every gift is credited to, whatever the form's program setting says. The form draws no Program select and no Program row on the review step. Where a gift is refused because that program stopped taking gifts, the failure screen says so and links to `/` in place of Try again. A change starts the form over.
 - `open-monthly`: present, the form opens on a monthly gift where it offers monthly. A change starts the form over.
-- `open-tribute`: present, the form opens with the dedication (in honor or in memory of someone) open and empty. A change starts the form over.
+- `open-tribute` opens the empty dedication drawer when the attribute is present. Only Save adds a dedication to the gift. Changing the attribute starts the form over.
 - `open-amount`: a positive amount in major units of the form's opening currency, written as plain digits with an optional decimal fraction up to the currency's precision (such as `50` or `25.50`; surrounding whitespace is ignored). Accepts both preset and custom amounts. Values that are malformed, outside the opening currency's bounds, rejected by the opening money rail's limit or rounding step, or supplied when the form opens on crypto or stock are silently ignored. A change starts the form over.
 - `open-frequency`: the cadence to open on when the form offers it (`one_time`, `one-time`, `once`, `monthly`, `yearly`, or `annual`, case-insensitive; surrounding whitespace is ignored). Takes precedence over `open-monthly` when valid and offered; invalid or unoffered values are silently ignored. A change starts the form over.
 

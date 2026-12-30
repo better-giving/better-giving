@@ -178,7 +178,6 @@ export type CheckoutInput = {
 	/** where the card starts when the page hosting it asks: `openingDraft` below reads it. */
 	readonly opening?: {
 		readonly monthly?: boolean;
-		readonly dedication?: boolean;
 		readonly amount?: string;
 		readonly frequency?: string;
 	};
@@ -240,8 +239,7 @@ function settledDraft(config: FormConfig): AmountDraft {
  * than seeding a chip the card does not draw — before falling back to `monthly` (where offered) or
  * `settledDraft`'s cadence. `amount` is parsed strictly in the opening currency and held to bounds
  * and the opening money rail's constraints; anything invalid or unoffered is dropped so the flow
- * opens on its default. the dedication opens exactly as `TOGGLE_TRIBUTE` opens it, on
- * `OPENED_TRIBUTE` with nothing typed. where the rail the step rests on at that cadence
+ * opens on its default. where the rail the step rests on at that cadence
  * (`restingRail` in ./value.ts) is a coin or stock, it opens as the
  * drawer's pick of it would leave the step (`onUnpicked`), since either is counted in a box of its
  * own, but for the pick, which is the donor's to make (`cadenceIsOpen` in ./value.ts). each is a
@@ -267,8 +265,7 @@ function openingDraft(input: CheckoutInput): AmountDraft {
 	const draft: AmountDraft = {
 		...settled,
 		...(frequency === undefined ? {} : { frequency }),
-		...(amountMinor === undefined ? {} : { amountMinor }),
-		...(opening?.dedication === true ? { tribute: OPENED_TRIBUTE } : {})
+		...(amountMinor === undefined ? {} : { amountMinor })
 	};
 	return onUnpicked(
 		{ config, draft },
@@ -496,8 +493,8 @@ export type CheckoutContext = {
 	readonly estimateRead: ActorRefFrom<typeof readEstimate> | null;
 	/**
 	 * a `CONTINUE` pressed on the first step with nothing missing but the price `pricing` waits for
-	 * (`awaitsOnlyItsPrice`), made again when that answers. any amount typed or unit picked before then
-	 * forgets it.
+	 * (`awaitsOnlyItsPrice`), made again when that answers. typing another amount, picking a unit or
+	 * opening a gift editor cancels the press.
 	 */
 	readonly continueHeld: boolean;
 	/**
@@ -782,6 +779,7 @@ export type CheckoutEvent =
 	/** the donor asking to dedicate the gift, or taking the ask back. */
 	| { readonly type: 'TOGGLE_TRIBUTE' }
 	| { readonly type: 'CONTINUE' }
+	| { readonly type: 'CANCEL_HELD_CONTINUE' }
 	/**
 	 * the donor pressing one of the marks on the step head to go straight to that step.
 	 *
@@ -3266,6 +3264,7 @@ export const checkoutMachine = setup({
 					{ guard: 'amountIsDecided', target: 'details', actions: 'commitAmount' },
 					{ guard: 'awaitsOnlyItsPrice', actions: assign({ continueHeld: true }) }
 				],
+				CANCEL_HELD_CONTINUE: { actions: assign({ continueHeld: false }) },
 				/**
 				 * the marks, and from the first step every move they offer is forwards.
 				 *

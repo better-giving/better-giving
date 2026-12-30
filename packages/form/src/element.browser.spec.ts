@@ -96,6 +96,7 @@ async function mount(config: FormConfig = CONFIG, options: Mounting = {}): Promi
 	const tag = `${DONATE_FORM_TAG}-${(tags += 1)}`;
 	defineDonateForm(
 		{
+			donationPage: 'https://donate.example/',
 			loadConfig: async () => config,
 			checkout: (config, node, onRail) => {
 				options.railed?.(onRail);
@@ -677,17 +678,6 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		await document.fonts.ready;
 		await new Promise(requestAnimationFrame);
 		await new Promise(requestAnimationFrame);
-		// an opened dedication grows in from `0fr` (`.disclosure-body` in ./styles/motion.css). the
-		// form starting over cancels a growth it had begun, whose `finished` rejects, and the new one
-		// is what the second round waits for.
-		for (const _round of [1, 2]) {
-			await Promise.allSettled(
-				shadow(host)
-					.getAnimations()
-					.map((running) => running.finished)
-			);
-			await new Promise(requestAnimationFrame);
-		}
 		return {
 			drawn: host.getBoundingClientRect().height,
 			reckoned: firstStepHeight(
@@ -712,7 +702,7 @@ describe('the first step’s height, reckoned before it mounts', () => {
 	// narrower than any donor page card, so even the words alone wrap.
 	it.each(
 		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
-			[240, 258].map((card) => ({ ...shape, card }))
+			[240, 257, 258].map((card) => ({ ...shape, card }))
 		)
 	)('agrees with the $name card at $card px, its trigger’s words on two lines', async (shape) => {
 		const { drawn, reckoned } = await measured(shape, shape.card);
@@ -757,7 +747,7 @@ describe('the interior a host may pad', () => {
 	});
 });
 
-// the two closed choices on the amount step — the cause and the tribute's kind — are zag's select
+// the cause chooser on the amount step uses zag's select
 // machine (@zag-js/select through @zag-js/vanilla) rather than the platform's `<select>`, so what the
 // platform used to guarantee is asserted here: a pick reaches the flow, the keyboard is the listbox
 // pattern's, and the list escapes whatever box the card is standing in.
@@ -814,7 +804,7 @@ describe('the closed choices on the amount step', () => {
 
 		await vi.waitFor(() => expect(showing(box)).toBe('Schools'));
 		review(root);
-		expect(root.querySelector('.row.program .program-name')?.textContent).toBe('Schools');
+		expect(root.querySelector('.gift-detail.program .program-name')?.textContent).toBe('Schools');
 	});
 
 	it('takes the listbox keyboard: typeahead, Enter to choose, the caret back on the box', async () => {
@@ -839,24 +829,181 @@ describe('the closed choices on the amount step', () => {
 		expect(root.activeElement).toBe(box);
 	});
 
-	it('closes on Escape without choosing, and hands the caret back to the box', async () => {
-		const host = await mount(CHOICE);
-		const root = shadow(host);
-		root.querySelector<HTMLElement>('.tribute [part~="checkbox"]')?.click();
-		const box = root.querySelector<HTMLElement>('#tribute-kind');
-		if (box === null) throw new Error('no tribute kind box');
+	it('keeps an overlong paste editable until the trimmed note fits the gift', async () => {
+		const root = shadow(await mount());
+		const open = root.getElementById('add-note') as HTMLButtonElement;
+		open.click();
+		const note = root.getElementById('note') as HTMLTextAreaElement;
+		const save = root.getElementById('gift-save') as HTMLButtonElement;
+		const error = root.getElementById('note-problem') as HTMLElement;
+		const pasted = ` ${'a'.repeat(2001)}`;
+		await userEvent.fill(note, pasted);
+		expect(note.value).toBe(pasted);
+		await userEvent.click(save);
+		expect(root.activeElement).toBe(note);
+		expect(note.value).toBe(pasted);
+		await expect.element(error).toBeVisible();
+		expect(error.textContent).toBe('Shorten your note to 2,000 characters or fewer');
 
-		box.focus();
-		await userEvent.keyboard('{ArrowDown}');
-		await vi.waitFor(() => expect(box.getAttribute('aria-expanded')).toBe('true'));
-		await userEvent.keyboard('{ArrowDown}');
-		await vi.waitFor(async () => {
-			await userEvent.keyboard('{Escape}');
-			expect(box.getAttribute('aria-expanded')).toBe('false');
+		const corrected = pasted.slice(0, -1);
+		await userEvent.fill(note, corrected);
+		await expect.element(error).not.toBeVisible();
+		await userEvent.click(save);
+		expect(root.activeElement).toBe(open);
+		expect(open.textContent).toBe('Note added');
+		open.click();
+		expect(note.value.trim()).toBe(corrected.trim());
+	});
+
+	it('lets the donor open the public page without consenting or losing the note', async () => {
+		const root = shadow(await mount());
+		root.getElementById('add-note')?.click();
+		const note = root.getElementById('note') as HTMLTextAreaElement;
+		await userEvent.fill(note, 'For the gala');
+		const link = root.querySelector<HTMLAnchorElement>('a[href="https://donate.example/"]');
+		if (!link) throw new Error('missing public donation link');
+		expect(link.target).toBe('_blank');
+		expect(link.relList.contains('noopener')).toBe(true);
+		let allowed = false;
+		root.addEventListener(
+			'click',
+			(event) => {
+				allowed = !event.defaultPrevented;
+				event.preventDefault();
+			},
+			{ once: true }
+		);
+		await userEvent.click(link);
+		expect(allowed).toBe(true);
+		expect((root.getElementById('note-public') as HTMLInputElement).checked).toBe(false);
+		expect(note.value).toBe('For the gala');
+		expect(note.checkVisibility()).toBe(true);
+	});
+
+	it('keeps outgoing edits through the exit, then clears them without erasing a reopened draft', async () => {
+		const root = shadow(await mount(CONFIG));
+		const open = root.getElementById('add-note') as HTMLButtonElement;
+		open.click();
+		const note = root.getElementById('note') as HTMLTextAreaElement;
+		const panel = root.querySelector('[role="dialog"]') as HTMLElement;
+		await settle();
+		await Promise.all(panel.getAnimations().map((motion) => motion.finished));
+		await userEvent.fill(note, 'For the gala');
+		root.getElementById('gift-save')?.click();
+		expect(root.activeElement).toBe(open);
+		expect(note.value).toBe('For the gala');
+		await vi.waitFor(() => expect(note.value).toBe(''));
+		open.click();
+		await userEvent.fill(note, 'Unsaved edit');
+		await settle();
+		root.getElementById('gift-back')?.click();
+		expect(note.value).toBe('Unsaved edit');
+		open.click();
+		expect(note.value).toBe('For the gala');
+		await Promise.all(panel.getAnimations().map((motion) => motion.finished));
+		expect(note.value).toBe('For the gala');
+	});
+
+	it('opens a preset dedication without interrupting a donor typing in another form', async () => {
+		const first = shadow(await mount());
+		first.getElementById('add-note')?.click();
+		const note = first.getElementById('note') as HTMLTextAreaElement;
+		await userEvent.fill(note, 'Thank');
+		const second = await mount();
+		second.style.marginBlockStart = '200vh';
+		const before = window.scrollY;
+		second.setAttribute('open-tribute', '');
+		await settle();
+		await expect.element(shadow(second).getElementById('tribute-honoree')).toBeVisible();
+		expect(window.scrollY).toBe(before);
+		await userEvent.keyboard(' you');
+		expect(note.value).toBe('Thank you');
+	});
+
+	it('saves only the names and address that fit the dedication fields', async () => {
+		const root = shadow(await mount());
+		const open = root.getElementById('add-tribute') as HTMLButtonElement;
+		open.click();
+		root.getElementById('notify-recipient')?.click();
+		const fields = [
+			['honoree', 'A'.repeat(200)],
+			['notify-name', 'B'.repeat(200)],
+			['notify-email', `${'c'.repeat(308)}@example.org`]
+		] as const;
+		for (const [id, value] of fields) {
+			const field = root.getElementById(`tribute-${id}`) as HTMLInputElement;
+			await userEvent.fill(field, `${value}x`);
+		}
+		root.getElementById('gift-save')?.click();
+		expect(open.textContent).toBe('Gift dedicated');
+		open.click();
+		for (const [id, value] of fields) {
+			await expect.element(root.getElementById(`tribute-${id}`)).toHaveValue(value);
+		}
+	});
+
+	it('reveals the end of a refused personal message on a short card and reopens at its choices', async () => {
+		const host = await mount({
+			...CONFIG,
+			paymentMethods: ['card', 'ach', 'paypal', 'ira_qcd'],
+			currencies: [
+				{ ...CONFIG.currencies[0], suggestedAmountsMinor: [2500, 5000, 10000, 25000, 50000] }
+			]
 		});
+		host.style.inlineSize = '335px';
+		const root = shadow(host);
+		const open = root.getElementById('add-tribute');
+		open?.click();
+		root.getElementById('notify-recipient')?.click();
+		for (const [id, value] of [
+			['honoree', 'Margaret'],
+			['notify-name', 'James'],
+			['notify-email', 'james@example.org']
+		] as const) {
+			const field = root.getElementById(`tribute-${id}`) as HTMLInputElement;
+			field.value = value;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		const message = root.getElementById('tribute-notify-message') as HTMLTextAreaElement;
+		await expect.element(message).toHaveAccessibleName('Personal message (optional)');
+		await expect.element(message).toHaveAccessibleDescription('0 of 250');
+		await userEvent.fill(message, 'a'.repeat(251));
+		expect(message.value).toHaveLength(251);
+		await settle();
+		message.focus();
+		root.getElementById('gift-save')?.focus();
+		root.getElementById('gift-save')?.click();
+		const scroll = root.querySelector<HTMLElement>('.gift-body');
+		if (!scroll) throw new Error('missing drawer');
+		expect(root.activeElement).toBe(root.getElementById('tribute-notify-message'));
+		expect(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop).toBeLessThanOrEqual(1);
+		await expect.element(message).toHaveAccessibleName('Personal message (optional)');
+		await expect
+			.element(message)
+			.toHaveAccessibleDescription('Shorten your message to 250 characters or fewer 251 of 250');
+		await userEvent.fill(message, 'a'.repeat(250));
+		await expect.element(message).toHaveAccessibleDescription('250 of 250');
+		root.getElementById('gift-back')?.click();
+		open?.click();
+		await settle();
+		expect(scroll.scrollTop).toBe(0);
+	});
 
-		expect(showing(box)).toBe('In honor of');
-		expect(root.activeElement).toBe(box);
+	it('keeps keyboard focus in the drawer until Escape returns to the dedication button', async () => {
+		const root = shadow(await mount(CHOICE));
+		const opener = root.getElementById('add-tribute');
+		if (!opener) throw new Error('no dedication button');
+		opener.click();
+		expect(root.activeElement).toBe(root.getElementById('tribute-honoree'));
+		const close = root.querySelector<HTMLButtonElement>('[aria-label="Close"]');
+		root.getElementById('gift-save')?.focus();
+		await userEvent.keyboard('{Tab}');
+		expect(root.activeElement).toBe(close);
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		expect(root.activeElement).toBe(root.getElementById('gift-save'));
+		await userEvent.keyboard('{Escape}');
+		expect(root.activeElement).toBe(opener);
+		expect(opener.textContent).toBe('Dedicate this gift');
 	});
 
 	it('names each box for what it asks rather than for the option it rests on', async () => {
@@ -867,33 +1014,36 @@ describe('the closed choices on the amount step', () => {
 				?.textContent ?? '';
 
 		expect(named('program')).toBe('Program');
-		expect(named('tribute-kind')).toBe('How this gift is dedicated');
-		expect(root.getElementById('tribute-kind')?.getAttribute('role')).toBe('combobox');
 	});
 
 	it('keeps a kind the donor chose through a trip to the next step and back', async () => {
 		const host = await mount(CHOICE);
 		const root = shadow(host);
-		root.querySelector<HTMLElement>('.tribute [part~="checkbox"]')?.click();
-		const box = root.querySelector<HTMLElement>('#tribute-kind');
-		if (box === null) throw new Error('no tribute kind box');
+		root.getElementById('add-tribute')?.click();
+		const box = root.querySelector<HTMLInputElement>('[name="tribute-kind"]:checked');
+		if (box === null) throw new Error('no selected dedication type');
+		await expect.element(box).toHaveAccessibleName('In honor of');
 		const honoree = root.querySelector<HTMLInputElement>('#tribute-honoree');
 		if (honoree === null) throw new Error('no honoree box');
 		honoree.value = 'Margaret Chen';
 		honoree.dispatchEvent(new Event('input', { bubbles: true }));
 
-		await userEvent.click(box);
-		await userEvent.click(await row(root, 'In memory of'));
-		await vi.waitFor(() => expect(showing(box)).toBe('In memory of'));
+		box.focus();
+		await userEvent.keyboard('{ArrowRight}');
+		root.getElementById('gift-save')?.click();
 		root.querySelector<HTMLElement>('[part~="amount-option"] input')?.click();
 		root
 			.querySelector<HTMLElement>('.step:not([hidden]) [part~="action"]:not([part~="submit"])')
 			?.click();
-		expect(box.checkVisibility()).toBe(false);
+		await expect.element(root.getElementById('email')).toBeVisible();
 		root.querySelector<HTMLElement>('.step:not([hidden]) .step-dot')?.click();
+		await expect.element(root.getElementById('add-tribute')).toBeVisible();
 
-		expect(root.querySelector<HTMLElement>('.step:not([hidden]) #tribute-kind')).toBe(box);
-		expect(showing(box)).toBe('In memory of');
+		root.getElementById('add-tribute')?.click();
+		const selected = root.querySelector<HTMLInputElement>('[name="tribute-kind"]:checked');
+		if (!selected) throw new Error('dedication type lost');
+		await expect.element(selected).toHaveAccessibleName('In memory of');
+		expect(honoree.value).toBe('Margaret Chen');
 	});
 
 	/**
@@ -1486,11 +1636,13 @@ describe('the other tile by keyboard and by pointer', () => {
 describe('the consent to show the note, as a screen reader reads it', () => {
 	it('names the box by its words alone and describes it by the hint alone', async () => {
 		const root = shadow(await mount());
-		root.querySelector<HTMLInputElement>('.check-row [part~="checkbox"]')?.click();
+		root.getElementById('add-note')?.click();
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 
-		await expect.element(box).toHaveAccessibleName('Show my note on Acme Relief Fund’s page');
+		await expect.element(box).toHaveAccessibleName('Show my note on your page');
+		await expect.element(box).not.toHaveAccessibleDescription();
+		box.click();
 		await expect
 			.element(box)
 			.toHaveAccessibleDescription(
@@ -1500,7 +1652,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 
 	it('keeps that name and says Anonymous in the description while it is ticked, focus kept', async () => {
 		const root = shadow(await mount());
-		root.querySelector<HTMLInputElement>('.check-row [part~="checkbox"]')?.click();
+		root.getElementById('add-note')?.click();
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 		box.click();
@@ -1511,7 +1663,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 
 		expect(anonymous.checked).toBe(true);
 		expect(root.activeElement).toBe(anonymous);
-		await expect.element(box).toHaveAccessibleName('Show my note on Acme Relief Fund’s page');
+		await expect.element(box).toHaveAccessibleName('Show my note on your page');
 		await expect
 			.element(box)
 			.toHaveAccessibleDescription('Your note shows on Acme Relief Fund’s page as Anonymous.');

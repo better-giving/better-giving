@@ -690,7 +690,11 @@ describe('the sizes the card draws its type at', () => {
 	for (const root of ['16px', '10px']) {
 		it(`draws no standalone box a donor types or picks in under 16px, on a host whose root is ${root}`, async () => {
 			document.documentElement.style.fontSize = root;
-			const { shadow } = await mount();
+			const { shadow } = await mount({
+				...CONFIG,
+				program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
+			});
+			shadow.getElementById('add-note')?.click();
 			const boxes = Array.from(
 				shadow.querySelectorAll(
 					"[part~='field']:not(.ds-float-input):not(.ds-float-select), .ds-field-input"
@@ -2210,31 +2214,6 @@ describe('the step marks as laid out', () => {
 	});
 });
 
-// the two asks under the amount, as the design draws them: the small type step in the card's own
-// ink, one row apart.
-describe('the note and the dedication rows', () => {
-	it('sets their words at the small step in the card’s ink, a row apart', async () => {
-		const { shadow } = await mount();
-		const words = Array.from(
-			shadow.querySelectorAll<HTMLElement>('.step:not([hidden]) .disclosure > .check-row')
-		);
-		const card = getComputedStyle(shadow.querySelector('[part~="card"]') as HTMLElement);
-
-		expect(words).toHaveLength(2);
-		for (const row of words) {
-			expect(getComputedStyle(row).color).toBe(used(shadow, '--_n12'));
-			expect(parseFloat(getComputedStyle(row).fontSize)).toBeCloseTo(
-				parseFloat(card.fontSize) * 0.875,
-				1
-			);
-		}
-		const [note, tribute] = words.map((row) => row.getBoundingClientRect());
-		// a row apart less the `--_sp4` the two overlap by (`.disclosure + .disclosure` in
-		// ./layout.css): 28px, the pair's spacing. 44 was #114's gap, the defect this spacing fixes.
-		expect((tribute?.top ?? 0) - (note?.top ?? 0)).toBeCloseTo(28, 0);
-	});
-});
-
 // the skeleton, measured against the step it stands in for. what it has to be is the height a form
 // suggesting amounts comes out at, so the reflow when the configuration lands is a change of content
 // and not of height — and that is a laid-out fact about two trees under one set of tokens, which a
@@ -2253,18 +2232,6 @@ describe('the shape drawn before the org’s own is known', () => {
 		card.appendChild(createSkeleton(document));
 		return card.querySelector('.skeleton') as HTMLElement;
 	}
-
-	it('puts a label’s line over each tray, as the first step does', async () => {
-		const { card } = await mount(DEFAULT);
-		const shape = skeleton(card);
-		const groups = Array.from(shape.querySelectorAll('.group')).map((group) =>
-			Array.from(group.children).map((child) => child.className)
-		);
-		expect(groups).toEqual([
-			['skeleton-block skeleton-label', 'segment'],
-			['skeleton-block skeleton-label', 'tiles']
-		]);
-	});
 
 	// within a row, not to the pixel: the shape stands in for the tray a form usually draws and the
 	// fixture's own tile count is the org's, so what is held here is that the card does not jump by
@@ -3716,40 +3683,6 @@ describe('what a pointer is answered with', () => {
 		return getComputedStyle(element);
 	}
 
-	// the note and the tribute stand on the amount step, so a fresh card already draws two of them.
-	// unticked the box carries the step-7 edge every box a donor operates carries, and steps it to 8.
-	it('steps the tick box from its step-7 edge to step 8', async () => {
-		const { shadow } = await mount();
-		const box = shadow.querySelector(".step:not([hidden]) [part~='checkbox']") as HTMLInputElement;
-
-		expect(getComputedStyle(box).borderTopColor).toBe(used(shadow, '--_n7'));
-		expect((await hovered(box)).borderTopColor).toBe(used(shadow, '--_n8'));
-		expect(used(shadow, '--_n8')).not.toBe(used(shadow, '--_n7'));
-	});
-
-	// the quiet action is the brand drawn as ink, step 11, so it steps to the brand's 12. the card is
-	// seeded, so the two steps are the seed's rather than the default accent's.
-	//
-	// the notify press inside the tribute is the one of the two this control is drawn as that a
-	// donor can reach on a step: the other is the takeover's second button, which is hidden until
-	// a screen has a use for it. so the tribute is opened and the press it reveals is the target.
-	it('steps the quiet action from the brand’s step 11 to its 12', async () => {
-		const { host, shadow } = await mount();
-		await reseed(host, '--donate-primary: oklch(0.45 0.18 25);');
-		const tribute = shadow.querySelectorAll(
-			".step:not([hidden]) [part~='checkbox']"
-		)[1] as HTMLInputElement;
-		tribute.click();
-		await settle();
-		const notify = shadow.querySelector(
-			".step:not([hidden]) [part~='action-quiet']"
-		) as HTMLElement;
-
-		expect(getComputedStyle(notify).color).toBe(used(shadow, '--_a11'));
-		expect((await hovered(notify)).color).toBe(used(shadow, '--_a12'));
-		expect(used(shadow, '--_a12')).not.toBe(used(shadow, '--_a11'));
-	});
-
 	// a form suggesting nothing draws the entry alone on a bare tray, which is the one shape this
 	// box has an edge in — on a tray of tiles it is the box already chosen and is exempt at the
 	// rule. so the bare card is the card this has to be measured on, and it steps the outline a
@@ -4021,80 +3954,6 @@ describe('a node focused only to be announced', () => {
 		const radio = await tabFromHeading(shadow, "[part~='frequency-option'] input");
 
 		expect(getComputedStyle(radio).boxShadow).toContain(used(shadow, '--_focus-ring'));
-	});
-});
-
-// the tick is the ink the fill takes rather than a hole the card shows through, so a pale seed,
-// whose `--_on-p` is the generator's dark tint of it, gets a dark tick. read off painted pixels: a
-// tick cut out of the fill and one drawn in an ink compute alike on every property an engine reports.
-describe('the tick in a ticked box, as painted', () => {
-	let held: readonly [number, number] = [0, 0];
-
-	beforeEach(async () => {
-		held = [window.innerWidth, window.innerHeight];
-		await browser.viewport(600, 700);
-	});
-
-	afterEach(async () => {
-		await browser.viewport(held[0], held[1]);
-	});
-
-	/** a used colour as the sRGB bytes a canvas paints it in, whatever space the engine reports. */
-	function bytesOf(color: string): number[] {
-		const surface = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
-		surface.fillStyle = color;
-		surface.fillRect(0, 0, 1, 1);
-		return Array.from(surface.getImageData(0, 0, 1, 1).data.slice(0, 3));
-	}
-
-	/** the painted pixel at the middle of a box, which is on the tick's long stroke. */
-	async function middleOf(box: DOMRect): Promise<number[]> {
-		const shot = await browser.screenshot({ save: false });
-		const image = new Image();
-		image.src = `data:image/png;base64,${shot}`;
-		await image.decode();
-		const canvas = document.createElement('canvas');
-		canvas.width = image.naturalWidth;
-		canvas.height = image.naturalHeight;
-		const surface = canvas.getContext('2d') as CanvasRenderingContext2D;
-		surface.drawImage(image, 0, 0);
-		expect(image.naturalWidth).toBe(window.innerWidth);
-		const [red, green, blue] = surface.getImageData(
-			Math.floor(box.left + box.width / 2),
-			Math.floor(box.top + box.height / 2),
-			1,
-			1
-		).data;
-		return [red, green, blue] as number[];
-	}
-
-	it.each([
-		['a pale seed', '--donate-primary: #ffe629;'],
-		['a deep seed', '--donate-primary: #0f766e;']
-	])('draws the tick in the fill’s own ink on %s', async (_name, declarations) => {
-		const { host, shadow } = await mount();
-		await reseed(host, declarations);
-		const box = Array.from(shadow.querySelectorAll(".step:not([hidden]) [part~='checkbox']")).find(
-			(node) => !node.closest('.fee-decision') && (node as HTMLElement).getClientRects().length > 0
-		) as HTMLInputElement;
-		box.click();
-		await settle();
-		await landed(box);
-		expect(box.checked).toBe(true);
-
-		const painted = await middleOf(box.getBoundingClientRect());
-		const apart = (color: string) => {
-			const bytes = bytesOf(used(shadow, color));
-			return Math.max(
-				...bytes.map((channel, index) => Math.abs(channel - (painted[index] as number)))
-			);
-		};
-
-		// the stroke is under two pixels wide at this size, so its middle is antialiased: what is read
-		// is that the pixel is the ink's within that blur and nearer it than the fill — a hole shows the
-		// card, which on a pale seed is a near-white where the ink is dark.
-		expect(apart('--_on-p')).toBeLessThanOrEqual(24);
-		expect(apart('--_on-p')).toBeLessThan(apart('--_p'));
 	});
 });
 

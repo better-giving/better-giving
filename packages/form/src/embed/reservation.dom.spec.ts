@@ -82,15 +82,14 @@ describe('the first step’s height, reckoned from the sheets', () => {
 		);
 	});
 
-	it('stands the dedication’s body under its tick where the page opens it', () => {
-		const opened = { ...ALONE, openTribute: true };
-		const grown = (width: number) =>
-			firstStepHeight(NEW_FORM, opened, width) - firstStepHeight(NEW_FORM, ALONE, width);
-
-		// the kind and the name share a line on the wide card and stack on the narrow one.
-		expect(grown(335) - grown(480)).toBeGreaterThan(40);
-		expect(grown(480)).toBeGreaterThan(80);
-	});
+	it.each([240, 335, 480])(
+		'keeps the first step unchanged under an open dedication at %i',
+		(width) => {
+			expect(firstStepHeight(NEW_FORM, { ...ALONE, openTribute: true }, width)).toBe(
+				firstStepHeight(NEW_FORM, ALONE, width)
+			);
+		}
+	);
 
 	it('stands a row with a captioned tile taller, and taller again where the caption wraps', () => {
 		const captioned = (words: string): FormConfig => ({

@@ -35,43 +35,12 @@ export type MethodDrawerView = {
 	readonly trigger: MethodTrigger | null;
 };
 
-export type MethodDrawer = {
-	/** placed under the step's button. hidden where the view has no trigger. */
-	readonly trigger: HTMLButtonElement;
-	/** the sheet's layer, placed as the host's second child, after the one holding its content. */
-	readonly sheet: HTMLElement;
-	update(view: MethodDrawerView): void;
-	/** the sheet shut: the step it stands on is leaving. */
-	close(): void;
-};
-
-export type MethodDrawerOptions = {
-	/** the card the sheet rises in, `ds-bottom-sheet-host`; read on the first open, as it is built after. */
-	readonly host: () => HTMLElement;
-	readonly onPick: (method: PaymentMethod) => void;
-	/** ids unique to this card for the sheet and its title. */
-	readonly sheetId: string;
-	readonly titleId: string;
-};
-
-export function createMethodDrawer(doc: Document, options: MethodDrawerOptions): MethodDrawer {
-	const triggerLabel = doc.createElement('span');
-	triggerLabel.className = 'ds-avatar-trigger-text';
-	const stack = doc.createElement('span');
-	stack.className = 'ds-avatar-group';
-	stack.setAttribute('aria-hidden', 'true');
-	const trigger = doc.createElement('button');
-	trigger.type = 'button';
-	trigger.className = 'ds-text-btn ds-text-btn-primary ds-text-btn-sm ds-avatar-trigger';
-	trigger.setAttribute('aria-haspopup', 'dialog');
-	trigger.setAttribute('aria-expanded', 'false');
-	trigger.setAttribute('aria-controls', options.sheetId);
-	trigger.append(triggerLabel, stack);
-
+// all three openers use one labelled panel and one registry focus trap per card.
+export function createCardSheet(doc: Document, host: () => HTMLElement) {
 	const title = doc.createElement('h2');
 	title.className = 'ds-bottom-sheet-title';
-	title.id = options.titleId;
-	title.textContent = DRAWER_TITLE;
+	title.id = 'drawer-title';
+
 	const close = doc.createElement('button');
 	close.type = 'button';
 	close.className = 'ds-icon-bare';
@@ -84,16 +53,14 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 	const grabber = doc.createElement('div');
 	grabber.className = 'ds-bottom-sheet-grabber';
 	grabber.setAttribute('aria-hidden', 'true');
-	const list = doc.createElement('ul');
-	list.className = 'ds-option-rows';
 	const panel = doc.createElement('div');
 	panel.className = 'ds-bottom-sheet';
-	panel.id = options.sheetId;
+	panel.id = 'drawer';
 	panel.tabIndex = -1;
 	panel.setAttribute('role', 'dialog');
 	panel.setAttribute('aria-modal', 'true');
-	panel.setAttribute('aria-labelledby', options.titleId);
-	panel.append(grabber, head, list);
+	panel.setAttribute('aria-labelledby', 'drawer-title');
+	panel.append(grabber, head);
 	const scrim = doc.createElement('div');
 	scrim.className = 'ds-bottom-sheet-scrim';
 	const sheet = doc.createElement('div');
@@ -101,18 +68,87 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 	sheet.hidden = true;
 	sheet.append(scrim, panel);
 
-	/** the rows by rail, rebuilt only where the list of rails or their refusals moved. */
+	let bound: BottomSheet | undefined;
+	// the registry restores focus as soon as it sets `hidden`. wait to clear the fields
+	// until the display transition finishes so their contents stay visible during the exit.
+	let discard: (() => void) | undefined;
+	function release() {
+		discard?.();
+		discard = undefined;
+	}
+	function closed() {
+		if (discard && sheet.hidden && !sheet.offsetHeight) release();
+	}
+	function open(
+		trigger: HTMLButtonElement,
+		words: string,
+		contents: HTMLElement[],
+		gift?: {
+			kind: 'note' | 'tribute';
+			begin: () => HTMLButtonElement | null;
+			discard: () => void;
+		}
+	) {
+		if (!bound) {
+			// bind on first open because the registry needs the host, built after the sheet.
+			bound = bottom_sheet(host());
+			// run after the registry has handled escape, close and scrim presses.
+			sheet.addEventListener('keydown', closed);
+			sheet.addEventListener('click', closed);
+			sheet.addEventListener('transitionend', closed);
+			sheet.addEventListener('transitioncancel', closed);
+		}
+		// another opener can interrupt the exit, so clear the old draft before loading the next.
+		release();
+		const remove = gift?.begin();
+		discard = gift?.discard;
+		if (gift) sheet.dataset.gift = gift.kind;
+		else delete sheet.dataset.gift;
+		title.textContent = words;
+		head.replaceChildren(title, ...(remove ? [remove] : []), close);
+		panel.replaceChildren(grabber, head, ...contents);
+		bound.open(trigger);
+	}
+	return {
+		sheet,
+		panel,
+		closeButton: close,
+		release,
+		open,
+		close() {
+			bound?.close();
+			closed();
+		}
+	};
+}
+export type CardSheet = ReturnType<typeof createCardSheet>;
+
+export function createMethodDrawer(
+	doc: Document,
+	drawer: CardSheet,
+	onPick: (method: PaymentMethod) => void
+) {
+	const triggerLabel = doc.createElement('span');
+	triggerLabel.className = 'ds-avatar-trigger-text';
+	const stack = doc.createElement('span');
+	stack.className = 'ds-avatar-group';
+	stack.setAttribute('aria-hidden', 'true');
+	const trigger = doc.createElement('button');
+	trigger.type = 'button';
+	trigger.className = 'ds-text-btn ds-text-btn-primary ds-text-btn-sm ds-avatar-trigger';
+	trigger.setAttribute('aria-haspopup', 'dialog');
+	trigger.setAttribute('aria-expanded', 'false');
+	trigger.setAttribute('aria-controls', drawer.panel.id);
+	trigger.append(triggerLabel, stack);
+
+	const list = doc.createElement('ul');
+	list.className = 'ds-option-rows';
+	drawer.panel.append(list);
+	trigger.addEventListener('click', () => drawer.open(trigger, DRAWER_TITLE, [list]));
+
+	/** rebuild the rows only when the rails or their refusals change. */
 	let drawnRows = '';
 	let drawnMarks = '';
-
-	// bound on the first open: the host is built after the drawer, and the script reads its layer.
-	let bound: BottomSheet | null = null;
-	const sheetApi = (): BottomSheet => {
-		bound ??= bottom_sheet(options.host());
-		return bound;
-	};
-
-	trigger.addEventListener('click', () => sheetApi().open(trigger));
 
 	function rowNode(row: MethodRow): HTMLLIElement {
 		const mark = doc.createElement('span');
@@ -146,7 +182,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 		}
 		button.addEventListener('click', () => {
 			if (button.getAttribute('aria-disabled') === 'true') return;
-			options.onPick(row.method);
+			onPick(row.method);
 		});
 		const item = doc.createElement('li');
 		item.appendChild(button);
@@ -166,7 +202,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 				const again = [...list.querySelectorAll<HTMLElement>('.ds-option-row')].find(
 					(node) => node.dataset.method === held.dataset.method
 				);
-				(again ?? close).focus();
+				(again ?? drawer.closeButton).focus();
 			}
 		}
 		// the trailing slot holds one thing: the check on the picked row, else the row's cost.
@@ -188,7 +224,7 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 		const shown = view.trigger;
 		trigger.hidden = shown === null;
 		if (shown === null) {
-			bound?.close();
+			if (trigger.getAttribute('aria-expanded') === 'true') drawer.close();
 			return;
 		}
 		triggerLabel.textContent = shown.label;
@@ -221,5 +257,5 @@ export function createMethodDrawer(doc: Document, options: MethodDrawerOptions):
 		else if (!stack.isConnected) trigger.append(stack);
 	}
 
-	return { trigger, sheet, update, close: () => bound?.close() };
+	return { trigger, update };
 }
