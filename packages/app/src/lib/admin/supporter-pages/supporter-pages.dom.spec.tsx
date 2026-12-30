@@ -393,11 +393,16 @@ describe('Hide', () => {
 		expect(onHide).toHaveBeenCalledTimes(1);
 	});
 
-	it('holds Hide open through Cancel and Escape while pending, then shows the refusal', () => {
-		const { host, rerender } = mount();
+	it('locks the note and holds Hide open while pending, then allows edits on refusal', () => {
+		const onHide = vi.fn();
+		const { host, rerender } = mount({ onHide });
 		act(() => press(host, 'Maya Reyes')?.click());
+		const note = dialog()?.querySelector('textarea');
+		if (!note) throw new Error('the confirm drew no note box');
+		type(note, 'Please replace the photo.');
 		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
+		expect(note.readOnly).toBe(true);
 		expect(dialogButton('Hide campaign')?.getAttribute('aria-busy')).toBe('true');
 		expectPendingDialogToStayOpen();
 
@@ -412,6 +417,11 @@ describe('Hide', () => {
 		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
 			'Couldn’t hide this page. Try again.'
 		);
+		expect(note.readOnly).toBe(false);
+		expect(note.value).toBe('Please replace the photo.');
+		type(note, 'Please replace the cover photo.');
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(bodyOf(onHide.mock.calls[1]?.[1]).note).toBe('Please replace the cover photo.');
 	});
 
 	it('takes the confirm down once the row reads hidden, and says “Hidden from visitors” at the press for a moment', () => {
@@ -720,14 +730,18 @@ describe('End', () => {
 		expect(press(host, 'Priya Shah')?.textContent).toBe('Show again');
 	});
 
-	it('holds EndConfirm open and ignores repeat submits, Cancel, and Escape while pending', () => {
+	it('locks the message and holds End open while pending, then allows edits on refusal', () => {
 		const onEnd = vi.fn();
 		const { host, rerender } = mount({ onEnd });
 		act(() => endPress(host, 'Maya Reyes')?.click());
+		const message = dialog()?.querySelector('textarea');
+		if (!message) throw new Error('the confirm drew no message box');
+		type(message, 'Thank you for running this drive.');
 		act(() => dialogButton('End campaign')?.click());
 		expect(onEnd).toHaveBeenCalledTimes(1);
 
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
+		expect(message.readOnly).toBe(true);
 		const commit = dialogButton('End campaign');
 		expect(commit?.getAttribute('aria-busy')).toBe('true');
 		expect(commit?.getAttribute('aria-disabled')).toBe('true');
@@ -736,6 +750,22 @@ describe('End', () => {
 		act(() => commit?.click());
 		expect(onEnd).toHaveBeenCalledTimes(1);
 		expectPendingDialogToStayOpen();
+
+		rerender({
+			presses: {
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' }
+				}
+			}
+		});
+		expect(message.readOnly).toBe(false);
+		expect(message.value).toBe('Thank you for running this drive.');
+		type(message, 'Thank you for running the winter drive.');
+		act(() => dialogButton('End campaign')?.click());
+		expect(bodyOf(onEnd.mock.calls[1]?.[1]).message).toBe(
+			'Thank you for running the winter drive.'
+		);
 	});
 
 	it.each([MAYA, JO])(

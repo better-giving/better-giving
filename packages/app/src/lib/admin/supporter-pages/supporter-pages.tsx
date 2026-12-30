@@ -673,6 +673,7 @@ function HideConfirm({
 						optional
 						placeholder="Please replace the photo."
 						value={note}
+						readOnly={busy}
 						error={error}
 						onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
 							setNote(event.currentTarget.value)
@@ -783,6 +784,7 @@ function EndConfirm({
 					label="Message"
 					optional
 					value={message}
+					readOnly={busy}
 					error={error}
 					onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
 						setMessage(event.currentTarget.value)
