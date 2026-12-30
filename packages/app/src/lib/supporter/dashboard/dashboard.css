@@ -49,6 +49,11 @@
 		max-inline-size: var(--admin-measure-panel);
 	}
 
+	.adm-ownaddress {
+		font-size: var(--admin-hint-size);
+		overflow-wrap: anywhere;
+	}
+
 	.adm-ownedit > .adm-review-photo {
 		max-inline-size: var(--admin-measure-panel);
 	}

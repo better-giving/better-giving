@@ -16,7 +16,7 @@ import type { Route } from './+types/admin.supporter-pages.$id.preview';
 //
 // **outside ./_app.tsx, mounting the session gate itself**, for ./preview.$pageId.tsx's reason: the
 // dashboard's frame would be drawn around a page that has to look as a donor sees it. members may
-// open it as they may hide and show. a supporter's session is no staff session and opens nothing
+// open it as they may review. a supporter's session is no staff session and opens nothing
 // here ($lib/server/supporters/session.ts).
 //
 // it draws the live page whatever state the fundraiser is in (`readFundraiserPreview` in

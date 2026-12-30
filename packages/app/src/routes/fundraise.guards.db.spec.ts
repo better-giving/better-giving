@@ -129,7 +129,7 @@ describe('a supporter’s session at /admin', () => {
 		return res;
 	};
 
-	it('opens neither Supporter campaigns nor its preview, and a press with it hides nothing', async () => {
+	it('opens neither Supporter campaigns nor its preview, and a press with it ends nothing', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const cookie = browser.header();
 
@@ -147,7 +147,7 @@ describe('a supporter’s session at /admin', () => {
 		const pressed = await adminScreen.post(
 			'/admin/campaigns',
 			cookie,
-			formBody({ [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: '' })
+			formBody({ [WHICH_FORM]: 'supporter-page-bulk', ids: pageId, message: '' })
 		);
 		expect(pressed.status).toBe(303);
 		mailed.length = 0;
@@ -507,14 +507,10 @@ describe('an ended campaign', () => {
 		const answers = [
 			await call(
 				edit.action,
-				request(at, { cookie, body: form({ ...EDITED, intent: 'save' }) }),
+				request(at, { cookie, body: form({ ...EDITED, intent: 'submit-review', version: '1' }) }),
 				params
 			),
-			await call(
-				edit.action,
-				request(at, { cookie, body: form({ ...EDITED, intent: 'publish' }) }),
-				params
-			)
+			await call(edit.action, request(at, { cookie, body: form({ intent: 'end' }) }), params)
 		];
 		expect(answers.map(({ status, location }) => [status, location])).toEqual([
 			[303, at],
@@ -524,6 +520,7 @@ describe('an ended campaign', () => {
 			kind: 'ended',
 			fundraiser: { title: STARTED.title }
 		});
+		expect(await db.$count(supporterReview)).toBe(1);
 	});
 });
 
@@ -1292,6 +1289,21 @@ describe('a supporter’s photo', () => {
 		expect((await read()).headers.get('cache-control')).toContain('public');
 		await lastWork.settled();
 	});
+
+	it('is drawn on the confirm screen inside the answer, and left out while the campaign can’t be sent', async () => {
+		const { browser } = await liveFundraiser(db, mailed);
+		const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };
+		await postStart(cookieJar(), { ...STARTED, email: 'sam@example.org' });
+		const token = tokenIn(mailed.at(-1)?.text ?? '');
+		await db.update(supporterPage).set({ photoId: id }).where(eq(supporterPage.status, 'pending'));
+		const shown = () => call(open.loader, request(`/fundraise/open?token=${token}`));
+		expect((await shown()).data).toMatchObject({
+			page: { photo: expect.stringMatching(/^data:image\/png;base64,/) }
+		});
+		await setSupporterFundraisersEnabled(db, false);
+		expect(JSON.stringify((await shown()).data)).not.toContain('base64');
+	});
+
 	it('is stored for a signed-in supporter, answering its id', async () => {
 		const { browser } = await liveFundraiser(db, mailed);
 		const stored = await post(browser.header(), 1600, 900);

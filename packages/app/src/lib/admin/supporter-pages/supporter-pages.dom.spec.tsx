@@ -45,7 +45,7 @@ const campaign: Campaign = {
 	targetMinor: 50_000
 };
 
-function mount(render: (action: ReviewAction) => ReactNode) {
+function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction['answer'] = null) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const root = createRoot(host);
@@ -53,7 +53,7 @@ function mount(render: (action: ReviewAction) => ReactNode) {
 	const Stub = createRoutesStub([
 		{
 			path: '/',
-			Component: () => render({ pending: false, answer: null, submit: (body) => sent.push(body) })
+			Component: () => render({ pending: false, answer, submit: (body) => sent.push(body) })
 		}
 	]);
 	act(() => root.render(<Stub />));
@@ -91,10 +91,13 @@ function mount(render: (action: ReviewAction) => ReactNode) {
 	return { host, sent, click, message, dialog };
 }
 
-function detail(over: Partial<Campaign> = {}) {
-	return mount((reviewAction) => (
-		<StaffCampaign campaign={{ ...campaign, ...over }} reviewAction={reviewAction} />
-	));
+function detail(over: Partial<Campaign> = {}, answer: ReviewAction['answer'] = null) {
+	return mount(
+		(reviewAction) => (
+			<StaffCampaign campaign={{ ...campaign, ...over }} reviewAction={reviewAction} />
+		),
+		answer
+	);
 }
 
 it('approves only the displayed request and holds an expired one for decline', () => {
@@ -107,6 +110,15 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(expired.host.textContent).toContain('End date passed on Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 sends');
+});
+
+it('says why an approval was refused, beside the decision', () => {
+	const stale = 'This request has changed. Refresh the page to see the current version.';
+	const { host } = detail(
+		{},
+		{ form: { id: 'supporter-page-approve', result: { initialValue: {}, error: { '': [stale] } } } }
+	);
+	expect(host.querySelector('aside [role="alert"]')?.textContent).toContain(stale);
 });
 
 it('shows a link-only edit as both full addresses without opening the submitted link', () => {
@@ -156,12 +168,15 @@ it('lets staff correct a decline message before sending it with the optional blo
 });
 
 it('confirms a permanent end and posts the campaign id with the message', () => {
-	const { click, message, sent, dialog } = detail({
+	const { click, message, sent, dialog, host } = detail({
 		live: fields,
 		state: 'live',
 		proposed: null,
 		reviewId: null
 	});
+	expect(host.textContent).not.toContain('Last approved');
+	expect(host.textContent).not.toContain('Approved by');
+	expect(host.textContent).not.toContain('Former staff member');
 	click('End campaign');
 	expect(sent).toHaveLength(0);
 	message('Thanks for running this drive.');
@@ -171,6 +186,36 @@ it('confirms a permanent end and posts the campaign id with the message', () => 
 		page_id: 'winter',
 		message: 'Thanks for running this drive.'
 	});
+});
+
+it('unblocks the address on the pressed row', () => {
+	const { click, sent } = mount((reviewAction) => (
+		<SupporterTab
+			reviewAction={reviewAction}
+			filtering={tableFiltering([], new URLSearchParams(), () => {})}
+			onLoadMore={async () => null}
+			listedUnder=""
+			tab={{
+				enabled: true,
+				mayManage: true,
+				pages: [],
+				total: 0,
+				next: null,
+				filters: [],
+				filtered: false,
+				queueLimit: 25,
+				waitingIds: [],
+				blocked: [
+					{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' },
+					{ email: 'jo@example.org', blockedAt: '2026-04-02T12:00:00Z' }
+				]
+			}}
+		/>
+	));
+	click('Unblock jo@example.org');
+	expect(sent.map((body) => Object.fromEntries(body))).toEqual([
+		{ [WHICH_FORM]: 'supporter-page-unblock', email: 'jo@example.org' }
+	]);
 });
 
 it('selects only requests awaiting decisions and sends the confirmed set', () => {

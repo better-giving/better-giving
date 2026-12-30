@@ -11,7 +11,9 @@ import { defineForm } from '$lib/forms/definition';
 import { dayWords } from '$lib/page/end-date';
 import { imageSrc } from '$lib/page/image-src';
 import type { SupporterReviewStatus } from '$lib/server/db/schema';
-import { Comparison, goalWords, PreviewStory, type ReviewFields } from '$lib/supporters/comparison';
+import { RichText } from '$lib/rich-text/render';
+import { Comparison, goalWords, type ReviewFields } from '$lib/supporters/comparison';
+import { storyDocument } from '$lib/supporters/story';
 import { SEND_LIMIT, supporterGoalMode } from '$lib/supporters/input';
 import { CampaignBoxes } from '../area/campaign-boxes';
 import { NoticeCard } from '../area/cards';
@@ -29,6 +31,7 @@ import { GoalField, useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { usePressOnce } from '../area/use-press-once';
+import { CopyLink } from './copy-link';
 import { CampaignDialog, WITHDRAW_FAILED } from './end-dialog';
 
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
@@ -39,6 +42,7 @@ export type EditedCampaign = ReviewFields & {
 	readonly currency: string;
 	readonly opens: boolean;
 	readonly address: string;
+	readonly url: string;
 };
 
 type Review = {
@@ -112,6 +116,16 @@ export function EditCampaign(props: EditCampaignProps) {
 				}
 				link={RouterLink}
 			/>
+			{live && page.opens && (
+				<NoticeCard
+					tone="success"
+					title="Your page is live"
+					className="ds-notice-card-inline"
+					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary adm-btn" />}
+				>
+					<span className="adm-ownaddress">{page.url}</span>
+				</NoticeCard>
+			)}
 			{live && !page.opens && (
 				<NoticeCard tone="warning" title="Visitors can’t open your page right now">
 					It opens once {orgName} can take gifts online.
@@ -123,7 +137,7 @@ export function EditCampaign(props: EditCampaignProps) {
 					title={live ? 'Your changes were declined' : `Message from ${orgName}`}
 				>
 					{live && <p>Donors still see your live page.</p>}
-					{review.message && <p>“{review.message}”</p>}
+					{review.message && <p className="adm-review-message">{review.message}</p>}
 				</NoticeCard>
 			)}
 			{refused === INTENTS.withdraw && !sending && !waiting && (
@@ -262,9 +276,11 @@ function Submitted({
 						)}
 					</dl>
 					{page.photoId && (
-						<img className="adm-review-photo" src={imageSrc(page.photoId)} alt="Campaign" />
+						<img className="adm-review-photo" src={imageSrc(page.photoId)} alt={page.title} />
 					)}
-					<PreviewStory story={page.story} />
+					<div className="adm-review-story">
+						<RichText doc={storyDocument(page.story)} />
+					</div>
 				</>
 			)}
 		</>

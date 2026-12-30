@@ -67,6 +67,12 @@ describe('the destination a page belongs to', () => {
 		expect(currentDestination('/admin/elsewhere')).toBeUndefined();
 	});
 
+	it('is Campaigns for a supporter campaign’s review', () => {
+		expect(currentDestination('/admin/supporter-pages/0195-a/review')).toEqual({
+			label: 'Campaigns'
+		});
+	});
+
 	it('is Donors for a donor, for the Subscribers tab and for a recurring gift', () => {
 		for (const at of [
 			'/admin/donors/0195-a',

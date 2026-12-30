@@ -45,7 +45,7 @@ export function SupporterCampaignsForm({
 				</span>
 			</label>
 			<Refusal className="adm-under" id={`${id}-refusal`}>
-				{tab.enabled ? null : refusalOf(SETTING, reviewAction)}
+				{waiting ? null : refusalOf(SETTING, reviewAction)}
 			</Refusal>
 			{waiting && (
 				<Decision

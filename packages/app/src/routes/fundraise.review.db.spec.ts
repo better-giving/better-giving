@@ -236,6 +236,14 @@ it('blocks an address on decline, then allows editing after unblock and stops af
 			})
 		).status
 	).toBe(200);
+	expect(
+		(
+			await staffRequest(listRoute, queue, staff, {
+				[WHICH_FORM]: 'supporter-page-unblock',
+				email: 'maya@example.org'
+			})
+		).status
+	).toBe(409);
 	expect(await campaign.send(1)).toBe(303);
 	expect((await campaign.decide(staff, await campaign.current(), {})).status).toBe(200);
 	expect(mailed.at(-1)?.text).toContain('1 send left');

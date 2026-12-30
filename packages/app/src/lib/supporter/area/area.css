@@ -315,6 +315,9 @@
 	gap: var(--page-gap-item);
 	overflow-wrap: anywhere;
 }
+.sa-confirm h1 {
+	text-wrap: balance;
+}
 .sa-confirm p {
 	margin-block: var(--_sp2) 0;
 }
@@ -323,8 +326,11 @@
 	aspect-ratio: 16 / 9;
 	object-fit: cover;
 }
+.sa-confirm .ds-btn {
+	width: fit-content;
+}
 @media (max-width: 40rem) {
-	.sa-confirm button {
+	.sa-confirm .ds-btn {
 		width: 100%;
 	}
 }

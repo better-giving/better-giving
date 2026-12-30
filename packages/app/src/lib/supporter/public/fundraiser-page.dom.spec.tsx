@@ -215,6 +215,28 @@ describe('a live fundraiser, part way', () => {
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
+	it('opens a link in the story at the address it names', () => {
+		const story = JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{
+							type: 'text',
+							text: 'Race map',
+							marks: [{ type: 'link', attrs: { href: 'https://example.org/map' } }]
+						}
+					]
+				}
+			]
+		});
+		const root = mount(<FundraiserPage {...props({ ...PART_WAY, story })} />);
+		const link = root.querySelector('.fundraiser-story a');
+		expect(link?.textContent).toBe('Race map');
+		expect(link?.getAttribute('href')).toBe('https://example.org/map');
+	});
+
 	it('opens a share dialog titled for the fundraiser from the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		act(() => root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]')?.click());

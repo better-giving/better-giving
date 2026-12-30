@@ -13,7 +13,7 @@ import {
 } from 'react-router';
 import { currentDestination, destinationGroupsFor } from '$lib/admin/destinations';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { RouterLink, WaitingCount } from '$lib/admin/router-link';
+import { RailLink, WaitingCount } from '$lib/admin/router-link';
 import { titleFor } from '$lib/admin/screen-title';
 import { viewerZoneFrom } from '$lib/admin/viewer-time';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
@@ -137,7 +137,7 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 				// search parameter changes what is over the page it is on, and a press on the page reports
 				// at its own control.
 				navigating={navigation.location !== undefined && navigation.location.pathname !== pathname}
-				link={RouterLink}
+				link={RailLink}
 			>
 				{/* above the screens, so a toast outlives the move that follows the press it reports. */}
 				<ToastProvider>

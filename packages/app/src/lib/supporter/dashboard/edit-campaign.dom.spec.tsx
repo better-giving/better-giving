@@ -74,7 +74,8 @@ const BASE: EditCampaignProps = {
 		endDate: '',
 
 		opens: true,
-		address: '/f/keep-the-pantry-trucks-7k2p'
+		address: '/f/keep-the-pantry-trucks-7k2p',
+		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
 	},
 
 	live: {
@@ -412,14 +413,17 @@ describe('editing a page', () => {
 });
 
 describe('a live page', () => {
-	it('offers View page in a new tab, leads with no notice, and leaves End campaign for last', () => {
+	it('offers View page in a new tab, leads with the live notice, and leaves End campaign for last', () => {
 		const { root } = edit();
 		const view = one(root, '.ds-page-actions a');
 		expect(view.textContent).toBe('View page');
 		expect(view.getAttribute('aria-label')).toBe('View page, opens in a new tab');
 		expect(view.getAttribute('href')).toBe(BASE.page.address);
 		expect(view.getAttribute('target')).toBe('_blank');
-		expect(root.querySelector('.ds-notice-card')).toBeNull();
+		const notice = one(root, '.ds-notice-card');
+		expect(one(notice, 'h2').textContent).toBe('Your page is live');
+		expect(one(notice, '.adm-ownaddress').textContent).toBe(BASE.page.url);
+		expect(button(notice, 'Copy link')).toBeTruthy();
 		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
 		expect(presses(root)).toEqual(['Reset changes', 'Send for approval']);
 		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
@@ -447,11 +451,35 @@ describe('approval requests', () => {
 		expect(root.textContent).toContain('Jan 31, 2027');
 		expect(root.textContent).toContain(STORY);
 		expect(one(root, 'img').getAttribute('src')).toBe('/image/img-1');
+		expect(one(root, 'img').getAttribute('alt')).toBe(BASE.page.title);
 		expect(root.querySelector('input[name="title"]')).toBeNull();
 		await submitTwice(button(root, 'Withdraw to edit').form as HTMLFormElement);
 		expect(posted.map((body) => [body.get('intent'), body.get('review_id')])).toEqual([
 			['withdraw', 'request-2']
 		]);
+	});
+	it('shows a submitted story as donors see it, with real links', () => {
+		const story = JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{ type: 'text', text: 'See the ' },
+						{
+							type: 'text',
+							text: 'volunteer page',
+							marks: [{ type: 'link', attrs: { href: 'https://pantry.example/volunteer' } }]
+						},
+						{ type: 'text', text: '.' }
+					]
+				}
+			]
+		});
+		const { root } = edit({ live: null, review: WAITING }, { opens: false, story });
+		const link = one(root, 'a[href="https://pantry.example/volunteer"]');
+		expect(link.textContent).toBe('volunteer page');
+		expect(root.textContent).not.toContain('(https://pantry.example/volunteer)');
 	});
 	it('warns that withdrawing the last send prevents a new request, before it posts', async () => {
 		const { root, posted } = edit(

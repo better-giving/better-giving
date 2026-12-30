@@ -3868,6 +3868,10 @@ export const supporterReview = sqliteTable(
 export const supporterBlock = sqliteTable(
 	'supporter_block',
 	{
+		/**
+		 * lowercase, so it matches the supporter's own. sqlite's `lower()` folds ASCII alone, so the
+		 * check refuses an ASCII capital and the address is copied from `supporter` already lowercased.
+		 */
 		email: text('email').primaryKey(),
 		blockedAt: at('blocked_at').notNull(),
 		blockedBy: text('blocked_by').notNull()

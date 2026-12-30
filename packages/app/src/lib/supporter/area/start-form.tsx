@@ -60,9 +60,7 @@ export function StartFundraiser(props: StartFundraiserProps) {
 				<div className="sa-narrow sa-confirm">
 					<Mark name="clock" size="lg" />
 					<h1 className="sa-h1-sm">New supporter campaigns are paused for now</h1>
-					<p>
-						{props.held} Check back later, or give directly to support {org.name}.
-					</p>
+					<p>{props.held} Check back later, or give directly to support their work.</p>
 					<div>
 						<a className="ds-btn ds-btn-primary" href={donateHref}>
 							Donate to {org.name}

@@ -31,7 +31,8 @@ export async function startHeld(db: Db, now: Date, supporterId?: string, creatin
 		waitingCount(db, now)
 	]);
 	if (!enabled) return 'This organization isn’t accepting new campaigns.';
-	if (count >= QUEUE_LIMIT) return 'The team is reviewing other supporter campaigns right now.';
+	if (count >= QUEUE_LIMIT)
+		return `${(await readSupporterOrg(db)).name} is reviewing other supporter campaigns right now.`;
 	if (!supporterId) return null;
 	const [blocked, waiting, draft] = await Promise.all([
 		db

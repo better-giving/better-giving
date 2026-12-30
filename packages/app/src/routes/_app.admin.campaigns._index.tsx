@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
+import { WaitingBadge } from '$lib/admin/router-link';
 import { screenTitle } from '$lib/admin/screen-title';
 import { SupporterTab } from '$lib/admin/supporter-pages/supporter-tab';
 import { formPress } from '$lib/admin/unreached';
@@ -193,7 +194,7 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 					<Tab value={CAMPAIGNS_TAB}>Your campaigns</Tab>
 					<Tab value={SUPPORTERS_TAB}>
 						Supporter campaigns
-						{loaderData.waiting ? <span className="ds-badge">{loaderData.waiting}</span> : null}
+						<WaitingBadge count={loaderData.waiting} />
 					</Tab>
 				</TabList>
 				<TabPanel value={CAMPAIGNS_TAB}>

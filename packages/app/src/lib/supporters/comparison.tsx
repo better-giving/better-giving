@@ -77,14 +77,63 @@ function highlight(before: string, after: string) {
 	return [side(old, 'del'), side(next, 'ins')] as const;
 }
 
+type Blocks = RichTextDocument['content'];
+
+/**
+ * the block each side's block is read against. blocks in both stories, in the same order, answer
+ * each other, so a paragraph added or removed leaves the ones around it unmarked. what is left
+ * between two such blocks is paired in order, and a block with nothing to answer it has none.
+ */
+function blockPeers(old: Blocks, next: Blocks) {
+	const before = old.map((block) => JSON.stringify(block));
+	const after = next.map((block) => JSON.stringify(block));
+	// shared[i][j] is how many blocks the stories share from `i` and `j` on.
+	const shared = Array.from({ length: before.length + 1 }, () =>
+		new Array<number>(after.length + 1).fill(0)
+	);
+	const at = (i: number, j: number) => shared[i]?.[j] ?? 0;
+	for (let i = before.length - 1; i >= 0; i--) {
+		const row = shared[i];
+		if (!row) continue;
+		for (let j = after.length - 1; j >= 0; j--)
+			row[j] = before[i] === after[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+	}
+	const oldPeers: Blocks[number][] = [];
+	const nextPeers: Blocks[number][] = [];
+	function pair(i: number, j: number) {
+		const [left, right] = [old[i], next[j]];
+		if (!left || !right) return;
+		oldPeers[i] = right;
+		nextPeers[j] = left;
+	}
+	let [i, j] = [0, 0];
+	while (i < before.length || j < after.length) {
+		if (i < before.length && before[i] === after[j]) {
+			pair(i++, j++);
+			continue;
+		}
+		const [fromOld, fromNext] = [i, j];
+		while (
+			(i < before.length || j < after.length) &&
+			(i >= before.length || before[i] !== after[j])
+		) {
+			if (j >= after.length || (i < before.length && at(i + 1, j) >= at(i, j + 1))) i++;
+			else j++;
+		}
+		for (let k = 0; fromOld + k < i && fromNext + k < j; k++) pair(fromOld + k, fromNext + k);
+	}
+	return [oldPeers, nextPeers] as const;
+}
+
 function storyChanges(live: string, proposed: string) {
 	const old = reviewDocument(live).content;
 	const next = reviewDocument(proposed).content;
-	function side(blocks: typeof old, other: typeof old, Tag: 'ins' | 'del') {
+	const [oldPeers, nextPeers] = blockPeers(old, next);
+	function side(blocks: Blocks, peers: Blocks, Tag: 'ins' | 'del') {
 		return (
 			<div className="adm-review-story">
 				{blocks.map((block, index) => {
-					const peer = other[index];
+					const peer = peers[index];
 					const current = <RichText doc={{ type: 'doc', content: [block] }} />;
 					if (JSON.stringify(block) === JSON.stringify(peer))
 						return <Fragment key={index}>{current}</Fragment>;
@@ -111,7 +160,7 @@ function storyChanges(live: string, proposed: string) {
 			</div>
 		);
 	}
-	return [side(old, next, 'del'), side(next, old, 'ins')] as const;
+	return [side(old, oldPeers, 'del'), side(next, nextPeers, 'ins')] as const;
 }
 
 export function Comparison({

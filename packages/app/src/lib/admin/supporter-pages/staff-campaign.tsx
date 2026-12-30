@@ -81,7 +81,7 @@ function Preview({ campaign }: { campaign: Campaign }) {
 				</div>
 			</div>
 			{content.photoId && (
-				<img className="adm-review-photo" src={imageSrc(content.photoId)} alt="Campaign" />
+				<img className="adm-review-photo" src={imageSrc(content.photoId)} alt={content.title} />
 			)}
 			<PreviewStory story={content.story} />
 			<div className="adm-review-goal">
@@ -140,7 +140,7 @@ function Details({ campaign }: { campaign: Campaign }) {
 					</dd>
 				</div>
 			)}
-			{live ? (
+			{live && approvedAt ? (
 				<>
 					<div>
 						<dt>Last approved</dt>
@@ -157,7 +157,7 @@ function Details({ campaign }: { campaign: Campaign }) {
 						<dd>{approvedVersion}</dd>
 					</div>
 				</>
-			) : (
+			) : live ? null : (
 				<>
 					<div>
 						<dt>Sends</dt>
@@ -296,7 +296,7 @@ export function StaffCampaign({
 								</Button>
 								<Button
 									type="button"
-									variant="default"
+									variant={expired ? 'primary' : 'default'}
 									disabled={pending}
 									onClick={() => setConfirming({ kind: 'decline', id: reviewId })}
 								>
@@ -305,7 +305,9 @@ export function StaffCampaign({
 							</div>
 						</>
 					)}
-					{state === 'declined' && campaign.message && <p>{campaign.message}</p>}
+					{state === 'declined' && campaign.message && (
+						<p className="adm-review-message">{campaign.message}</p>
+					)}
 					{ended && (
 						<p className="adm-review-note">
 							This campaign no longer takes gifts and can’t be reopened.

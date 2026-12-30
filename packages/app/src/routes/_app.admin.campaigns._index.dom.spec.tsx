@@ -406,6 +406,16 @@ describe('the tabs', () => {
 		expect(root.textContent).not.toContain('No supporter campaigns yet.');
 	});
 
+	it('says on the Supporter campaigns tab how many wait for a decision', async () => {
+		supporters = { ...SUPPORTERS, waitingIds: ['first', 'second'] };
+		const root = await screen();
+		expect(
+			[...root.querySelectorAll('[role="tab"]')].map((tab) =>
+				tab.querySelector('[role="img"]')?.getAttribute('aria-label')
+			)
+		).toEqual([undefined, '2 waiting for approval']);
+	});
+
 	it('opens the Supporter campaigns tab on `?tab=supporters`, still under the Campaigns heading', async () => {
 		const root = await screen(`${SCREEN}?tab=supporters`);
 

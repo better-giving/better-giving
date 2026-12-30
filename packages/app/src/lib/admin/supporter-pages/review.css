@@ -37,6 +37,13 @@
 		gap: var(--admin-space-5);
 		white-space: pre-wrap;
 	}
+	.adm-review-message {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.ds-tab > .ds-badge {
+		margin-inline-start: var(--admin-space-3);
+	}
 	.adm-review-story :is(ol, ul) {
 		padding-inline-start: var(--admin-space-7);
 		list-style: revert;
@@ -71,16 +78,20 @@
 	.adm-review-details > div,
 	.adm-review-campaign,
 	.adm-review-check {
-		align-items: baseline;
+		align-items: start;
 		gap: var(--admin-space-5);
 	}
 	.adm-review-check {
 		overflow-wrap: anywhere;
-		align-items: start;
 	}
 	.adm-review-check input,
 	.adm-review-campaign input {
 		flex: none;
+	}
+	/* the box is centered on the name's first line, which on a phone has the supporter under it. */
+	.adm-review-campaign input {
+		font: inherit;
+		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
 	}
 	.adm-review-details dd {
 		text-align: end;
