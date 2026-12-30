@@ -2462,6 +2462,10 @@ describe('note consent', () => {
 		expect(anonymous.closest('[hidden]')).toBeNull();
 		expect(signature.hidden).toBe(false);
 		press(anonymous);
+		press(anonymous);
+		// unticked again, the line saying how the name shows is back on screen.
+		expect(signature.classList.contains('vh')).toBe(false);
+		press(anonymous);
 		press(card.find('#gift-save'));
 		press(card.find('#add-note'));
 		expect(anonymous.checked).toBe(true);
@@ -2503,18 +2507,16 @@ describe('the gift the donor dedicates', () => {
 		expect(count.textContent).toBe('0 of 250');
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(honoree);
-		expect(card.text('#tribute-honoree-problem')).toBe('Enter their name');
+		expect(card.text('#tribute-honoree-problem')).toBe('required');
 		type(honoree, 'Elena');
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
-		expect(card.text('#tribute-notify-name-problem')).toBe('Enter a name');
-		expect(card.text('#tribute-notify-email-problem')).toBe('Enter their email address');
+		expect(card.text('#tribute-notify-name-problem')).toBe('required');
+		expect(card.text('#tribute-notify-email-problem')).toBe('required');
 		type(card.find('#tribute-notify-name'), 'David');
 		// a bad recipient address risks a bounce on the same domain that sends receipts.
 		type(card.find('#tribute-notify-email'), 'no');
-		expect(card.text('#tribute-notify-email-problem')).toBe(
-			'Enter an email address like name@example.org'
-		);
+		expect(card.text('#tribute-notify-email-problem')).toBe('use an address like name@example.org');
 		type(card.find('#tribute-notify-email'), 'david@example.org');
 		type(field, 'a'.repeat(251));
 		expect(count.textContent).toBe('251 of 250');
@@ -7628,6 +7630,12 @@ describe('what the donor gives, on the first step', () => {
 			}
 		});
 		type(quantity(card), '50');
+		press(card.find('#add-note'));
+		type(card.find('#note'), 'Thank you');
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		type(card.find('#tribute-honoree'), 'Elena');
+		press(card.find('#gift-save'));
 
 		await throughDetails(card);
 
@@ -7651,7 +7659,16 @@ describe('what the donor gives, on the first step', () => {
 
 		expect(card.find('.step-give').hidden).toBe(true);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
-		expect(saved).toEqual([expect.objectContaining({ ticker: 'AAPL', shares: '50' })]);
+		expect(saved).toEqual([
+			expect.objectContaining({
+				ticker: 'AAPL',
+				shares: '50',
+				note: 'Thank you',
+				tributeKind: 'honor',
+				tributeHonoree: 'Elena'
+			})
+		]);
+		expect(saved[0]).not.toHaveProperty('amountMinor');
 		expect(card.text('[part~="card"]')).not.toContain(CONFIG.deductibilityStatement);
 
 		// telling the organisation commits the gift.

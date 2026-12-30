@@ -714,7 +714,8 @@ describe('the sizes the card draws its type at', () => {
 	// the grouped boxes, the two under `Your name` and the IRA (QCD) custodian box in its own shadow
 	// root (../ira-panel.ts), take no floor from `./parts.css`: their 16px is the registry's
 	// `@media (pointer: coarse)` rule in `input-group-css.css` alone, which any local rule that wins
-	// the cascade on a touch screen would undo with every fine-pointer case still green.
+	// the cascade on a touch screen would undo with every fine-pointer case still green. the
+	// dedication drawer's three outrank that rule and carry the floor themselves.
 	//
 	// the touch case swaps the sheets' pointer and hover conditions rather than emulating touch:
 	// chromium's touch emulation leaves `hover: none` behind once it is turned off, which takes every
@@ -786,18 +787,29 @@ describe('the sizes the card draws its type at', () => {
 					const { shadow: details } = await mount();
 					await atDetails(details);
 					const { shadow, iraHost } = await custodianOnReview();
-					for (const scope of [details, shadow]) {
+					const { shadow: gift } = await mount();
+					gift.getElementById('add-tribute')?.click();
+					gift.getElementById('notify-recipient')?.click();
+					for (const scope of [details, shadow, gift]) {
 						(scope.host as HTMLElement).style.inlineSize = width;
 					}
 					const grouped = groupedBoxes(details, iraHost);
+					const dedication = Array.from(
+						gift.querySelectorAll<HTMLElement>('.gift-body .ds-float-input')
+					);
 
 					expect(grouped.map((box) => box.id)).toEqual(['first-name', 'last-name', 'custodian']);
+					expect(dedication.map((box) => box.id)).toEqual([
+						'tribute-honoree',
+						'tribute-notify-name',
+						'tribute-notify-email'
+					]);
 					for (const box of grouped) expect(px(box), box.id).toBeLessThan(16);
 
-					const undo = [details, shadow, iraHost.shadowRoot as ShadowRoot].map(asTouch);
+					const undo = [details, shadow, gift, iraHost.shadowRoot as ShadowRoot].map(asTouch);
 					try {
 						// read with the caret in each box, the state iOS judges its zoom by.
-						for (const box of grouped) {
+						for (const box of [...grouped, ...dedication]) {
 							box.focus();
 							expect(box.matches(':focus'), box.id).toBe(true);
 							expect(px(box), box.id).toBe(16);
@@ -3757,10 +3769,9 @@ describe('the ring and the brand never touch', () => {
 		}
 	});
 
-	// the registry's text box states its ring's colour and no ring (../registry/styles/field-css.css),
-	// so left to it a keyboard donor gets the engine's own outline, a different mark in every
-	// browser. the closed choices' buttons are drawn as that box and are measured with it.
-	it('rings every registry text box the keys reach in the card’s own ring', async () => {
+	// the registry's text box draws its own ring (../registry/styles/field-css.css). the closed
+	// choices' buttons are drawn as that box and are measured with it.
+	it('rings every registry text box the keys reach', async () => {
 		const { host, shadow } = await mount({
 			...CONFIG,
 			program: { mode: 'choice', options: [{ id: 'prg_water', name: 'Clean water' }] }
@@ -3770,16 +3781,30 @@ describe('the ring and the brand never touch', () => {
 		const ringed: string[] = [];
 		async function ringVisible(): Promise<void> {
 			for (const box of shadow.querySelectorAll<HTMLElement>('.ds-field-input')) {
-				if (box.getClientRects().length === 0) continue;
-				expect((await caretOn(box)).boxShadow, box.id).toContain(ring);
+				if (box.getClientRects().length === 0 || box.closest('[inert]')) continue;
+				const drawn = await caretOn(box);
+				expect([drawn.outlineStyle, drawn.outlineWidth, drawn.outlineColor], box.id).toEqual([
+					'solid',
+					'2px',
+					ring
+				]);
 				ringed.push(box.id);
 			}
 		}
 
 		await ringVisible();
+		shadow.getElementById('add-note')?.click();
+		await settle();
+		// the open drawer holds the screen under it inert.
+		await ringVisible();
+		shadow.getElementById('gift-back')?.click();
+		await vi.waitFor(() =>
+			expect(shadow.getElementById('note')?.checkVisibility() ?? false).toBe(false)
+		);
 		await atDetails(shadow);
 		await ringVisible();
 
+		expect(ringed).toContain('note');
 		expect(ringed).toContain('program');
 		expect(ringed).toContain('email');
 	});

@@ -94,7 +94,7 @@ export function formatFigure(minorUnits: number, currency: CurrencyUnit): string
 /**
  * spelling out the month avoids ambiguity between day-first and month-first dates.
  * receipts use UTC so the server's local zone cannot move a late December gift into January.
- * ./templates/supporter-campaign-ended.tsx uses the campaign's time zone when available.
+ * ./templates/supporter-campaign-ended.tsx passes the campaign's time zone, and names no date without one.
  */
 export function formatDate(at: Date, timeZone = 'UTC'): string {
 	return new Intl.DateTimeFormat(LOCALE, {

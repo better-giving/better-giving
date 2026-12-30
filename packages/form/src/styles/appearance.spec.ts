@@ -167,7 +167,7 @@ describe('stripeAppearance', () => {
 			// the ring is the brand's step 8, not its fill: a ring is a line rather than a fill, and
 			// the same step is drawn on every focused control the form draws itself.
 			'.Input:focus': { boxShadow: '0 0 0 1px oklch(0.729 0.095 264)' },
-			// and a focused refused field keeps its danger edge and rings in it, as the card's own does.
+			// and a focused refused field keeps its danger edge and rings in it.
 			'.Input--invalid:focus': {
 				borderColor: 'rgb(235, 142, 144)',
 				boxShadow: '0 0 0 1px rgb(235, 142, 144)'
