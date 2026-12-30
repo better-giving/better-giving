@@ -632,7 +632,7 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 		(field) => {
 			// after folding, the name has 200 code points but takes 201 UTF-16 units.
 			const atMaximum = `${'a'.repeat(100)}\r\n\r\n${'b'.repeat(98)}𠮷`;
-			const pastMaximum = `${'a'.repeat(100)}\r\n${'b'.repeat(100)}`;
+			const pastMaximum = `a${atMaximum}`;
 			const tribute = {
 				tributeKind: 'memory',
 				tributeHonoree: 'Grace',
@@ -642,7 +642,9 @@ describe('parseQuoteRequest() — a gift given in honor or memory of someone', (
 
 			const accepted = parseQuoteRequest(body({ ...tribute, [field]: atMaximum }), CONFIG);
 			expect(accepted.ok).toBe(true);
-			expect(refusal({ ...tribute, [field]: pastMaximum }).message).toContain(field);
+			expect(refusal({ ...tribute, [field]: pastMaximum }).message).toBe(
+				`\`${field}\` is 201 characters, over the 200-character maximum.`
+			);
 		}
 	);
 

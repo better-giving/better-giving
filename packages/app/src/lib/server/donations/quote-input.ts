@@ -622,14 +622,16 @@ function tributeText(
 	}
 	const raw = shape.data ?? '';
 	const text = singleLine ? raw.replace(WHITESPACE_RUN, ' ').trim() : raw;
-	const error = () =>
-		`\`${field}\` is ${text.length} characters, over the ${max}-character maximum.`;
 	// match packages/form/src/value.ts:618. the message limit counts UTF-16 units, but
 	// `z.string().max()` counts code points.
-	const limit =
-		field === 'tributeNotifyMessage'
-			? z.string().refine((message) => message.length <= max, { error })
-			: z.string().max(max, { error });
+	const isMessage = field === 'tributeNotifyMessage';
+	const error = () => {
+		const length = isMessage ? text.length : z.util.codePointLength(text);
+		return `\`${field}\` is ${length} characters, over the ${max}-character maximum.`;
+	};
+	const limit = isMessage
+		? z.string().refine((message) => message.length <= max, { error })
+		: z.string().max(max, { error });
 	const bounded = limit.safeParse(text);
 	if (!bounded.success) return refusal(first(bounded.error), `Send at most ${max} characters.`);
 
