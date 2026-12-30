@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { POSTING_ACCOUNTS } from '$lib/server/db/accounts';
+import { POSTING_ACCOUNTS, postableId } from '$lib/server/db/accounts';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
@@ -15,6 +15,7 @@ import {
 	type PaymentMethod,
 	type PaymentStatus
 } from '$lib/server/db/schema';
+import { type AuthorizedGiftInput, recordAuthorizedGift } from '$lib/server/donations/record';
 import type { EmailMessage, EmailProvider } from '$lib/server/email/provider';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
@@ -147,6 +148,46 @@ async function createGift(options: {
 		});
 	}
 	return id;
+}
+
+/** a repeating gift as the donation endpoint records it: authorized, with no plan and no payment. */
+async function authorizeGift(
+	gift: Pick<AuthorizedGiftInput, 'contactId' | 'interval' | 'method'>
+): Promise<{ donationId: string; formId: string }> {
+	const donationId = nextId();
+	const formId = `frm_${String(++seq).padStart(16, '0')}`;
+	await run(
+		stmt(
+			`insert into form (id, name, revenue_account_id, currency, created_at, updated_at)
+			 values (?, 'Form', ?, 'USD', 0, 0)`,
+			formId,
+			POSTING_ACCOUNTS.donationsDeductible.id
+		)
+	);
+	const written = await recordAuthorizedGift(db, {
+		...gift,
+		donationId,
+		formId,
+		donorName: 'Jordan Ellis',
+		donorAddress: null,
+		origin: null,
+		currency: 'USD',
+		totalMinor: 2500,
+		feeMinor: 0,
+		lines: [
+			{
+				label: 'Donation',
+				revenueAccountId: postableId('donationsDeductible'),
+				amountMinor: 2500
+			}
+		],
+		note: undefined,
+		tribute: null,
+		programId: null,
+		occurredAt: new Date('2026-12-15T12:00:00.000Z')
+	});
+	if (!written.ok) throw new Error(`the authorized gift was not written: ${written.detail}`);
+	return { donationId, formId };
 }
 
 describe('donor sign-in without a campaign', () => {
@@ -391,6 +432,63 @@ describe('My gifts listing and CSV export', () => {
 		);
 		expect(csv).not.toContain('internal note');
 		expect(csv).not.toContain('9999.00');
+	});
+
+	it('shows a repeating gift nobody finished with the frequency and method its donor chose', async () => {
+		const contactId = await createContact('jordan@example.org');
+		await authorizeGift({ contactId, interval: 'yearly', method: 'paypal' });
+
+		const { gifts } = await listOwnGifts(db, 'jordan@example.org', 'Riverside Food Pantry');
+
+		expect(gifts).toMatchObject([{ status: 'pending', frequency: 'Yearly', method: 'PayPal' }]);
+		expect(ownGiftsFile(gifts)).toContain(
+			'2026-12-15,Pending,Riverside Food Pantry,25.00,,USD,Yearly,PayPal'
+		);
+	});
+
+	it('shows a repeating gift as its plan and payment have it once they exist', async () => {
+		const contactId = await createContact('jordan@example.org');
+		const { donationId, formId } = await authorizeGift({
+			contactId,
+			interval: 'yearly',
+			method: 'paypal'
+		});
+		const planId = nextId();
+		await db.insert(recurringPlan).values({
+			id: planId,
+			contactId,
+			formId,
+			amountMinor: 2500,
+			currency: 'USD',
+			interval: 'monthly',
+			status: 'active',
+			provider: 'stripe',
+			providerSubscriptionId: `sub_${planId}`,
+			providerCustomerId: `cus_${planId}`,
+			startedAt: STARTED_AT,
+			createdAt: STARTED_AT,
+			updatedAt: STARTED_AT
+		});
+		await db.update(donation).set({ recurringId: planId }).where(eq(donation.id, donationId));
+		await db.insert(payment).values({
+			id: nextId(),
+			donationId,
+			direction: 'inbound',
+			method: 'ach',
+			provider: 'stripe',
+			providerTxnId: `txn_${planId}`,
+			amountMinor: 2500,
+			currency: 'USD',
+			status: 'succeeded',
+			occurredAt: STARTED_AT,
+			createdAt: STARTED_AT
+		});
+
+		const { gifts } = await listOwnGifts(db, 'jordan@example.org', 'Riverside Food Pantry');
+
+		expect(gifts).toMatchObject([
+			{ status: 'completed', frequency: 'Monthly', method: 'Bank transfer' }
+		]);
 	});
 
 	it('trims trailing decimal zeros from crypto coin amounts', () => {

@@ -33,6 +33,7 @@ import {
 	type AttemptRow,
 	DONATION_LIST_LIMIT,
 	decidingAttempt,
+	GIFT_INTERVAL,
 	giftStatus,
 	projectCoinReceived,
 	projectRail,
@@ -64,7 +65,7 @@ export type OwnGift = {
 		readonly href: string | null;
 	};
 	readonly frequency: string;
-	/** rail label (`RAIL_LABELS`), or null where no payment attempt exists. */
+	/** rail label (`RAIL_LABELS`): the one it was paid on, or the one chosen while nothing has been. */
 	readonly method: string | null;
 	/** formatted coin received on a crypto gift (`0.05 ETH`), or null. */
 	readonly coin: string | null;
@@ -147,7 +148,8 @@ export async function listOwnGifts(
 				supporterPageStatus: supporterPage.status,
 				supporterPageHiddenAt: supporterPage.hiddenAt,
 				supporterPagePublishedAt: supporterPage.publishedAt,
-				interval: recurringPlan.interval
+				interval: GIFT_INTERVAL,
+				chosenMethod: donation.chosenMethod
 			})
 			.from(donation)
 			.leftJoin(program, eq(donation.programId, program.id))
@@ -194,7 +196,7 @@ export async function listOwnGifts(
 	const gifts: OwnGift[] = batch.map((row) => {
 		const attempts = attemptsByGift.get(row.id) ?? [];
 		const status = projectStatus(attempts);
-		const rail = projectRail(attempts);
+		const rail = projectRail(attempts, row.chosenMethod);
 		const coinReceived = projectCoinReceived(attempts);
 		return {
 			id: row.id,

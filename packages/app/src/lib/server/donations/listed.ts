@@ -24,14 +24,8 @@ export function originOf({ origin, source }: Pick<DonationListRow, 'origin' | 's
 	return source === null ? null : { label: source, name: null };
 }
 
-/**
- * how often a gift is given, or `null` where nothing here says. `recordAuthorizedGift` (./record.ts)
- * writes a repeating gift with no `payment` row and no plan, and both arrive when its first charge
- * settles, so until then only the processor holds how often. every other gift has an attempt from
- * the start, and one with no plan is one-time.
- */
-export function frequencyOf({ interval, rail }: Pick<DonationListRow, 'interval' | 'rail'>) {
-	if (interval === null && rail === null) return null;
+/** how often a gift is given. one with no interval is one-time (`GIFT_INTERVAL` in ./queries.ts). */
+export function frequencyOf({ interval }: Pick<DonationListRow, 'interval'>) {
 	return FREQUENCY_LABELS[interval ?? 'one_time'];
 }
 
@@ -99,8 +93,8 @@ export async function listedGifts(
 		status: d.status,
 		// the rail the gift arrived on, as the word for it — see `RAIL_LABELS` in
 		// `$lib/server/donations/rails.ts` for why this one is resolved here and the state
-		// above is not. null on a gift with no
-		// settlement attempt at all, which the table dashes itself.
+		// above is not. null on a gift with neither a settlement attempt nor a chosen rail, which the
+		// table dashes itself.
 		//
 		// the rail and never the processor behind it, which is where the provider the read
 		// hands over stops: nothing on this screen names a processor, and a gift given on

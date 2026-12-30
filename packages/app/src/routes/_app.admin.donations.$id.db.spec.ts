@@ -208,6 +208,12 @@ describe('the gift and its match, as the page is handed them', () => {
 		});
 	});
 
+	it('names the way chosen for a repeating gift nobody finished', async () => {
+		await run(stmt('delete from payment'));
+		await run(stmt(`update donation set chosen_method = 'paypal' where id = ?`, GIFT_ID));
+		expect((await load(deployer)).gift).toMatchObject({ status: 'pending', paidWith: 'PayPal' });
+	});
+
 	it('shows the gift’s own donor name instead of the contact’s display name', async () => {
 		await run(stmt(`update contact set display_name = 'Alice Smith' where id = ?`, DONOR_ID));
 		await run(stmt(`update donation set donor_name = 'Bob Smith' where id = ?`, GIFT_ID));

@@ -1460,7 +1460,20 @@ export const donation = sqliteTable(
 		donorCity: text('donor_city'),
 		donorState: text('donor_state'),
 		donorPostalCode: text('donor_postal_code'),
-		donorCountry: text('donor_country')
+		donorCountry: text('donor_country'),
+
+		/**
+		 * how often the donor chose to give, and the rail they chose, on a gift a repeating commitment
+		 * was authorized for. both null on every other gift: a one-time gift opens its `payment` row
+		 * when it is recorded, and a later charge in a series arrives with a plan and a payment.
+		 *
+		 * they answer only until the first charge settles. from then on `recurring_plan.interval` and
+		 * `payment.method` are what happened, and win (`GIFT_INTERVAL` and `projectRail` in
+		 * ../donations/queries.ts). no checks (rule 2 above); `recordAuthorizedGift` in
+		 * ../donations/record.ts is the one writer and its input is typed by both vocabularies.
+		 */
+		chosenInterval: text('chosen_interval').$type<RecurringInterval>(),
+		chosenMethod: text('chosen_method').$type<PaymentMethod>()
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),

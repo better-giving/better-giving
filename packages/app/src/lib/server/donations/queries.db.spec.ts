@@ -88,6 +88,8 @@ type GiftOptions = {
 	programId?: string | null;
 	formId?: string | null;
 	supporterPageId?: string | null;
+	chosenInterval?: string | null;
+	chosenMethod?: string | null;
 };
 
 /**
@@ -138,14 +140,16 @@ async function gift(contactId: string, over: GiftOptions = {}): Promise<string> 
 		tributeHonoree = null,
 		programId = null,
 		formId = null,
-		supporterPageId = null
+		supporterPageId = null,
+		chosenInterval = null,
+		chosenMethod = null
 	} = over;
 	await run(
 		stmt(
 			`insert into donation (id, contact_id, total_minor, currency, received_at, source, note,
 		                       recurring_id, tribute_kind, tribute_honoree, program_id, form_id,
-		                       supporter_page_id, created_at)
-		 values (?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		                       supporter_page_id, chosen_interval, chosen_method, created_at)
+		 values (?, ?, ?, 'USD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 			id,
 			contactId,
 			totalMinor,
@@ -157,7 +161,9 @@ async function gift(contactId: string, over: GiftOptions = {}): Promise<string> 
 			tributeHonoree,
 			programId,
 			formId,
-			supporterPageId
+			supporterPageId,
+			chosenInterval,
+			chosenMethod
 		)
 	);
 	return id;
@@ -515,18 +521,17 @@ describe('listDonations() — the Method filter', () => {
 		expect(await ids({ methods: ['venmo', 'cash'] })).toEqual([triedVenmo, cash].sort());
 	});
 
-	it('keeps a gift nothing was attempted on only where no rail is asked for', async () => {
+	it('keeps an unfinished repeating gift under the rail chosen for it, until another settles it', async () => {
 		const ada = await donor('Ada Okafor');
-		const untried = await gift(ada);
-		const card = await gift(ada);
-		await attempt(card, 'inbound', 'succeeded', 100);
+		const chosen = { chosenInterval: 'monthly', chosenMethod: 'paypal' };
+		const unfinished = await gift(ada, chosen);
+		const settled = await gift(ada, chosen);
+		await attempt(settled, 'inbound', 'succeeded', 100, 10_000, 'card');
 
-		expect((await listDonations(db, { methods: ['card'] })).donations.map((d) => d.id)).toEqual([
-			card
-		]);
-		expect((await listDonations(db, { methods: [] })).donations.map((d) => d.id).sort()).toEqual(
-			[untried, card].sort()
-		);
+		const ids = async (method: 'paypal' | 'card') =>
+			(await listDonations(db, { methods: [method] })).donations.map((d) => d.id);
+		expect(await ids('paypal')).toEqual([unfinished]);
+		expect(await ids('card')).toEqual([settled]);
 	});
 });
 

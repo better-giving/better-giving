@@ -27,15 +27,11 @@ describe('originOf()', () => {
 });
 
 describe('frequencyOf()', () => {
-	const card = { method: 'card', provider: 'stripe' } as const;
-
 	it.each([
-		['given once', null, card, 'One-time'],
-		['charged every month', 'monthly', card, 'Monthly'],
-		['charged every year', 'yearly', card, 'Yearly'],
-		// a repeating gift whose first charge has not settled has neither a plan nor an attempt.
-		['nothing has been attempted on', null, null, null]
-	] as const)('says how often a gift %s is given', (_, interval, rail, said) => {
-		expect(frequencyOf({ interval, rail })).toBe(said);
+		['given once', null, 'One-time'],
+		['given every month', 'monthly', 'Monthly'],
+		['given every year', 'yearly', 'Yearly']
+	] as const)('says how often a gift %s is given', (_, interval, said) => {
+		expect(frequencyOf({ interval })).toBe(said);
 	});
 });

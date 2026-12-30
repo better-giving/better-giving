@@ -2038,11 +2038,14 @@ describe('mintQuote() — a gift on PayPal’s rails', () => {
 
 		const result = await mint(paypalDeps(PAYPAL_ENV, port.port), {
 			method: 'paypal',
-			frequency: 'monthly'
+			frequency: 'yearly'
 		});
 
 		expect(result.ok && result.quote.paymentToken).toBe('sub_secret_1');
-		expect(port.gifts[0]).toMatchObject({ interval: 'monthly', method: 'paypal' });
+		expect(port.gifts[0]).toMatchObject({ interval: 'yearly', method: 'paypal' });
+		// the gift says what the donor chose from the start, since they may never approve it.
+		const [gift] = await db.select().from(donation);
+		expect(gift).toMatchObject({ chosenInterval: 'yearly', chosenMethod: 'paypal' });
 		// and nothing minted through the single-gift arm, which charges once.
 		expect(port.requests).toHaveLength(0);
 	});
