@@ -182,11 +182,7 @@ function card(width: string, rootFontSize: string, cardFontSize = '16px'): Card 
 	return { host, body, tiles, give, takeover };
 }
 
-/** the machines a fixture started (`dedication` below), stopped with the page they stood on. */
-const stops: (() => void)[] = [];
-
 afterEach(() => {
-	for (const stop of stops.splice(0)) stop();
 	document.documentElement.style.fontSize = '';
 	document.adoptedStyleSheets = [];
 	document.body.replaceChildren();

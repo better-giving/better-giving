@@ -927,6 +927,8 @@ describe('the closed choices on the amount step', () => {
 			field.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 		const message = root.getElementById('tribute-notify-message') as HTMLTextAreaElement;
+		await expect.element(message).toHaveAccessibleName('Personal message (optional)');
+		await expect.element(message).toHaveAccessibleDescription('0 of 250');
 		await userEvent.fill(message, 'a'.repeat(251));
 		expect(message.value).toHaveLength(251);
 		await settle();
@@ -937,6 +939,12 @@ describe('the closed choices on the amount step', () => {
 		if (!scroll) throw new Error('missing drawer');
 		expect(root.activeElement).toBe(root.getElementById('tribute-notify-message'));
 		expect(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop).toBeLessThanOrEqual(1);
+		await expect.element(message).toHaveAccessibleName('Personal message (optional)');
+		await expect
+			.element(message)
+			.toHaveAccessibleDescription('Shorten your message to 250 characters or fewer 251 of 250');
+		await userEvent.fill(message, 'a'.repeat(250));
+		await expect.element(message).toHaveAccessibleDescription('250 of 250');
 		root.getElementById('gift-back')?.click();
 		open?.click();
 		await settle();

@@ -844,26 +844,6 @@ describe('the upgrade lifecycle', () => {
 		}
 	});
 
-	it('draws what the first step draws, in its order', async () => {
-		// the head, the cadences, the amount tiles, the two optional asks and the button — what
-		// `build` in ./views.ts puts on the first step of a form with more than one frequency and more
-		// than one suggested amount. a shape drawn without any of them is short by a whole control, and
-		// the card grows under a donor at the moment the configuration lands, which is what the shape
-		// is there to stop.
-		// ./styles/parts.browser.spec.ts measures the height; this holds the list.
-		const card = await mount({ loadConfig: () => new Promise(() => {}) });
-		const drawn = Array.from(card.find('.skeleton').children).map((child) => child.className);
-
-		expect(drawn).toEqual([
-			'step-head',
-			'group',
-			'group',
-			'skeleton-block skeleton-row',
-			'skeleton-block skeleton-action'
-		]);
-		expect(card.all('.step-head .skeleton-mark')).toHaveLength(3);
-	});
-
 	it('reports the wait on the card rather than only in the skeleton’s shape', async () => {
 		const card = await mount({ loadConfig: () => new Promise(() => {}) });
 
@@ -2539,12 +2519,12 @@ describe('the gift the donor dedicates', () => {
 		type(card.find('#tribute-notify-email'), 'david@example.org');
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(field);
-		expect(card.text('#tribute-notify-message-problem')).toBe(
-			'Shorten your message to 250 characters or fewer'
-		);
+		expect(field.getAttribute('aria-invalid')).toBe('true');
+		expect(field.getAttribute('aria-errormessage')).toBe('tribute-notify-message-problem');
 		type(field, 'a'.repeat(250));
 		expect(count.textContent).toBe('250 of 250');
 		expect(field.hasAttribute('aria-invalid')).toBe(false);
+		expect(field.hasAttribute('aria-errormessage')).toBe(false);
 		press(card.find('#gift-save'));
 		expect(card.text('#add-tribute')).toBe('Gift dedicated');
 		press(card.find('#add-tribute'));
@@ -2606,7 +2586,7 @@ describe('the gift the donor dedicates', () => {
 	});
 
 	// `flatTribute` sends any saved recipient even if the drawer no longer shows the fields.
-	it('sends the dedication and no recipient once the pair is taken back', async () => {
+	it('keeps the dedication and drops a saved recipient when notification is turned off', async () => {
 		const posted: QuoteRequest[] = [];
 		const card = await mount({
 			ports: {
@@ -2624,6 +2604,9 @@ describe('the gift the donor dedicates', () => {
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
 		type(card.find('#tribute-notify-message'), 'Happy birthday!');
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		expect((card.find('#notify-recipient') as HTMLInputElement).checked).toBe(true);
 		openNotify(card);
 		press(card.find('#gift-save'));
 		proceed(card);

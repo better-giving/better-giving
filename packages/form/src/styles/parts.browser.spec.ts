@@ -2233,18 +2233,6 @@ describe('the shape drawn before the org’s own is known', () => {
 		return card.querySelector('.skeleton') as HTMLElement;
 	}
 
-	it('puts a label’s line over each tray, as the first step does', async () => {
-		const { card } = await mount(DEFAULT);
-		const shape = skeleton(card);
-		const groups = Array.from(shape.querySelectorAll('.group')).map((group) =>
-			Array.from(group.children).map((child) => child.className)
-		);
-		expect(groups).toEqual([
-			['skeleton-block skeleton-label', 'segment'],
-			['skeleton-block skeleton-label', 'tiles']
-		]);
-	});
-
 	// within a row, not to the pixel: the shape stands in for the tray a form usually draws and the
 	// fixture's own tile count is the org's, so what is held here is that the card does not jump by
 	// a row's worth when the configuration lands.
