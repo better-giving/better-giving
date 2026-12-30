@@ -3646,8 +3646,8 @@ export const photoLink = sqliteTable(
 // ---------------------------------------------------------------------------
 
 /**
- * the deployer can turn off new campaigns before the organisation has a legal name.
- * with no row, `supporterFundraisersEnabled` in ../org/queries.ts allows new campaigns.
+ * the deployer can turn off new campaigns and changes to existing ones, before the organisation has
+ * a legal name. with no row, `supporterFundraisersEnabled` in ../org/queries.ts allows both.
  */
 export const supporterCampaignSettings = sqliteTable(
 	'supporter_campaign_settings',

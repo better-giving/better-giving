@@ -590,7 +590,7 @@ describe('approval requests', () => {
 		expect(root.textContent).toContain(
 			'These changes can’t be approved while your page is off public view.'
 		);
-		expect(root.textContent).not.toContain('Your live page stays the same');
+		expect(root.textContent).not.toContain('Your page stays the same');
 		act(() => button(root, 'Withdraw changes').click());
 		expect(one(root, 'dialog').textContent).toContain(
 			'you can’t send changes again until it’s back. Your page will stay hidden.'

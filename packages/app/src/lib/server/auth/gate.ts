@@ -25,8 +25,9 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * the gate in front of every screen behind the login, as a route `middleware`.
  *
  * it is mounted on the protected layout — `src/routes/_app.tsx` exports it — and on each screen
- * behind the login drawn outside that layout: the previews (`src/routes/preview.$pageId.tsx`), a
- * donation form's page (`src/routes/admin.forms.$id.tsx`) and the connector's Allow screen
+ * behind the login drawn outside that layout: the previews (`src/routes/preview.$pageId.tsx` and
+ * `src/routes/admin.supporter-pages.$id.preview.tsx`), a donation form's page
+ * (`src/routes/admin.forms.$id.tsx`) and the connector's Allow screen
  * (`src/routes/admin.connector.allow.tsx`); never on the root. middleware on the root runs for every
  * route, the payment processor's callback included, and the signature is computed over that
  * request's body exactly as sent (CLAUDE.md).
@@ -35,7 +36,7 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * loader written without the check would be served to anyone, and nothing would report it. what
  * decides whether a route is behind this gate is where it sits in the route tree, which
  * `src/routes.spec.ts` holds every route to — every route is under this layout, one of those
- * screens, on the public allow-list with the reason typed beside it, or on the console surface.
+ * screens, or on the public allow-list with the reason typed beside it.
  *
  * it resolves the session once and hands it down with `context.set(staff, …)`, so no loader
  * beneath resolves one of its own. `src/routes.spec.ts` refuses a route under the layout that
@@ -43,10 +44,10 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  *
  * **this is where the signing key is resolved for the dashboard.** it comes from
  * `BETTER_AUTH_SECRET`, and only without one from a row, which costs a read (./signing-key.ts).
- * mounting the gate on the layout keeps the public api, the processor's callback, the console
- * surface and an address no route answers from resolving it. the sign-in, join, password and
- * QuickBooks connection routes resolve their own, and `src/routes/image.$id.ts` asks for a staff
- * session because a photo sent for review opens to staff.
+ * mounting the gate on the layout keeps the public api, the processor's callback and an address no
+ * route answers from resolving it. the sign-in, join, password and QuickBooks connection routes
+ * resolve their own, and `src/routes/image.$id.ts` asks for a staff session because a photo sent for
+ * review opens to staff.
  */
 export async function staffGate(
 	{ context, request, url }: GateArgs,

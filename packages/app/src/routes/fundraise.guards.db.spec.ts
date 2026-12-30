@@ -496,7 +496,7 @@ describe('My campaigns', () => {
 });
 
 describe('an ended campaign', () => {
-	it('shows its ended view on GET and refuses every write post without mutating the page', async () => {
+	it('leads its edit screen to the public page and refuses every write post without mutating the page', async () => {
 		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
 		const at = `/fundraise/pages/${pageId}`;
 		const cookie = browser.header();

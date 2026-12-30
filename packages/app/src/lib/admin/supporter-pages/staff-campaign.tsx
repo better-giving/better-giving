@@ -206,7 +206,8 @@ function decisionWords({
 		return 'This page is off public view, so these changes can’t be approved. You can still decline them.';
 	if (state === 'expired')
 		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
-	if (live) return 'The live version stays the same unless you approve.';
+	if (live)
+		return `The ${takesGifts ? 'live' : 'approved'} version stays the same unless you approve.`;
 	return `Approving makes this page public at its own link${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
 }
 
@@ -283,7 +284,7 @@ export function StaffCampaign({
 							live={live}
 							proposed={proposed}
 							currency={campaign.currency}
-							hidden={campaign.hidden}
+							closed={campaign.hidden || !campaign.takesGifts}
 						/>
 					) : (
 						<Preview campaign={campaign} />
@@ -307,6 +308,11 @@ export function StaffCampaign({
 								? refusalOf(DECLINE, reviewAction)
 								: null)}
 					</Refusal>
+					{live && !ended && !campaign.hidden && !campaign.takesGifts && (
+						<p className="adm-review-note">
+							Visitors can’t open this page until you can take gifts online.
+						</p>
+					)}
 					{reviewId && (
 						<>
 							<p className="adm-review-note" id={note}>

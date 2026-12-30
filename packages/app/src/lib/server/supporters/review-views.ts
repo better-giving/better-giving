@@ -158,7 +158,7 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		fundraiserRaised(db, id),
 		readSupporterOrg(db),
 		supporterFundraisersEnabled(db),
-		pageTakesGifts(db, env, campaign.formId, request, { now: now.getTime() })
+		pageTakesGifts(db, env, campaign.formId, request, { now: now.getTime(), preview: true })
 	]);
 	const latest = reviews[0]?.request;
 	if (!latest || (!campaign.publishedAt && latest.status === 'withdrawn')) return null;
@@ -200,7 +200,9 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		approvedVersion: approved?.request.version ?? null,
 		hidden: campaign.hiddenAt !== null && endedOn === null,
 		publicHref:
-			live && campaign.hiddenAt === null ? href('/f/:slug', { slug: campaign.slug }) : null,
+			live && campaign.hiddenAt === null && (endedOn || takesGifts)
+				? href('/f/:slug', { slug: campaign.slug })
+				: null,
 		currency: campaign.currency,
 		raisedMinor: raised.raisedMinor,
 		targetMinor: content.goalSmart ? smartGoal(raised.raisedMinor) : content.goalMinor

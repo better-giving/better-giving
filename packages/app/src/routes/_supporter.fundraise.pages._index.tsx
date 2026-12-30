@@ -9,9 +9,10 @@ import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.pages._index';
 
 // My campaigns: the signed-in supporter's own pages ($lib/server/supporters/pages.ts reads only
-// theirs), which the screen puts in its own order. Create campaign is offered while the
-// organisation takes new pages. a caller with no supporter session goes to the sign-in; a staff
-// session is not one ($lib/server/supporters/session.ts).
+// theirs), which the screen puts in its own order. Create campaign is held, with the reason beside
+// it, while `startHeld` ($lib/server/supporters/review-views.ts) gives one. a caller with no
+// supporter session goes to the sign-in; a staff session is not one
+// ($lib/server/supporters/session.ts).
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);

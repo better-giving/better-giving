@@ -15,7 +15,8 @@ import type { Route } from './+types/_supporter.fundraise.pages.new';
 
 // Create campaign for a supporter already signed in. it is the public start's post
 // ($lib/server/supporters/start-post.ts) with the name and the email off the session, never the
-// body. while the organisation takes no new campaigns it leads to My campaigns, which offers none.
+// body. while `startHeld` ($lib/server/supporters/review-views.ts) gives a reason, it leads to My
+// campaigns, which says it.
 
 /** the screen's form as the action parses it: the one `NextCampaign` mounts. */
 const START = defineForm({ id: NEXT_START_FORM.id, schema: NEXT_START_FORM.schema });

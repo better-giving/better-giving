@@ -126,6 +126,15 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(expired.dialog().textContent).toContain('used all 3 sends');
 });
 
+it('says when the page opens only while the organisation can take no gift', () => {
+	const later = 'once you can take gifts online';
+	expect(detail().host.textContent).not.toContain(later);
+	expect(detail({ takesGifts: false }).host.textContent).toContain(later);
+	const closed = 'Visitors can’t open this page until you can take gifts online.';
+	expect(detail(LIVE).host.textContent).not.toContain(closed);
+	expect(detail({ ...LIVE, takesGifts: false }).host.textContent).toContain(closed);
+});
+
 it('holds approval of changes to a page off public view, says why, and still takes a decline', () => {
 	const { click, sent, host, dialog } = detail({
 		live: fields,

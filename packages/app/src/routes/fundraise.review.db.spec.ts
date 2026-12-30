@@ -170,11 +170,16 @@ it('promises no open page to staff or the supporter while the organisation can t
 	const { STRIPE_SECRET_KEY: _removed, ...noPayments } = supporterEnv();
 	const closed = noPayments as Env;
 	const campaign = await start();
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({ takesGifts: true });
 	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({ takesGifts: false });
 	const approve = async () =>
 		(await campaign.decide(staff, await campaign.current(), undefined, closed)).status;
 	expect(await approve()).toBe(200);
 	expect(mailed.at(-1)?.subject).toContain('Your campaign was approved');
+	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({ publicHref: null });
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		publicHref: '/f/run-for-the-shelter'
+	});
 	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
 	expect(await approve()).toBe(200);
 	expect(mailed.at(-1)?.subject).toContain('Your campaign changes were approved');

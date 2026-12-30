@@ -251,7 +251,7 @@ function Submitted({
 				{page.hidden
 					? 'These changes can’t be approved while your page is off public view.'
 					: live
-						? 'Your live page stays the same until these changes are approved.'
+						? 'Your page stays the same until these changes are approved.'
 						: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
@@ -276,7 +276,7 @@ function Submitted({
 					live={live}
 					proposed={page}
 					currency={page.currency}
-					hidden={page.hidden}
+					closed={!page.opens}
 					supporter
 				/>
 			) : (
@@ -389,7 +389,7 @@ function Editor({
 			<div className="adm-ownsave">
 				<p className="adm-ownsave__note" id={why}>
 					{held ??
-						`${version} of ${SEND_LIMIT} sends used. ${live ? 'Your live page stays the same until these changes are approved.' : `Your page stays hidden until ${orgName} approves it.`}`}
+						`${version} of ${SEND_LIMIT} sends used. ${live ? 'Your page stays the same until these changes are approved.' : `Your page stays hidden until ${orgName} approves it.`}`}
 					{deletedAt &&
 						` We’ll delete this draft after ${longDay(deletedAt)} if you don’t send it.`}
 				</p>

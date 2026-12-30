@@ -159,9 +159,9 @@ export type Auth = ReturnType<typeof createAuth>;
  * staff credential is a deploy-time value that only exists on the platform env, and
  * reading it implicitly would make this module untestable and its failure modes
  * unreachable — see ./env.ts. `runtime` carries the two values that are resolved per
- * request rather than configured: the signing key, which is normally a database row and so
- * cannot be read synchronously here, and the origin, which replaced the
- * `BETTER_AUTH_URL` var.
+ * request rather than configured: the signing key, which is a database row where
+ * `BETTER_AUTH_SECRET` is unset and so cannot be read synchronously here, and the origin, which
+ * replaced the `BETTER_AUTH_URL` var.
  */
 export function createAuth(db: Db, env: AuthEnv, runtime: AuthRuntime) {
 	// destructured so `sendResetPassword` below narrows it inside its own closure.

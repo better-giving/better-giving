@@ -204,8 +204,8 @@ export async function ownPage(
 
 /**
  * the signed-in supporter and their page `id` as an editable post takes it: a 404 thrown where the
- * page is not theirs, and a 303 to the page's ended view where it has ended and has nothing left
- * to edit.
+ * page is not theirs, and a 303 to its edit address where it has ended, whose loader leads on to
+ * the public page, or to My campaigns while staff have hidden it.
  */
 export async function editablePage(
 	db: Db,

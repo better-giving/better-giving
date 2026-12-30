@@ -91,7 +91,8 @@
 	.adm-review-campaign input {
 		flex: none;
 	}
-	/* the box is centered on the name's first line, which on a phone has the supporter under it. */
+	/* the box is centered on the first line beside it, which can have more under it. */
+	.adm-review-check input,
 	.adm-review-campaign input {
 		font-size: var(--admin-body-size);
 		line-height: var(--admin-body-lh);
@@ -168,6 +169,10 @@
 	}
 	.adm-review-pair {
 		border-block-start: var(--admin-rule);
+	}
+	/* the name's line is as tall as the value's beside it, so the two sit level. */
+	.adm-review-pair h3 {
+		line-height: var(--admin-body-lh);
 	}
 	.adm-review-pair:last-child {
 		padding-block-end: 0;
