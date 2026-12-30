@@ -48,7 +48,8 @@ export type ConfirmOutcome =
 	| { readonly kind: 'succeeded' }
 	/**
 	 * the money is in flight and the donor is free to go — ACH settles in 4–5 business days.
-	 * The machine learns how it ended on a later visit, never from a timer on this page.
+	 * The machine learns how it ended on a later visit, except that a one-time PayPal or Venmo
+	 * gift's refusal is read on a timer while the settling screen stands (`approval` below).
 	 */
 	| { readonly kind: 'processing' }
 	/**
@@ -197,11 +198,11 @@ export type CheckoutPorts = {
 	 * `GET /api/v1/forms/:id/approvals/:paymentToken` — what became of a PayPal or Venmo approval.
 	 *
 	 * optional, as `employer` below is: a surface that leaves it out keeps the settling screen as
-	 * the last word. read on a timer while the settling screen stands on those rails
-	 * (`processing` in ./checkout.machine.ts), because capture is the server's and lands after the
-	 * window closes: `declined` is the one answer that moves the donor, and every other answer —
-	 * a rejection included — changes nothing, for `status`'s reason above. a second payment is
-	 * offered on that server-read decline alone, never on an answer nobody has.
+	 * the last word. read on a timer while a one-time gift on those rails stands on the
+	 * settling screen (`processing` in ./checkout.machine.ts), because capture is the server's and
+	 * lands after the window closes: `declined` is the one answer that moves the donor, and every
+	 * other answer — a rejection included — changes nothing, for `status`'s reason above. a second
+	 * payment is offered on that server-read decline alone, never on an answer nobody has.
 	 */
 	approval?(input: {
 		readonly formId: string;

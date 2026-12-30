@@ -45,10 +45,10 @@ export async function readCryptoGiftState(
  * `formId`'s, read off the payment row settle wrote.
  *
  * the row is the settled word where the processor's own order may carry nothing a reader can
- * see: a capture refused for the payer's funding is answered as an error that may leave no
- * capture behind it, so an order read can keep saying approved, or waiting on the payer, after
- * this app has already ended the attempt. `failed` alone counts: a `cancelled` row is a voided or expired
- * order, which the window read already answers for itself.
+ * see: a refused capture is answered as an error that may leave no capture behind it, so an
+ * order read can keep saying approved, or waiting on the payer, after this app has already
+ * ended the attempt. `failed` alone counts: a `cancelled` row is a voided or expired order,
+ * which the window read already answers for itself.
  */
 export async function attemptFailed(
 	db: Db,

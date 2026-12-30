@@ -2231,12 +2231,12 @@ describe('readSettlement', () => {
 	});
 
 	/**
-	 * a capture the payer's funding refused is a failed settlement, never an unreadable payment.
+	 * a capture PayPal refused is a failed settlement, never an unreadable payment.
 	 *
 	 * the donor approved and PayPal then said no to the instrument, which it answers as a 422
 	 * rather than as a capture. read as a call this app built wrong it would be terminal, the
-	 * gift's row would stand `pending` as if the money were still coming, and nobody would be
-	 * told. nothing was taken, and `failed` is the settlement that says so.
+	 * gift's row would stand `pending` as if the money were still coming, and the donor
+	 * would never be told. nothing was taken, and `failed` is the settlement that says so.
 	 */
 	it('reads a refused capture the order then carries as a failed settlement', async () => {
 		recording([

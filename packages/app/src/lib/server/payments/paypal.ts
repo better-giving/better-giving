@@ -1923,7 +1923,7 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 				const captured = id ? (await payments.getCapturedPayment({ captureId: id })).result : null;
 
 				const read = settlementOf(order, captured);
-				// a capture PayPal refused for the payer's funding is a failed settlement, never
+				// a payment PayPal refused at capture is a failed settlement, never
 				// money still in flight: the capture it now carries says so where it states one
 				// (`CAPTURE_STATUSES`), and `refused` says so where it states none a reader can
 				// see. read as `pending` the gift would stand as if it were still coming.
@@ -2877,8 +2877,9 @@ const ALREADY_CAPTURED = 'ORDER_ALREADY_CAPTURED';
  * each says nothing was taken, whether the payer's bank, PayPal or a fraud filter said no, so the
  * settlement failed rather than the call, and the way back is a fresh order.
  * `PAYER_ACTION_REQUIRED` is here because it wants the payer back in PayPal's window, which a
- * capture driven by a delivery cannot ask for. an issue naming a defect in the request or a setting
- * on the receiving account is not here: it stays a refusal of the call (`classify`), which tells an
+ * capture driven by a delivery cannot ask for. the two payee codes are here because the account's
+ * fraud filter refused this one payment. an issue naming a defect in the request, or an account that
+ * cannot take payments like it, is not: it stays a refusal of the call (`classify`), which tells an
  * operator. (https://developer.paypal.com/api/orders/v2/error-messages, capture order)
  */
 const REFUSED_CAPTURE_ISSUES: readonly string[] = [

@@ -912,10 +912,9 @@ const EARLIEST_PLAUSIBLE_DEADLINE_MS = 1_000_000_000_000;
 /**
  * how long the machine waits on a port it is allowed to give up on.
  *
- * `quote` and `resume` only. Both are mints or reads with nothing authorized behind them, so
- * abandoning the call abandons nothing, and a promise that never settles otherwise leaves a
- * donation form spinning on a stranger's page with no way out of it. `confirm` has no timeout at
- * all — giving up on it tells nobody whether the money moved, and the answer to that question is
+ * every port but `confirm`. Giving up on any other loses no charge, and a promise that never
+ * settles otherwise leaves a donation form spinning on a stranger's page with no way out of it.
+ * `confirm` has no timeout at all — giving up on it tells nobody whether the money moved, and the answer to that question is
  * `indeterminate`, never `failed`.
  */
 export const PORT_TIMEOUT_MS = 30_000;
@@ -2119,7 +2118,7 @@ export const checkoutMachine = setup({
 		/**
 		 * one read of what became of a window approval, as an outcome.
 		 *
-		 * only a `declined` the deployment itself read off the processor becomes a decline here,
+		 * only a `declined` the deployment itself answered becomes a decline here,
 		 * for ./embed/outcome.ts's rule: `failed` offers a Retry, and that press mints a second
 		 * order, so an answer nobody has — no port, no token, another rail, a state this build
 		 * does not name — stays `processing` and the settling screen stands. no port and another
@@ -4482,14 +4481,14 @@ export const checkoutMachine = setup({
 		 * `src/lib/server/donations/settle.ts`), and this state is the client saying so.
 		 *
 		 * while it stands, a one-time gift's approval on a window rail is read again every
-		 * `DEPOSIT_POLL_MS`, the one cadence a waiting screen here reads on: capture on those rails is the server's and
-		 * lands after this screen does, so a capture it refused would otherwise leave the donor
-		 * in front of a gift said to be coming. only that decline, read back off the processor,
-		 * leaves this state — to `failed`, whose Retry is a fresh attempt on the form as filled
-		 * in. every other answer, a rejection included, changes nothing and says nothing, for
-		 * `awaitingDeposit`'s reason. the donor is still free to go: the reads stop with the
-		 * screen, and a gift that settles or fails after they leave is the receipt's and the
-		 * deployment's mail to say.
+		 * `DEPOSIT_POLL_MS`, the one cadence a waiting screen here reads on: capture on those
+		 * rails is the server's and lands after this screen does, so a capture it refused would
+		 * otherwise leave the donor in front of a gift said to be coming. only that decline, as
+		 * the deployment answers it, leaves this state — to `failed`, whose Retry is a fresh
+		 * attempt on the form as filled in. every other answer, a rejection included, changes
+		 * nothing and says nothing, for `awaitingDeposit`'s reason. the donor is still free to
+		 * go: the reads stop with the screen, and a gift that settles or fails after they leave
+		 * is the receipt's and the deployment's mail to say.
 		 */
 		processing: {
 			initial: 'resting',

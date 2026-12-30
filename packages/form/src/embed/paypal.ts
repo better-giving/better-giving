@@ -449,7 +449,7 @@ const WINDOW_BLOCKED =
 	'try again.';
 
 /**
- * what a donor is told when the capture of an order they approved was refused for their funding.
+ * what a donor is told when the capture of an order they approved was refused.
  *
  * named by the rail the window opened on, for `WINDOW_BLOCKED`'s reason above. the same words
  * the machine says where the refusal lands after the settling screen (`captureDeclined` in
@@ -1527,9 +1527,9 @@ export function createPaymentSurface(
 	 * the cancel callback alone does not say nothing was approved (`outcomeOfTermination`).
 	 *
 	 * the donor goes back to the form only where the deployment says nothing was approved every time it
-	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval or a decline ends
-	 * the reads early, and a decline is told to the donor. a read that fails, or a card that lets go
-	 * between two, is an answer nobody has.
+	 * is asked, `reads` times with `READ_AGAIN_MS` between. an approval or a decline ends the reads
+	 * early, and a decline is told to the donor. a read that fails, or a card that lets go between
+	 * two, is an answer nobody has.
 	 */
 	async function outcomeOfClosing(
 		handed: string,
@@ -1547,8 +1547,8 @@ export function createPaymentSurface(
 				// with the refusal said out loud, because the donor did approve and would
 				// otherwise read the press as having done nothing.
 				if (state === 'declined') {
-					// a refusal is the order's end, so an earlier gift read this way is not
-					// read again before the next window either.
+					// nothing was taken on it, so an earlier gift read this way is not read
+					// again before the next window either.
 					closedOn.delete(handed);
 					return { kind: 'declined', message: captureDeclined(rail) };
 				}

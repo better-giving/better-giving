@@ -4003,6 +4003,38 @@ describe('a gift through PayPal or Venmo', () => {
 		expect(actor.getSnapshot().matches('processing')).toBe(true);
 		expect(calls.approval).toEqual([]);
 	});
+
+	// a bank debit's token is a Stripe secret and a repeating gift's is a subscription: neither is
+	// an order whose capture can be read back as declined.
+	it.each([
+		{ gift: 'a bank debit', method: 'ach', frequency: 'one_time' },
+		{ gift: 'a repeating PayPal gift', method: 'paypal', frequency: 'monthly' }
+	] as const)('reads no approval back while $gift settles', async ({ method, frequency }) => {
+		const { actor, calls, clock } = readyToSubmit({
+			config: { ...WALLET_CONFIG, paymentMethods: ['ach', 'paypal'] },
+			method,
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => ({ state: 'declined' as const })
+		});
+		if (frequency === 'monthly') {
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'SET_FREQUENCY', frequency });
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+		}
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		expect(calls.quote[0]).toMatchObject({ method, frequency });
+		expect(calls.confirm).toHaveLength(1);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+		expect(calls.approval).toEqual([]);
+	});
 });
 
 describe('the employer ask on the thank-you', () => {
