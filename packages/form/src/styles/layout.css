@@ -863,14 +863,14 @@ fieldset.group > .segment {
 	gap: var(--_sp2);
 }
 /* a program or honoree name can be one unbroken word beside its label. */
-.gift-detail {
+:where([part~='card']) .gift-detail {
 	display: grid;
 	grid-template-columns: auto auto minmax(0, 1fr);
 	gap: calc(var(--_root-size) * 0.25);
 	justify-content: start;
 	overflow-wrap: anywhere;
 }
-.gift-detail > svg {
+:where([part~='card']) .gift-detail > svg {
 	inline-size: var(--_glyph-among);
 	block-size: var(--_glyph-among);
 	margin-block-start: calc((1lh - var(--_glyph-among)) / 2);
