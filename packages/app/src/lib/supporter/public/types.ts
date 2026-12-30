@@ -31,7 +31,7 @@ export type FundraiserTotals = {
 /** a live fundraiser: `LiveFundraiser` with its dates as ISO strings and its form left to the box. */
 export type LiveFundraiserView = FundraiserTotals & {
 	readonly title: string;
-	/** plain text, a blank line between paragraphs. */
+	/** as stored: rich text as JSON, or plain text (`storyDocument` in $lib/supporters/story.ts). */
 	readonly story: string;
 	/** the supporter's name as they gave it. */
 	readonly name: string;

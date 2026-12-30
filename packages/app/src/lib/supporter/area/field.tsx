@@ -123,6 +123,11 @@ const SETTLED_MS = 1000;
 /** the share of the cap from which the counter takes the warning ink (field-css.usage.md). */
 const NEAR = 0.9;
 
+function focusIfFirstInvalid(form: HTMLFormElement, id: string) {
+	const first = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+	if (first?.id === id) first.focus();
+}
+
 /**
  * the story’s box: the shared editor with the count of the story's text, in characters, against its
  * cap under it, in field-css's counter. the count is drawn for the eye and describes the box; a crossing into the
@@ -147,23 +152,25 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 			?.querySelector('input[type="hidden"]')
 			?.dispatchEvent(new Event('input', { bubbles: true }));
 	}, [story, initial]);
-	// conform finds a hidden input for the story. if it is the first invalid field,
-	// send focus to the editable surface instead.
+	// conform finds a hidden input for the story. if it is the first invalid field, a refused submit
+	// sends focus to the editable surface instead: at once where the box is refused already, and
+	// from the effect under this one where the submit is what refuses it.
+	const awaiting = useRef(false);
 	useEffect(() => {
 		const form = host.current?.closest('form');
 		if (!form) return;
 		const onReset = () => {
 			clearTimeout(settling.current);
 			settling.current = undefined;
+			awaiting.current = false;
 			setSaid('');
 			setStory(initial);
 			setReset((value) => value + 1);
 		};
-		const onSubmit = () =>
-			queueMicrotask(() => {
-				const first = form.querySelector<HTMLElement>('[aria-invalid="true"]');
-				if (first?.id === id) first.focus();
-			});
+		const onSubmit = () => {
+			awaiting.current = true;
+			queueMicrotask(() => focusIfFirstInvalid(form, id));
+		};
 		form.addEventListener('reset', onReset);
 		form.addEventListener('submit', onSubmit);
 		return () => {
@@ -171,6 +178,12 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 			form.removeEventListener('submit', onSubmit);
 		};
 	}, [initial, id]);
+	useEffect(() => {
+		const form = host.current?.closest('form');
+		if (!error || !awaiting.current || !form) return;
+		awaiting.current = false;
+		focusIfFirstInvalid(form, id);
+	}, [error, id]);
 	const near = used >= max * NEAR;
 	return (
 		<div className="ds-field" ref={host}>

@@ -22,8 +22,8 @@ import { useFormPost } from './use-form-post';
 import { usePhotoRefusals } from './use-photo-refusals';
 
 // /fundraise: the form that starts a page, the boxes that edit one (./campaign-boxes.tsx) with the
-// starter's name and email, or, where the organisation has switched supporter campaigns off, the one
-// card saying so with the way to give directly. a start posts `intent=start` to the route standing
+// starter's name and email, or, while `held` says why none can start, the one card saying so with the
+// way to give directly. a start posts `intent=start` to the route standing
 // here, which answers a refused box through `lastResult` and a refusal of the whole post through
 // `refused`. a starter has no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD`
 // file part of the start itself.
@@ -33,7 +33,7 @@ const START = defineForm({ id: START_FORM.id, schema: START_FORM.schema });
 
 export type StartFundraiserProps = {
 	readonly org: SupporterOrg;
-	/** whether the organisation takes new supporter campaigns (`supporterFundraisersEnabled`). */
+	/** whether a new campaign can start now (`startHeld` in $lib/server/supporters/review-views.ts). */
 	readonly open: boolean;
 	readonly held?: string | null;
 	/** where the off card's one way on goes: the organisation's donation page. */

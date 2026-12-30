@@ -312,7 +312,7 @@ const adminEndpoint = mountRoutes([
 	{ path: 'admin/supporter-pages/:id/review', module: review }
 ]);
 
-/** a press on the Supporter campaigns tab with pinned origin and awaited deferred work. */
+/** a press on a campaign's staff review screen with pinned origin and awaited deferred work. */
 async function pressWithMail(staff: string, fields: Record<string, string>) {
 	const deferred = createDeferredWork();
 	const answer = await adminEndpoint(
@@ -557,6 +557,13 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(ended.status).toBe(200);
 		expect(mailed).toHaveLength(1);
 		expect(mailed[0]?.text).not.toContain(`/f/${slug}`);
+		// its public address answers 404, so its own address goes to the list instead.
+		const after = await call(
+			edit.loader,
+			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
+			{ id: pageId }
+		);
+		expect([after.status, after.location]).toEqual([303, '/fundraise/pages']);
 	});
 
 	it('sends one email with one of the two messages when staff end the same campaign together', async () => {

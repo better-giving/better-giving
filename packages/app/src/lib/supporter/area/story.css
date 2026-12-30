@@ -16,7 +16,7 @@
 	border-radius: var(--_r-in);
 	background: var(--page-plane);
 }
-.sa-main .adm-rte:has([aria-invalid='true']) {
+.sa-main .adm-rte:has(.adm-rte__content[aria-invalid='true']) {
 	border-color: var(--destructive-subtle-fg);
 }
 .sa-main .adm-rte:has(.adm-rte__content:focus-visible) {
@@ -56,4 +56,20 @@
 .sa-main .adm-rte__link {
 	padding: var(--_sp3);
 	border-block-start: var(--_border) solid var(--page-plane-edge);
+}
+.sa-main .adm-rte__link .adm-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: var(--_sp2);
+}
+.sa-main .adm-rte__link .adm-field__boxcol {
+	display: grid;
+	flex: 1 1 16rem;
+	gap: var(--_sp1);
+	min-inline-size: 0;
+}
+/* a press on the box's row takes the box's height, as in /admin. */
+.sa-main .adm-rte__link .adm-actions > .ds-btn {
+	min-block-size: var(--ds-field-size);
 }

@@ -291,14 +291,6 @@ describe('who can start supporter campaigns', () => {
 		return input;
 	}
 
-	it('lets the site owner change the setting before the first campaign', async () => {
-		const root = await screen(address);
-		const input = toggle(root);
-		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'Let supporters start campaigns'
-		);
-	});
-
 	it('shows a member why there are no campaigns without offering a change', async () => {
 		supporters = { ...SUPPORTERS, enabled: false, mayManage: false };
 		const root = await screen(address);
@@ -311,6 +303,9 @@ describe('who can start supporter campaigns', () => {
 		answers = ['saved'];
 		const root = await screen(`${address}&status=ended`);
 		const input = toggle(root);
+		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
+			'Let supporters start campaigns'
+		);
 		expect(input.checked).toBe(enabled);
 
 		await press(input);

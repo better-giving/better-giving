@@ -39,6 +39,7 @@ const campaign: Campaign = {
 	approvedBy: null,
 	approvedVersion: null,
 	endedOn: null,
+	hidden: false,
 	publicHref: null,
 	currency: 'USD',
 	raisedMinor: 0,
@@ -122,6 +123,23 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(expired.host.textContent).toContain('End date passed on Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 sends');
+});
+
+it('holds approval of changes to a page off public view, says why, and still takes a decline', () => {
+	const { click, sent, host, dialog } = detail({
+		live: fields,
+		state: 'changes',
+		version: 1,
+		hidden: true
+	});
+	click('Approve changes');
+	expect(sent).toHaveLength(0);
+	expect(host.textContent).toContain('off public view, so these changes can’t be approved');
+	click('Decline');
+	expect(dialog().textContent).toContain('They can’t send changes while the page is off');
+	expect(dialog().textContent).not.toContain('send it again');
+	click('Decline', dialog());
+	expect(sent[0]?.get('review_id')).toBe('review-3');
 });
 
 it('says why an approval was refused, beside the decision', () => {
@@ -242,33 +260,40 @@ it('moves focus to the heading once an approval takes its own press away', () =>
 	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
+const blockedList = (reviewAction: ReviewAction) => (
+	<>
+		<h1 tabIndex={-1}>Campaigns</h1>
+		<SupporterTab
+			reviewAction={reviewAction}
+			filtering={tableFiltering([], new URLSearchParams(), () => {})}
+			onLoadMore={async () => null}
+			listedUnder=""
+			tab={{
+				enabled: true,
+				mayManage: true,
+				pages: [],
+				total: 0,
+				next: null,
+				filters: [],
+				filtered: false,
+				queueLimit: 25,
+				waitingIds: [],
+				blocked: [
+					{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' },
+					{ email: 'jo@example.org', blockedAt: '2026-04-02T12:00:00Z' }
+				]
+			}}
+		/>
+	</>
+);
+
+it('leaves the focus alone when the tab is opened again after an unblock', () => {
+	const { host } = mount(blockedList, { landed: 'unblocked' });
+	expect(document.activeElement).not.toBe(host.querySelector('h1'));
+});
+
 it('unblocks the address on the pressed row, then moves focus to the heading', () => {
-	const { click, sent, host, answered } = mount((reviewAction) => (
-		<>
-			<h1 tabIndex={-1}>Campaigns</h1>
-			<SupporterTab
-				reviewAction={reviewAction}
-				filtering={tableFiltering([], new URLSearchParams(), () => {})}
-				onLoadMore={async () => null}
-				listedUnder=""
-				tab={{
-					enabled: true,
-					mayManage: true,
-					pages: [],
-					total: 0,
-					next: null,
-					filters: [],
-					filtered: false,
-					queueLimit: 25,
-					waitingIds: [],
-					blocked: [
-						{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' },
-						{ email: 'jo@example.org', blockedAt: '2026-04-02T12:00:00Z' }
-					]
-				}}
-			/>
-		</>
-	));
+	const { click, sent, host, answered } = mount(blockedList);
 	click('Unblock jo@example.org');
 	expect(sent.map((body) => Object.fromEntries(body))).toEqual([
 		{ [WHICH_FORM]: 'supporter-page-unblock', email: 'jo@example.org' }

@@ -195,7 +195,9 @@ export async function readStaffCampaign(db: Db, id: string, now: Date) {
 		approvedAt: approved?.request.decidedAt?.toISOString() ?? null,
 		approvedBy: approved?.staffName ?? null,
 		approvedVersion: approved?.request.version ?? null,
-		publicHref: live ? href('/f/:slug', { slug: campaign.slug }) : null,
+		hidden: campaign.hiddenAt !== null && endedOn === null,
+		publicHref:
+			live && campaign.hiddenAt === null ? href('/f/:slug', { slug: campaign.slug }) : null,
 		currency: campaign.currency,
 		raisedMinor: raised.raisedMinor,
 		targetMinor: content.goalSmart ? smartGoal(raised.raisedMinor) : content.goalMinor

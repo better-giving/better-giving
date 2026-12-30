@@ -105,6 +105,12 @@ export type WriteSupporterFormDeps = {
 };
 
 const stale = 'This request has changed. Refresh the page to see the current version.';
+const QUEUE_CHANGED = 'The waiting requests have changed. Refresh the page to see them.';
+const SETTING_CHANGED =
+	'The setting or the waiting requests have changed. Refresh the page to see them.';
+const NOT_BLOCKED =
+	'This address is already unblocked. Refresh the page to see who is still blocked.';
+
 export async function writeSupporterForm(
 	db: Db,
 	body: FormData,
@@ -155,7 +161,7 @@ export async function writeSupporterForm(
 					decline ? { ids: ids.split(',').filter(Boolean), message } : null,
 					now
 				);
-				if (!reviews) return invalid(409, result.reject({ formErrors: [stale] }));
+				if (!reviews) return invalid(409, result.reject({ formErrors: [SETTING_CHANGED] }));
 				notify(reviews);
 			}
 			return { landed: 'updated' };
@@ -164,7 +170,7 @@ export async function writeSupporterForm(
 			const result = parseForm(body, UNBLOCK);
 			if (!result.ok) return invalid(400, result.reject());
 			if (!(await unblockSupporter(db, result.value.email)))
-				return invalid(409, result.reject({ formErrors: [stale] }));
+				return invalid(409, result.reject({ formErrors: [NOT_BLOCKED] }));
 			return { landed: 'unblocked' };
 		}
 		const result =
@@ -197,7 +203,11 @@ export async function writeSupporterForm(
 				: { kind: 'approve' },
 			now
 		);
-		if (!reviews.length) return invalid(409, result.reject({ formErrors: [stale] }));
+		if (!reviews.length)
+			return invalid(
+				409,
+				result.reject({ formErrors: [submitted === BULK.id ? QUEUE_CHANGED : stale] })
+			);
 		notify(reviews);
 		return { landed: submitted === APPROVE.id ? 'approved' : 'declined' };
 	} catch (e) {

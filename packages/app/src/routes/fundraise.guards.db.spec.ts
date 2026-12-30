@@ -1292,6 +1292,38 @@ describe('a supporter’s photo', () => {
 		await lastWork.settled();
 	});
 
+	it.each(['declined', 'withdrawn'] as const)(
+		'stays private once the changes it came with are %s',
+		async (how) => {
+			const { browser, pageId } = await liveFundraiser(db, mailed);
+			const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };
+			const write = (fields: Record<string, string>) =>
+				call(
+					edit.action,
+					request(`/fundraise/pages/${pageId}`, { cookie: browser.header(), body: form(fields) }),
+					{ id: pageId }
+				);
+			await write({ ...EDITED, intent: 'submit-review', photo_id: id, version: '1' });
+			const [waiting] = await db
+				.select()
+				.from(supporterReview)
+				.where(eq(supporterReview.status, 'waiting'));
+			if (!waiting) throw new Error('No review');
+			if (how === 'withdrawn') await write({ intent: 'withdraw', review_id: waiting.id });
+			else
+				await decideReviews(
+					db,
+					[waiting.id],
+					'staff',
+					{ kind: 'decline', message: null, block: false },
+					new Date()
+				);
+			await lastWork.settled();
+			expect(await db.$count(supporterReview, eq(supporterReview.status, how))).toBe(1);
+			expect((await call(imageRoute.loader, request(`/image/${id}`), { id })).status).toBe(404);
+		}
+	);
+
 	it('is drawn on the confirm screen inside the answer, and left out while the campaign can’t be sent', async () => {
 		const { browser } = await liveFundraiser(db, mailed);
 		const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };

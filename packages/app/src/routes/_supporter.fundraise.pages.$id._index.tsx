@@ -41,7 +41,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const now = new Date();
 	const { signedIn, page } = await ownPage(db, request, params.id, now);
 	const address = href('/f/:slug', { slug: page.slug });
-	if (page.status === 'ended') throw redirectDocument(address, 303);
+	// an ended page off public view has no public address to go to.
+	if (page.status === 'ended')
+		throw page.hidden ? redirect(href('/fundraise/pages'), 303) : redirectDocument(address, 303);
 	const [org, accepting, reviews, opens] = await Promise.all([
 		readSupporterOrg(db),
 		supporterFundraisersEnabled(db),
@@ -170,6 +172,7 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 	const ending = usePosting(INTENTS.end);
 	const status = loaderData.review?.status;
 	const standing = [params.id, loaderData.review?.version, status].join(':');
+	const refused = actionData && 'refused' in actionData ? actionData.refused : null;
 	const was = useRef(standing);
 	const [said, setSaid] = useState('');
 	// a send or a withdrawal takes its own press off the page, so the heading takes the focus.
@@ -177,14 +180,16 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 		const moved = was.current !== standing && was.current.startsWith(`${params.id}:`);
 		was.current = standing;
 		if (moved) SCREEN_HEADING.current?.focus({ focusVisible: false });
+		// a refused press reads the page again too, and that is somebody else's move.
+		const done = moved && refused === null;
 		setSaid(
-			moved && status === 'waiting'
+			done && status === 'waiting'
 				? 'Sent for approval.'
-				: moved && status === 'withdrawn'
+				: done && status === 'withdrawn'
 					? 'Request withdrawn.'
 					: ''
 		);
-	}, [standing, status, params.id]);
+	}, [standing, status, params.id, refused]);
 	return (
 		<>
 			<p className="ds-sr-only" role="status">
@@ -200,7 +205,7 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 				photoRefused={
 					actionData && 'photoRefused' in actionData ? actionData.photoRefused : undefined
 				}
-				refused={actionData && 'refused' in actionData ? actionData.refused : null}
+				refused={refused}
 				sending={
 					withdrawing
 						? INTENTS.withdraw

@@ -110,7 +110,7 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	/**
 	 * staff's preview only: a page handed one is that preview, and no press on it acts
 	 * (`usePreviewStill`). hidden, a warning notice over the title says visitors do not see the page,
-	 * with staff's note; not yet published, an info notice says so. its card is drawn by the sheet
+	 * with staff's note; ended, an info notice says when. its card is drawn by the sheet
 	 * `fundraiserPreviewLinks` adds.
 	 */
 	readonly staffNotice?: FundraiserStaffNotice | undefined;

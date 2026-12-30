@@ -24,7 +24,8 @@ import {
 	longDay,
 	money,
 	REVIEW_PRESS,
-	type Refusal
+	type Refusal,
+	statusBadge
 } from '../area/copy';
 import { EDIT_FORM, INTENT, INTENTS } from '../area/forms';
 import { GoalField, useGoalMode } from '../area/goal-field';
@@ -87,6 +88,7 @@ export function EditCampaign(props: EditCampaignProps) {
 	const endPress = useRef<HTMLButtonElement>(null);
 
 	const title = live?.title ?? page.title;
+	const shown = statusBadge(page.hidden ? 'hidden' : 'live');
 	return (
 		<div className="adm-ownedit">
 			<PageHeading
@@ -97,7 +99,7 @@ export function EditCampaign(props: EditCampaignProps) {
 				]}
 				status={
 					live ? (
-						<span className="ds-badge ds-badge-success">Live</span>
+						<span className={shown.className}>{shown.word}</span>
 					) : waiting ? (
 						<span className="ds-badge ds-badge-warning">Waiting for approval</span>
 					) : declined ? (
@@ -144,7 +146,7 @@ export function EditCampaign(props: EditCampaignProps) {
 					tone="destructive"
 					title={live ? 'Your changes were declined' : `Message from ${orgName}`}
 				>
-					{live && <p>Your live page hasn’t changed.</p>}
+					{live && <p>Your page hasn’t changed.</p>}
 					{review.message && <p className="adm-review-message">{review.message}</p>}
 				</NoticeCard>
 			)}
@@ -205,9 +207,11 @@ function Submitted({
 	const warning =
 		review.version >= SEND_LIMIT
 			? 'This was your last send. You won’t be able to submit this campaign again.'
-			: accepting
-				? null
-				: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
+			: page.hidden
+				? `${orgName} took this page off public view, so you can’t send changes again until it’s back.`
+				: accepting
+					? null
+					: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
 	return (
 		<>
 			<NoticeCard
@@ -244,9 +248,11 @@ function Submitted({
 					)
 				}
 			>
-				{live
-					? 'Your live page stays the same until these changes are approved.'
-					: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
+				{page.hidden
+					? 'These changes can’t be approved while your page is off public view.'
+					: live
+						? 'Your live page stays the same until these changes are approved.'
+						: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">
@@ -257,7 +263,7 @@ function Submitted({
 				<CampaignDialog
 					title={page.title}
 					reviewId={review.id}
-					live={Boolean(live)}
+					live={Boolean(live) && !page.hidden}
 					warning={warning}
 					refused={refused === INTENTS.withdraw}
 					sending={busy}
@@ -382,7 +388,11 @@ function Editor({
 						` We’ll delete this draft after ${longDay(deletedAt)} if you don’t send it.`}
 				</p>
 				{failed && (
-					<p role="alert" id={`${why}-error`} className="ds-block-note ds-block-note-error">
+					<p
+						role="alert"
+						id={`${why}-error`}
+						className="ds-block-note ds-block-note-error adm-ownsave__refused"
+					>
 						{held
 							? 'This version wasn’t sent.'
 							: 'Couldn’t send this version. Check the latest campaign status before trying again.'}
@@ -396,8 +406,8 @@ function Editor({
 						type={held ? 'button' : 'submit'}
 						className="ds-btn ds-btn-primary adm-btn"
 						aria-busy={busy || undefined}
-						aria-describedby={failed ? `${why}-error` : why}
 						{...(held ? heldFor(why) : {})}
+						aria-describedby={failed ? `${why} ${why}-error` : why}
 					>
 						{REVIEW_PRESS}
 					</button>

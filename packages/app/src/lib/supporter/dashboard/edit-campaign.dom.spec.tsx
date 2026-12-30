@@ -407,7 +407,10 @@ describe('editing a page', () => {
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		const said = one(root, '.adm-ownsave [role="alert"]');
 		expect(said.textContent).toContain('Couldn’t send');
-		expect(button(root, 'Send for approval').getAttribute('aria-describedby')).toBe(said.id);
+		expect(button(root, 'Send for approval').getAttribute('aria-describedby')?.split(' ')).toEqual([
+			one(root, '.adm-ownsave__note').id,
+			said.id
+		]);
 		expect(boxLabelled(root, 'Campaign name').value).toBe('Keep both trucks running');
 	});
 
@@ -480,6 +483,7 @@ describe('a live page', () => {
 		const notice = one(root, '.ds-notice-card').textContent;
 		expect(notice).toContain('Harbor Light took it off public view.');
 		expect(notice).not.toContain('take gifts online');
+		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Hidden');
 		act(() => button(root, 'End campaign').click());
 		expect(one(root, 'dialog').textContent).not.toContain('Anyone with the link');
 	});
@@ -578,6 +582,18 @@ describe('approval requests', () => {
 		act(() => button(root, 'Withdraw to edit').click());
 		expect(one(root, 'dialog').textContent).toContain(
 			'Harbor Light isn’t accepting campaigns or changes right now, so you can’t send this again until they do.'
+		);
+		expect(posted).toHaveLength(0);
+	});
+	it('says changes to a hidden page can’t be approved, or sent again after a withdrawal', () => {
+		const { root, posted } = edit({ review: WAITING }, { opens: false, hidden: true });
+		expect(root.textContent).toContain(
+			'These changes can’t be approved while your page is off public view.'
+		);
+		expect(root.textContent).not.toContain('Your live page stays the same');
+		act(() => button(root, 'Withdraw changes').click());
+		expect(one(root, 'dialog').textContent).toContain(
+			'you can’t send changes again until it’s back'
 		);
 		expect(posted).toHaveLength(0);
 	});

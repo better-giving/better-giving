@@ -2,6 +2,7 @@ import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { createDb } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
+import { supporterPage } from '$lib/server/db/schema';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { fromCaller, pendingPage } from '$lib/server/supporters/fundraiser.testing';
 import { signInWithLink } from '$lib/server/supporters/links';
@@ -156,6 +157,21 @@ it('mails staff a private review link, then one summary counting new pages and e
 	expect(notices()).toHaveLength(3);
 });
 
+it('offers no send again when changes to a page off public view are declined', async () => {
+	const staff = await signInAsMember(db);
+	const campaign = await start();
+	expect((await campaign.decide(staff, await campaign.current())).status).toBe(200);
+	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
+	await db.update(supporterPage).set({ hiddenAt: new Date() });
+	const id = await campaign.current();
+	expect((await campaign.decide(staff, id)).status).toBe(409);
+	expect((await campaign.decide(staff, id, {})).status).toBe(200);
+	const letter = mailed.at(-1);
+	expect(letter?.subject).toContain('Your campaign changes were declined');
+	expect(letter?.text).not.toContain('send it again');
+	expect(letter?.text).not.toContain(campaign.path);
+});
+
 it('reviews a linked story beside the live page and publishes only the replacement after a withdrawal', async () => {
 	const staff = await signInAsMember(db);
 	const campaign = await start();
@@ -193,6 +209,11 @@ it('reviews a linked story beside the live page and publishes only the replaceme
 	expect(await campaign.read()).toMatchObject({
 		review: { status: 'withdrawn' },
 		page: { title: 'Half marathon', story }
+	});
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		state: 'live',
+		reviewId: null,
+		content: { title: STARTED.title, story: STARTED.story }
 	});
 	expect(await campaign.send(2, { story, title: 'Marathon' })).toBe(303);
 	const replacement = await campaign.current();

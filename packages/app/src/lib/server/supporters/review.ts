@@ -111,7 +111,10 @@ function notice(db: Db, now: Date) {
 	return sql`case when not ${waiting} then 'first' when not ${recent} then 'summary' end`;
 }
 
-/** keep the single waiting slot available when the last live campaign ended by date. */
+/**
+ * withdraws waiting requests on ended campaigns, by hand or by date, freeing the supporter's one
+ * waiting place.
+ */
 export function closeEnded(
 	db: Db,
 	now: Date,

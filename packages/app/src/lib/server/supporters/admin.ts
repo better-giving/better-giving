@@ -5,11 +5,10 @@ import { supporter, supporterPage } from '../db/schema';
 import { fundraiserRaised } from './pages';
 import { closeEnded } from './review';
 
-// staff's side of supporter fundraisers: hiding one or showing it again, and ending a live campaign
-// (`endFundraiserByStaff`). each is behind the staff gate, and the routes that call
-// these gate on it; the organisation setting is `supporterFundraisersEnabled` and
-// `setSupporterFundraisersEnabled` in ../org/queries.ts, gated on `STAFF_USER_ID` like the
-// deployer's other settings.
+// staff's side of supporter fundraisers: hiding one or showing it again, which no route calls, and
+// ending a live campaign (`endFundraiserByStaff`), whose route is behind the staff gate. the
+// organisation setting is `supporterFundraisersEnabled` and `setSupporterFundraisersEnabled` in
+// ../org/queries.ts, gated on `STAFF_USER_ID` like the deployer's other settings.
 
 /** how many campaigns staff's list holds at a time (`staffBatch` in ./review-views.ts). */
 export const SUPPORTER_PAGE_LIST_LIMIT = 50;

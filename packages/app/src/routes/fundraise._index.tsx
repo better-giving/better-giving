@@ -16,8 +16,8 @@ import { database, platform } from '../context';
 import type { SupporterPolicyHandle } from '../document-policy';
 import type { Route } from './+types/fundraise._index';
 
-// Create campaign: the form a member of the public makes a page with, or, while the organisation
-// has switched supporter campaigns off, the card saying so. a start posts `intent=start` here
+// Create campaign: the form a member of the public makes a page with, or, while supporter
+// campaigns are off or 25 requests are waiting, the card saying so. a start posts `intent=start` here
 // ($lib/server/supporters/start-post.ts). someone already signed in as a supporter starts theirs in
 // the dashboard (./_supporter.fundraise.pages.new.tsx).
 

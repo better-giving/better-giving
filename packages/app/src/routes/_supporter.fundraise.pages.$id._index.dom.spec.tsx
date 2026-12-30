@@ -100,3 +100,22 @@ it.each([
 	expect(spoken()).toBe(said);
 	expect(document.activeElement).toBe(one(root, 'h1'));
 });
+
+it('claims no send when a refused one finds another version already sent', () => {
+	let change = () => {};
+	const { root } = mountScreen(function Route() {
+		const [moved, setMoved] = useState(false);
+		change = () => setMoved(true);
+		return createElement(EditRoute as never, {
+			loaderData: moved
+				? { ...LOADED, review: { ...LOADED.review, version: 2, status: 'waiting' } }
+				: LOADED,
+			actionData: moved ? { refused: INTENTS.submitReview } : undefined,
+			params: { id: 'p1' },
+			matches: []
+		});
+	});
+	act(() => change());
+	expect(one(root, '[role="alert"]').textContent).toContain('Another version was already sent.');
+	expect(one(root, 'p.ds-sr-only[role="status"]').textContent).toBe('');
+});

@@ -13,8 +13,8 @@ import { hideFundraiser } from './admin';
 import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { endOwnFundraiser, listOwnFundraisers, readOwnFundraiser } from './pages';
 
-// a signed-in supporter's own fundraisers: the list, one page whole, the submission, the approval and the
-// end, each answering for the supporter's own pages and not-found for anybody else's.
+// a signed-in supporter's own fundraisers: the list, one page whole, the submission and the end, each
+// answering for the supporter's own pages and not-found for anybody else's.
 
 let db: Db;
 beforeAll(() => {
@@ -259,7 +259,7 @@ describe('editing one’s own page', () => {
 		});
 	});
 
-	it('preserves the stored zone on the last day and refuses attempts to reopen', async () => {
+	it('preserves the stored zone on the last day', async () => {
 		const page = await livePage();
 		expect(
 			await submitReview(
@@ -290,16 +290,21 @@ describe('editing one’s own page', () => {
 		expect(await listOwnFundraisers(db, page.supporterId, storedEnd)).toMatchObject([
 			{ id: page.pageId, status: 'ended' }
 		]);
+	});
+
+	it('refuses to reopen a page its planned end date has closed', async () => {
+		const page = await livePage();
+		await approvedEdit(page, 1, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER);
 		expect(
 			await submitReview(
 				db,
 				page.supporterId,
 				page.pageId,
-				3,
+				2,
 				edit({ end_date: '2026-12-01', time_zone: 'UTC' }),
-				storedEnd
+				new Date('2026-11-13T04:59:59.999Z')
 			)
-		).toMatchObject({ ok: false });
+		).toMatchObject({ ok: false, reason: 'refused' });
 	});
 
 	it('can clear the end date before the campaign ends', async () => {
@@ -385,7 +390,7 @@ describe('submitting an unpublished page', () => {
 		expect(await stands(pageId)).toEqual({ status: 'ended', publishedAt: null });
 	});
 
-	it('is refused once its planned end date has passed', async () => {
+	it('is refused while it keeps a planned end date that has passed', async () => {
 		const { supporterId, pageId } = await unpublished();
 		const endsAt = new Date('2026-11-12T23:59:59.999Z');
 		await db

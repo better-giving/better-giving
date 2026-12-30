@@ -55,7 +55,7 @@ export function SupporterCampaignsForm({
 					title="Turn off supporter campaigns?"
 					confirm="Turn off"
 					onCancel={() => setWaiting(null)}
-					messageLabel="Message to waiting supporters"
+					messageLabel={`Message to the waiting ${waiting.length === 1 ? 'supporter' : 'supporters'}`}
 				>
 					<input type="hidden" name="ids" value={waiting.join(',')} />
 					<p className="adm-prose">

@@ -3795,7 +3795,7 @@ export const supporterPage = sqliteTable(
 		uniqueIndex('supporter_page_owner_idx').on(t.id, t.supporterId),
 		// one supporter's pages, newest first; also the index `supporter_id`'s foreign key is checked by.
 		index('supporter_page_supporter_created_idx').on(t.supporterId, t.createdAt, t.id),
-		// every page, newest first, for the admin list.
+		// pages by when they were started, for the sweep of drafts never sent (../supporters/sweep.ts).
 		index('supporter_page_created_idx').on(t.createdAt, t.id),
 		// whether a page holds an image, asked by images/free.ts before the image goes, and the
 		// index `photo_id`'s foreign key is checked by.

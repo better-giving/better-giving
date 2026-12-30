@@ -2,7 +2,7 @@ import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/l
 import { formatDate, formatMoney } from '../format';
 import type { EmailTemplate } from '../template';
 import { LINK } from '../tokens';
-import { MessagePanel, normalizeMessage, oneLine } from './message-panel';
+import { MessagePanel, neutralizeLinks, normalizeMessage, oneLine } from './message-panel';
 
 type Letter = { orgName: string; url: string | null };
 type Campaign = Letter & { title: string; name: string; edit: boolean };
@@ -70,13 +70,14 @@ export function request(data: Request) {
 		data,
 		`${heading}: ${data.title}`,
 		heading,
-		data.name +
+		// a stranger wrote both, so a mail client gets no address in them to draw as a link.
+		neutralizeLinks(data.name) +
 			' sent ' +
 			(data.edit ? 'changes to a campaign' : 'a campaign page') +
 			' for ' +
 			data.orgName +
 			': ' +
-			data.title +
+			neutralizeLinks(data.title) +
 			'.',
 		[
 			...(goal ? [`Goal: ${goal}`] : []),
@@ -152,7 +153,7 @@ export function decision(data: Decision) {
 				? ['Share your page:']
 				: []
 			: [
-					edit ? 'Your live page hasn’t changed.' : 'Your page is still hidden.',
+					edit ? 'Your page hasn’t changed.' : 'Your page is still hidden.',
 					...(remaining ? [`You can edit it and send it again. ${next}`] : [])
 				],
 		orgName,

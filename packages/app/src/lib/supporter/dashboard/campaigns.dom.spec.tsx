@@ -105,6 +105,8 @@ describe('My campaigns', () => {
 		expect(cell(live, 'Raised').textContent).toContain('$3,240 of $5,000');
 		expect(cell(live, 'Status').textContent).toContain('Edits waiting');
 		expect(offers(live)).toEqual([['Edit', LIVE.editHref]]);
+		const declined = rowOf({ ...LIVE, reviewStatus: 'declined' });
+		expect(cell(declined, 'Status').textContent).toContain('Edits declined');
 	});
 	it('offers only Edit on a draft and on a hidden page, and no total on a draft', () => {
 		expect(offers(rowOf(DRAFT))).toEqual([['Edit', '/fundraise/pages/p4']]);

@@ -2,6 +2,7 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { initials } from '@better-giving/operator/components/shell/Shell';
 import { Mark } from '@better-giving/operator/components/status/Mark';
+import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useEffect, useId, useState } from 'react';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
@@ -44,6 +45,8 @@ type Campaign = {
 	readonly approvedBy: string | null;
 	readonly approvedVersion: number | null;
 	readonly endedOn: string | null;
+	/** off public view, so no changes to it can be approved or sent. */
+	readonly hidden: boolean;
 	readonly publicHref: string | null;
 	readonly currency: string;
 	readonly raisedMinor: number;
@@ -187,11 +190,20 @@ function Details({ campaign }: { campaign: Campaign }) {
 	);
 }
 
-function decisionWords({ state, content, supporterName, version, live, accepting }: Campaign) {
+function decisionWords({
+	state,
+	content,
+	supporterName,
+	version,
+	live,
+	accepting,
+	hidden
+}: Campaign) {
+	if (hidden)
+		return 'This page is off public view, so these changes can’t be approved. You can still decline them.';
 	if (state === 'expired')
 		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
-	if (live)
-		return 'The live version stays the same unless you approve. Declining leaves it as it is.';
+	if (live) return 'The live version stays the same unless you approve.';
 	return 'Approving makes this page public at its own link. You can end it any time.';
 }
 
@@ -222,6 +234,7 @@ export function StaffCampaign({
 	const expired = state === 'expired';
 	const ended = state === 'ended';
 	const left = 3 - version;
+	const held = expired || campaign.hidden;
 	const landed = pending ? null : answer?.landed;
 	// approve goes once it lands, so the heading takes its focus. the dialogs do the same as they close.
 	useEffect(() => {
@@ -239,7 +252,13 @@ export function StaffCampaign({
 		<Column wide>
 			<ScreenHeading
 				title={title}
-				status={<ReviewStatus detail state={live && !ended ? 'live' : state} />}
+				status={
+					campaign.hidden ? (
+						<StatusWord tone="attention">Hidden</StatusWord>
+					) : (
+						<ReviewStatus detail state={live && !ended ? 'live' : state} />
+					)
+				}
 				primary={
 					publicHref ? (
 						<Button
@@ -289,11 +308,11 @@ export function StaffCampaign({
 								<Button
 									type="button"
 									variant="primary"
-									aria-disabled={expired || pending || undefined}
+									aria-disabled={held || pending || undefined}
 									aria-busy={(pending && !confirming) || undefined}
 									aria-describedby={note}
 									onClick={() => {
-										if (!pending && !expired)
+										if (!pending && !held)
 											reviewAction.submit(reviewBody(APPROVE, { review_id: reviewId }));
 									}}
 								>
@@ -301,7 +320,8 @@ export function StaffCampaign({
 								</Button>
 								<Button
 									type="button"
-									variant={expired ? 'primary' : 'default'}
+									variant={held ? 'primary' : 'default'}
+									aria-haspopup="dialog"
 									disabled={pending}
 									onClick={() => setConfirming({ kind: 'decline', id: reviewId })}
 								>
@@ -325,6 +345,7 @@ export function StaffCampaign({
 					<Button
 						type="button"
 						variant="danger-outline"
+						aria-haspopup="dialog"
 						disabled={pending}
 						onClick={() => setConfirming({ kind: 'end' })}
 					>
@@ -343,16 +364,18 @@ export function StaffCampaign({
 					messageLabel={`Message to ${supporterName}`}
 					blockEmail={supporterEmail}
 					eligibility={
-						left > 0 && campaign.accepting
-							? `They can edit the page and send it again. ${left} ${left === 1 ? 'send' : 'sends'} left.`
-							: left === 0
-								? 'They’ve used all 3 sends for this campaign.'
-								: 'New campaign requests are paused.'
+						left === 0
+							? 'They’ve used all 3 sends for this campaign.'
+							: campaign.hidden
+								? 'They can’t send changes while the page is off public view.'
+								: campaign.accepting
+									? `They can edit the page and send it again. ${left} ${left === 1 ? 'send' : 'sends'} left.`
+									: 'New campaign requests are paused.'
 					}
 				>
 					<input type="hidden" name="review_id" value={reviewId} />
 					<p className="adm-prose">
-						We’ll email {supporterName}. {live ? 'The live campaign will stay as it is. ' : ''}
+						We’ll email {supporterName}. {live ? 'The campaign will stay as it is. ' : ''}
 					</p>
 				</Decision>
 			)}

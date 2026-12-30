@@ -56,7 +56,9 @@ export function SupporterTab(props: TabProps) {
 	const { pending, answer } = reviewAction;
 	const [pressed, setPressed] = useState<string | null>(null);
 	const count = tab.waitingIds.length;
-	const landed = pending ? null : answer?.landed;
+	// the route keeps the last answer across a change of tab, and an old one moves and says nothing.
+	const [openingAnswer] = useState(answer);
+	const landed = pending || answer === openingAnswer ? null : answer?.landed;
 	// an unblocked address takes its row, and the press that held focus, off the screen.
 	useEffect(() => {
 		if (landed === 'unblocked') SCREEN_HEADING.current?.focus({ focusVisible: false });
@@ -152,6 +154,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 							type="button"
 							variant="danger-outline"
 							size="sm"
+							aria-haspopup="dialog"
 							disabled={reviewAction.pending}
 							onClick={() => setConfirming(true)}
 						>
