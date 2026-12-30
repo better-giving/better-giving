@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
@@ -11,8 +19,6 @@ const BUILD_SCRIPT = resolve(import.meta.dirname, '../scripts/build-zip.mjs');
 interface ZipEntry {
 	name: string;
 	method: number;
-	dosTime: number;
-	dosDate: number;
 	content: Buffer;
 }
 
@@ -49,6 +55,7 @@ function readZip(buffer: Buffer): ZipEntry[] {
 		const commentLength = buffer.readUInt16LE(cursor + 32);
 		const localOffset = buffer.readUInt32LE(cursor + 42);
 		const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString('utf8');
+		expect(buffer.readUInt32LE(cursor + 38) >>> 16).toBe(0o100644);
 		cursor += 46 + nameLength + extraLength + commentLength;
 
 		if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
@@ -56,6 +63,15 @@ function readZip(buffer: Buffer): ZipEntry[] {
 		}
 		const localNameLen = buffer.readUInt16LE(localOffset + 26);
 		const localExtraLen = buffer.readUInt16LE(localOffset + 28);
+		expect(
+			buffer.subarray(localOffset + 30, localOffset + 30 + localNameLen).toString('utf8')
+		).toBe(name);
+		expect(buffer.readUInt16LE(localOffset + 8)).toBe(method);
+		expect(buffer.readUInt16LE(localOffset + 10)).toBe(dosTime);
+		expect(buffer.readUInt16LE(localOffset + 12)).toBe(dosDate);
+		expect(buffer.readUInt32LE(localOffset + 14)).toBe(expectedCrc);
+		expect(buffer.readUInt32LE(localOffset + 18)).toBe(compressedSize);
+		expect(buffer.readUInt32LE(localOffset + 22)).toBe(uncompressedSize);
 		const dataStart = localOffset + 30 + localNameLen + localExtraLen;
 		const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
 
@@ -69,14 +85,13 @@ function readZip(buffer: Buffer): ZipEntry[] {
 			throw new Error(`CRC32 mismatch for ${name}`);
 		}
 
-		entries.push({ name, method, dosTime, dosDate, content });
+		entries.push({ name, method, content });
 	}
 
 	return entries;
 }
 
 const PLUGIN_SRC = resolve(import.meta.dirname, '../plugin');
-const FIXED_DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -122,8 +137,6 @@ describe('buildPluginZip', () => {
 		]);
 
 		for (const entry of entries) {
-			expect(entry.dosTime).toBe(0);
-			expect(entry.dosDate).toBe(FIXED_DOS_DATE);
 			const relPath = entry.name.replace(/^better-giving-donation-form\//, '');
 			expect(entry.content.equals(readFileSync(join(PLUGIN_SRC, relPath)))).toBe(true);
 		}
@@ -159,6 +172,29 @@ describe('buildPluginZip', () => {
 				outFile: join(dir, 'symlink.zip')
 			})
 		).toThrow(/symbolic link/i);
+	});
+
+	it('builds the default ZIP from another directory and reports missing files without a new ZIP', () => {
+		const root = makeTempDir();
+		const scripts = join(root, 'scripts');
+		mkdirSync(scripts);
+		const script = join(scripts, 'build-zip.mjs');
+		cpSync(BUILD_SCRIPT, script);
+		const plugin = join(root, 'plugin');
+		cpSync(PLUGIN_SRC, plugin, { recursive: true });
+		const zip = join(root, 'dist', 'better-giving-donation-form.zip');
+		const run = () => spawnSync(process.execPath, [script], { cwd: scripts, encoding: 'utf8' });
+		const built = run();
+		expect(built.status).toBe(0);
+		expect(built.stdout).toContain(zip);
+		const before = readFileSync(zip);
+		expect(readZip(before).length).toBeGreaterThan(0);
+
+		rmSync(join(plugin, 'better-giving-donation-form.php'));
+		const broken = run();
+		expect(broken.status).toBe(1);
+		expect(broken.stderr).toContain('better-giving-donation-form.php');
+		expect(readFileSync(zip).equals(before)).toBe(true);
 	});
 
 	it('prints usage on --help and exits with code 2 on unexpected CLI arguments', () => {

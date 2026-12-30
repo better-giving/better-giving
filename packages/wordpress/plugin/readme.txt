@@ -17,7 +17,7 @@ Better Giving Donation Form connects your WordPress site to your Better Giving s
 1. Your Better Giving site address (set once in Better Giving under Settings).
 2. A donation form picked by name from your active forms.
 
-The plugin loads your site's own donation form script so form height adjusts automatically and fits mobile screens. Titles, colors, suggested amounts, and payment methods stay managed in Better Giving.
+The plugin loads your site's own donation form script so form height adjusts automatically and fits mobile screens. Manage the color, suggested amounts and ways to give in Better Giving.
 
 == Installation ==
 
@@ -25,17 +25,21 @@ The plugin loads your site's own donation form script so form height adjusts aut
 2. Activate the plugin.
 3. Open Better Giving under Settings and enter your Better Giving site address (for example, `https://give.example.org`).
 4. In Better Giving, make sure your WordPress site address is listed under Sites for each form you embed.
-5. Add the **Better Giving Donation Form** block to any page or post and choose a form by name, or use the shortcode `[better_giving_form form="Form Name"]`.
+5. Add the **Better Giving Donation Form** block to any page or post and choose a form by name, or paste its shortcode from Better Giving under Settings.
 
 == Frequently Asked Questions ==
 
 = How do I use the shortcode? =
 
-Place `[better_giving_form form="Your Form Name"]` in any post, page, or Shortcode block. Replace `Your Form Name` with the name of an active donation form on your Better Giving site.
+Copy the shortcode for your form from Better Giving under Settings in WordPress. It identifies the form by ID. Paste it into a Shortcode block on a page or post.
 
-= What do visitors see if the site address or form name is wrong? =
+If forms share a name, use the ID shown beside the name in the block picker to tell them apart.
 
-Nothing renders on the public page. Staff editing or previewing the page see a notice naming what needs fixing.
+= What happens if the plugin can’t find a form? =
+
+Visitors see no form if the site address is missing, the form isn’t on the active list or a name matches more than one form. Editors see a notice in the preview.
+
+If the list won’t load, blocks with saved form IDs and shortcodes with `frm_` IDs still try to load the form for visitors. A name alone needs the list.
 
 == Changelog ==
 

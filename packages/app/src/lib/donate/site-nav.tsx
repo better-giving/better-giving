@@ -211,6 +211,9 @@ export function SiteNav({
 						<div className="ds-site-nav-end">
 							{folds ? <div className="ds-site-nav-actions">{actions}</div> : null}
 							{share === undefined ? null : <ShareButton {...share} />}
+							{share === undefined || account === undefined ? null : (
+								<span className="page-site-sep" aria-hidden="true" />
+							)}
 							{account === undefined ? null : account === null ? (
 								<a
 									className="ds-text-btn ds-text-btn-sm page-site-signin"

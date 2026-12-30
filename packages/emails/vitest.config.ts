@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vite-plus';
 
 // one pool, node. a template here is never mounted — it is rendered to a string by react-dom's
 // server renderer (`@react-email/render`'s `render()`, called from src/render.ts), and a spec

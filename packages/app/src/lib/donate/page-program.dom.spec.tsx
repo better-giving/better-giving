@@ -2,7 +2,7 @@ import type { FeeRules, FormConfig } from '@better-giving/form/v1';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { defaultDonationPage } from '../page/defaults';
+import { defaultCampaign, defaultDonationPage } from '../page/defaults';
 import {
 	elementAttributes,
 	hydrateUpgraded,
@@ -181,5 +181,59 @@ describe('the Donation page’s gift form', () => {
 		expect(complained).not.toHaveBeenCalled();
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(elementAttributes(form(host))).toEqual([['form', CONFIG.formId]]);
+	});
+});
+
+describe('the share card after a gift', () => {
+	const emitSuccess = (root: HTMLElement) =>
+		act(() => {
+			form(root).dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+
+	const shareSection = (root: HTMLElement, title: string) =>
+		[...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === title;
+		}) ?? null;
+
+	it('names the card for a campaign and links its public address', () => {
+		const root = donationPage(NO_PROGRAM, {
+			type: 'campaign',
+			page: defaultCampaign(),
+			profile: undefined,
+			pageName: 'Winter coat drive',
+			sharing: { message: 'Winter coat drive', url: 'https://give.example.org/coats' }
+		});
+		emitSuccess(root);
+		const card = shareSection(root, 'Share this campaign');
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coat%20drive&url=https%3A%2F%2Fgive.example.org%2Fcoats'
+		);
+	});
+
+	it('names the card for the Donation page and links its public address', () => {
+		const root = donationPage(NO_PROGRAM, {
+			sharing: {
+				message: 'Donate to Northside Neighbors',
+				url: 'https://give.example.org/donate'
+			}
+		});
+		emitSuccess(root);
+		const card = shareSection(root, 'Share this page');
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Donate%20to%20Northside%20Neighbors&url=https%3A%2F%2Fgive.example.org%2Fdonate'
+		);
 	});
 });

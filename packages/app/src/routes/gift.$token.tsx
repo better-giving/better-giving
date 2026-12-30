@@ -12,9 +12,11 @@ import { employerNamed } from '$lib/server/matching/pack';
 import {
 	type GiftCommitmentView,
 	readGiftCommitment,
-	readGiftPage
+	readGiftPage,
+	readGiftTarget
 } from '$lib/server/matching/views';
 import { readOrgProfile, readOrgProfileLogo } from '$lib/server/org/queries';
+import { resolveGiftPublicShare } from '$lib/server/pages/gift-share';
 import { refusedPage } from '$lib/server/pages/view';
 import { createPaymentProviders } from '$lib/server/payments/factory';
 import { isProcessor } from '$lib/server/payments/provider';
@@ -83,8 +85,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// the origin the background sweeps name the page on (src/lib/server/background/jobs.ts), which
 	// it sends nothing without.
 	const swept = giftLinkOrigin(env, null) !== null;
-	const [gift, plan, profile, logo] = await Promise.all([
+	const [gift, target, plan, profile, logo] = await Promise.all([
 		readGiftPage(db, params.token, swept),
+		readGiftTarget(db, params.token),
 		readGiftCommitment(db, params.token),
 		readOrgProfile(db),
 		readOrgProfileLogo(db)
@@ -92,6 +95,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// a gift is taken only once the profile is saved ($lib/server/forms/readiness.ts), so a missing
 	// profile under a real gift is a deployment whose row was removed, and its page is no page.
 	if (gift === null || profile === null) return refusedPage();
+	const share =
+		gift.refundedAt === null && target !== null
+			? await resolveGiftPublicShare(db, env, target, request, profile.legalName, {
+					now: Date.now()
+				})
+			: null;
 	return {
 		kind: 'gift',
 		// the legal name: the profile holds no display name for the prose to use, and the filing rows
@@ -100,6 +109,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		logo,
 		look: { brandColour: profile.brandColour },
 		gift,
+		share,
 		commitment:
 			plan === null
 				? null
@@ -240,6 +250,7 @@ export default function GiftRoute({ loaderData, actionData }: Route.ComponentPro
 			logo={loaderData.logo}
 			look={loaderData.look}
 			gift={loaderData.gift}
+			share={loaderData.share}
 			commitment={loaderData.commitment}
 			confirmCancel={loaderData.confirmCancel}
 			result={actionData}

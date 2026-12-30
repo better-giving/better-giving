@@ -171,7 +171,7 @@
 	},
 	"scripts": {
 		"check": "tsc --noEmit && tsc -p tsconfig.specs.json --noEmit && tsc -p tsconfig.registry.json --noEmit",
-		"test": "vitest --run"
+		"test": "vp test --run"
 	},
 	"dependencies": {
 		"lucide-react": "1.34.0"
@@ -188,6 +188,8 @@
 		"happy-dom": "catalog:",
 		"react-dom": "catalog:",
 		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plus": "catalog:",
 		"vitest": "catalog:"
 	}
 }

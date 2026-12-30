@@ -24,7 +24,10 @@ catalog:
   #
   # the workspace root takes `typescript` from the catalog as well, so a root opened in an editor
   # resolves the same compiler every package type-checks with rather than whatever happens to be on
-  # the machine. the root declares nothing else of any package's: only what lints and formats.
+  # the machine.
+  #
+  # each test package declares the vite alias so pnpm resolves vitest's vite peer to the same
+  # core that vite-plus uses.
   #
   # @vitest/browser-playwright is version-coupled to vitest too but stays pinned in
   # packages/form/package.json alone, which has the browser specs. a single consumer has nothing to
@@ -73,8 +76,10 @@ catalog:
   react-dom: 19.2.8
   react-router: 8.5.5
   typescript: 6.0.3
-  vite: 8.1.5
-  vitest: 4.1.10
+  # match vite and vitest to the pins in vite-plus's package.json.
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vite-plus: 1.12.0
+  vitest: 5.1.2
   xstate: 5.32.5
   zod: 4.6.7
 # a machine installs the bindings for its own os and cpu. `libc: [glibc]` filters only packages
@@ -97,5 +102,7 @@ ignoredOptionalDependencies:
 # `@react-router/dev` peers `wrangler` as optional, and pnpm resolves it whenever any package in the
 # graph carries a copy. nothing here runs wrangler, so it stays out of the install.
 overrides:
+  vite: 'catalog:'
+  vitest: 'catalog:'
   'better-auth>next': '-'
   '@react-router/dev>wrangler': '-'

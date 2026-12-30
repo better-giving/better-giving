@@ -2,6 +2,7 @@ import registryBadge from '@better-giving/operator/registry/styles/badge-css.css
 import registryDialog from '@better-giving/operator/registry/styles/dialog-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
 import registryTextButton from '@better-giving/operator/registry/styles/text-button-css.css?url';
+import registryTooltip from '@better-giving/operator/registry/styles/tooltip-css.css?url';
 import { amountAfterRefunds, giftAmountRows } from '@better-giving/emails/gift-amount';
 import { GLYPHS as FORM_GLYPHS } from '@better-giving/form/glyph';
 import { MAX_EMPLOYER } from '@better-giving/form/v1';
@@ -19,7 +20,7 @@ import { initials, type PageLogo, type PageLook } from './page-view';
 import { isWordmark } from './site-nav';
 import { donorPageLinks, FIELD_SHEETS } from './plain-page';
 import { ProfileMark } from './sections/profile';
-import { SETTLE_MS } from './sections/share';
+import { SETTLE_MS, ShareCard, type ShareProps } from './sections/share';
 
 // the donor's own page for one gift, at /gift/{token}: the details their employer's giving portal
 // asks for, the employer they named, that they filed it, and the repeating gift it is a charge of,
@@ -27,7 +28,7 @@ import { SETTLE_MS } from './sections/share';
 //
 // a sibling of the plain donor pages in ./plain-page.tsx — the page root, its wash and the profile
 // head's identity row — at the ended page's reading column, with the registry's notice card, badge,
-// text button and dialog linked beside the donor sheets (`giftPageLinks`).
+// text button, dialog and tooltip linked beside the donor sheets (`giftPageLinks`).
 //
 // what renders of the gift is read off its stamps alone: the details unless it was refunded; the
 // employer card on a live gift, one neither refunded nor voided, while its match is open or an
@@ -63,17 +64,19 @@ export type GiftPageProps = {
 	readonly commitment: GiftCommitmentView | null;
 	/** the address asks for the cancel's question on the page, as the button does without script. */
 	readonly confirmCancel: boolean;
+	/** the public page a donor can share, never this capability address; null, absent, or a refunded gift draws none. */
+	readonly share?: ShareProps | null | undefined;
 	readonly result?: GiftPageResult | undefined;
 };
 
 /**
  * the donor sheets with the registry's text box among their controls, for the employer box, and the
- * registry's notice card, badge, text button and dialog before the page's own.
+ * registry's notice card, badge, text button, dialog and tooltip before the page's own.
  */
 export function giftPageLinks() {
 	// the page's heading, `.gift-title`
 	return donorPageLinks(
-		[registryNoticeCard, registryBadge, registryTextButton, registryDialog],
+		[registryNoticeCard, registryBadge, registryTextButton, registryDialog, registryTooltip],
 		FIELD_SHEETS,
 		700
 	);
@@ -113,6 +116,7 @@ export function GiftPage({
 	gift,
 	commitment,
 	confirmCancel,
+	share,
 	result
 }: GiftPageProps) {
 	const refunded = gift.refundedAt !== null;
@@ -231,6 +235,7 @@ export function GiftPage({
 						result={result}
 					/>
 				) : null}
+				{!refunded && share != null ? <ShareCard {...share} /> : null}
 				{commitment === null || commitment.status === 'cancelled' ? null : (
 					<CancelCommitment
 						commitment={commitment}

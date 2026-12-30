@@ -296,7 +296,16 @@ export function FundraiserPageWithCard({
 	readonly donorMessages?: DonorMessagesWiring | undefined;
 }) {
 	return (
-		<FundraiserPage {...page} donationBox={<DonateForm config={config} reserve={reserve} />} />
+		<FundraiserPage
+			{...page}
+			donationBox={
+				<DonateForm
+					config={config}
+					reserve={reserve}
+					share={{ sharing: page.sharing, subject: 'campaign' }}
+				/>
+			}
+		/>
 	);
 }
 
@@ -373,7 +382,10 @@ export function FundraiserEndedPage({
 							{hasGifts ? (
 								<p className="fundraiser-ended-note">{donateCopy.CAMPAIGN_ENDED_THANKS}</p>
 							) : null}
-							<a className="ds-btn ds-btn-primary" href="/">
+							<a
+								className="ds-btn ds-btn-primary ds-btn-sentence ds-btn-full page-ended-act"
+								href="/"
+							>
 								{donateCopy.donateTo(org.name)}
 							</a>
 						</section>

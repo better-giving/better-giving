@@ -241,6 +241,27 @@ describe('an active program’s page', () => {
 		expect(one(root, 'dialog h2').textContent).toBe('Share this program');
 	});
 
+	it('shows the inline share card for the program after a gift', async () => {
+		const root = await programPage();
+		act(() => {
+			giftForm(root).dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+		const card = [...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this program';
+		});
+		expect(card).toBeDefined();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coats&url=https%3A%2F%2Fcedarfork.example%2Fprograms%2Fprog-coats'
+		);
+	});
+
 	it('hydrates over the server’s html with no mismatch, then mounts the form for the program', async () => {
 		const { served, host, recovered, complained } = await hydrateUpgraded(programPageTree());
 		expect(served.querySelector('bg-donate-form')).toBeNull();

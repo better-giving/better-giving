@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # Idempotent Cursor cloud-agent install.
 #
-# NODE_FLOOR is the @react-router/* engines floor. Root package.json engines is
-# >=22, and .npmrc is engine-strict, so a 22 below the floor fails `pnpm install`.
+# match engines.node in package.json before pnpm enforces .npmrc's engine-strict.
 # The image PATH lists /exec-daemon/node (v22.14) first.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-NODE_FLOOR=22.22.0
 PNPM_VERSION=10.19.0
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 
@@ -17,9 +15,10 @@ lock=/tmp/better-giving-install.lock
 exec 9>"$lock"
 flock 9
 
-version_ge() {
-	# $1 >= $2
-	[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]
+node_version_supported() {
+	[[ $1 =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || return 1
+	local major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+	(( (major == 22 && minor >= 22) || (major == 24 && minor >= 11) || major >= 26 ))
 }
 
 if [ -s "$NVM_DIR/nvm.sh" ]; then
@@ -35,7 +34,7 @@ if [ -d "$NVM_DIR/versions/node" ]; then
 	for dir in "$NVM_DIR/versions/node"/v*; do
 		[ -x "$dir/bin/node" ] || continue
 		ver="${dir##*/v}"
-		if version_ge "$ver" "$NODE_FLOOR"; then
+		if node_version_supported "$ver"; then
 			best="$ver"
 		fi
 	done
@@ -69,8 +68,8 @@ fi
 hash -r || true
 
 current="$(node -p 'process.versions.node' 2>/dev/null || true)"
-if ! version_ge "$current" "$NODE_FLOOR"; then
-	echo "node ${current:-missing} is below ${NODE_FLOOR}" >&2
+if ! node_version_supported "$current"; then
+	echo "Node ${current:-missing} does not satisfy engines.node in package.json. Install the latest Node 22 release." >&2
 	exit 1
 fi
 

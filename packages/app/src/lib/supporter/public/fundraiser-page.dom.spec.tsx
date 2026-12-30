@@ -393,6 +393,9 @@ describe('a fundraiser just started', () => {
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('0');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('0% of goal');
 		expect(text(root)).toContain('No gifts yet. Yours could be the first.');
+		const recipient = root.querySelector('.fundraiser-recipient');
+		expect(recipient?.textContent).toBe('Your gift supports Harbor Light');
+		expect(recipient?.querySelector('a')?.getAttribute('href')).toBe('/');
 		expect(text(root)).not.toContain('Messages from donors');
 		expect(root.querySelector('.fundraiser-by-when')?.textContent).toBe(
 			'Started this campaign today'
@@ -464,11 +467,11 @@ describe('an ended fundraiser', () => {
 			expect(text(page)).toContain('This campaign ended on Mar 1, 2027');
 			expect(text(page)).toContain('0 gifts');
 			expect(text(page)).not.toContain('Gifts went to');
+			expect(text(page)).not.toContain('Thank you to everyone who gave.');
 		}
-		expect(text(root)).not.toContain('Thank you to everyone who gave.');
-		expect(root.querySelector('.fundraiser-ended-box a')?.textContent).toBe(
-			'Donate to Harbor Light'
-		);
+		const link = root.querySelector('.fundraiser-ended-box a');
+		expect(link?.textContent).toBe('Donate to Harbor Light');
+		expect(link?.getAttribute('href')).toBe('/');
 	});
 
 	it('keeps story, photo, raised total, Share and messages while stating the ended date', () => {
@@ -585,6 +588,37 @@ describe('a live fundraiser with its gift form', () => {
 		expect(host.querySelector(RESERVE)).toBeNull();
 		expect(host.querySelector('[data-area="box"] bg-donate-form')?.getAttribute('form')).toBe(
 			FORM_ID
+		);
+	});
+
+	it('shows the inline share card with the fundraiser’s public address after a gift', () => {
+		const { donationBox: _box, ...page } = props(PART_WAY, {
+			sharing: {
+				message: 'Keep the pantry trucks running this winter',
+				url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
+			}
+		});
+		const root = mount(
+			<FundraiserPageWithCard {...page} config={servedConfig(FORM_ID)} reserve={RESERVE_HEIGHTS} />
+		);
+		act(() => {
+			const element = root.querySelector('bg-donate-form');
+			if (element === null) throw new Error('expected bg-donate-form');
+			element.dispatchEvent(
+				new CustomEvent('bg-donate:success', { bubbles: true, composed: true })
+			);
+		});
+		const card = [...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this campaign';
+		});
+		expect(card).toBeDefined();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Keep%20the%20pantry%20trucks%20running%20this%20winter&url=https%3A%2F%2Fgive.example.org%2Ff%2Fkeep-the-pantry-trucks-7k2p'
 		);
 	});
 });

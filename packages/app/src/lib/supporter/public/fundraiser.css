@@ -29,7 +29,7 @@
 		--fundraiser-title: 2.25rem;
 	}
 
-	.fundraiser-layout {
+	.fundraiser-layout:has(> .fundraiser-side:not(:empty)) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) var(--page-profile-box);
 		grid-template-rows: auto 1fr;
@@ -74,6 +74,10 @@
 	flex-direction: column;
 	gap: var(--_sp4);
 	min-inline-size: 0;
+}
+
+.fundraiser-side:empty {
+	display: none;
 }
 
 .fundraiser-title {
@@ -225,9 +229,4 @@
 	font-size: var(--_t-sm);
 	line-height: var(--page-profile-lh-small);
 	color: var(--page-quiet);
-}
-
-/* `.page-ground a` in page.css inks every link in the accent; take back the solid button ink. */
-.fundraiser-ended-box a.ds-btn-primary {
-	color: var(--_on-p);
 }

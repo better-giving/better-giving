@@ -87,6 +87,7 @@ function mount(props: DonateFormProps) {
 		host.remove();
 	});
 	return {
+		host,
 		rerender: (next: DonateFormProps) => act(() => root.render(<DonateForm {...next} />))
 	};
 }
@@ -258,5 +259,82 @@ describe('the preview of a draft', () => {
 		rerender({ ...BOX, config: saved, preview: true });
 		await expect(loadConfig?.(CONFIG.formId)).resolves.toBe(saved);
 		expect(element.defineDonateForm).toHaveBeenCalledOnce();
+	});
+});
+
+describe('the share card after a gift', () => {
+	const SHARE = {
+		sharing: { message: 'Help us get every kid a coat.', url: 'https://give.example.org/coats' },
+		subject: 'campaign'
+	} as const;
+
+	const emit = (host: HTMLElement, name: string) =>
+		act(() => {
+			const element = host.querySelector('bg-donate-form');
+			if (element === null) throw new Error('expected bg-donate-form');
+			element.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
+		});
+
+	const shareSection = (host: HTMLElement) =>
+		[...host.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this campaign';
+		}) ?? null;
+
+	it('leaves the server render and initial mount unchanged', async () => {
+		expect(renderToString(<DonateForm {...BOX} share={SHARE} />)).not.toContain(
+			'Share this campaign'
+		);
+		const { host, recovered, complained } = await hydrateUpgraded(
+			<DonateForm {...BOX} share={SHARE} />
+		);
+		expect(recovered).toEqual([]);
+		expect(complained).not.toHaveBeenCalled();
+		expect(shareSection(host)).toBeNull();
+	});
+
+	it('appears after the form column on bg-donate:success and hides on bg-donate:ready', () => {
+		const { host } = mount({ ...BOX, share: SHARE });
+		emit(host, 'bg-donate:success');
+		const column = host.querySelector(GIFT_FORM_COLUMN);
+		const card = shareSection(host);
+		expect(card).not.toBeNull();
+		if (card === null) throw new Error('expected share card');
+		expect(column?.contains(card)).toBe(false);
+		expect(
+			Boolean(column && column.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
+		).toBe(true);
+		expect(card.querySelector('a[href*="give.example.org%2Fcoats"]')).not.toBeNull();
+		emit(host, 'bg-donate:ready');
+		expect(shareSection(host)).toBeNull();
+	});
+
+	it('hides when the form id or share address changes', () => {
+		const { host, rerender } = mount({ ...BOX, share: SHARE });
+		emit(host, 'bg-donate:success');
+		expect(shareSection(host)).not.toBeNull();
+		rerender({
+			...BOX,
+			share: { ...SHARE, sharing: { ...SHARE.sharing, url: 'https://give.example.org/boots' } }
+		});
+		expect(shareSection(host)).toBeNull();
+		emit(host, 'bg-donate:success');
+		expect(shareSection(host)).not.toBeNull();
+		rerender({
+			...BOX,
+			config: servedConfig('ff000000-0000-4000-8000-000000000002'),
+			share: SHARE
+		});
+		expect(shareSection(host)).toBeNull();
+	});
+
+	it('stays hidden on a preview and without share props', () => {
+		const previewed = mount({ ...BOX, share: SHARE, preview: true });
+		emit(previewed.host, 'bg-donate:success');
+		expect(shareSection(previewed.host)).toBeNull();
+
+		const bare = mount(BOX);
+		emit(bare.host, 'bg-donate:success');
+		expect(shareSection(bare.host)).toBeNull();
 	});
 });

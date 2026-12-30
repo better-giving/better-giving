@@ -16,6 +16,7 @@ RUN corepack enable
 WORKDIR /repo
 
 FROM base AS build
+ENV VP_GIT_HOOKS=0
 COPY . .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
 	pnpm install --frozen-lockfile --store-dir /pnpm-store
@@ -27,7 +28,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
 # provision-main.ts's graph is written with, so both builds name it.
 RUN cd packages/app && node --input-type=module <<'EOF'
 import { resolve } from 'node:path';
-import { build } from 'vite';
+import { build } from 'vite-plus';
 for (const [entry, name] of [['scripts/setup-webhook.ts', 'setup-webhook'], ['server/provision-main.ts', 'provision-main']]) {
 	await build({
 		configFile: false,
@@ -88,8 +89,16 @@ COPY --from=build /bundles/provision-main/provision-main.js ./scripts/provision.
 # loads each bundle against this stage's node_modules, so an import nothing here answers fails the
 # build (exit 1) rather than an operator's run. with no arguments each prints its usage, exit 2,
 # so this proves only that each bundle loads and prints usage.
-RUN node scripts/setup-webhook.ts || [ $? -eq 2 ]
-RUN node scripts/provision.ts || [ $? -eq 2 ]
+RUN <<'EOF'
+for name in setup-webhook provision; do
+	status=0
+	stderr=$(node "scripts/$name.ts" 2>&1 >/dev/null) || status=$?
+	if [ "$status" -ne 2 ] || ! printf '%s\n' "$stderr" | grep -Eq "^usage: (node )?scripts/$name[.]ts ."; then
+		printf 'expected scripts/%s.ts to print usage on stderr and exit 2, got exit %s\n%s\n' "$name" "$status" "$stderr" >&2
+		exit 1
+	fi
+done
+EOF
 USER node
 EXPOSE 3000
 # exec form: no shell sits in front of node, so the SIGTERM compose's init forwards reaches node,

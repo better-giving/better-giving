@@ -288,15 +288,28 @@ describe('mintQuote() — a stock pledge', () => {
 		expect((await pledges())[0]?.shares_millionths).toBe(12_000_001);
 	});
 
+	const dedication = {
+		tributeKind: 'memory',
+		tributeHonoree: 'Grace Hopper',
+		tributeNotifyName: 'Margaret Chen',
+		tributeNotifyEmail: 'margaret@example.org'
+	};
+
+	it('refuses an overlong dedication without saving and accepts the corrected pledge', async () => {
+		const tooLong = `${'a'.repeat(249)}💛`;
+		const result = await save(stock({ ...dedication, tributeNotifyMessage: tooLong }));
+		expect(result).toMatchObject({ ok: false, reason: 'invalid_request' });
+		expect(await pledges()).toHaveLength(0);
+
+		const atLimit = `${'a'.repeat(248)}💛`;
+		const corrected = await save(stock({ ...dedication, tributeNotifyMessage: atLimit }));
+		expect(corrected.ok).toBe(true);
+		expect((await pledges())[0]?.tribute_notify_message).toBe(atLimit);
+	});
+
 	it('saves a dedication’s normalized notify message onto the pledge', async () => {
 		const result = await save(
-			stock({
-				tributeKind: 'memory',
-				tributeHonoree: 'Grace Hopper',
-				tributeNotifyName: 'Margaret Chen',
-				tributeNotifyEmail: 'margaret@example.org',
-				tributeNotifyMessage: '  Thinking of Grace.\r\nWarm wishes.  '
-			})
+			stock({ ...dedication, tributeNotifyMessage: '  Thinking of Grace.\r\nWarm wishes.  ' })
 		);
 
 		expect(result.ok).toBe(true);

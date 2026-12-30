@@ -1,11 +1,10 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vite-plus';
 
 // the donation form's dev page, and nothing that produces an artifact.
 //
-// ./package.json's `build` names ./vite.embed.config.ts explicitly on both of its two passes, so
-// this file is reached only by a bare `vite` — which is what `dev` runs and what nothing else
-// runs. the embed the app serves is built by that other config and staged into packages/app by
-// packages/app/scripts/stage-embed.js, and neither step reads this file or ./index.html.
+// `vp dev` reads this config and serves ./index.html. changes to either stay on the dev page.
+// both embed builds in ./package.json use ./vite.embed.config.ts, and packages/app/scripts/stage-embed.js
+// copies only their output into the app.
 //
 // no `test` block either: vitest resolves ./vitest.config.ts ahead of this file and does not merge
 // the two, so the `server` and `dom` projects declared there are still the whole of `pnpm test`.

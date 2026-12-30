@@ -10,7 +10,7 @@ import {
 	type GiftPageView
 } from '../server/matching/views';
 import * as copy from './copy';
-import { GiftPage, type GiftPageResult } from './gift-page';
+import { GiftPage, type GiftPageProps, type GiftPageResult } from './gift-page';
 
 // a donor's page for one gift, as the donor meets it: which cards stand for which stamps, what the
 // details say and what Copy details writes, and what each post sends. the view is built the way
@@ -101,7 +101,8 @@ async function page(
 	gift: GiftPageView,
 	result?: GiftPageResult,
 	commitment: GiftCommitmentView | null = null,
-	confirmCancel = false
+	confirmCancel = false,
+	share?: GiftPageProps['share']
 ) {
 	const posts: Record<string, string>[] = [];
 	const Stub = createRoutesStub([
@@ -115,6 +116,7 @@ async function page(
 					gift={gift}
 					commitment={commitment}
 					confirmCancel={confirmCancel}
+					share={share}
 					result={result}
 				/>
 			),
@@ -887,5 +889,56 @@ describe('the repeating gift', () => {
 		expect(cards(root)).not.toContain('Cancel your monthly gift?');
 		expect(document.activeElement).toBe(button(root, CANCEL));
 		expect(posts).toEqual([]);
+	});
+});
+
+describe('the share card', () => {
+	const SHARE = {
+		sharing: { message: 'Winter coats', url: 'https://give.example.org/coats' },
+		subject: 'campaign'
+	} as const;
+
+	const shareSection = (root: HTMLElement) =>
+		[...root.querySelectorAll('section')].find((section) => {
+			const heading = document.getElementById(section.getAttribute('aria-labelledby') ?? '');
+			return heading?.textContent === 'Share this campaign';
+		}) ?? null;
+
+	it('renders the public share card after the gift cards and before Cancel on a live gift', async () => {
+		const { root } = await page(view(), undefined, MONTHLY, false, SHARE);
+		expect(cards(root)).toEqual([
+			'Monthly gift',
+			copy.FILING_HEADING,
+			copy.EMPLOYER_HEADING,
+			copy.FILED_HEADING,
+			'Share this campaign'
+		]);
+		const card = shareSection(root);
+		expect(card).not.toBeNull();
+		if (!card) throw new Error('expected share card');
+		const link = card.querySelector('a[href^="https://x.com/"]');
+		expect(link).not.toBeNull();
+		if (!link) throw new Error('expected X share link');
+		expect(link.getAttribute('href')).toBe(
+			'https://x.com/intent/tweet?text=Winter%20coats&url=https%3A%2F%2Fgive.example.org%2Fcoats'
+		);
+		expect([...root.querySelectorAll('button')].at(-1)?.textContent).toBe('Cancel monthly gift');
+	});
+
+	it('omits the share card on a refunded gift or without a share target', async () => {
+		const refunded = await page(
+			view({ refundedAt: new Date('2026-11-20T10:00:00Z') }),
+			undefined,
+			MONTHLY,
+			false,
+			SHARE
+		);
+		expect(shareSection(refunded.root)).toBeNull();
+
+		const none = await page(view(), undefined, null, false, null);
+		expect(shareSection(none.root)).toBeNull();
+
+		const absent = await page(view());
+		expect(shareSection(absent.root)).toBeNull();
 	});
 });

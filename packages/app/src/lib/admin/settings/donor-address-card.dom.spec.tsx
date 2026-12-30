@@ -57,10 +57,8 @@ describe('DonorAddressCard', () => {
 		expect(
 			document.getElementById(section?.getAttribute('aria-labelledby') ?? '')?.textContent
 		).toBe('Donations');
-		expect(document.getElementById(labelId)?.textContent).toBe(
-			'Ask donors for their postal address'
-		);
-		expect(describedText(input)).toEqual(['Adds five address fields to every donation form.']);
+		expect(document.getElementById(labelId)?.textContent).toBe('Require a postal address');
+		expect(describedText(input)).toEqual(['Applies to every donation form.']);
 		expect(statusText(root)).toBe('');
 		expect(alertText(root)).toBe('');
 	});
@@ -96,7 +94,7 @@ describe('DonorAddressCard', () => {
 		expect(input.getAttribute('aria-disabled')).toBe('true');
 		expect(statusText(root)).toBe('Saving…');
 		expect(alertText(root)).toBe('');
-		expect(describedText(input)).toEqual(['Adds five address fields to every donation form.']);
+		expect(describedText(input)).toEqual(['Applies to every donation form.']);
 
 		act(() => input.click());
 		expect(onChange).not.toHaveBeenCalled();
@@ -109,10 +107,7 @@ describe('DonorAddressCard', () => {
 		const input = toggle(root);
 
 		expect(alertText(root)).toBe(refusal);
-		expect(describedText(input)).toEqual([
-			'Adds five address fields to every donation form.',
-			refusal
-		]);
+		expect(describedText(input)).toEqual(['Applies to every donation form.', refusal]);
 		expect(input.hasAttribute('aria-busy')).toBe(false);
 		expect(input.hasAttribute('aria-disabled')).toBe(false);
 	});
