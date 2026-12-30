@@ -6,8 +6,8 @@
  * these literal lengths describe floors and shapes outside the spacing scale:
  *
  *   - `max(16px, 1em)`, twice: on the text boxes this sheet draws and on the registry's,
- *     `.ds-field-input`. iOS Safari zooms the page when a focused control computes below 16px, and
- *     this form is on someone else's page.
+ *     `.ds-field-input`; and `max(16px, var(--_t-md))` on the dedication's fields. iOS Safari zooms
+ *     the page when a focused control computes below 16px, and this form is on someone else's page.
  *   - `max(12px, var(--_t-xs))` keeps small print legible at the bottom of the root clamp,
  *     including the note consent hint and the personal message label. the registry's badges,
  *     floating labels and field counters use the same floor on their own scale.
@@ -209,8 +209,8 @@
  * box on the element is `.ds-field-input` (../registry/styles/field-css.css), and every grouped
  * floating-label control is `.ds-float-input` or `.ds-float-select` inside `.ds-float-box`
  * (../registry/styles/input-group-css.css). this fallback stays for any `field` part without those
- * registry class; the two `.ds-field-input` rules after it are what the form changes on the
- * standalone registry box, and its ring is in the focus block at the end of this sheet.
+ * registry classes, with its ring in the focus block at the end of this sheet; the two
+ * `.ds-field-input` rules after it are what the form changes on the standalone registry box.
  */
 [part~='field']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select)) {
 	inline-size: 100%;
@@ -274,9 +274,9 @@ textarea[part~='field'] {
  * which is the anatomy `@ark-ui/react`'s `Select` writes too, so a page drawing that component is
  * dressed by these rules without a class of its own.
  *
- * the chevron is `--_glyph-among` in the quiet ink, and the open box takes the ring a box holding
- * the caret takes: the caret is in the
- * list while it is open, and the ring says which box the list belongs to.
+ * the chevron is `--_glyph-among` in the quiet ink. the caret is in the list while it is open, so
+ * the open box draws the card's flush ring, not the outline `.ds-field-input` draws when it holds
+ * the caret, and the ring says which box the list belongs to.
  */
 [data-scope='select'][data-part='trigger'] {
 	cursor: pointer;
@@ -2063,7 +2063,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 .gift-body .check-row {
 	line-height: calc(1.25 / 0.875);
 }
-.gift-body .check-row label,
 .message-label label {
 	font: inherit;
 	color: inherit;
@@ -2082,7 +2081,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 }
 .gift-body .ds-float-input {
 	block-size: calc(var(--ds-spacing) * 14 - 2 * var(--_border));
-	font-size: var(--_t-md);
+	/* raw-length-ok: iOS Safari zooms the page on a focused control under 16px. */
+	font-size: max(16px, var(--_t-md));
 	line-height: var(--_lh-tight);
 }
 .gift-body textarea {
@@ -2126,9 +2126,6 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	border: 0;
 	outline: none;
 	block-size: 2lh;
-}
-.message-box .ds-field-input:focus-visible {
-	box-shadow: none;
 }
 
 /* raw-length-ok: same card breakpoint as the padded interior. */
@@ -3038,14 +3035,13 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * transparent outline are the ones whose ring *is* an outline, and each says so where it stands. the
  * amount box's input draws no ring at all: its box's layer carries the transparent outline.
  *
- * the registry's button, icon button, tick box, option row and floating-label controls — `.ds-btn`,
- * `.ds-icon-bare`, `.ds-checkbox`, `.ds-option-row`, `.ds-float-input`, `.ds-float-select` — ring
- * themselves in the registry's way (`:focus-visible` in ../registry/styles/button-css.css,
- * bare-icon-button-css.css, checkbox-css.css, option-row-css.css and input-group-css.css, where
- * `.ds-float-box` draws the 2px ring around the whole box) and are taken out of the rule below
- * inside its `:where()`. the
- * registry's standalone text box (field-css.css) stays in the rule below so it takes this card's ring
- * like every box this sheet draws, and a refused one the refused ring below.
+ * the registry's button, icon button, tick box, option row, text box and floating-label controls —
+ * `.ds-btn`, `.ds-icon-bare`, `.ds-checkbox`, `.ds-option-row`, `.ds-field-input`, `.ds-float-input`,
+ * `.ds-float-select` — ring themselves in the registry's way (`:focus-visible` in
+ * ../registry/styles/button-css.css, bare-icon-button-css.css, checkbox-css.css, option-row-css.css,
+ * field-css.css and input-group-css.css, where `.ds-float-box` draws the 2px ring around the whole
+ * box) and are taken out of the rule below inside its `:where()`. the personal message's text box is
+ * the one exception: `.message-box` above draws its ring.
  *
  * `[tabindex="-1"]` draws no ring, in any mode. a node carrying it is out of the tab order and takes
  * the caret only from script, to be announced — a screen's heading, the payment box a refused press
@@ -3061,6 +3057,7 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 		.ds-icon-bare,
 		.ds-checkbox,
 		.ds-option-row,
+		.ds-field-input,
 		.ds-float-input,
 		.ds-float-select
 	)
@@ -3126,10 +3123,9 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * on a tray of tiles it draws no ring: the box opens under the other tile that chose it, white on
  * the tray's fill, and the caret in it says where the keys are.
  *
- * on a bare tray the surface is a field like any other and rings as one: the field's ring is its
- * edge recoloured and the ring flush outside it (`[part~='field']:focus-visible` above). the layer
- * stands inside that edge, so one shadow spread across the edge's width and the ring's paints both,
- * over the surface's border rather than beside it.
+ * on a bare tray the surface is a box of its own and rings flush: its edge recoloured and the ring
+ * outside it. the layer stands inside that edge, so one shadow spread across the edge's width and
+ * the ring's paints both, over the surface's border rather than beside it.
  *
  * on either tray the layer carries the transparent outline the first rule in this group gives a
  * control, so forced-colors still paints one around the box.
@@ -3291,16 +3287,17 @@ button.step-dot:focus-visible .step-mark {
 }
 
 /*
- * on an invalid control the ring itself carries the state rather than sitting beside it. one error
- * is one red border per group: a tray of tiles draws it round the whole tray
- * (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles standing in it keep the ring
- * they always take, and neither they nor the amount box draws a red of its own. the amount box
- * carries the state alone only on a bare tray, where it is the outermost box and rings through its
- * ring layer, because the token is on the part and the input inside it is what takes the focus; the
- * ring spans its edge as the ordinary one does there, and the edge is already the danger, so the two
- * read as one mark.
+ * on an invalid control this sheet rings, the ring itself carries the state rather than sitting
+ * beside it. a refused registry text box keeps its red border inside the registry's own ring
+ * (../registry/styles/field-css.css). one error is one red border per group: a tray of tiles draws
+ * it round the whole tray (`.tiles:not(.bare):has(> [part~='invalid'])` above), so the tiles
+ * standing in it keep the ring they always take, and neither they nor the amount box draws a red of
+ * its own. the amount box carries the state alone only on a bare tray, where it is the outermost box
+ * and rings through its ring layer, because the token is on the part and the input inside it is what
+ * takes the focus; the ring spans its edge as the ordinary one does there, and the edge is already
+ * the danger, so the two read as one mark.
  */
-[part~='invalid']:where(:not(.ds-float-input, .ds-float-select)):focus-visible {
+[part~='invalid']:where(:not(.ds-field-input, .ds-float-input, .ds-float-select)):focus-visible {
 	box-shadow: 0 0 0 var(--_focus-width) var(--_bad-edge);
 }
 

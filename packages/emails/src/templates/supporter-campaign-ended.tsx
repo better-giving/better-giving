@@ -18,7 +18,7 @@ export interface SupporterCampaignEndedData {
 	readonly orgName: string;
 	readonly campaignTitle: string;
 	readonly endedAt: Date;
-	/** IANA time zone for `endedAt`, defaulting to UTC when omitted or null. */
+	/** IANA time zone for `endedAt`. without one the email names no date, since the day could be wrong. */
 	readonly timeZone?: string | null;
 	readonly message?: string | null;
 	readonly raisedMinor: number;
@@ -31,11 +31,13 @@ export interface SupporterCampaignEndedData {
 export function template(data: SupporterCampaignEndedData): EmailTemplate {
 	const subject = oneLine(`Your campaign has ended: ${data.campaignTitle}`);
 	const message = normalizeMessage(data.message);
-	const endedOn = formatDate(data.endedAt, data.timeZone ?? 'UTC');
-	const opening =
-		message === null
-			? `On ${endedOn}, ${data.orgName} ended your campaign.`
-			: `On ${endedOn}, ${data.orgName} ended your campaign and sent you this message:`;
+	const ended =
+		data.timeZone == null
+			? `Your campaign was ended by ${data.orgName}`
+			: `On ${formatDate(data.endedAt, data.timeZone)}, ${data.orgName} ended your campaign`;
+	const withMessage =
+		data.timeZone == null ? ', with this message:' : ' and sent you this message:';
+	const opening = message === null ? `${ended}.` : `${ended}${withMessage}`;
 	const closed = 'Your campaign takes no more gifts and can’t be reopened.';
 	const summary = summaryLine(data);
 	const linkNote = 'Anyone with the link can still see it.';
@@ -84,5 +86,5 @@ function summaryLine(data: SupporterCampaignEndedData): string | null {
 	if (data.donors <= 0) return null;
 	const donorWords =
 		data.donors === 1 ? '1 donor' : `${data.donors.toLocaleString('en-US')} donors`;
-	return `Your page raised ${formatMoney(data.raisedMinor, data.currency)} from ${donorWords} for ${data.orgName}.`;
+	return `Your page raised ${formatMoney(data.raisedMinor, data.currency)} from ${donorWords}.`;
 }

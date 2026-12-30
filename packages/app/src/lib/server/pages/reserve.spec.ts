@@ -24,8 +24,8 @@ const PROGRAMS: FormConfig['program'] = {
 	]
 };
 
-/** how a donor page mounts the form: neither the dedication open nor a monthly gift. */
-const PLAIN = { openTribute: false, openMonthly: false } as const;
+/** how a donor page mounts the form: not on a monthly gift. */
+const PLAIN = { openMonthly: false } as const;
 
 /** four suggestions in dollars and ways to give besides card, as a seeded campaign draws. */
 const FOUR: FormConfig = {

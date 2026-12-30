@@ -218,7 +218,7 @@ describe('a supporter’s session at /admin', () => {
 		const unpinnedRes = await endWith(member, first.pageId, unpinned);
 		expect(unpinnedRes.status).toBe(200);
 		expect(mailed).toHaveLength(1);
-		expect(mailed[0]?.text).toContain(`${APP_NAME} ended your campaign`);
+		expect(mailed[0]?.text).toContain(`Your campaign was ended by ${APP_NAME}.`);
 		expect(mailed[0]?.text).not.toContain('View your page');
 		expect(logged.mock.calls.flat().join(' ')).toContain(
 			'supporter campaign ended email link omitted:'

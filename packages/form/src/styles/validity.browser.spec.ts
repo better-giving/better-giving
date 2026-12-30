@@ -366,27 +366,24 @@ describe('the details step’s problem edge', () => {
 		expect(card.find('#first-name-problem').textContent).toBe('Enter your first name');
 	});
 
-	// the mark is the border and the ring is a shadow laid outside it (./parts.css), two properties,
-	// so the one cannot take the other off. a field that looked identical focused and unfocused would
-	// leave a keyboard donor with nowhere to be.
+	// the mark is the border and the ring is the registry's outline outside it, so the one cannot take
+	// the other off. a field that looked identical focused and unfocused would leave a keyboard donor
+	// with nowhere to be.
 	it('leaves the focus ring on a field it has marked', async () => {
 		const card = await atDetailsStep();
 		proceed(card);
 		const email = card.find('#email') as HTMLInputElement;
 		email.blur();
 		await painted(email);
-		const resting = getComputedStyle(email).boxShadow;
+		expect(getComputedStyle(email).outlineStyle).toBe('none');
 
 		email.focus();
 		await painted(email);
-		const focused = getComputedStyle(email).boxShadow;
 
 		expect(email.getAttribute('part')).toBe('field invalid');
-		expect(resting).toBe('none');
-		expect(focused).not.toBe(resting);
-		// and it is the danger ring rather than the ordinary one: on a control the form has already
-		// marked, the ring carries the state instead of sitting beside it.
-		expect(shadowColour(focused)).toBe(dangerOf(card));
+		const focused = getComputedStyle(email);
+		expect([focused.outlineStyle, focused.outlineWidth]).toEqual(['solid', '2px']);
+		expect(resolved(focused.outlineColor)).toBe(tokenOf(card, '--_focus-ring'));
 		expect(edgeOf(email)).toBe(dangerOf(card));
 	});
 
@@ -579,8 +576,8 @@ describe('the free entry the donor has already typed into', () => {
 			expect(layers(ringOf(surface).boxShadow)).toEqual(ring.map(colour));
 			expect(getComputedStyle(entry).boxShadow).toBe('none');
 			expect(layers(getComputedStyle(surface).boxShadow)).toEqual(marked.map(colour));
-			// standing alone it is a field like any other, and a field's ring is its edge recoloured
-			// with the ring flush outside it (`[part~='field']:focus-visible` in ../styles/parts.css).
+			// standing alone, its ring is its edge recoloured with a ring flush outside it
+			// (../styles/parts.css).
 			// the ring layer stands inside the surface's edge, so its ring is that edge's width wider.
 			const spread = /0px 0px 0px ([\d.]+)px/.exec(ringOf(surface).boxShadow)?.[1];
 			expect(Number(spread)).toBe(

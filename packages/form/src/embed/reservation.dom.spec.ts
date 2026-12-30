@@ -37,7 +37,7 @@ const NEW_FORM: FormConfig = {
 	deductibilityStatement: 'No goods or services were provided in exchange for this gift.'
 };
 
-const ALONE = { openTribute: false, openMonthly: false };
+const ALONE = { openMonthly: false };
 
 describe('the first step’s height, reckoned from the sheets', () => {
 	// the pasted snippet's fallback is this same reckoning for a new form on the 480px card, so the
@@ -81,15 +81,6 @@ describe('the first step’s height, reckoned from the sheets', () => {
 			firstStepHeight(NEW_FORM, ALONE, 480)
 		);
 	});
-
-	it.each([240, 335, 480])(
-		'keeps the first step unchanged under an open dedication at %i',
-		(width) => {
-			expect(firstStepHeight(NEW_FORM, { ...ALONE, openTribute: true }, width)).toBe(
-				firstStepHeight(NEW_FORM, ALONE, width)
-			);
-		}
-	);
 
 	it('stands a row with a captioned tile taller, and taller again where the caption wraps', () => {
 		const captioned = (words: string): FormConfig => ({
@@ -159,20 +150,20 @@ describe('the first step’s height, reckoned from the sheets', () => {
 			paymentMethods: ['crypto', 'card'],
 			coins: [{ coin: 'btc', ticker: 'BTC', name: 'Bitcoin', network: 'btc', memoRequired: false }]
 		};
-		const monthly = firstStepHeight(cryptoFirst, { openTribute: false, openMonthly: true }, 480);
+		const monthly = firstStepHeight(cryptoFirst, { openMonthly: true }, 480);
 		const once = firstStepHeight(
 			cryptoFirst,
-			{ openTribute: false, openMonthly: true, openFrequency: 'one_time' },
+			{ openMonthly: true, openFrequency: 'one_time' },
 			480
 		);
 		const yearly = firstStepHeight(
 			cryptoFirst,
-			{ openTribute: false, openMonthly: false, openFrequency: 'yearly' },
+			{ openMonthly: false, openFrequency: 'yearly' },
 			480
 		);
 		const unoffered = firstStepHeight(
 			{ ...cryptoFirst, frequencies: ['one_time', 'monthly'] },
-			{ openTribute: false, openMonthly: true, openFrequency: 'yearly' },
+			{ openMonthly: true, openFrequency: 'yearly' },
 			480
 		);
 
