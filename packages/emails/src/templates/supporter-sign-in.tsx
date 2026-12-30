@@ -77,8 +77,8 @@ function firstTime(org: string): Words {
 	return {
 		subject: 'Confirm your email to send your campaign for approval',
 		opening: `A supporter campaign for ${org} was started with this email address. Open the link and choose “Confirm and send for approval” to submit your campaign.`,
-		// the recipient's question is whether something went public in their name. it has not until
-		// the link is opened.
+		// the recipient's question is whether something went public in their name. it has not: nothing
+		// is sent until they confirm, and nothing is public until staff approve.
 		closing:
 			'If you didn’t start a campaign, ignore this message. Nothing goes to the organization until you confirm.'
 	};

@@ -35,7 +35,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 				if (await isRateLimited(env.API_RATE_LIMITER, imageRateLimitKey(request)))
 					return imageRateLimitRefusal();
 				const db = context.get(database);
-				// A campaign upload stays private through submission and withdrawal. Only approved photos may reach shared caches.
+				// a campaign upload stays private through submission and withdrawal. only approved photos may reach shared caches.
 				const [row] = await db
 					.select({
 						upload: image.supporterOwnerId,

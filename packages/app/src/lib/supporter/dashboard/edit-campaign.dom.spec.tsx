@@ -87,7 +87,9 @@ const BASE: EditCampaignProps = {
 		endDate: ''
 	},
 	review: { ...WAITING, status: 'approved', version: 1 },
+	accepting: true,
 	held: null,
+	deletedAt: null,
 	listHref: '/fundraise/pages',
 	here: '/fundraise/pages/p1',
 	uploadUrl: '/fundraise/photos',
@@ -524,6 +526,26 @@ describe('approval requests', () => {
 		act(() => button(root, 'Withdraw changes').click());
 		expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
 		expect(one(root, 'dialog [role="alert"]').textContent).toContain('Couldn’t withdraw');
+	});
+	it('asks before withdrawing what can’t be sent again while campaigns are off', () => {
+		const { root, posted } = edit(
+			{ live: null, review: WAITING, accepting: false },
+			{ opens: false }
+		);
+		act(() => button(root, 'Withdraw to edit').click());
+		expect(one(root, 'dialog').textContent).toContain(
+			'Harbor Light isn’t accepting campaigns or changes right now, so you can’t send this again until they do.'
+		);
+		expect(posted).toHaveLength(0);
+	});
+	it('names the day a draft never sent is deleted', () => {
+		const { root } = edit(
+			{ live: null, review: null, deletedAt: '2026-11-18T12:00:00.000Z' },
+			{ opens: false }
+		);
+		expect(one(root, '.adm-ownsave').textContent).toContain(
+			'We’ll delete this draft on Nov 18, 2026 if you don’t send it.'
+		);
 	});
 	it('holds an ineligible submission even on Enter', async () => {
 		const held = 'You’ve used all 3 sends for this campaign.';

@@ -18,11 +18,13 @@ export type OpenLinkProps = {
 	readonly page?: PublishedPage | null | undefined;
 };
 
-/** what a confirm link's page shows before it is published. */
+/** what a confirm link's page shows before it is sent. */
 export type PublishedPage = { readonly title: string; readonly photo: string | null };
 
 export function OpenLink({ org, purpose, token, opening, page = null }: OpenLinkProps) {
 	const confirm = purpose === 'confirm';
+	// the press posts its token once: a second post finds the token spent and is answered with the
+	// expired screen. `opening` arrives a render late, so the press remembers the token it sent.
 	const sent = useRef<string | null>(null);
 	const press = (
 		<Form
@@ -44,14 +46,14 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 			{confirm ? (
 				<section className="sa-narrow sa-confirm">
 					<div>
-						<h1 className="sa-h1">Confirm your email</h1>
+						<h1 className="sa-h1-sm">Confirm your email</h1>
 						<p>
 							Confirm your email to send your campaign to {org.name} for approval. It stays hidden
 							until they approve it.
 						</p>
 					</div>
 					{page?.photo ? <img className="sa-photo-frame" src={page.photo} alt="" /> : null}
-					{page ? <h2 className="sa-h1-sm">{page.title}</h2> : null}
+					{page ? <h2>{page.title}</h2> : null}
 					{press}
 					<p>You’ll be signed in and can see your status any time. No password needed.</p>
 				</section>
@@ -66,7 +68,7 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 	);
 }
 
-/** a confirm link whose page can't be published now: the page is kept until `deletedAt`. */
+/** a confirm link whose page can't be sent now: the page is kept until `deletedAt`. */
 export function PublishClosed({
 	org,
 	held,
@@ -95,8 +97,8 @@ export function PublishClosed({
 						</a>
 					}
 				>
-					{held} It’s saved until {longDay(deletedAt)}. <a href={signInHref}>Sign in</a> to check
-					your campaign.
+					{held} Your campaign is saved until {longDay(deletedAt)}. <a href={signInHref}>Sign in</a>{' '}
+					to check your campaign.
 				</StateCard>
 			</div>
 		</SupporterShell>

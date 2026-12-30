@@ -1,5 +1,13 @@
 import reviewStyles from '$lib/admin/supporter-pages/review.css?url';
-import { data, href, redirect, redirectDocument } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+	data,
+	href,
+	redirect,
+	redirectDocument,
+	type ShouldRevalidateFunctionArgs
+} from 'react-router';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { defineForm } from '$lib/forms/definition';
 import { EDIT_CAMPAIGN_TITLE, PHOTO_NOT_STORED } from '$lib/supporter/area/copy';
 import { EDIT_FORM, INTENT, INTENTS } from '$lib/supporter/area/forms';
@@ -11,6 +19,7 @@ import { sendArrival } from '$lib/server/supporters/review-mail';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { invalid, parseForm } from '$lib/server/conform';
 import { notFound } from '$lib/server/db/load-failure';
+import { supporterFundraisersEnabled } from '$lib/server/org/queries';
 import {
 	editablePage,
 	NOT_YOUR_PAGE,
@@ -20,6 +29,7 @@ import {
 	visitorsCanOpen
 } from '$lib/server/supporters/area';
 import { endOwnFundraiser } from '$lib/server/supporters/pages';
+import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.pages.$id._index';
 
@@ -32,8 +42,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const { signedIn, page } = await ownPage(db, request, params.id, now);
 	const address = href('/f/:slug', { slug: page.slug });
 	if (page.status === 'ended') throw redirectDocument(address, 303);
-	const [org, reviews, opens] = await Promise.all([
+	const [org, accepting, reviews, opens] = await Promise.all([
 		readSupporterOrg(db),
+		supporterFundraisersEnabled(db),
 		latestReviews(db, signedIn.supporterId),
 		visitorsCanOpen(db, env, request, page, now.getTime())
 	]);
@@ -44,7 +55,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			: await sendHeld(db, now, signedIn.supporterId, latest?.version ?? 0);
 	return data({
 		orgName: org.name,
+		accepting,
 		held,
+		deletedAt:
+			page.status === 'pending' && !latest
+				? pendingPageDeletedAt(page.startedAt).toISOString()
+				: null,
 		listHref: href('/fundraise/pages'),
 		review: latest
 			? {
@@ -72,6 +88,15 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 export function headers() {
 	return { 'cache-control': 'no-store' };
 }
+
+/** a send or a withdrawal refused because the campaign moved on reads where it stands now. */
+export function shouldRevalidate({
+	actionStatus,
+	defaultShouldRevalidate
+}: ShouldRevalidateFunctionArgs) {
+	return actionStatus === 409 || defaultShouldRevalidate;
+}
+
 export async function action({ context, params, request }: Route.ActionArgs) {
 	refuseWriteFromAnotherOrigin(request);
 	const db = context.get(database);
@@ -140,28 +165,50 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 	const withdrawing = usePosting(INTENTS.withdraw);
 	const submitting = usePosting(INTENTS.submitReview);
 	const ending = usePosting(INTENTS.end);
+	const status = loaderData.review?.status;
+	const standing = [params.id, loaderData.review?.version, status].join(':');
+	const was = useRef(standing);
+	const [said, setSaid] = useState('');
+	// a send or a withdrawal takes its own press off the page, so the heading takes the focus.
+	useEffect(() => {
+		const moved = was.current !== standing && was.current.startsWith(`${params.id}:`);
+		was.current = standing;
+		if (moved) SCREEN_HEADING.current?.focus({ focusVisible: false });
+		setSaid(
+			moved && status === 'waiting'
+				? 'Sent for approval.'
+				: moved && status === 'withdrawn'
+					? 'Request withdrawn.'
+					: ''
+		);
+	}, [standing, status, params.id]);
 	return (
-		<EditCampaign
-			// each campaign's boxes are its own, and a move from one to another keeps this route mounted.
-			key={[params.id, loaderData.review?.version, loaderData.review?.status].join(':')}
-			{...loaderData}
-			here={href('/fundraise/pages/:id', { id: params.id })}
-			uploadUrl={href('/fundraise/photo')}
-			lastResult={actionData && 'form' in actionData ? actionData.form.result : null}
-			photoRefused={
-				actionData && 'photoRefused' in actionData ? actionData.photoRefused : undefined
-			}
-			refused={actionData && 'refused' in actionData ? actionData.refused : null}
-			sending={
-				withdrawing
-					? INTENTS.withdraw
-					: submitting
-						? INTENTS.submitReview
-						: ending
-							? INTENTS.end
-							: null
-			}
-		/>
+		<>
+			<p className="ds-sr-only" role="status">
+				{said}
+			</p>
+			<EditCampaign
+				// a move to another campaign, or a new version or status, draws the boxes afresh.
+				key={standing}
+				{...loaderData}
+				here={href('/fundraise/pages/:id', { id: params.id })}
+				uploadUrl={href('/fundraise/photo')}
+				lastResult={actionData && 'form' in actionData ? actionData.form.result : null}
+				photoRefused={
+					actionData && 'photoRefused' in actionData ? actionData.photoRefused : undefined
+				}
+				refused={actionData && 'refused' in actionData ? actionData.refused : null}
+				sending={
+					withdrawing
+						? INTENTS.withdraw
+						: submitting
+							? INTENTS.submitReview
+							: ending
+								? INTENTS.end
+								: null
+				}
+			/>
+		</>
 	);
 }
 

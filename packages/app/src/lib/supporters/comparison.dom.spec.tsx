@@ -15,17 +15,18 @@ const LIVE: ReviewFields = {
 };
 
 /** the marked words of each row a review of `change` draws, as [row, removed, added]. */
-function marked(change: Partial<ReviewFields>) {
+function marked(change: Partial<ReviewFields>, live = LIVE) {
 	const host = document.createElement('div');
 	const root = createRoot(host);
 	act(() =>
-		root.render(<Comparison live={LIVE} proposed={{ ...LIVE, ...change }} currency="USD" />)
+		root.render(<Comparison live={live} proposed={{ ...live, ...change }} currency="USD" />)
 	);
 	onTestFinished(() => act(() => root.unmount()));
 	const words = (row: Element, tag: string) =>
 		[...row.querySelectorAll(tag)].map((node) => node.textContent);
 	return {
 		text: host.textContent,
+		photos: [...host.querySelectorAll('img')].map((img) => [img.alt, img.getAttribute('src')]),
 		rows: [...host.querySelectorAll('.adm-review-pair')].map((row) => [
 			row.querySelector('h3')?.textContent,
 			words(row, 'del'),
@@ -56,8 +57,35 @@ it('shows only the fields that changed, each with what it was and what it would 
 	]);
 });
 
-it('says so when a request changes nothing', () => {
-	const same = marked({});
+it('shows a new end date beside none', () => {
+	expect(marked({ endDate: '2027-01-02' }).rows).toEqual([['End date', ['None'], ['Jan 2, 2027']]]);
+});
+
+it('shows the live photo beside the proposed one', () => {
+	const changed = marked({ photoId: 'new' }, { ...LIVE, photoId: 'old' });
+	expect(changed.rows).toEqual([['Photo', [], []]]);
+	expect(changed.photos).toEqual([
+		['Live campaign photo', '/image/old'],
+		['Proposed campaign photo', '/image/new']
+	]);
+});
+
+it.each([
+	['nothing', {}],
+	[
+		'only a blank line',
+		{
+			story: JSON.stringify({
+				type: 'doc',
+				content: ['The Thursday route.', '', 'It feeds forty homes.', 'Thank you.'].map((text) => ({
+					type: 'paragraph',
+					content: text ? [{ type: 'text', text }] : []
+				}))
+			})
+		}
+	]
+])('says so when a request changes %s', (_, change) => {
+	const same = marked(change);
 	expect(same.rows).toEqual([]);
 	expect(same.text).toContain('No changes to the live campaign.');
 });

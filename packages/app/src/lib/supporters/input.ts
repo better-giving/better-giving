@@ -18,7 +18,7 @@ export const SUPPORTER_STORY_MAX = 1_500;
 export const SUPPORTER_NAME_MAX = 100;
 /** the longest note staff leave on a page they hide. */
 export const SUPPORTER_HIDE_NOTE_MAX = 300;
-/** the longest optional message staff send when ending a supporter's campaign. */
+/** the longest optional message staff send when ending or declining a campaign. */
 export const SUPPORTER_END_MESSAGE_MAX = 500;
 /** the smallest goal, in minor units of `FORM_CURRENCY`: 50 of the nonprofit's currency. */
 export const SUPPORTER_GOAL_MIN_MINOR = 5_000;
@@ -142,7 +142,7 @@ const PAGE_BOXES = {
 	story: z
 		.string()
 		.trim()
-		.max(100000)
+		.max(100000, atMost(SUPPORTER_STORY_MAX))
 		.prefault('')
 		.transform((value, ctx) => {
 			const doc = readStory(value);
@@ -152,7 +152,9 @@ const PAGE_BOXES = {
 					code: 'custom',
 					continue: true,
 					message: !doc
-						? 'Use only text, lists and web links.'
+						? value.length > SUPPORTER_STORY_MAX
+							? atMost(SUPPORTER_STORY_MAX)
+							: 'Use only text, lists and web links.'
 						: !content
 							? REQUIRED
 							: atMost(SUPPORTER_STORY_MAX)
@@ -194,12 +196,12 @@ export const SUPPORTER_SIGN_IN_INPUT = z.object({ email: EMAIL });
 /** staff hiding a page, with a note for staff. */
 export const SUPPORTER_HIDE_INPUT = z.object({ note: optionalText(SUPPORTER_HIDE_NOTE_MAX) });
 
-/** staff ending a live campaign, with an optional message sent to the supporter. */
+/** staff ending or declining a campaign, with an optional message sent to the supporter. */
 export const SUPPORTER_END_INPUT = z.object({
 	message: optionalText(SUPPORTER_END_MESSAGE_MAX)
 });
 
-/** The campaign switch sends `on` when checked and omits the field when unchecked. */
+/** the campaign switch sends `on` when checked and omits the field when unchecked. */
 export const SUPPORTER_SETTING_INPUT = SUPPORTER_END_INPUT.extend({
 	enabled: z.boolean().default(false),
 	decline: z.boolean().default(false),

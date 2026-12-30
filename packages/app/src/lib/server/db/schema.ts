@@ -3775,7 +3775,7 @@ export const supporterPage = sqliteTable(
 		check('supporter_page_goal_smart_bool_check', boolCheck(t.goalSmart)),
 		check('supporter_page_goal_exclusive_check', sql`${t.goalMinor} is null or ${t.goalSmart} = 0`),
 		check('supporter_page_currency_check', currencyCheck(t.currency)),
-		// `ended` takes either: a page may end before it was ever published.
+		// `ended` takes either here; the writers end only a live page.
 		check(
 			'supporter_page_published_check',
 			sql`(${t.status} <> 'pending' or ${t.publishedAt} is null) and (${t.status} <> 'live' or ${t.publishedAt} is not null)`

@@ -170,7 +170,7 @@ describe('a supporter’s session at /admin', () => {
 		expect(await refused.json()).toMatchObject({
 			form: {
 				id: 'supporter-page-end',
-				result: { error: { '': ['Only a live campaign can be ended.'] } }
+				result: { error: { '': ['Choose a live campaign to end.'] } }
 			}
 		});
 		expect(
@@ -525,7 +525,7 @@ describe('an ended campaign', () => {
 });
 
 describe('Send for approval', () => {
-	/** a started campaign nobody has published, and the browser of its supporter, signed in. */
+	/** a started campaign not yet sent for approval, and the browser of its supporter, signed in. */
 	async function unpublished() {
 		const browser = cookieJar();
 		await postStart(browser);
@@ -1268,6 +1268,8 @@ describe('a supporter’s photo', () => {
 		expect((await read()).status).toBe(404);
 		expect((await read(staff)).status).toBe(404);
 		expect((await read(browser.header())).headers.get('cache-control')).toBe('private, no-store');
+		const other = await liveFundraiser(db, mailed, { ...STARTED, email: 'sam@example.org' });
+		expect((await read(other.browser.header())).status).toBe(404);
 		const answer = await call(
 			edit.action,
 			request(`/fundraise/pages/${pageId}`, {

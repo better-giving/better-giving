@@ -73,6 +73,16 @@ beforeEach(async () => {
 	await freshSupporterDeployment();
 });
 
+/** the answer to an end of a campaign that had already ended. */
+const ALREADY_ENDED = {
+	form: {
+		id: 'supporter-page-end',
+		result: {
+			error: { '': ['This campaign had already ended, so no email was sent this time.'] }
+		}
+	}
+};
+
 describe('starting a fundraiser and opening its confirm link', () => {
 	it('goes on to Check your email with the address, and mails a link that sends the page for approval once', async () => {
 		const browser = cookieJar();
@@ -504,13 +514,13 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			page_id: pageId,
 			message: 'Second attempt.'
 		});
-		expect(repeated.status).toBe(200);
-		expect(await repeated.json()).toMatchObject({ landed: 'ended', pageId });
+		expect(repeated.status).toBe(409);
+		expect(await repeated.json()).toMatchObject(ALREADY_ENDED);
 		expect(mailed).toHaveLength(1);
 		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
 	});
 
-	it('sends only the winning message when two staff requests end the same campaign together', async () => {
+	it('sends one email with one of the two messages when staff end the same campaign together', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		const staff = await signInAsMember(db);
 		mailed.length = 0;
@@ -520,9 +530,10 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 				pressWithMail(staff, { [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message })
 			)
 		);
-		const [first, second] = await Promise.all(answers.map((answer) => answer.json()));
-		expect(first).toMatchObject({ landed: 'ended', pageId });
-		expect(second).toEqual(first);
+		const [landed, refused] = answers.toSorted((a, b) => a.status - b.status);
+		expect([landed?.status, refused?.status]).toEqual([200, 409]);
+		expect(await landed?.json()).toMatchObject({ landed: 'ended', pageId });
+		expect(await refused?.json()).toMatchObject(ALREADY_ENDED);
 		expect(mailed).toHaveLength(1);
 		expect(messages.filter((message) => mailed[0]?.text.includes(message))).toHaveLength(1);
 	});
@@ -654,7 +665,7 @@ describe('a supporter campaign with a planned end date', () => {
 		});
 		expect(mailed[0]?.text).toContain('On December 30, 2026, Riverbank Trust ended your campaign.');
 		vi.setSystemTime(new Date('2026-12-31T06:00:00.000Z'));
-		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
+		expect(await (await pressWithMail(staff, fields)).json()).toMatchObject(ALREADY_ENDED);
 		expect(mailed).toHaveLength(1);
 	});
 

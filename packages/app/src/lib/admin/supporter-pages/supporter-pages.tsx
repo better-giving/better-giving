@@ -2,6 +2,7 @@ import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { type ChangeEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { Refusal } from '$lib/admin/refusal';
 import { type AdminActionData, resultFor, whichForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
@@ -73,6 +74,8 @@ type DecisionProps = {
 	readonly blockEmail?: string;
 	readonly eligibility?: string;
 	readonly waiting?: number;
+	/** nothing is left to do: once a refusal has said why, the press is held. */
+	readonly over?: boolean;
 };
 
 export function Decision({
@@ -85,7 +88,8 @@ export function Decision({
 	onCancel,
 	blockEmail,
 	eligibility,
-	waiting
+	waiting,
+	over = false
 }: DecisionProps) {
 	const cancel = useRef<HTMLButtonElement>(null);
 	const messageId = useId();
@@ -97,6 +101,7 @@ export function Decision({
 	const { pending, answer } = reviewAction;
 	const refusal = openingAnswer !== answer ? refusalOf({ id }, reviewAction) : null;
 	if (!pending && answer !== openingAnswer && answer?.landed) return null;
+	const held = over && Boolean(refusal);
 	const showMessage = waiting === undefined || declining;
 	const read = SUPPORTER_END_INPUT.safeParse({ message: showMessage ? message : '' });
 	const error = read.success ? null : read.error.issues[0]?.message;
@@ -106,7 +111,7 @@ export function Decision({
 	const submitProps = {
 		type: 'submit',
 		'aria-busy': pending || undefined,
-		'aria-disabled': pending || undefined
+		'aria-disabled': pending || held || undefined
 	} as const;
 	return (
 		<form
@@ -114,7 +119,7 @@ export function Decision({
 			noValidate
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (pending) return;
+				if (pending || held) return;
 				setChecked(true);
 				if (error) {
 					document.getElementById(messageId)?.focus();
@@ -140,6 +145,7 @@ export function Decision({
 					onClick: dismiss
 				}}
 				initialFocus={cancel}
+				fallbackFocus={SCREEN_HEADING}
 				onDismiss={dismiss}
 			>
 				{children}

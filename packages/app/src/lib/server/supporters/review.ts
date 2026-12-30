@@ -91,7 +91,7 @@ export function mayStart(db: Db, owner: SQL, now: Date) {
 	);
 }
 
-// Queue arrivals, including simultaneous ones, claim their own mail in the insert itself.
+// queue arrivals, including simultaneous ones, claim their own mail in the insert itself.
 function notice(db: Db, now: Date) {
 	const priorDay = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 	const waiting = exists(

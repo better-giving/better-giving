@@ -1,5 +1,6 @@
 import { render } from '@react-email/render';
 import type { EmailTemplate } from './template';
+import { WORD_JOINER } from './templates/message-panel';
 
 // the seam between a template and a transport: jsx in, two arms and a subject out.
 //
@@ -35,6 +36,9 @@ export async function renderEmail(template: EmailTemplate): Promise<RenderedEmai
 	const html = await render(template.node);
 	const text =
 		template.text ??
-		(await render(template.node, { plainText: true, htmlToTextOptions: HEADING_CASE }));
+		(await render(template.node, { plainText: true, htmlToTextOptions: HEADING_CASE })).replaceAll(
+			WORD_JOINER,
+			''
+		);
 	return { subject: template.subject, text, html };
 }

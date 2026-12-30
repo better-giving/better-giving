@@ -20,7 +20,7 @@ export type Raised = {
 const NOTHING_RAISED: Raised = { raisedMinor: 0, gifts: 0, donors: 0 };
 
 /** what each page `where` admits has raised, by page id; a page with no gift reads as nothing. */
-export async function raisedByPage(db: Db, where: SQL): Promise<(pageId: string) => Raised> {
+async function raisedByPage(db: Db, where: SQL): Promise<(pageId: string) => Raised> {
 	const rows = await readRaisedThroughFundraisers(db, where);
 	const byPage = new Map(
 		rows.map((row): [string, Raised] => [

@@ -41,7 +41,7 @@
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
-	.ds-tab > .ds-badge {
+	.adm-review-count {
 		margin-inline-start: var(--admin-space-3);
 	}
 	.adm-review-story :is(ol, ul) {
@@ -49,7 +49,7 @@
 		list-style: revert;
 	}
 	.adm-review-aside :is([role='alert'], [role='status']):empty {
-		display: none;
+		position: absolute;
 	}
 	.adm-review-outcome {
 		color: var(--admin-accent-ink);
@@ -90,7 +90,8 @@
 	}
 	/* the box is centered on the name's first line, which on a phone has the supporter under it. */
 	.adm-review-campaign input {
-		font: inherit;
+		font-size: var(--admin-body-size);
+		line-height: var(--admin-body-lh);
 		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
 	}
 	.adm-review-details dd {
@@ -175,7 +176,6 @@
 	.adm-review-pair ins {
 		background: var(--success-subtle);
 		color: var(--success-12);
-		text-decoration: none;
 	}
 	.adm-review-side,
 	.adm-review-compact {

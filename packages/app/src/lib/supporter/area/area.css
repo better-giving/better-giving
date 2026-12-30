@@ -318,6 +318,12 @@
 .sa-confirm h1 {
 	text-wrap: balance;
 }
+.sa-confirm h2 {
+	font-size: var(--_t-lg);
+	line-height: var(--_lh-tight);
+	font-weight: var(--page-w-display);
+	color: var(--_n12);
+}
 .sa-confirm p {
 	margin-block: var(--_sp2) 0;
 }

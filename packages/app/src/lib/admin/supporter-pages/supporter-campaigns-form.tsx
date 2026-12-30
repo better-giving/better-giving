@@ -60,7 +60,7 @@ export function SupporterCampaignsForm({
 					<input type="hidden" name="ids" value={waiting.join(',')} />
 					<p className="adm-prose">
 						Live campaigns stay open and still take gifts. Supporters won’t be able to start new
-						campaigns.
+						campaigns or send changes to live ones.
 					</p>
 				</Decision>
 			)}

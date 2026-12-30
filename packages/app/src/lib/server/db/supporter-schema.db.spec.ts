@@ -137,7 +137,7 @@ describe('a supporter page', () => {
 		});
 	});
 
-	it('refuses a goal of nothing or less', async () => {
+	it('refuses a fixed goal of zero or less', async () => {
 		await refusedPage(SQLITE_CONSTRAINT_CHECK, 'supporter_page_goal_minor_positive_check', {
 			...LIVE,
 			goal: 0

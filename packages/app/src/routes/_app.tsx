@@ -13,7 +13,7 @@ import {
 } from 'react-router';
 import { currentDestination, destinationGroupsFor } from '$lib/admin/destinations';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { RailLink, WaitingCount } from '$lib/admin/router-link';
+import { RouterLink } from '$lib/admin/router-link';
 import { titleFor } from '$lib/admin/screen-title';
 import { viewerZoneFrom } from '$lib/admin/viewer-time';
 import { ViewerZoneProvider } from '$lib/admin/viewer-time.react';
@@ -108,6 +108,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 type LayoutData = Route.ComponentProps['loaderData'];
 
+/** the rail's groups, with the campaigns waiting for a staff decision counted on the Campaigns row. */
+function railGroups({ deployer, waiting }: LayoutData) {
+	const badge = { count: waiting, label: `${waiting} waiting for approval` };
+	return destinationGroupsFor(deployer).map((group) => ({
+		...group,
+		destinations: group.destinations.map((row) =>
+			row.href === '/admin/campaigns' ? { ...row, badge } : row
+		)
+	}));
+}
+
 /** the shell around `children`, drawn from the layout's own reading. */
 function Frame({ data, children }: { readonly data: LayoutData; readonly children: ReactNode }) {
 	// the destination is decided from the address rather than from a route id, because what marks
@@ -118,33 +129,31 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 	const submit = useSubmit();
 
 	return (
-		<WaitingCount value={data.waiting}>
-			<Shell
-				initialCollapsed={data.railCollapsed}
-				// before anyone has saved the organization's profile there is no name to show, so it says
-				// what the software is rather than printing an empty head.
-				orgName={data.orgName ?? APP_NAME}
-				orgLogo={data.orgLogo ?? undefined}
-				groups={destinationGroupsFor(data.deployer)}
-				current={currentDestination(pathname)}
-				staff={data.staff}
-				passwordHref={data.ownPassword ? '/admin/members/password' : undefined}
-				// a form post and not a call: writes are actions in this app (AGENTS.md → Boundaries). the
-				// action is a route of its own (./_app.admin.sign-out.ts) because the way out is on every
-				// screen and only one of them would have it.
-				onSignOut={() => submit(null, { method: 'post', action: SIGN_OUT_PATH })}
-				// the line runs over a move to another page. the pathname and never the whole address: a
-				// search parameter changes what is over the page it is on, and a press on the page reports
-				// at its own control.
-				navigating={navigation.location !== undefined && navigation.location.pathname !== pathname}
-				link={RailLink}
-			>
-				{/* above the screens, so a toast outlives the move that follows the press it reports. */}
-				<ToastProvider>
-					<ViewerZoneProvider serverZone={data.viewerZone}>{children}</ViewerZoneProvider>
-				</ToastProvider>
-			</Shell>
-		</WaitingCount>
+		<Shell
+			initialCollapsed={data.railCollapsed}
+			// before anyone has saved the organization's profile there is no name to show, so it says
+			// what the software is rather than printing an empty head.
+			orgName={data.orgName ?? APP_NAME}
+			orgLogo={data.orgLogo ?? undefined}
+			groups={railGroups(data)}
+			current={currentDestination(pathname)}
+			staff={data.staff}
+			passwordHref={data.ownPassword ? '/admin/members/password' : undefined}
+			// a form post and not a call: writes are actions in this app (AGENTS.md → Boundaries). the
+			// action is a route of its own (./_app.admin.sign-out.ts) because the way out is on every
+			// screen and only one of them would have it.
+			onSignOut={() => submit(null, { method: 'post', action: SIGN_OUT_PATH })}
+			// the line runs over a move to another page. the pathname and never the whole address: a
+			// search parameter changes what is over the page it is on, and a press on the page reports
+			// at its own control.
+			navigating={navigation.location !== undefined && navigation.location.pathname !== pathname}
+			link={RouterLink}
+		>
+			{/* above the screens, so a toast outlives the move that follows the press it reports. */}
+			<ToastProvider>
+				<ViewerZoneProvider serverZone={data.viewerZone}>{children}</ViewerZoneProvider>
+			</ToastProvider>
+		</Shell>
 	);
 }
 

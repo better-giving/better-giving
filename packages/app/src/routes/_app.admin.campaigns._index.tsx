@@ -19,7 +19,6 @@ import type { z } from 'zod';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
-import { WaitingBadge } from '$lib/admin/router-link';
 import { screenTitle } from '$lib/admin/screen-title';
 import { SupporterTab } from '$lib/admin/supporter-pages/supporter-tab';
 import { formPress } from '$lib/admin/unreached';
@@ -37,8 +36,8 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 
 // Campaigns holds two tabs under one heading, the chosen one kept in the address as `?tab=`
 // (absent is your campaigns): the organization's own, below, and Supporter campaigns at
-// `?tab=supporters`, with an option to end a campaign only while it is live
-// ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is made only where the address asks
+// `?tab=supporters` ($lib/admin/supporter-pages/supporter-tab.tsx), whose rows open the review screen
+// a campaign is decided or ended on ($lib/admin/supporter-pages/staff-campaign.tsx). each tab's read is made only where the address asks
 // for it. any member may review or end a campaign through $lib/server/supporters/screen.ts.
 // only the deployer may change whether supporters can start new campaigns.
 //
@@ -101,8 +100,8 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		tab === SUPPORTERS_TAB
 			? await readSupporterTab(db, context.get(staff).id, url.searchParams)
 			: null;
-	// taken after the reads, so a screen that could not load burns no marker.
 	const waiting = supporters?.waitingIds.length ?? (await waitingCount(db, new Date()));
+	// taken after the reads, so a screen that could not load burns no marker.
 	const flash = await takeFlash(request, SAVED_FLASH);
 	return data(
 		{
@@ -194,7 +193,15 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 					<Tab value={CAMPAIGNS_TAB}>Your campaigns</Tab>
 					<Tab value={SUPPORTERS_TAB}>
 						Supporter campaigns
-						<WaitingBadge count={loaderData.waiting} />
+						{loaderData.waiting > 0 && (
+							<span
+								role="img"
+								className="ds-badge adm-review-count"
+								aria-label={`${loaderData.waiting} waiting for approval`}
+							>
+								{loaderData.waiting}
+							</span>
+						)}
 					</Tab>
 				</TabList>
 				<TabPanel value={CAMPAIGNS_TAB}>

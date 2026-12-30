@@ -1,6 +1,6 @@
 import { parseRichText, type RichTextDocument } from '../rich-text/document';
 
-/** The same restricted document as a staff campaign. Plain story text stays literal. */
+/** the same restricted document as a staff campaign. plain story text stays literal. */
 export function readStory(value: string): RichTextDocument | null {
 	if (value.startsWith('{')) {
 		try {

@@ -1,4 +1,4 @@
-import { act, type ComponentProps, type ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
@@ -50,13 +50,20 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 	document.body.appendChild(host);
 	const root = createRoot(host);
 	const sent: FormData[] = [];
+	let show = (_: Pick<ReviewAction, 'pending' | 'answer'>) => {};
 	const Stub = createRoutesStub([
 		{
 			path: '/',
-			Component: () => render({ pending: false, answer, submit: (body) => sent.push(body) })
+			Component: () => {
+				const [now, setNow] = useState({ pending: false, answer });
+				show = setNow;
+				return render({ ...now, submit: (body) => sent.push(body) });
+			}
 		}
 	]);
 	act(() => root.render(<Stub />));
+	/** the press going out, or its answer landing. */
+	const answered = (now: Pick<ReviewAction, 'pending' | 'answer'>) => act(() => show(now));
 	onTestFinished(() => {
 		act(() => root.unmount());
 		host.remove();
@@ -88,8 +95,10 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 		if (!node) throw new Error('No dialog');
 		return node;
 	}
-	return { host, sent, click, message, dialog };
+	return { host, sent, click, message, dialog, answered };
 }
+
+const LIVE = { live: fields, state: 'live', proposed: null, reviewId: null } as const;
 
 function detail(over: Partial<Campaign> = {}, answer: ReviewAction['answer'] = null) {
 	return mount(
@@ -168,15 +177,7 @@ it('lets staff correct a decline message before sending it with the optional blo
 });
 
 it('confirms a permanent end and posts the campaign id with the message', () => {
-	const { click, message, sent, dialog, host } = detail({
-		live: fields,
-		state: 'live',
-		proposed: null,
-		reviewId: null
-	});
-	expect(host.textContent).not.toContain('Last approved');
-	expect(host.textContent).not.toContain('Approved by');
-	expect(host.textContent).not.toContain('Former staff member');
+	const { click, message, sent, dialog } = detail(LIVE);
 	click('End campaign');
 	expect(sent).toHaveLength(0);
 	message('Thanks for running this drive.');
@@ -186,6 +187,55 @@ it('confirms a permanent end and posts the campaign id with the message', () => 
 		page_id: 'winter',
 		message: 'Thanks for running this drive.'
 	});
+});
+
+it('sends an end once, keeps its text through a refusal, and closes when it lands', () => {
+	const { click, message, sent, dialog, host, answered } = detail(LIVE);
+	click('End campaign');
+	const box = message('Thanks for running this drive.');
+	click('End campaign', dialog());
+	answered({ pending: true, answer: null });
+	click('End campaign', dialog());
+	expect(sent).toHaveLength(1);
+
+	const ended = 'This campaign had already ended, so no email was sent this time.';
+	const result = { initialValue: {}, error: { '': [ended] } };
+	answered({ pending: false, answer: { form: { id: 'supporter-page-end', result } } });
+	expect(dialog().querySelector('[role="alert"]')?.textContent).toContain(ended);
+	expect(box.value).toBe('Thanks for running this drive.');
+
+	answered({ pending: false, answer: { landed: 'ended' } });
+	expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('keeps the end dialog and its text up over a campaign that turns out to have ended, its press held', () => {
+	let end = () => {};
+	const { click, message, host, sent, dialog, answered } = mount((reviewAction) => {
+		const [ended, setEnded] = useState(false);
+		end = () => setEnded(true);
+		const over = ended ? ({ ...LIVE, state: 'ended', endedOn: '2026-04-04' } as const) : LIVE;
+		return <StaffCampaign campaign={{ ...campaign, ...over }} reviewAction={reviewAction} />;
+	});
+	click('End campaign');
+	const box = message('Thanks for running this drive.');
+	act(() => end());
+	const result = { initialValue: {}, error: { '': ['This campaign had already ended.'] } };
+	answered({ pending: false, answer: { form: { id: 'supporter-page-end', result } } });
+	click('End campaign', dialog());
+	expect(sent).toHaveLength(0);
+	expect(host.textContent).toContain('This campaign no longer takes gifts');
+	expect(host.querySelector('dialog textarea')).toBe(box);
+	expect(box.value).toBe('Thanks for running this drive.');
+	click('Cancel');
+	expect(host.querySelector('dialog')).toBeNull();
+	expect(document.activeElement).toBe(host.querySelector('h1'));
+});
+
+it('moves focus to the heading once an approval takes its own press away', () => {
+	const { click, host, answered } = detail();
+	click('Approve');
+	answered({ pending: false, answer: { landed: 'approved' } });
+	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
 it('unblocks the address on the pressed row', () => {

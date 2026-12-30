@@ -150,11 +150,6 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 				<div className="page-in page-layout fundraiser-layout">
 					<div className="fundraiser-who" data-area="who">
 						{props.staffNotice?.hidden ? <HiddenNotice note={props.staffNotice.note} /> : null}
-						{props.staffNotice?.pending && !endedPreview ? (
-							<NoticeCard tone="info" title={copy.PENDING_TITLE}>
-								<p>{copy.PENDING_BODY}</p>
-							</NoticeCard>
-						) : null}
 						{endedPreview && props.staffNotice?.endedOn ? (
 							<NoticeCard tone="info" title={copy.endedOn(props.staffNotice.endedOn)}>
 								<p>{copy.ENDED_PREVIEW_BODY}</p>

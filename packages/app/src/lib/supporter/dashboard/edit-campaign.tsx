@@ -59,7 +59,11 @@ export type EditCampaignProps = {
 	readonly page: EditedCampaign;
 	readonly live: ReviewFields | null;
 	readonly review: Review | null;
+	/** whether the organization takes campaigns and changes now. */
+	readonly accepting: boolean;
 	readonly held: string | null;
+	/** when a draft never sent is deleted, ISO 8601; null for any other. */
+	readonly deletedAt: string | null;
 	readonly listHref: string;
 	/** this screen's own address, the trail's last. */
 	readonly here: string;
@@ -184,6 +188,7 @@ function Submitted({
 	live,
 	review,
 	orgName,
+	accepting,
 	sending,
 	refused
 }: EditCampaignProps & { review: Review }) {
@@ -192,7 +197,12 @@ function Submitted({
 	const trigger = useRef<HTMLButtonElement>(null);
 	const busy = sending === INTENTS.withdraw;
 	const press = usePressOnce(busy, refused);
-	const last = review.version >= SEND_LIMIT;
+	const warning =
+		review.version >= SEND_LIMIT
+			? 'This was your last send. You won’t be able to submit this campaign again.'
+			: accepting
+				? null
+				: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
 	return (
 		<>
 			<NoticeCard
@@ -200,7 +210,7 @@ function Submitted({
 				title={`${orgName} is reviewing your ${live ? 'changes' : 'page'}`}
 				className="ds-notice-card-inline"
 				actions={
-					last ? (
+					warning ? (
 						<button
 							ref={trigger}
 							type="button"
@@ -231,18 +241,19 @@ function Submitted({
 			>
 				{live
 					? 'Donors keep seeing your live page until these changes are approved.'
-					: 'We’ll email you when they answer. Visitors can’t open it until then.'}
+					: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">
 					{WITHDRAW_FAILED}
 				</p>
 			)}
-			{confirming && (
+			{confirming && warning && (
 				<CampaignDialog
 					title={page.title}
 					reviewId={review.id}
 					live={Boolean(live)}
+					warning={warning}
 					refused={refused === INTENTS.withdraw}
 					sending={busy}
 					onCancel={() => setConfirming(false)}
@@ -293,6 +304,7 @@ function Editor({
 	review,
 	live,
 	held,
+	deletedAt,
 	sending,
 	refused,
 	lastResult,
@@ -361,6 +373,7 @@ function Editor({
 				<p className="adm-ownsave__note" id={why}>
 					{held ??
 						`${version} of ${SEND_LIMIT} sends used. ${live ? 'Your live page stays the same until these changes are approved.' : `Your page stays hidden until ${orgName} approves it.`}`}
+					{deletedAt && ` We’ll delete this draft on ${longDay(deletedAt)} if you don’t send it.`}
 				</p>
 				{failed && (
 					<p role="alert" id={`${why}-error`} className="ds-block-note ds-block-note-error">

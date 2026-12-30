@@ -11,8 +11,8 @@ import { database, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/admin.supporter-pages.$id.preview';
 
-// staff's look at a supporter's fundraiser the public cannot see — previously approved —
-// at /admin/supporter-pages/{id}/preview, for previously published campaigns. Pending requests stay on the review screen.
+// staff's look at a supporter's fundraiser that was approved once, whatever its state now, at
+// /admin/supporter-pages/{id}/preview. a request never approved stays on the review screen.
 //
 // **outside ./_app.tsx, mounting the session gate itself**, for ./preview.$pageId.tsx's reason: the
 // dashboard's frame would be drawn around a page that has to look as a donor sees it. members may
@@ -63,7 +63,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		staffNotice: {
 			hidden: preview.hidden,
 			note: preview.hiddenNote,
-			pending: preview.status === 'pending',
 			endedOn: preview.endedOn
 		}
 	};

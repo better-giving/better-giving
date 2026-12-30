@@ -359,7 +359,8 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// a page's photos, fetched by the `<img>` of a donor who holds no session. it reads bytes by id
 	// and writes nothing, and a draft's image is as reachable by its id as a live one's: the id is a
 	// uuidv7 minted by `createImage` ($lib/server/images/queries.ts), whose random bits nobody outside
-	// this deployment can enumerate, so knowing the address is the permission.
+	// this deployment can enumerate, so knowing the address is the permission. a supporter's photo not
+	// yet approved is the exception: it answers its owner, and staff once it is sent.
 	'routes/image.$id.ts',
 	// the read API's OpenAPI document and the agent prompt beside it: documentation a developer or
 	// an agent reads before they hold a key, so neither is under ./routes/integrations.v1.ts's key
@@ -396,8 +397,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// Create campaign, for a member of the public who holds no session by definition. its write is
 	// owed what /api/v1's submission is: the spam check a donation runs, and the sign-in limiter by
 	// the caller and by the address before anything is read, since each start mails somebody. the
-	// page it makes is not public until its supporter publishes it, by the mailed link or once signed
-	// in by one ($lib/server/supporters/start.ts).
+	// page it makes is not public until staff approve it ($lib/server/supporters/review.ts).
 	'routes/fundraise._index.tsx',
 	// where a supporter signs in and the screen after a link is sent: each post mails a link, and
 	// owes the same limiter, by the caller and the address, and answers the same for every address

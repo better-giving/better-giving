@@ -60,7 +60,7 @@ export function SupporterTab(props: TabProps) {
 		<Stack tight>
 			{count >= tab.queueLimit && (
 				<Banner tone="attention" word={`${count} requests waiting`}>
-					New supporter campaigns are paused until you approve or decline some requests.
+					New supporter campaigns and changes are paused until you approve or decline some requests.
 				</Banner>
 			)}
 			<span role="status" className="ds-sr-only">

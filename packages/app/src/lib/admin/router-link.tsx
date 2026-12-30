@@ -1,4 +1,4 @@
-import { type AnchorHTMLAttributes, createContext, useContext } from 'react';
+import type { AnchorHTMLAttributes } from 'react';
 import { Link } from 'react-router';
 
 // what a part of the dashboard that navigates is drawn as. ../../routes/_app.tsx hands it to the
@@ -24,31 +24,4 @@ type Addressed = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { href:
 
 export function RouterLink({ href, ...rest }: Addressed) {
 	return <Link to={href} prefetch="intent" {...rest} />;
-}
-
-/**
- * supporter campaigns waiting for a staff decision, counted by ../../routes/_app.tsx's loader and
- * handed down here because the shell's rail rows take no badge of their own. 0 outside that frame.
- */
-export const WaitingCount = createContext(0);
-
-/** how many supporter campaigns wait for a staff decision, or nothing where none do. */
-export function WaitingBadge({ count }: { readonly count: number }) {
-	if (count === 0) return null;
-	return (
-		<span role="img" className="ds-badge" aria-label={`${count} waiting for approval`}>
-			{count}
-		</span>
-	);
-}
-
-/** the shell's own link: `RouterLink`, with the waiting count on the Campaigns row. */
-export function RailLink({ children, ...rest }: Addressed) {
-	const waiting = useContext(WaitingCount);
-	return (
-		<RouterLink {...rest}>
-			{children}
-			{rest.href === '/admin/campaigns' && <WaitingBadge count={waiting} />}
-		</RouterLink>
-	);
 }

@@ -184,3 +184,34 @@ it('prevents approval after the proposed date but accepts a corrected date after
 		review: { version: 2, endsAt: null }
 	});
 });
+
+it('frees the waiting place when a campaign with a waiting edit passes its end date', async () => {
+	const open = await requested();
+	await decideReviews(db, [open.id], 'staff', { kind: 'approve' }, later);
+	const dated = await pendingPage(db, { end_date: '2026-11-12', time_zone: 'UTC' }, later);
+	const opened = await signInWithLink(db, fromCaller(), dated.token, later);
+	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
+	const { supporterId, pageId, id, endsAt } = opened.review;
+	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
+	const stuck = await submitReview(db, supporterId, pageId, 1, edit, later);
+	if (!stuck.ok) throw new Error(stuck.reason);
+	expect(await submitReview(db, supporterId, open.pageId, 1, edit, endsAt)).toMatchObject({
+		ok: true,
+		review: { status: 'waiting' }
+	});
+});
+
+it('lets a confirm link send a new campaign after a dated one with a waiting edit ended', async () => {
+	const first = await pendingPage(db, { end_date: '2026-11-12', time_zone: 'UTC' });
+	const opened = await signInWithLink(db, fromCaller(), first.token, now);
+	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
+	const { supporterId, pageId, id, endsAt } = opened.review;
+	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
+	const stuck = await submitReview(db, supporterId, pageId, 1, edit, later);
+	if (!stuck.ok) throw new Error(stuck.reason);
+	const next = await pendingPage(db, {}, endsAt);
+	expect(await signInWithLink(db, fromCaller(), next.token, endsAt)).toMatchObject({
+		ok: true,
+		review: { status: 'waiting' }
+	});
+});

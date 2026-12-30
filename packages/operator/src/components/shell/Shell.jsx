@@ -20,6 +20,8 @@ import { RouteProgress } from './RouteProgress.jsx';
  * @property {string} href
  * @property {string} label
  * @property {NavMark | undefined} [mark]
+ * @property {{ count: number; label: string } | undefined} [badge] what waits behind the row, drawn
+ *   above 0: the count after its label, and on the collapsed rail a dot. `label` is the count in words.
  *
  * a run of rows; a `heading` names it as a `role="group"`. the shape of the app's
  * `DESTINATION_GROUPS`, already filtered to what the session may open.
@@ -400,7 +402,7 @@ function Nav({ groups, current, link, tip }) {
 	function point(event) {
 		const at = /** @type {HTMLElement} */ (event.target).closest('a.ds-nav-link');
 		if (at instanceof HTMLElement)
-			tip?.show(at, at.querySelector('.ds-nav-label')?.textContent ?? '');
+			tip?.show(at, at.querySelector('.ds-nav-label > span')?.textContent ?? '');
 		else tip?.hide();
 	}
 
@@ -463,12 +465,21 @@ function Group({ group, current, link }) {
  */
 function NavLink({ link, destination, current }) {
 	const Link = link ?? 'a';
+	const badge = destination.badge?.count ? destination.badge : undefined;
 	return (
 		<Link className="ds-nav-link" href={destination.href} aria-current={current}>
 			<Glyph mark={destination.mark} />
 			<span className="ds-nav-label ds-lead-row">
 				<span>{destination.label}</span>
+				{badge && (
+					<span className="ds-lead-1lh">
+						<span role="img" className="ds-badge" aria-label={badge.label}>
+							{badge.count}
+						</span>
+					</span>
+				)}
 			</span>
+			{badge && <span className="ds-nav-dot" aria-hidden="true" />}
 		</Link>
 	);
 }

@@ -30,7 +30,10 @@ export async function startHeld(db: Db, now: Date, supporterId?: string, creatin
 		supporterFundraisersEnabled(db),
 		waitingCount(db, now)
 	]);
-	if (!enabled) return 'This organization isn’t accepting new campaigns.';
+	if (!enabled)
+		return creating
+			? 'This organization isn’t accepting new campaigns.'
+			: 'This organization isn’t accepting campaigns or changes right now.';
 	if (count >= QUEUE_LIMIT)
 		return `${(await readSupporterOrg(db)).name} is reviewing other supporter campaigns right now.`;
 	if (!supporterId) return null;
@@ -93,7 +96,7 @@ export async function staffBatch(
 		sql`(${page.publishedAt} is not null or ${review.status} in ('waiting','declined'))`,
 		statuses.length ? inArray(state, [...statuses]) : undefined
 	);
-	// Keep requests above resolved campaigns across batches.
+	// keep requests above resolved campaigns across batches.
 	const rank = sql<number>`case when ${state} in ('waiting','expired','changes') then 1 else 0 end`;
 	const from = db
 		.select({

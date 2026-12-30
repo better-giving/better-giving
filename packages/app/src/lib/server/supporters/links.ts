@@ -348,6 +348,10 @@ export async function readOpeningLink(
 	};
 }
 
+/**
+ * `expired` is one refusal for a used, expired or unknown token. `closed` is a confirm link left
+ * unspent because its page can't be sent now.
+ */
 export type OpenedLink =
 	| {
 			readonly ok: true;

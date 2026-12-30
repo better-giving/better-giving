@@ -22,9 +22,11 @@ Two places on a deployment show words from the public:
 
 Staff write everything else, such as the organisation's own campaigns.
 
-## Hide a page
+## Review or end a supporter campaign
 
-Open the Supporter campaigns tab of Campaigns in `/admin` (`packages/app/src/routes/_app.admin.campaigns._index.tsx`). Press Hide on the page. If the campaign has not ended, you can add a note, and the supporter reads it word for word above the form where they edit the page (`packages/app/src/lib/admin/supporter-pages/supporter-pages.tsx`, `packages/app/src/lib/supporter/dashboard/edit-campaign.tsx`). Visitors no longer see a hidden page, and the gifts it raised stay on the books. Press Show again to bring it back, which clears the note.
+A supporter campaign is not public until staff approve it. Open the Supporter campaigns tab of Campaigns in `/admin`, open the campaign, then approve or decline it (`packages/app/src/lib/admin/supporter-pages/staff-campaign.tsx`). A message you add when you decline is emailed to the supporter. To stop gifts to a live campaign, open it and press End campaign. An ended page stays readable at its address.
+
+No screen takes an approved page off public view. To do that, set `hidden_at` on its row in the database: `UPDATE supporter_page SET hidden_at = unixepoch() * 1000 WHERE slug = 'PAGE_SLUG';`
 
 To take a gift note off every page that shows it, open Public messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
 
@@ -32,7 +34,7 @@ To take a gift note off every page that shows it, open Public messages under Don
 
 Anyone can report a page to the organisation that runs the deployment. Use the contact address the organisation publishes. Say which page it is and what is wrong with it.
 
-If you run a deployment, publish a contact address on your site and read it. When a report is about child sexual abuse material, hide the page at once and report it to your local authority.
+If you run a deployment, publish a contact address on your site and read it. When a report is about child sexual abuse material, take the page off public view at once, as above, and report it to your local authority.
 
 On Better Giving's own managed service, report to support@better.giving. Better Giving responds within 2 business days.
 

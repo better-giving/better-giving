@@ -37,7 +37,7 @@ export type LiveFundraiserView = FundraiserTotals & {
 	readonly name: string;
 	/** the supporter's own photo, an image id; null draws their initials. */
 	readonly namePhotoId: string | null;
-	/** when it went live, ISO 8601; null in staff's preview of a page not yet published. */
+	/** when it went live, ISO 8601; null in staff's preview of a page staff have not approved. */
 	readonly startedAt: string | null;
 	/** when it stops taking gifts on its own, ISO 8601; null for none. */
 	readonly endsAt?: string | null | undefined;
@@ -71,8 +71,6 @@ export type FundraiserPageProps = {
 /** what staff's preview says of the page's standing, which a visitor's page never draws. */
 export type FundraiserStaffNotice = {
 	readonly hidden: boolean;
-	/** its supporter has not published it; omitted once ended. */
-	readonly pending?: boolean | undefined;
 	/** the calendar day (`YYYY-MM-DD`) the campaign ended on; null while open. */
 	readonly endedOn?: string | null | undefined;
 	/** the note staff left when hiding it, as typed; null where there is none. */

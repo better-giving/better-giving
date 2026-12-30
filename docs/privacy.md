@@ -18,7 +18,7 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 **Employer matching** (`gift_match`). The employer name a donor gives for a matching-gift claim, and a private link token for the donor's page about that gift.
 
-**Supporter campaigns** (`supporter`, `supporter_page`, `supporter_link`, `supporter_session`). A member of the public who starts a campaign gives a name and an email address. Their page holds a title, a story, a goal and an optional photo. These and their name are public once the page is live. Their email address is not. Sign-in links and sessions are stored as hashes, and expired ones are swept out.
+**Supporter campaigns** (`supporter`, `supporter_page`, `supporter_review`, `supporter_block`, `supporter_link`, `supporter_session`). A member of the public who starts a campaign gives a name and an email address. Their page holds a title, a story, a goal and an optional photo. These and their name are public once the page is live. Their email address is not. Sign-in links and sessions are stored as hashes, and expired ones are swept out. Each version sent for approval is kept, with its title, story, goal, photo, the decision and any message from staff. If staff block a supporter, their email address is kept with the date and who blocked them.
 
 **Staff accounts** (`auth_user`, `auth_account`, `auth_session`, `auth_verification`). A name and email address for each colleague you invite. A colleague's password is stored as a hash. The deployer's own password is a setting in `.env` and is not stored in the database. Each staff session keeps the IP address and browser user agent it was opened from.
 
@@ -49,7 +49,7 @@ Notes show on a public page only if the donor ticked the box for that. Staff can
 
 There is no screen for either. You do them in the database file.
 
-**Access.** Look the donor up by email address in `contact`, then read their rows in `donation`, `pledge`, `gift_match`, `supporter` and `supporter_page`. Give the donor a copy.
+**Access.** Look the donor up by email address in `contact`, then read their rows in `donation`, `pledge`, `gift_match`, `supporter`, `supporter_page`, `supporter_review` and `supporter_block`. Give the donor a copy.
 
 **Erasure.** The app never hard-deletes a donor who has gifts. Gift rows point at the donor, and the database refuses a delete that leaves them pointing at nothing. The schema has an `archived_at` column on `contact` for this, but no screen or job in the app sets it today. You set it yourself. To erase a donor by hand:
 
@@ -70,7 +70,7 @@ There is no screen for either. You do them in the database file.
    ```
 
 5. Clear the employer on their `gift_match` rows.
-6. If they ran a supporter campaign, hide the page in `/admin`, delete their `supporter_link` and `supporter_session` rows, and replace the `supporter` name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
+6. If they ran a supporter campaign, set `hidden_at` on their `supporter_page` rows, replace the title and story and clear the photo and message on their `supporter_review` rows, delete their `supporter_block` row, and delete their `supporter_link` and `supporter_session` rows, and replace the `supporter` name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
 7. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
 8. Remember the older backups. They still hold the erased data until they are replaced.
 

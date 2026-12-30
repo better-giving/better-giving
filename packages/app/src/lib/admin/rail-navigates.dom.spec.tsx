@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, Outlet, useLocation } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
 import { currentDestination, DESTINATION_GROUPS } from './destinations';
-import { RailLink } from './router-link';
+import { RouterLink } from './router-link';
 
 // what a press on the rail has to do: hand the navigation to the router.
 //
@@ -54,7 +54,7 @@ function stub() {
 						current={here}
 						staff={{ name: 'Nadia Hart', email: 'nadia@riverside.example' }}
 						onSignOut={() => {}}
-						link={RailLink}
+						link={RouterLink}
 					>
 						<Outlet />
 					</Shell>

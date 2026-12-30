@@ -6,8 +6,10 @@ import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { heroShowing, insertPage } from '$lib/server/pages/page-row.testing';
 import { heldAddresses } from '$lib/server/pages/queries';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
+import { SUPPORTER_EDIT_INPUT } from '$lib/supporters/input';
 import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { signInWithLink } from './links';
+import { submitReview } from './review';
 import { sweepSupporterLeftovers } from './sweep';
 
 // the daily sweep of what a supporter's sign-in leaves behind, against the real tables.
@@ -205,6 +207,29 @@ describe('sweeping fundraisers nobody confirmed', () => {
 
 		expect(await count('supporter_page where id = ?', pageId)).toBe(1);
 		expect(await count('form where id = ?', formId)).toBe(1);
+		expect(await stored(db, photoId)).toEqual({ row: true, bytes: true });
+	});
+
+	it('keeps a day-old photo that only an edit awaiting approval holds', async () => {
+		const sent = new Date(STARTED_AT.getTime() + 60_000);
+		const { token } = await pendingPage(db);
+		const { supporterId, pageId } = await approveLink(db, token, sent);
+		const photoId = await createImage(
+			db,
+			{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 800, alt: null },
+			new Uint8Array([0x52, 0x49, 0x46, 0x46])
+		);
+		await run(stmt('update image set created_at = ? where id = ?', sent.getTime(), photoId));
+		const edit = SUPPORTER_EDIT_INPUT.parse({
+			title: 'Run for the shelter',
+			goal_mode: 'none',
+			story: 'A new photo.',
+			photo_id: photoId
+		});
+		expect(await submitReview(db, supporterId, pageId, 1, edit, sent)).toMatchObject({ ok: true });
+
+		await sweepSupporterLeftovers(db, new Date(sent.getTime() + 25 * HOUR));
+
 		expect(await stored(db, photoId)).toEqual({ row: true, bytes: true });
 	});
 

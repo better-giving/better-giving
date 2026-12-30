@@ -5,7 +5,6 @@ import { REVIEW_STATES, type ReviewState } from '../../supporters/page-status';
 // the filter on /admin/campaigns?tab=supporters, read from the address by the Campaigns
 // loader and by Load more's (routes/_app.admin.campaigns.supporter-pages.more.ts), so a later
 // batch continues the first, and handed to the screen whole.
-//
 
 const STATUS = {
 	param: 'status',

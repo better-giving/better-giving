@@ -166,8 +166,7 @@ export async function readSiteNavAccount(db: Db, request: Request): Promise<Site
 /**
  * whether a visitor who opens a supporter's page at its address is shown it, as
  * ../../../routes/f.$slug.tsx answers: an ended page once it was published, and a live one while
- * the organisation can take a gift through it. never one staff have hidden or its supporter never
- * published.
+ * the organisation can take a gift through it. never one staff have hidden or never approved.
  */
 export async function visitorsCanOpen(
 	db: Db,

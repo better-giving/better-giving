@@ -13,7 +13,7 @@ import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.open';
 
-// A GET may come from a mail scanner. Only the explicit confirmation spends the link.
+// a GET may come from a mail scanner. only the explicit confirmation spends the link.
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const token = new URL(request.url).searchParams.get('token') ?? '';
@@ -22,7 +22,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const org = await readSupporterOrg(db);
 	const { page } = link;
 	const held = page ? await sendHeld(db, new Date(), page.supporterId, 0) : null;
-	// Keep the private photo on this no-store response. The login token never travels in an image URL.
+	// keep the private photo on this no-store response. the login token never travels in an image URL.
 	const photo = page?.photoId && !held ? await d1BytesPort(db).get(page.photoId) : null;
 	const opening =
 		page !== null && held
@@ -95,8 +95,11 @@ function unstored(answer: Response): Response {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
-			title:
-				loaderData.closed || loaderData.purpose === 'confirm' ? 'Confirm your email' : 'Sign in'
+			title: loaderData.closed
+				? 'You can’t send your campaign right now'
+				: loaderData.purpose === 'confirm'
+					? 'Confirm your email'
+					: 'Sign in'
 		}
 	];
 }

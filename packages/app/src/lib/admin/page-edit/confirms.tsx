@@ -33,7 +33,7 @@ type ResetConfirmProps = {
  * the screen's own heading, for a press whose card is gone once it lands: End and Reset take
  * themselves off the editor, so there is no press left for focus to go back to.
  */
-const SCREEN_HEADING = {
+export const SCREEN_HEADING = {
 	get current() {
 		return document.querySelector<HTMLElement>('h1');
 	}

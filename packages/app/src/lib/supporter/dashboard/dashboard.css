@@ -119,7 +119,8 @@
 		gap: var(--admin-space-4);
 	}
 
-	/* on phones, put the main action first and keep Reset last. */
+	/* on phones, put the main action first and Reset last. where supported, reading-flow keeps Tab
+	   and screen readers in that order. */
 	@media (width < 40rem) {
 		.adm-ownsave__refused {
 			justify-self: start;

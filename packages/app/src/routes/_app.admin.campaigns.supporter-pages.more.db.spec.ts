@@ -2,21 +2,25 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
-import { supporterPage } from '$lib/server/db/schema';
+import { supporterPage, supporterReview } from '$lib/server/db/schema';
 import { SUPPORTER_PAGE_LIST_LIMIT } from '$lib/server/supporters/admin';
 import {
 	emptySupporterTables,
 	STARTED_AT,
 	approveLink,
+	fromCaller,
 	pendingPage
 } from '$lib/server/supporters/fundraiser.testing';
+import { signInWithLink } from '$lib/server/supporters/links';
+import { decideReviews, submitReview } from '$lib/server/supporters/review';
+import { SUPPORTER_EDIT_INPUT } from '$lib/supporters/input';
 import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
 
 // Load more on the Supporter campaigns tab of /admin/campaigns, through the protected layout against
 // the real database: the batch after the cursor the screen's last batch ended on, each row as the
-// screen's own loader maps it. how a batch resumes is `$lib/server/supporters/admin.db.spec.ts`'s.
+// screen's own loader maps it.
 
 const SCREEN = '/admin/campaigns';
 const TAB = `${SCREEN}?tab=supporters`;
@@ -37,7 +41,7 @@ beforeEach(async () => {
 	staff = await signInAsDeployer(db);
 });
 
-/** Approved campaigns, newest last. Unconfirmed drafts are private. */
+/** approved campaigns, newest last. unconfirmed drafts are private. */
 async function pagesStarted(count: number) {
 	for (let i = 0; i < count; i++) {
 		const now = new Date(STARTED_AT.getTime() + i * 60000);
@@ -109,6 +113,65 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		const batch = (await answer.json()) as Batch;
 		expect(batch.rows.map((row) => row.title)).toEqual(['Run number 2', 'Run number 1']);
 		expect(batch).toMatchObject({ total: SUPPORTER_PAGE_LIST_LIMIT + 2, next: null });
+	});
+
+	it('keeps a waiting request above newer live campaigns, each listed once across batches', async () => {
+		const early = new Date(STARTED_AT.getTime() - 60_000);
+		const waiting = await pendingPage(
+			db,
+			{ email: 'maya@example.org', title: 'Waiting run' },
+			early
+		);
+		await signInWithLink(db, fromCaller(), waiting.token, early);
+		await pagesStarted(SUPPORTER_PAGE_LIST_LIMIT);
+
+		const first = await firstBatch(staff);
+		expect(first.pages[0]).toMatchObject({ id: waiting.pageId, status: 'waiting' });
+		const answer = await moreAt.get(morePath(first.next ?? ''), staff);
+		const { rows } = (await answer.json()) as Batch;
+		expect(new Set([...first.pages, ...rows].map((row) => row.id)).size).toBe(
+			SUPPORTER_PAGE_LIST_LIMIT + 1
+		);
+		expect(rows).toHaveLength(1);
+	});
+
+	it('lists changes, expired requests and declined campaigns under their own filters', async () => {
+		const now = new Date();
+		const sent = async (email: string, title: string) => {
+			const { token } = await pendingPage(db, { email, title }, now);
+			const opened = await signInWithLink(db, fromCaller(), token, now);
+			if (!opened.ok || !opened.review) throw new Error('No submission');
+			return opened.review;
+		};
+		const edited = await sent('maya@example.org', 'Edited run');
+		await decideReviews(db, [edited.id], 'staff', { kind: 'approve' }, now);
+		const change = SUPPORTER_EDIT_INPUT.parse({
+			title: 'New name',
+			goal_mode: 'none',
+			story: 'New.'
+		});
+		await submitReview(db, edited.supporterId, edited.pageId, 1, change, now);
+		const expired = await sent('sam@example.org', 'Expired run');
+		await db
+			.update(supporterReview)
+			.set({ endsAt: new Date(now.getTime() - 1), endsZone: 'UTC' })
+			.where(eq(supporterReview.id, expired.id));
+		const declined = await sent('jon@example.org', 'Declined run');
+		await decideReviews(
+			db,
+			[declined.id],
+			'staff',
+			{ kind: 'decline', message: null, block: false },
+			now
+		);
+
+		const under = async (status: string) => {
+			const loaded = await (await screenAt.get(`${TAB}&status=${status}`, staff)).json();
+			return (loaded as { supporters: Listed }).supporters.pages.map((row) => [row.id, row.status]);
+		};
+		expect(await under('changes')).toEqual([[edited.pageId, 'changes']]);
+		expect(await under('expired')).toEqual([[expired.pageId, 'expired']]);
+		expect(await under('declined')).toEqual([[declined.pageId, 'declined']]);
 	});
 
 	it('answers a member as it answers staff, as the screen does', async () => {

@@ -1,3 +1,6 @@
+// any signed-in member may review, decline, unblock or end. only the deployer decides whether
+// supporters may start campaigns.
+
 import { desc, eq, and } from 'drizzle-orm';
 import { supporterBlock, supporterReview } from '../db/schema';
 import { staffBatch } from './review-views';
@@ -53,7 +56,8 @@ const END = defineForm({ id: SUPPORTER_PAGES_FORMS.end, schema: END_SCHEMA });
 
 const NOT_LISTED =
 	'That campaign is no longer on this list. Reload the page to see the ones that are.';
-const NOT_LIVE = 'Only a live campaign can be ended.';
+const NOT_LIVE = 'Choose a live campaign to end.';
+const ALREADY_ENDED = 'This campaign had already ended, so no email was sent this time.';
 const PRESS_FAILED = {
 	end: 'Couldn’t end this campaign. Try again.'
 } as const;
@@ -231,9 +235,10 @@ async function endPress(
 	if (result.kind === 'not_live') {
 		return invalid(400, submission.reject({ formErrors: [NOT_LIVE] }), { pageId });
 	}
-	if (result.kind === 'ended') {
-		deps.defer(sendEndNotice(db, deps.env, pageId, result, submission.value.message));
+	if (result.kind === 'already_ended') {
+		return invalid(409, submission.reject({ formErrors: [ALREADY_ENDED] }), { pageId });
 	}
+	deps.defer(sendEndNotice(db, deps.env, pageId, result, submission.value.message));
 	return {
 		landed: 'ended' as const,
 		pageId,

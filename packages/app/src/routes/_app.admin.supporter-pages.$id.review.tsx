@@ -1,13 +1,15 @@
-import { href } from 'react-router';
+import { href, type ShouldRevalidateFunctionArgs } from 'react-router';
 import type { CrumbHandle } from '$lib/admin/crumbs';
 import { screenTitle } from '$lib/admin/screen-title';
 import { StaffCampaign } from '$lib/admin/supporter-pages/staff-campaign';
 import reviewStyles from '$lib/admin/supporter-pages/review.css?url';
 import { formPress } from '$lib/admin/unreached';
 import { useReviewAction } from '$lib/admin/use-review-action';
+import { WHICH_FORM } from '$lib/forms/definition';
 import { notFound } from '$lib/server/db/load-failure';
 import { readStaffCampaign } from '$lib/server/supporters/review-views';
 import { writeSupporterForm } from '$lib/server/supporters/screen';
+import { SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.supporter-pages.$id.review';
 
@@ -15,6 +17,17 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 	const campaign = await readStaffCampaign(context.get(database), params.id, new Date());
 	if (!campaign) notFound('This campaign is no longer available to review.');
 	return campaign;
+}
+/** an end refused because somebody else ended the campaign redraws it as ended, under the dialog. */
+export function shouldRevalidate({
+	actionStatus,
+	formData,
+	defaultShouldRevalidate
+}: ShouldRevalidateFunctionArgs) {
+	return (
+		(actionStatus === 409 && formData?.get(WHICH_FORM) === SUPPORTER_PAGES_FORMS.end) ||
+		defaultShouldRevalidate
+	);
 }
 export function headers() {
 	return { 'cache-control': 'private, no-store' };

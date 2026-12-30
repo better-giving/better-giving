@@ -23,8 +23,8 @@ export function goalWords(fields: ReviewFields, currency: string) {
 			: formatMinorBrief(fields.goalMinor, currency);
 }
 
-// The reviewer needs the destination even when the author gave a link an innocent label.
-// The document belongs to this render. Leave all its other formatting intact.
+// the reviewer needs the destination even when the author gave a link an innocent label.
+// the document belongs to this render. leave all its other formatting intact.
 function reviewDocument(story: string) {
 	const doc = storyDocument(story);
 	function expose(content: RichTextDocument['content']) {
@@ -125,9 +125,13 @@ function blockPeers(old: Blocks, next: Blocks) {
 	return [oldPeers, nextPeers] as const;
 }
 
-function storyChanges(live: string, proposed: string) {
-	const old = reviewDocument(live).content;
-	const next = reviewDocument(proposed).content;
+/** a story's blocks without its blank lines, which change nothing a donor reads. */
+const drawn = (story: string): Blocks =>
+	reviewDocument(story).content.filter(
+		(block) => block.type !== 'paragraph' || block.content?.some((run) => run.text.trim() !== '')
+	);
+
+function storyChanges(old: Blocks, next: Blocks) {
 	const [oldPeers, nextPeers] = blockPeers(old, next);
 	function side(blocks: Blocks, peers: Blocks, Tag: 'ins' | 'del') {
 		return (
@@ -190,8 +194,9 @@ export function Comparison({
 			<del>{live.endDate ? dayWords(live.endDate) : 'None'}</del>,
 			<ins>{proposed.endDate ? dayWords(proposed.endDate) : 'None'}</ins>
 		]);
-	if (live.story !== proposed.story)
-		rows.push(['Story', ...storyChanges(live.story, proposed.story)]);
+	const stories = [drawn(live.story), drawn(proposed.story)] as const;
+	if (JSON.stringify(stories[0]) !== JSON.stringify(stories[1]))
+		rows.push(['Story', ...storyChanges(...stories)]);
 	if (live.photoId !== proposed.photoId) {
 		const photo = (id: string | null, label: string) =>
 			id ? <img className="adm-review-photo" src={imageSrc(id)} alt={label} /> : 'None';

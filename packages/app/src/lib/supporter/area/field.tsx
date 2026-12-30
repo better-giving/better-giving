@@ -124,8 +124,8 @@ const SETTLED_MS = 1000;
 const NEAR = 0.9;
 
 /**
- * the story’s box: the shared editor with the count of the words alone against its cap under it, in
- * field-css's counter. the count is drawn for the eye and describes the box; a crossing into the
+ * the story’s box: the shared editor with the count of the story's text, in characters, against its
+ * cap under it, in field-css's counter. the count is drawn for the eye and describes the box; a crossing into the
  * last tenth of the cap is said once the typing stops, in a status kept on the page.
  */
 export function StoryField({ box, label, max }: Shared & { readonly max: number }) {
@@ -140,14 +140,14 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 	/** the length last typed, read when the typing stops. */
 	const latest = useRef(used);
 	useEffect(() => () => clearTimeout(settling.current), []);
-	// The editor writes a hidden field. Notify Conform after React has committed its new value.
+	// the editor writes a hidden field. notify Conform after React has committed its new value.
 	useEffect(() => {
 		if (story === initial) return;
 		host.current
 			?.querySelector('input[type="hidden"]')
 			?.dispatchEvent(new Event('input', { bubbles: true }));
 	}, [story, initial]);
-	// Conform finds a hidden input for the story. If it is the first invalid field,
+	// conform finds a hidden input for the story. if it is the first invalid field,
 	// send focus to the editable surface instead.
 	useEffect(() => {
 		const form = host.current?.closest('form');

@@ -335,24 +335,6 @@ describe('staff’s preview', () => {
 		expect(line?.children).toHaveLength(0);
 	});
 
-	it('says over the title of a page not yet published that it is not public, and dates nothing', () => {
-		const root = mount(
-			<FundraiserPage
-				{...props(
-					{ ...PART_WAY, startedAt: null },
-					{ donationBox: null, staffNotice: { hidden: false, pending: true, note: null } }
-				)}
-			/>
-		);
-		const card = notice(root);
-		expect(card?.querySelector('.ds-notice-card-title')?.textContent).toBe('Not published yet');
-		expect(card?.textContent).toContain(
-			'visitors see “This page is not taking gifts right now.” instead of this page.'
-		);
-		expect(root.querySelector('.fundraiser-by')?.textContent).toBe('Maya Reyes');
-		expect(text(root)).not.toContain('Started this campaign');
-	});
-
 	it('draws the share button and opens nothing on a press', () => {
 		const root = preview({ hidden: true, note: null });
 		const share = root.querySelector<HTMLButtonElement>('button[aria-label="Share"]');
@@ -528,7 +510,6 @@ describe('an ended fundraiser', () => {
 				staffNotice={{
 					hidden: true,
 					note: 'Duplicate page',
-					pending: false,
 					endedOn: '2027-03-01'
 				}}
 			/>

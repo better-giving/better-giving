@@ -255,8 +255,8 @@ export async function supporterFundraisersEnabled(db: Db): Promise<boolean> {
 }
 
 /**
- * the same choice as a condition inside a statement: a write that publishes a campaign is guarded
- * on it.
+ * the same choice as a condition inside a statement: a write that sends a campaign for review is
+ * guarded on it.
  */
 export function supporterFundraisersEnabledSql(db: Db): SQL {
 	return notExists(

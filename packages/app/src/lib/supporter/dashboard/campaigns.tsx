@@ -32,7 +32,7 @@ export type CampaignSummary = {
 export type MyCampaignsProps = {
 	/** newest first. */
 	readonly pages: readonly CampaignSummary[];
-	/** Create campaign, absent while the organisation takes no new pages. */
+	/** Create campaign's address; null while `held` says why it can't be used. */
 	readonly startHref: string | null;
 	readonly held: string | null;
 };

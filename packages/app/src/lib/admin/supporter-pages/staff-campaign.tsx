@@ -2,8 +2,9 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { initials } from '@better-giving/operator/components/shell/Shell';
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { Refusal } from '$lib/admin/refusal';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinorBrief } from '$lib/donations/money';
@@ -191,7 +192,7 @@ function decisionWords({ state, content, supporterName, version, live, accepting
 		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
 	if (live)
 		return 'Donors keep seeing the live version until you approve. Declining leaves it as it is.';
-	return 'Approving puts this page live and lists it on your donation page. You can end it any time.';
+	return 'Approving makes this page public at its own link. You can end it any time.';
 }
 
 export function StaffCampaign({
@@ -222,6 +223,10 @@ export function StaffCampaign({
 	const ended = state === 'ended';
 	const left = 3 - version;
 	const landed = pending ? null : answer?.landed;
+	// approve goes once it lands, so the heading takes its focus. the dialogs do the same as they close.
+	useEffect(() => {
+		if (landed === 'approved') SCREEN_HEADING.current?.focus({ focusVisible: false });
+	}, [landed]);
 	const status =
 		landed === 'approved'
 			? 'Campaign approved.'
@@ -351,12 +356,14 @@ export function StaffCampaign({
 					</p>
 				</Decision>
 			)}
-			{confirming?.kind === 'end' && live && !ended && (
+			{/* it stays up over a campaign somebody else ended meanwhile, with the text typed in it. */}
+			{confirming?.kind === 'end' && (
 				<Decision
 					id={END.id}
 					reviewAction={reviewAction}
 					title="End this campaign?"
 					confirm="End campaign"
+					over={ended}
 					onCancel={() => setConfirming(null)}
 					messageLabel="Message"
 				>
@@ -365,7 +372,8 @@ export function StaffCampaign({
 						<strong>{title}</strong>
 					</p>
 					<p className="adm-prose">
-						This campaign won’t accept any more gifts and can’t be reopened.
+						This campaign won’t accept any more gifts and can’t be reopened. Monthly gifts started
+						on it keep charging until they’re stopped.
 					</p>
 					<p className="adm-prose">We’ll email {supporterName}.</p>
 				</Decision>

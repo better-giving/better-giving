@@ -40,7 +40,7 @@ function letter(
 						<Paragraph>
 							<a
 								href={data.url}
-								style={{ color: LINK, wordBreak: 'break-all' }}
+								style={{ color: LINK, textDecorationLine: 'none', wordBreak: 'break-all' }}
 								target="_blank"
 								rel="noopener"
 							>

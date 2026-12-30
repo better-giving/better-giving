@@ -1,4 +1,4 @@
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { useActionData } from 'react-router';
 import { expect, it } from 'vitest';
 import { button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
@@ -19,7 +19,9 @@ const FIELDS = {
 
 const LOADED = {
 	orgName: ORG.name,
+	accepting: true,
 	held: null,
+	deletedAt: null,
 	review: {
 		id: 'r1',
 		status: 'declined',
@@ -75,4 +77,25 @@ it('says in the confirm each time that an end did not land, and takes the next p
 		expect(posted).toHaveLength(presses);
 		expect(one(dialog, '[role="alert"]').textContent).toBe('Couldn’t end it. Try again.');
 	}
+});
+
+it.each([
+	['waiting', 'Sent for approval.'],
+	['withdrawn', 'Request withdrawn.']
+])('says a request is %s and moves focus to the heading', (status, said) => {
+	let change = () => {};
+	const { root } = mountScreen(function Route() {
+		const [review, setReview] = useState<object>(LOADED.review);
+		change = () => setReview({ ...LOADED.review, version: 2, status });
+		return createElement(EditRoute as never, {
+			loaderData: { ...LOADED, review },
+			params: { id: 'p1' },
+			matches: []
+		});
+	});
+	const spoken = () => one(root, 'p.ds-sr-only[role="status"]').textContent;
+	expect(spoken()).toBe('');
+	act(() => change());
+	expect(spoken()).toBe(said);
+	expect(document.activeElement).toBe(one(root, 'h1'));
 });

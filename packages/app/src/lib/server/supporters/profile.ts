@@ -10,7 +10,7 @@ import { freeLetGoStatements, unheldBeyond } from '../images/free';
 
 /**
  * writes the name and the photo in one `batch()` with the photo let go of freed where nothing else
- * names it (../images/free.ts), as a page's edit does (`editOwnFundraiser` in ./pages.ts): guarded
+ * names it (../images/free.ts), as a page's edit does (`submitReview` in ./review.ts): guarded
  * on the photo read before the write, and read again where another save moved it first.
  * `photo_missing` for an id no stored image carries, or one something else holds.
  */
