@@ -90,7 +90,9 @@ describe('a confirm link while supporter campaigns are off', () => {
 			/>
 		));
 		expect(one(root, 'h1').textContent).toBe('You can’t send your campaign right now');
-		expect(one(root, 'main').textContent).toContain('Your campaign is saved until Nov 18, 2026.');
+		expect(one(root, 'main').textContent).toContain(
+			'New campaigns paused Your campaign is saved until Nov 18, 2026.'
+		);
 		expect(root.querySelector('main button')).toBeNull();
 		expect([...root.querySelectorAll('main a')].map((a) => a.getAttribute('href'))).toEqual([
 			'/fundraise/sign-in',

@@ -1,5 +1,5 @@
 // any signed-in member may review, decline, unblock or end. only the deployer decides whether
-// supporters may start campaigns.
+// supporters may start campaigns or send changes.
 
 import { desc, eq, and } from 'drizzle-orm';
 import { supporterBlock, supporterReview } from '../db/schema';

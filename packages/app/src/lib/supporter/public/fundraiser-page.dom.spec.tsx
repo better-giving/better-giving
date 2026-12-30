@@ -282,7 +282,9 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('[data-area="story"] h2')?.textContent).toBe(
 			'Story by Dr. Maya Reyes'
 		);
-		expect(text(root)).not.toContain("Dr.'s");
+		expect(root.querySelector('section.page-box')?.getAttribute('aria-label')).toBe(
+			"Give to Dr. Maya Reyes's campaign"
+		);
 	});
 
 	it('names no one as who the gift supports where the organisation has no name set', () => {

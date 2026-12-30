@@ -187,6 +187,12 @@ it('promises no open page to staff or the supporter while the organisation can t
 		expect(letter.text).toMatch(/Your page opens once .+ can take gifts online\./);
 		expect(letter.text).not.toContain('/f/run-for-the-shelter');
 	}
+	// an ended page stays readable without gifts, so staff keep its link.
+	await db.update(supporterPage).set({ status: 'ended', endedAt: new Date() });
+	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({
+		state: 'ended',
+		publicHref: '/f/run-for-the-shelter'
+	});
 });
 
 it('offers no send again when changes to a page off public view are declined', async () => {

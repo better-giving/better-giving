@@ -89,7 +89,7 @@ export function request(data: Request) {
 			...(goal ? [`Goal: ${goal}`] : []),
 			...(data.endsAt ? [`End date: ${formatDate(data.endsAt, data.endsZone ?? 'UTC')}`] : []),
 			data.edit
-				? 'Donors still see the last approved version.'
+				? 'The approved version stays the same unless a team member approves these changes.'
 				: 'It stays hidden and takes no gifts until a team member approves it.'
 		],
 		`You received this email because you manage campaigns on ${data.orgName}.`
@@ -119,7 +119,7 @@ export function summary(data: Letter & { total: number; changes: number }) {
 			(changes === 1 ? '' : 's') +
 			' of changes.',
 		[
-			'Waiting campaigns stay hidden until approved. Live campaigns keep showing their last approved version.'
+			'New campaigns stay hidden until approved. Approved campaigns stay the same unless you approve their changes.'
 		],
 		'At most one summary email is sent per day while requests are waiting.'
 	);

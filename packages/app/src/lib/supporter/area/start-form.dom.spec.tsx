@@ -666,8 +666,9 @@ describe('sending', () => {
 
 describe('supporter campaigns switched off', () => {
 	it('offers a way to give directly and no form', () => {
-		const { root } = start({ open: false });
+		const { root } = start({ open: false, held: 'Harbor Light has enough campaigns.' });
 		expect(root.querySelector('form#supporter-start')).toBeNull();
+		expect(one(root, 'main').textContent).toContain('Harbor Light has enough campaigns.');
 		expect(one(root, 'main h1').textContent).toBe('New supporter campaigns are paused for now');
 		const give = one<HTMLAnchorElement>(root, 'main a');
 		expect(give.textContent).toBe('Donate to Harbor Light');

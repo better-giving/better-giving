@@ -546,12 +546,21 @@ describe('approval requests', () => {
 	it('compares edits with the live content and leaves the live page available', () => {
 		const { root } = edit({ review: WAITING }, { title: 'A new campaign name' });
 		expect(root.textContent).toContain('Live now');
+		expect(root.textContent).toContain(
+			'Your page stays the same until these changes are approved.'
+		);
 		expect(root.textContent).toContain(BASE.page.title);
 		expect(root.textContent).toContain('A new campaign name');
 		expect(button(root, 'Withdraw changes')).toBeTruthy();
 		expect(one(root, 'a[target="_blank"]').getAttribute('href')).toBe(BASE.page.address);
 		act(() => button(root, 'End campaign').click());
 		expect(one(root, 'dialog').textContent).toContain('pending changes');
+	});
+	it('calls nothing live while the organisation can take no gift', () => {
+		const { root } = edit({ review: WAITING }, { opens: false, title: 'A new campaign name' });
+		expect(root.textContent).toContain('Last approved');
+		expect(root.textContent).toContain('It opens once Harbor Light can take gifts online.');
+		expect(root.textContent).not.toMatch(/live/i);
 	});
 	it('returns declined content and the message to the editor for the last send', async () => {
 		const { root, posted } = edit(

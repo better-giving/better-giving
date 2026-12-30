@@ -195,7 +195,8 @@ async function mailSignInLink(deps: SignInRequestDeps, email: string): Promise<v
  * Send it again after a start: a fresh confirm link for the pending page `pageId`, which the
  * supporter at `email` started, beside the confirm links already mailed for it. answered
  * as `requestSignInLink` is, `sent` for every address and page, and nothing is mailed where the
- * page is not that supporter's or is no longer pending. charged by the caller, then by the page
+ * page is not that supporter's, was already sent for approval, is hidden, or has ended, by hand or
+ * by its end date. charged by the caller, then by the page
  * only where the caller's admitted, before anything is read: the page comes from a ticket a browser
  * can write (./resend-ticket.ts), so the page's bucket alone refuses nobody who names a new one.
  */

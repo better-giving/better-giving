@@ -41,13 +41,16 @@ export function headers() {
 export function links() {
 	return [{ rel: 'stylesheet', href: reviewStyles }];
 }
+/** the name the screen's heading carries: the approved one, until a new one is approved. */
+const titleOf = ({ live, content }: Route.ComponentProps['loaderData']) =>
+	live?.title ?? content.title;
 export function meta({ loaderData, matches }: Route.MetaArgs) {
-	return [{ title: screenTitle(loaderData.content.title, matches) }];
+	return [{ title: screenTitle(titleOf(loaderData), matches) }];
 }
 export const handle: CrumbHandle<Route.ComponentProps['loaderData']> = {
 	crumbs: ({ loaderData, pathname }) => [
 		{ href: `${href('/admin/campaigns')}?tab=supporters`, label: 'Supporter campaigns' },
-		{ href: pathname, label: loaderData?.content.title ?? 'Review campaign' }
+		{ href: pathname, label: loaderData ? titleOf(loaderData) : 'Review campaign' }
 	]
 };
 export async function action({ params, context, request }: Route.ActionArgs) {

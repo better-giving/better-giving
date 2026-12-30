@@ -39,7 +39,7 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 // `?tab=supporters` ($lib/admin/supporter-pages/supporter-tab.tsx), whose rows open the review screen
 // a campaign is decided or ended on ($lib/admin/supporter-pages/staff-campaign.tsx). each tab's read is made only where the address asks
 // for it. any member may review or end a campaign through $lib/server/supporters/screen.ts.
-// only the deployer may change whether supporters can start new campaigns.
+// only the deployer may change whether supporters can start new campaigns or send changes.
 //
 // your campaigns: every campaign newest first, the ended ones among them, each with its banner,
 // name, state, what it has raised against its goal and when it ends, and View where its public page

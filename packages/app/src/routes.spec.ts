@@ -170,7 +170,7 @@ const DONOR_PAGES: readonly string[] = [
 const PREVIEW_PAGE = 'routes/preview.$pageId.tsx';
 
 /**
- * staff's look at a supporter's fundraiser the public cannot see, outside the layout and behind the
+ * staff's look at a supporter's fundraiser that was approved once, outside the layout and behind the
  * login for the editor's preview's reason, and held to the same two things.
  */
 const FUNDRAISER_PREVIEW_PAGE = 'routes/admin.supporter-pages.$id.preview.tsx';

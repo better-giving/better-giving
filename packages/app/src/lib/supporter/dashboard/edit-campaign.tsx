@@ -99,7 +99,9 @@ export function EditCampaign(props: EditCampaignProps) {
 				]}
 				status={
 					live ? (
-						<span className={shown.className}>{shown.word}</span>
+						page.opens || page.hidden ? (
+							<span className={shown.className}>{shown.word}</span>
+						) : undefined
 					) : waiting ? (
 						<span className="ds-badge ds-badge-warning">Waiting for approval</span>
 					) : declined ? (

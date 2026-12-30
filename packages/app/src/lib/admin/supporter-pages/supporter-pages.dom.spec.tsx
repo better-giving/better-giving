@@ -56,6 +56,13 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 	const Stub = createRoutesStub([
 		{
 			path: '/',
+			// a heading draws its status only beside a trail.
+			handle: {
+				crumbs: () => [
+					{ href: '/campaigns', label: 'Supporter campaigns' },
+					{ href: '/', label: 'Campaign' }
+				]
+			},
 			Component: () => {
 				const [now, setNow] = useState<Pick<ReviewAction, 'pending' | 'answer'>>({
 					pending: false,
@@ -133,6 +140,22 @@ it('says when the page opens only while the organisation can take no gift', () =
 	const closed = 'Visitors can’t open this page until you can take gifts online.';
 	expect(detail(LIVE).host.textContent).not.toContain(closed);
 	expect(detail({ ...LIVE, takesGifts: false }).host.textContent).toContain(closed);
+	expect(detail({ ...LIVE, takesGifts: false, hidden: true }).host.textContent).not.toContain(
+		closed
+	);
+});
+
+it('calls an approved page live only while visitors can open it', () => {
+	const changes = { live: fields, state: 'changes' } as const;
+	const open = detail(changes).host;
+	expect(open.querySelector('header .ds-badge')?.textContent).toBe('Live');
+	expect(open.textContent).toContain('The live version stays the same unless you approve.');
+	expect(open.textContent).toContain('No changes to the live campaign.');
+	const shut = detail({ ...changes, takesGifts: false }).host.textContent;
+	expect(shut).toContain('The approved version stays the same unless you approve.');
+	expect(shut).toContain('No changes to the approved campaign.');
+	for (const text of [shut, detail({ ...LIVE, takesGifts: false }).host.textContent])
+		expect(text).not.toMatch(/live/i);
 });
 
 it('holds approval of changes to a page off public view, says why, and still takes a decline', () => {

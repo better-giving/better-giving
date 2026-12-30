@@ -205,7 +205,7 @@ function decisionWords({
 	if (hidden)
 		return 'This page is off public view, so these changes can’t be approved. You can still decline them.';
 	if (state === 'expired')
-		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
+		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaigns and changes are paused.'}`;
 	if (live)
 		return `The ${takesGifts ? 'live' : 'approved'} version stays the same unless you approve.`;
 	return `Approving makes this page public at its own link${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
@@ -239,6 +239,8 @@ export function StaffCampaign({
 	const ended = state === 'ended';
 	const left = 3 - version;
 	const held = expired || campaign.hidden;
+	// approved, but nobody can open it: no status word calls it live, and a line below says why.
+	const closed = live && !ended && !campaign.hidden && !campaign.takesGifts;
 	const landed = pending ? null : answer?.landed;
 	// approve goes once it lands, so the heading takes its focus. the dialogs do the same as they close.
 	useEffect(() => {
@@ -259,7 +261,7 @@ export function StaffCampaign({
 				status={
 					campaign.hidden ? (
 						<StatusWord tone="attention">Hidden</StatusWord>
-					) : (
+					) : closed ? undefined : (
 						<ReviewStatus detail state={live && !ended ? 'live' : state} />
 					)
 				}
@@ -308,7 +310,7 @@ export function StaffCampaign({
 								? refusalOf(DECLINE, reviewAction)
 								: null)}
 					</Refusal>
-					{live && !ended && !campaign.hidden && !campaign.takesGifts && (
+					{closed && (
 						<p className="adm-review-note">
 							Visitors can’t open this page until you can take gifts online.
 						</p>
@@ -384,7 +386,7 @@ export function StaffCampaign({
 								? 'They can’t send changes while the page is off public view.'
 								: campaign.accepting
 									? `They can edit the page and send it again. ${left} ${left === 1 ? 'send' : 'sends'} left.`
-									: 'New campaign requests are paused.'
+									: 'New campaigns and changes are paused.'
 					}
 				>
 					<input type="hidden" name="review_id" value={reviewId} />

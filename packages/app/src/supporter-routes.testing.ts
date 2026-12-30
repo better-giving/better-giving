@@ -292,8 +292,8 @@ export async function postStart(jar: ReturnType<typeof cookieJar>, fields = STAR
 }
 
 /**
- * a fundraiser started and its confirm link, the newest in `mailed`, opened: the supporter's
- * browser, the page, and its address and settings row.
+ * a fundraiser started, its confirm link, the newest in `mailed`, opened, and its request approved:
+ * the supporter's browser, the page, and its address and settings row.
  */
 export async function liveFundraiser(
 	db: Db,

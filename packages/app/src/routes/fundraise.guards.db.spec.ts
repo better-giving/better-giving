@@ -1,6 +1,6 @@
 import * as imageRoute from './image.$id';
 import * as review from './_app.admin.supporter-pages.$id.review';
-import { supporterReview } from '$lib/server/db/schema';
+import { supporterBlock, supporterReview } from '$lib/server/db/schema';
 import { decideReviews } from '$lib/server/supporters/review';
 import { eq, isNull } from 'drizzle-orm';
 import { createElement } from 'react';
@@ -1726,6 +1726,34 @@ describe('Create campaign, opened by a supporter already signed in', () => {
 });
 
 describe('Create campaign, opened by a visitor', () => {
+	it('answers a blocked address, and one with a draft, exactly as a new one, and mails only the new', async () => {
+		await db
+			.insert(supporterBlock)
+			.values({ email: 'sam@example.org', blockedAt: new Date(), blockedBy: 'staff' });
+		const begin = async (email: string) => {
+			const jar = cookieJar();
+			const { status, location } = await postStart(jar, { ...STARTED, email });
+			const checking = await call(
+				sent.loader,
+				request('/fundraise/sent', { cookie: jar.header() })
+			);
+			return { status, location, checking: checking.data };
+		};
+		const fresh = await begin('maya@example.org');
+		expect(fresh).toMatchObject({
+			status: 303,
+			location: '/fundraise/sent',
+			checking: { kind: 'start', email: 'maya@example.org' }
+		});
+		expect(await begin('maya@example.org')).toEqual(fresh);
+		expect(await begin('sam@example.org')).toEqual({
+			...fresh,
+			checking: { ...(fresh.checking as object), email: 'sam@example.org' }
+		});
+		expect(mailed.map((message) => message.to)).toEqual(['maya@example.org']);
+		expect(await db.$count(supporterPage)).toBe(1);
+	});
+
 	it('writes nothing, and points the spam check at a challenge address', async () => {
 		expect(await db.$count(pageRow)).toBe(0);
 		expect(await db.$count(supporterPage)).toBe(0);

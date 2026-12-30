@@ -14,7 +14,7 @@ export type OpenLinkProps = {
 	readonly token: string;
 	/** while the press is out. */
 	readonly opening: boolean;
-	/** the page a confirm link submits; null for a sign-in link or a page no longer waiting. */
+	/** the page a confirm link submits; null for a sign-in link or a page it can no longer send. */
 	readonly page?: PublishedPage | null | undefined;
 };
 

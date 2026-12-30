@@ -170,7 +170,7 @@
 	.adm-review-pair {
 		border-block-start: var(--admin-rule);
 	}
-	/* the name's line is as tall as the value's beside it, so the two sit level. */
+	/* the name takes the value's line height, so the two stand on one baseline. */
 	.adm-review-pair h3 {
 		line-height: var(--admin-body-lh);
 	}

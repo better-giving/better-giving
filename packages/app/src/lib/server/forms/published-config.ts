@@ -264,7 +264,8 @@ export interface PublishedConfigSources {
  *
  * `preview` is staff's alone ($lib/server/pages/view.ts, ./preview.ts, and the review of a supporter
  * campaign in ../supporters/review-views.ts): a row not live yet is read as if it were, so the answer
- * is the one publishing would put in front of donors. a retired row stays retired.
+ * is the one publishing would put in front of donors. a retired row stays retired. a supporter
+ * campaign hidden or ended is read as serving too, so its caller checks those itself.
  */
 export async function readPublishedConfig(
 	db: Db,
@@ -330,7 +331,7 @@ export async function readPublishedConfig(
 		id,
 		form,
 		owner,
-		// a campaign not approved yet is read as it would serve once live, like a draft form.
+		// any supporter campaign is read as it would serve once live and shown, like a draft form.
 		fundraiser: fundraiser === null ? null : preview || fundraiser,
 		profile,
 		env,
