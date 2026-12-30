@@ -2462,6 +2462,10 @@ describe('note consent', () => {
 		expect(anonymous.closest('[hidden]')).toBeNull();
 		expect(signature.hidden).toBe(false);
 		press(anonymous);
+		press(anonymous);
+		// unticked again, the line saying how the name shows is back on screen.
+		expect(signature.classList.contains('vh')).toBe(false);
+		press(anonymous);
 		press(card.find('#gift-save'));
 		press(card.find('#add-note'));
 		expect(anonymous.checked).toBe(true);

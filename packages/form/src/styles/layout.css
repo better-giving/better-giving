@@ -861,8 +861,11 @@ fieldset.group > .segment {
 	padding-block: var(--_press-past);
 	padding-inline-start: calc(var(--_root-size) * 1.375);
 }
+/* the line stands with the box it explains, closer than the next choice. */
 .gift-consent .hint {
-	margin: 0 0 0 calc(var(--_root-size) * 1.375);
+	margin: 0;
+	margin-block-start: calc(var(--_root-size) * -0.375);
+	margin-inline-start: calc(var(--_root-size) * 1.375);
 }
 .message-label {
 	display: flex;

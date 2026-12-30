@@ -31,11 +31,13 @@ export interface SupporterCampaignEndedData {
 export function template(data: SupporterCampaignEndedData): EmailTemplate {
 	const subject = oneLine(`Your campaign has ended: ${data.campaignTitle}`);
 	const message = normalizeMessage(data.message);
-	const on = data.timeZone == null ? '' : `On ${formatDate(data.endedAt, data.timeZone)}, `;
-	const opening =
-		message === null
-			? `${on}${data.orgName} ended your campaign.`
-			: `${on}${data.orgName} ended your campaign and sent you this message:`;
+	const ended =
+		data.timeZone == null
+			? `Your campaign was ended by ${data.orgName}`
+			: `On ${formatDate(data.endedAt, data.timeZone)}, ${data.orgName} ended your campaign`;
+	const withMessage =
+		data.timeZone == null ? ', with this message:' : ' and sent you this message:';
+	const opening = message === null ? `${ended}.` : `${ended}${withMessage}`;
 	const closed = 'Your campaign takes no more gifts and can’t be reopened.';
 	const summary = summaryLine(data);
 	const linkNote = 'Anyone with the link can still see it.';

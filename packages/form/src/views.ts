@@ -2517,6 +2517,9 @@ export function createCard(
 			: 'the donation page'
 	]);
 	const anonymous = checkbox('note-anonymous', ['Show it as Anonymous']);
+	// named by the first box's words, so “Show it as Anonymous” is announced as part of that choice.
+	anonymous.row.setAttribute('role', 'group');
+	anonymous.row.setAttribute('aria-labelledby', 'note-public-label');
 	const signature = make(doc, 'p', { class: 'hint', id: 'note-signature' });
 	function consent() {
 		const shown = shownNote.input.checked;
@@ -2524,6 +2527,8 @@ export function createCard(
 		setHidden(anonymous.row, !shown);
 		setHidden(signature, !shown);
 		toggleAttribute(shownNote.input, 'aria-describedby', shown ? signature.id : null);
+		// the line fades out as it stands: new words or `vh` coming off would show during the exit.
+		if (!shown) return;
 		// the ticked boxes already show this. a screen reader on the first box doesn't read the second.
 		signature.classList.toggle('vh', anonymous.input.checked);
 		setText(
@@ -2545,13 +2550,7 @@ export function createCard(
 				noteField,
 				noteProblem.message
 			]),
-			// named by the first box's words, so “Show it as Anonymous” is announced as part of that choice.
-			make(
-				doc,
-				'div',
-				{ class: 'gift-consent', role: 'group', 'aria-labelledby': 'note-public-label' },
-				[shownNote.row, signature, anonymous.row]
-			)
+			make(doc, 'div', { class: 'gift-consent' }, [shownNote.row, signature, anonymous.row])
 		],
 		[noteProblem],
 		{

@@ -381,7 +381,9 @@ describe('the details step’s problem edge', () => {
 		await painted(email);
 
 		expect(email.getAttribute('part')).toBe('field invalid');
-		expect(getComputedStyle(email).outlineStyle).toBe('solid');
+		const focused = getComputedStyle(email);
+		expect([focused.outlineStyle, focused.outlineWidth]).toEqual(['solid', '2px']);
+		expect(resolved(focused.outlineColor)).toBe(tokenOf(card, '--_focus-ring'));
 		expect(edgeOf(email)).toBe(dangerOf(card));
 	});
 
@@ -574,8 +576,8 @@ describe('the free entry the donor has already typed into', () => {
 			expect(layers(ringOf(surface).boxShadow)).toEqual(ring.map(colour));
 			expect(getComputedStyle(entry).boxShadow).toBe('none');
 			expect(layers(getComputedStyle(surface).boxShadow)).toEqual(marked.map(colour));
-			// standing alone it is a field like any other, and a field's ring is its edge recoloured
-			// with the ring flush outside it (`[part~='field']:focus-visible` in ../styles/parts.css).
+			// standing alone, its ring is its edge recoloured with a ring flush outside it
+			// (../styles/parts.css).
 			// the ring layer stands inside the surface's edge, so its ring is that edge's width wider.
 			const spread = /0px 0px 0px ([\d.]+)px/.exec(ringOf(surface).boxShadow)?.[1];
 			expect(Number(spread)).toBe(

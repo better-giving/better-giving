@@ -367,9 +367,8 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	const errorPx = pxNumber(rowSize);
 	if (errorPx !== undefined) error.lineHeight = `${Number((errorPx * FIELD_LINE).toFixed(4))}px`;
 
-	// the same ring the rest of the form draws on a focused control, so moving from an email field
-	// into the card field does not change what focus looks like: the brand's step 8, hugging a field
-	// that carries no brand edge of its own — only a chosen rail does, and a rail is not a field.
+	// the brand's step 8, one line hugging the field. the form's own text boxes ring in the registry's
+	// outline, 2px wide and 2px off (`.ds-field-input:focus-visible` in ../registry/styles/field-css.css).
 	const inputFocus: Record<string, string> = {};
 	if (focusWidth !== undefined && focusRing !== undefined) {
 		inputFocus.boxShadow = `0 0 0 ${focusWidth} ${focusRing}`;
@@ -385,8 +384,8 @@ export function stripeAppearance(read: TokenReader): StripeAppearance {
 	const invalidHover: Record<string, string> = {};
 	put(invalidHover, 'borderColor', badEdge);
 
-	// and with the caret in it, the edge holds and the ring is drawn in it, as the form's own focused
-	// refused field is (`[part~='invalid']:focus-visible` in ./parts.css). sent after `.Input:focus`.
+	// and with the caret in it, the edge holds and the ring takes the same danger colour. sent after
+	// `.Input:focus`.
 	const invalidFocus: Record<string, string> = {};
 	put(invalidFocus, 'borderColor', badEdge);
 	if (badEdge !== undefined && focusWidth !== undefined) {

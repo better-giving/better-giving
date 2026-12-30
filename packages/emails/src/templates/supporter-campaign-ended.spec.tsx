@@ -69,13 +69,13 @@ describe('supporterCampaignEnded.template', () => {
 
 		const undated = await rendered({ endedAt: at, timeZone: null });
 		for (const arm of [undated.text, undated.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign.`);
+			expect(arm).toContain(`Your campaign was ended by ${ORG}.`);
 			expect(arm).not.toContain('2026');
 		}
 
 		const withMessage = await rendered({ endedAt: at, timeZone: null, message: 'Thank you!' });
 		for (const arm of [withMessage.text, withMessage.html]) {
-			expect(arm).toContain(`${ORG} ended your campaign and sent you this message:`);
+			expect(arm).toContain(`Your campaign was ended by ${ORG}, with this message:`);
 			expect(arm).not.toContain('2026');
 		}
 	});
