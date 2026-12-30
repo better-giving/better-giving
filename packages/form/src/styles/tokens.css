@@ -104,7 +104,7 @@
  *     a focused control needs to keep iOS Safari from zooming a page this card is a guest on:
  *     `.ds-field-input` is held at 16px (./parts.css), while `input-group-css`'s `.ds-float-input`
  *     follows the registry's 14px fine / 16px coarse pointer rule
- *     (../registry/styles/input-group-css.css).
+ *     (../registry/styles/input-group-css.css), and the dedication's own are held at 16px.
  *   - its badge's type is `0.75` of the base, 11.25px at the clamp's floor, under the 12px floor the
  *     card's small print keeps: `.ds-badge` in ./parts.css holds badge-css's badge at 12px, and the
  *     card draws none. the What you give panel's network badge is combobox-css's own
@@ -551,11 +551,11 @@
 	 * the floors a target is laid out against. px rather than em: a target is measured by a
 	 * finger, which does not scale with the host's root.
 	 *
-	 * `--_row-min` is the general one — every interactive row, the cadences, the denominations and
-	 * the free amount entry alike (`[part~='amount-input']` in ./parts.css). every one of them holds
-	 * a figure or a word at the base size inside the same floor, so nothing about the box ranks a
-	 * shortcut against the control it is a shortcut past: the entry is told apart by its edge and
-	 * the caret in it.
+	 * `--_row-min` is the general one — every interactive row outside the gift drawers, the cadences,
+	 * the denominations and the free amount entry alike (`[part~='amount-input']` in ./parts.css).
+	 * every one of them holds a figure or a word at the base size inside the same floor, so nothing
+	 * about the box ranks a shortcut against the control it is a shortcut past: the entry is told
+	 * apart by its edge and the caret in it.
 	 *
 	 * a one-line control is its line and its padding standing inside this floor, never a height
 	 * they add. at the default root a field's line at `--_lh-body` and its `--_sp2` block padding
@@ -575,6 +575,9 @@
 	 * 2.5.8's own minimum (https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
 	 * and it is met by each target itself rather than through the spacing exception, which is what
 	 * abutting also buys: no strip of that line belongs to no mark.
+	 *
+	 * the gift drawers' dedication choices and tick rows press at `--_target-min` as well
+	 * (`.gift-kinds label` and `.gift-body .check-row label` in ./layout.css).
 	 */
 	--_row-min: 44px;
 	--_target-min: 24px;

@@ -683,7 +683,6 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			reckoned: firstStepHeight(
 				config,
 				{
-					openTribute: opens.includes('open-tribute'),
 					openMonthly: opens.includes('open-monthly')
 				},
 				card
@@ -843,7 +842,7 @@ describe('the closed choices on the amount step', () => {
 		expect(root.activeElement).toBe(note);
 		expect(note.value).toBe(pasted);
 		await expect.element(error).toBeVisible();
-		expect(error.textContent).toBe('Shorten your note to 2,000 characters or fewer');
+		expect(error.textContent).toBe('at most 2,000 characters');
 
 		const corrected = pasted.slice(0, -1);
 		await userEvent.fill(note, corrected);
@@ -978,9 +977,7 @@ describe('the closed choices on the amount step', () => {
 		expect(root.activeElement).toBe(root.getElementById('tribute-notify-message'));
 		expect(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop).toBeLessThanOrEqual(1);
 		await expect.element(message).toHaveAccessibleName('Personal message (optional)');
-		await expect
-			.element(message)
-			.toHaveAccessibleDescription('Shorten your message to 250 characters or fewer 251 of 250');
+		await expect.element(message).toHaveAccessibleDescription('at most 250 characters 251 of 250');
 		await userEvent.fill(message, 'a'.repeat(250));
 		await expect.element(message).toHaveAccessibleDescription('250 of 250');
 		root.getElementById('gift-back')?.click();
@@ -1640,7 +1637,7 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 
-		await expect.element(box).toHaveAccessibleName('Show my note on your page');
+		await expect.element(box).toHaveAccessibleName('Show my note on the donation page');
 		await expect.element(box).not.toHaveAccessibleDescription();
 		box.click();
 		await expect
@@ -1648,6 +1645,25 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 			.toHaveAccessibleDescription(
 				'It shows with your first name and last initial, like “Maya R.”'
 			);
+	});
+
+	it('ticks the box on a press between it and its words', async () => {
+		const root = shadow(await mount());
+		root.getElementById('add-note')?.click();
+		const box = root.getElementById('note-public') as HTMLInputElement;
+		const words = root.querySelector('label[for="note-public"]');
+		const panel = root.querySelector('[role="dialog"]');
+		if (!words?.firstChild || !panel) throw new Error('the note opened no consent box');
+		await settle();
+		await Promise.all(panel.getAnimations().map((motion) => motion.finished));
+		const text = document.createRange();
+		text.selectNodeContents(words.firstChild);
+		const edge = box.getBoundingClientRect();
+		const between = (edge.right + text.getBoundingClientRect().left) / 2;
+		expect(between).toBeGreaterThan(edge.right);
+		const pressed = root.elementFromPoint(between, edge.top + edge.height / 2);
+		(pressed as HTMLElement).click();
+		expect(box.checked).toBe(true);
 	});
 
 	it('keeps that name and says Anonymous in the description while it is ticked, focus kept', async () => {
@@ -1658,15 +1674,16 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 		box.click();
 		const anonymous = root.querySelector<HTMLInputElement>('#note-anonymous');
 		if (anonymous === null) throw new Error('ticking the first box drew no Anonymous box');
+		await expect
+			.element(anonymous.closest<HTMLElement>('[role="group"]'))
+			.toHaveAccessibleName('Show my note on the donation page');
 		await userEvent.click(anonymous);
 		await settle();
 
 		expect(anonymous.checked).toBe(true);
 		expect(root.activeElement).toBe(anonymous);
-		await expect.element(box).toHaveAccessibleName('Show my note on your page');
-		await expect
-			.element(box)
-			.toHaveAccessibleDescription('Your note shows on Acme Relief Fund’s page as Anonymous.');
+		await expect.element(box).toHaveAccessibleName('Show my note on the donation page');
+		await expect.element(box).toHaveAccessibleDescription('It appears as Anonymous.');
 
 		await userEvent.click(anonymous);
 		await settle();

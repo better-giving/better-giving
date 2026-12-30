@@ -12,6 +12,7 @@ function data(overrides: Partial<SupporterCampaignEndedData> = {}): SupporterCam
 		orgName: ORG,
 		campaignTitle: 'Run for the shelter',
 		endedAt: ENDED_AT,
+		timeZone: 'America/New_York',
 		raisedMinor: 125_000,
 		donors: 3,
 		currency: 'USD',
@@ -32,7 +33,7 @@ describe('supporterCampaignEnded.template', () => {
 			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 			expect(arm).not.toContain('sent you this message');
 			expect(arm).toContain('Your campaign takes no more gifts and can’t be reopened.');
-			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors for ${ORG}.`);
+			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors.`);
 			expect(arm).toContain(ORG);
 		}
 		expect(message.text).toContain(
@@ -59,16 +60,23 @@ describe('supporterCampaignEnded.template', () => {
 		expect(message.html).not.toContain('mailto:help@example.org');
 	});
 
-	it('formats endedAt in the provided timeZone and defaults to UTC when omitted or null', async () => {
+	it('names the day in the stored time zone, and no day without one', async () => {
 		const at = new Date('2026-11-12T03:00:00.000Z');
-		const ny = await rendered({ endedAt: at, timeZone: 'America/New_York' });
+		const ny = await rendered({ endedAt: at });
 		for (const arm of [ny.text, ny.html]) {
 			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 		}
 
-		const utcDefault = await rendered({ endedAt: at, timeZone: null });
-		for (const arm of [utcDefault.text, utcDefault.html]) {
-			expect(arm).toContain(`On November 12, 2026, ${ORG} ended your campaign.`);
+		const undated = await rendered({ endedAt: at, timeZone: null });
+		for (const arm of [undated.text, undated.html]) {
+			expect(arm).toContain(`${ORG} ended your campaign.`);
+			expect(arm).not.toContain('2026');
+		}
+
+		const withMessage = await rendered({ endedAt: at, timeZone: null, message: 'Thank you!' });
+		for (const arm of [withMessage.text, withMessage.html]) {
+			expect(arm).toContain(`${ORG} ended your campaign and sent you this message:`);
+			expect(arm).not.toContain('2026');
 		}
 	});
 
@@ -83,7 +91,7 @@ describe('supporterCampaignEnded.template', () => {
 	it('uses singular donor wording for 1 donor and omits the raised sentence when 0 donors', async () => {
 		const single = await rendered({ donors: 1, raisedMinor: 5_000 });
 		for (const arm of [single.text, single.html]) {
-			expect(arm).toContain(`Your page raised USD 50.00 from 1 donor for ${ORG}.`);
+			expect(arm).toContain(`Your page raised USD 50.00 from 1 donor.`);
 		}
 
 		const none = await rendered({ donors: 0, raisedMinor: 0 });
@@ -96,7 +104,7 @@ describe('supporterCampaignEnded.template', () => {
 	it('omits the page link and visibility clause when pageUrl is null', async () => {
 		const withGifts = await rendered({ pageUrl: null });
 		for (const arm of [withGifts.text, withGifts.html]) {
-			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors for ${ORG}.`);
+			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors.`);
 			expect(arm).not.toContain('Anyone with the link');
 			expect(arm).not.toContain('View your page');
 		}

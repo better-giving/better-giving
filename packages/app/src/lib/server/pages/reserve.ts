@@ -56,10 +56,10 @@ const SCAN_PX = 4;
 const EDGE_PX = 1 / 64;
 
 /**
- * a donor page mounts the element with neither `open-tribute` nor `open-monthly`;
+ * a donor page mounts the element without `open-monthly`;
  * `open-frequency` and `open-amount` are merged in `reckonReserve`.
  */
-const AS_MOUNTED = { openTribute: false, openMonthly: false };
+const AS_MOUNTED = { openMonthly: false };
 
 /** rails that take no repeating gift (`ONE_TIME_RAILS` in packages/form/src/value.ts). */
 const ONE_TIME_RAILS: readonly PaymentMethod[] = ['venmo', 'daf', 'crypto', 'stock', 'ira_qcd'];

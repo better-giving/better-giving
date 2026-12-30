@@ -125,11 +125,6 @@ export const PRE_UPGRADE_RESERVATION = `<style>\n${PRE_UPGRADE_RESERVATION_CSS.r
 /** what the page the element stands on decides about its first step. */
 export type PageChoices = {
 	/**
-	 * the page mounts the element with `open-tribute`, so the dedication stands open on the first
-	 * step.
-	 */
-	readonly openTribute: boolean;
-	/**
 	 * the page mounts the element with `open-monthly`, so a form that takes monthly gifts opens on
 	 * the first rail that repeats: the amount's tiles, where a coin or stock is listed first.
 	 */

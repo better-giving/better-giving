@@ -49,18 +49,11 @@ export type SelectBox = {
  * one closed choice, its label included.
  *
  * `id` is the box's own id, so a label or a test naming `#program` still finds the control a donor
- * operates. `hideLabel` is for a box whose resting option already says what it is for, where the
- * words are for the accessible name alone.
+ * operates.
  */
-export function createSelect(
-	doc: Document,
-	id: string,
-	labelText: string,
-	hideLabel = false
-): SelectBox {
+export function createSelect(doc: Document, id: string, labelText: string): SelectBox {
 	const label = doc.createElement('label');
 	label.setAttribute('part', part('label'));
-	if (hideLabel) label.className = 'vh';
 	label.textContent = labelText;
 
 	// stack the options so changing the selection keeps the same intrinsic width.

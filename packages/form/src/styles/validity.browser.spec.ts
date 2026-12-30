@@ -366,27 +366,22 @@ describe('the details step’s problem edge', () => {
 		expect(card.find('#first-name-problem').textContent).toBe('Enter your first name');
 	});
 
-	// the mark is the border and the ring is a shadow laid outside it (./parts.css), two properties,
-	// so the one cannot take the other off. a field that looked identical focused and unfocused would
-	// leave a keyboard donor with nowhere to be.
+	// the mark is the border and the ring is the registry's outline outside it, so the one cannot take
+	// the other off. a field that looked identical focused and unfocused would leave a keyboard donor
+	// with nowhere to be.
 	it('leaves the focus ring on a field it has marked', async () => {
 		const card = await atDetailsStep();
 		proceed(card);
 		const email = card.find('#email') as HTMLInputElement;
 		email.blur();
 		await painted(email);
-		const resting = getComputedStyle(email).boxShadow;
+		expect(getComputedStyle(email).outlineStyle).toBe('none');
 
 		email.focus();
 		await painted(email);
-		const focused = getComputedStyle(email).boxShadow;
 
 		expect(email.getAttribute('part')).toBe('field invalid');
-		expect(resting).toBe('none');
-		expect(focused).not.toBe(resting);
-		// and it is the danger ring rather than the ordinary one: on a control the form has already
-		// marked, the ring carries the state instead of sitting beside it.
-		expect(shadowColour(focused)).toBe(dangerOf(card));
+		expect(getComputedStyle(email).outlineStyle).toBe('solid');
 		expect(edgeOf(email)).toBe(dangerOf(card));
 	});
 

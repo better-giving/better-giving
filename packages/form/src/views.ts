@@ -2364,7 +2364,7 @@ export function createCard(
 			input,
 			row: make(doc, 'div', { class: 'check-row' }, [
 				input,
-				make(doc, 'label', { for: id, part: part('label') }, words)
+				make(doc, 'label', { for: id, id: `${id}-label` }, words)
 			])
 		};
 	}
@@ -2501,23 +2501,20 @@ export function createCard(
 		class: REGISTRY_CLASS.field,
 		id: 'note',
 		autofocus: true,
-		rows: 3,
-		placeholder: `Write a note for ${config.orgLegalName}`
+		rows: 3
 	});
 	const noteProblem = problem(noteField, () => {
 		const note = noteField.value.trim();
-		if (!note) return 'Enter a note';
-		return note.length > MAX_NOTE
-			? `Shorten your note to ${MAX_NOTE.toLocaleString('en-US')} characters or fewer`
-			: '';
+		if (!note) return 'enter a note';
+		return note.length > MAX_NOTE ? `at most ${MAX_NOTE.toLocaleString('en-US')} characters` : '';
 	});
 	const shownNote = checkbox('note-public', [
 		'Show my note on ',
 		page.donationPage
 			? make(doc, 'a', { href: page.donationPage, rel: 'noopener', target: '_blank' }, [
-					'your page'
+					'the donation page'
 				])
-			: 'your page'
+			: 'the donation page'
 	]);
 	const anonymous = checkbox('note-anonymous', ['Show it as Anonymous']);
 	const signature = make(doc, 'p', { class: 'hint', id: 'note-signature' });
@@ -2527,10 +2524,12 @@ export function createCard(
 		setHidden(anonymous.row, !shown);
 		setHidden(signature, !shown);
 		toggleAttribute(shownNote.input, 'aria-describedby', shown ? signature.id : null);
+		// the ticked boxes already show this. a screen reader on the first box doesn't read the second.
+		signature.classList.toggle('vh', anonymous.input.checked);
 		setText(
 			signature,
 			anonymous.input.checked
-				? `Your note shows on ${config.orgLegalName}’s page as Anonymous.`
+				? 'It appears as Anonymous.'
 				: 'It shows with your first name and last initial, like “Maya R.”'
 		);
 	}
@@ -2546,7 +2545,13 @@ export function createCard(
 				noteField,
 				noteProblem.message
 			]),
-			make(doc, 'div', { class: 'gift-consent' }, [shownNote.row, signature, anonymous.row])
+			// named by the first box's words, so “Show it as Anonymous” is announced as part of that choice.
+			make(
+				doc,
+				'div',
+				{ class: 'gift-consent', role: 'group', 'aria-labelledby': 'note-public-label' },
+				[shownNote.row, signature, anonymous.row]
+			)
 		],
 		[noteProblem],
 		{
@@ -2627,11 +2632,10 @@ export function createCard(
 		return { input, entry, row };
 	}
 	const honoree = namedField('tribute-honoree', 'Honoree name', (value) =>
-		value ? '' : 'Enter their name'
+		value ? '' : 'required'
 	);
-	// both names can need attention at once. “their name” refers to the honoree.
 	const recipient = namedField('tribute-notify-name', 'Recipient name', (value) =>
-		!notify.input.checked || value ? '' : 'Enter a name'
+		!notify.input.checked || value ? '' : 'required'
 	);
 	const address = namedField(
 		'tribute-notify-email',
@@ -2640,8 +2644,8 @@ export function createCard(
 			!notify.input.checked || looksLikeAnAddress(value)
 				? ''
 				: value
-					? 'Enter an email address like name@example.org'
-					: 'Enter their email address',
+					? 'use an address like name@example.org'
+					: 'required',
 		'email'
 	);
 
@@ -2666,7 +2670,7 @@ export function createCard(
 		message,
 		() =>
 			normalizeLines(message.value).length > MAX_TRIBUTE_MESSAGE
-				? `Shorten your message to ${MAX_TRIBUTE_MESSAGE} characters or fewer`
+				? `at most ${MAX_TRIBUTE_MESSAGE} characters`
 				: '',
 		count.id
 	);

@@ -847,7 +847,19 @@ fieldset.group > .segment {
 }
 .gift-body .check-row {
 	min-block-size: 0;
-	gap: calc(var(--_root-size) * 0.375);
+	gap: 0;
+}
+/*
+ * the words' press area runs back under the box, so the gap between the two takes a press, and past
+ * a short line to `--_target-min`. the box is positioned, so it stays on top. the margins give the
+ * padding back and nothing drawn moves.
+ */
+.gift-body .check-row label {
+	--_press-past: calc((var(--_target-min) - 1lh) / 2);
+	margin-block: calc(var(--_press-past) * -1);
+	margin-inline-start: calc(var(--_root-size) * -1);
+	padding-block: var(--_press-past);
+	padding-inline-start: calc(var(--_root-size) * 1.375);
 }
 .gift-consent .hint {
 	margin: 0 0 0 calc(var(--_root-size) * 1.375);
@@ -888,8 +900,12 @@ fieldset.group > .segment {
 	[data-gift] .gift-remove {
 		margin-inline-end: calc(var(--_row-min) - var(--_root-size) * 1.875);
 	}
+	/* the first choice's focus ring stands two strokes past it, and the scrolling body clips there. */
+	[data-gift='tribute'] .ds-bottom-sheet-head {
+		padding-block-end: calc(var(--_sp2) - var(--_border-strong));
+	}
 	[data-gift='tribute'] .gift-body {
-		padding-block: var(--_border-strong) var(--_sp1);
+		padding-block: calc(var(--_border-strong) * 2) var(--_sp1);
 	}
 	.gift-body {
 		padding-block-end: var(--_sp2);
