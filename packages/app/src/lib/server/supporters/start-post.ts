@@ -1,3 +1,4 @@
+import { uuidv7 } from 'uuidv7';
 import { href, redirect, redirectDocument } from 'react-router';
 import type { FormRejection } from '../../forms/definition';
 import { START_REFUSED } from '../../supporter/area/copy';
@@ -81,12 +82,13 @@ export async function answerStart(
 		submission.value,
 		body.get(PHOTO_FILE_FIELD)
 	);
-	if (started.ok) {
+	// a public start never reveals whether the address is blocked or already has a draft.
+	if (started.ok || started.reason === 'ineligible') {
 		return redirectWithFlash(
 			request,
 			SUPPORTER_SENT_FLASH,
 			href('/fundraise/sent'),
-			`start ${started.pageId} ${submission.value.email}`,
+			`start ${started.ok ? started.pageId : uuidv7()} ${submission.value.email}`,
 			redirectDocument
 		);
 	}

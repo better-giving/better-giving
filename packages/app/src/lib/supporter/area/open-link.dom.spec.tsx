@@ -16,10 +16,10 @@ describe('opening a mailed link', () => {
 		expect(button(root, 'Continue').type).toBe('submit');
 	});
 
-	it('names a confirm link’s press Publish', () => {
+	it('names a confirm link’s press explicitly', () => {
 		const { root } = open({ purpose: 'confirm' });
-		expect(one(root, 'h1').textContent).toBe('Publish your campaign');
-		expect(button(root, 'Publish').type).toBe('submit');
+		expect(one(root, 'h1').textContent).toBe('Confirm your email');
+		expect(button(root, 'Confirm and send for approval').type).toBe('submit');
 	});
 
 	it('posts the link’s token', async () => {
@@ -53,23 +53,22 @@ describe('opening a mailed link', () => {
 		expect(posted).toHaveLength(0);
 	});
 
-	it('shows a confirm link’s page, its title and photo, above Publish', () => {
+	it('shows a confirm link’s page, its title and photo, before sending', () => {
 		const { root } = open({
 			purpose: 'confirm',
-			page: { title: 'Keep the pantry trucks running this winter', photoId: 'img-1' }
+			page: { title: 'Keep the pantry trucks running this winter', photo: 'img-1' }
 		});
-		expect(one(root, 'h1').textContent).toBe('Keep the pantry trucks running this winter');
-		const drawn = [...root.querySelectorAll('main img, main p, main button')];
+		expect(one(root, 'h2').textContent).toBe('Keep the pantry trucks running this winter');
+		const drawn = [...root.querySelectorAll('main img, main button')];
 		expect(drawn.map((node) => node.getAttribute('src') ?? node.textContent)).toEqual([
-			'/image/img-1',
-			'You’ll be signed in and can still edit it.',
-			'Publish'
+			'img-1',
+			'Confirm and send for approval'
 		]);
 	});
 
 	it('shows a confirm link’s page without a photo when it has none', () => {
-		const { root } = open({ purpose: 'confirm', page: { title: 'Pantry run', photoId: null } });
-		expect(one(root, 'h1').textContent).toBe('Pantry run');
+		const { root } = open({ purpose: 'confirm', page: { title: 'Pantry run', photo: null } });
+		expect(one(root, 'h2').textContent).toBe('Pantry run');
 		expect(root.querySelector('main img')).toBeNull();
 	});
 
@@ -80,16 +79,17 @@ describe('opening a mailed link', () => {
 });
 
 describe('a confirm link while supporter campaigns are off', () => {
-	it('says how long the campaign is kept and the way back to it, with no press to publish it', () => {
+	it('says how long the campaign is kept and the way back to it, with no press to send it', () => {
 		const { root } = mountScreen(() => (
 			<PublishClosed
 				org={ORG}
+				held="New campaigns paused"
 				deletedAt="2026-11-18T12:00:00.000Z"
 				signInHref="/fundraise/sign-in"
 				donateHref="/"
 			/>
 		));
-		expect(one(root, 'h1').textContent).toBe('You can’t publish your campaign right now');
+		expect(one(root, 'h1').textContent).toBe('You can’t send your campaign right now');
 		expect(one(root, 'main').textContent).toContain('It’s saved until Nov 18, 2026.');
 		expect(root.querySelector('main button')).toBeNull();
 		expect([...root.querySelectorAll('main a')].map((a) => a.getAttribute('href'))).toEqual([

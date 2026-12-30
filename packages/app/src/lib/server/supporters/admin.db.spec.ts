@@ -17,6 +17,7 @@ import {
 	showFundraiser
 } from './admin';
 import {
+	approveLink,
 	emptySupporterTables,
 	pendingPage,
 	STARTED_AT,
@@ -24,7 +25,6 @@ import {
 	startInput
 } from './fundraiser.testing';
 import { startFundraiser } from './start';
-import { signInWithLink } from './links';
 import { readPublicFundraiser } from './view';
 
 // staff's supporter fundraisers: every page, and hiding one or showing it again.
@@ -44,7 +44,7 @@ const LATER = new Date(STARTED_AT.getTime() + 3_600_000);
 
 async function livePage(email = 'maya@example.org', title = 'Run for the shelter') {
 	const started = await pendingPage(db, { email, title });
-	await signInWithLink(db, new Request('https://give.example/f/link'), started.token, LIVE_AT);
+	await approveLink(db, started.token, LIVE_AT);
 	const [row] = await db
 		.select({ formId: supporterPage.formId })
 		.from(supporterPage)
@@ -245,10 +245,10 @@ describe('every fundraiser, a batch at a time', () => {
 		return made;
 	}
 
-	/** the started page `made`, taken live by opening its confirm link; its settings row. */
+	/** the started page `made`, confirmed and approved; its settings row. */
 	async function takenLive(made: { pageId: string; token: string } | undefined) {
 		if (made === undefined) throw new Error('no page was started');
-		await signInWithLink(db, new Request('https://give.example/f/link'), made.token, LATER);
+		await approveLink(db, made.token, LIVE_AT);
 		const [row] = await db
 			.select({ formId: supporterPage.formId })
 			.from(supporterPage)

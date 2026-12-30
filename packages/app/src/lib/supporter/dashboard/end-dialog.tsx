@@ -4,42 +4,29 @@ import { Modal } from '$lib/modal';
 import { INTENT, INTENTS } from '../area/forms';
 import { usePressOnce } from '../area/use-press-once';
 
-// "End this campaign?": the question End campaign asks before it posts `intent=end`. Cancel
-// takes focus, so Enter never ends a page by accident; Escape and Cancel close it with nothing sent.
+// Cancel takes focus, so Enter never ends a page or withdraws the last request by accident.
 // a refusal is said inside the card, which stays up, and while the post is in flight the destructive
 // press reads busy and takes no second press.
 
-const CANT_REOPEN = 'It can’t be reopened.';
+export const WITHDRAW_FAILED =
+	'Couldn’t withdraw this request. Refresh the page to see its latest status.';
 
-/** what an end does: to a page visitors see, `shown`, and to one hidden or never published. */
-export const endConsequence = (shown: boolean): string =>
-	shown
-		? 'It stops taking gifts and can’t be reopened. Anyone with the link can still see it.'
-		: CANT_REOPEN;
-
-export type EndDialogProps = {
+type CampaignDialogProps = {
 	readonly title: string;
-	/** `$3,240 from 41 gifts`. */
-	readonly raised: string;
-	/** `endConsequence` for the page. */
-	readonly consequence: string;
-	/** the last end was refused; said in the card. */
+	/** the last action was refused; said in the card. */
 	readonly refused: boolean;
 	readonly sending: boolean;
 	readonly onCancel: () => void;
-	/** where focus goes when the card comes down and no control opened it: End campaign. */
+	/** where focus goes when the card comes down and no control opened it. */
 	readonly fallbackFocus: RefObject<HTMLElement | null>;
-};
+} & ({ raised: string; waiting: boolean } | { reviewId: string; live: boolean });
 
-export function EndDialog({
-	title,
-	raised,
-	consequence,
-	refused,
-	sending,
-	onCancel,
-	fallbackFocus
-}: EndDialogProps) {
+export function CampaignDialog(props: CampaignDialogProps) {
+	const withdraw = 'reviewId' in props;
+	const consequence = withdraw
+		? `This was your last send. You won’t be able to submit this campaign again. ${props.live ? 'Your live page stays the same.' : 'Your page will stay hidden.'}`
+		: `It stops taking gifts and can’t be reopened. Anyone with the link can still see it.${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
+	const { title, refused, sending, onCancel, fallbackFocus } = props;
 	const id = useId();
 	const cancel = useRef<HTMLButtonElement>(null);
 	const press = usePressOnce(sending, refused);
@@ -55,11 +42,11 @@ export function EndDialog({
 			className="ds-dialog-panel adm-owndialog"
 		>
 			<h2 className="ds-dialog-title" id={`${id}-title`}>
-				End this campaign?
+				{withdraw ? 'Withdraw this request?' : 'End this campaign?'}
 			</h2>
 			<p className="adm-ownquote">
 				<b>{title}</b>
-				<span>{raised}</span>
+				{!withdraw && <span>{props.raised}</span>}
 			</p>
 			<p className="adm-owntext" id={`${id}-body`}>
 				{consequence}
@@ -67,7 +54,7 @@ export function EndDialog({
 			<div className="ds-dialog-foot adm-ownanswer">
 				{refused && !sending ? (
 					<p className="ds-block-note ds-block-note-error" id={`${id}-refusal`} role="alert">
-						Couldn’t end it. Try again.
+						{withdraw ? WITHDRAW_FAILED : 'Couldn’t end it. Try again.'}
 					</p>
 				) : null}
 				<Form
@@ -77,7 +64,8 @@ export function EndDialog({
 						if (!press.claim()) event.preventDefault();
 					}}
 				>
-					<input type="hidden" name={INTENT} value={INTENTS.end} />
+					<input type="hidden" name={INTENT} value={withdraw ? INTENTS.withdraw : INTENTS.end} />
+					{withdraw && <input type="hidden" name="review_id" value={props.reviewId} />}
 					<button
 						ref={cancel}
 						type="button"
@@ -95,7 +83,7 @@ export function EndDialog({
 						aria-busy={sending || undefined}
 						aria-describedby={refused && !sending ? `${id}-refusal` : undefined}
 					>
-						End campaign
+						{withdraw ? 'Withdraw request' : 'End campaign'}
 					</button>
 				</Form>
 			</div>

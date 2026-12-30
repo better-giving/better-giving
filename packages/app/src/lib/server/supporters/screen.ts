@@ -1,3 +1,18 @@
+import { desc, eq, and } from 'drizzle-orm';
+import { supporterBlock, supporterReview } from '../db/schema';
+import { staffBatch } from './review-views';
+import {
+	waitingSql,
+	QUEUE_LIMIT,
+	decideReviews,
+	turnOffFundraisers,
+	unblockSupporter,
+	type Review
+} from './review';
+import { sendDecisions } from './review-mail';
+import { setSupporterFundraisersEnabled } from '../org/queries';
+import { SUPPORTER_SETTING_INPUT, SUPPORTER_SETTING_FORM_ID } from '../../supporters/input';
+import { submittedForm } from '../conform';
 import { href } from 'react-router';
 import { APP_NAME } from '$lib/app-name';
 import { STAFF_USER_ID } from '$lib/server/auth';
@@ -8,12 +23,8 @@ import { sendSupporterCampaignEndedEmail } from '$lib/server/email/supporter-cam
 import { readOrgProfile, supporterFundraisersEnabled } from '$lib/server/org/queries';
 import {
 	endFundraiserByStaff,
-	hideFundraiser,
-	listAllFundraisers,
-	listedRow,
 	readEndNotice,
-	type StaffEndResult,
-	showFundraiser
+	type StaffEndResult
 } from '$lib/server/supporters/admin';
 import { supporterLinkOrigin } from '$lib/server/supporters/area';
 import {
@@ -25,31 +36,25 @@ import { isFiltered } from '$lib/table-filters';
 import { defineForm } from '$lib/forms/definition';
 import {
 	END_SCHEMA,
-	HIDE_SCHEMA,
+	APPROVE_SCHEMA,
+	DECLINE_SCHEMA,
+	BULK_SCHEMA,
+	UNBLOCK_SCHEMA,
 	PAGE_ID_FIELD,
-	SHOW_SCHEMA,
 	SUPPORTER_PAGES_FORMS
 } from '$lib/supporters/pages-forms';
 
-// the Supporter campaigns tab of the Campaigns screen (../../../routes/_app.admin.campaigns._index.tsx):
-// the read its loader makes when `?tab=supporters` asks for it, and the writes its action hands
-// the three forms of `SUPPORTER_PAGES_FORMS` to. what is listed and what a press writes are
-// ./admin.ts's; the tab is drawn by $lib/admin/supporter-pages/.
-//
-// any signed-in member may hide, show or end: moderation of what the public sees, as Public
-// messages is (../../../routes/_app.admin.donations.messages.tsx). only the deployer decides
-// whether supporters may start new campaigns.
-
-const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
-const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
+const SETTING = defineForm({ id: SUPPORTER_SETTING_FORM_ID, schema: SUPPORTER_SETTING_INPUT });
+const BULK = defineForm({ id: SUPPORTER_PAGES_FORMS.bulk, schema: BULK_SCHEMA });
+const UNBLOCK = defineForm({ id: SUPPORTER_PAGES_FORMS.unblock, schema: UNBLOCK_SCHEMA });
+const APPROVE = defineForm({ id: SUPPORTER_PAGES_FORMS.approve, schema: APPROVE_SCHEMA });
+const DECLINE = defineForm({ id: SUPPORTER_PAGES_FORMS.decline, schema: DECLINE_SCHEMA });
 const END = defineForm({ id: SUPPORTER_PAGES_FORMS.end, schema: END_SCHEMA });
 
 const NOT_LISTED =
 	'That campaign is no longer on this list. Reload the page to see the ones that are.';
 const NOT_LIVE = 'Only a live campaign can be ended.';
 const PRESS_FAILED = {
-	hide: 'Couldn’t hide this campaign. Try again.',
-	show: 'Couldn’t show this campaign again. Try again.',
 	end: 'Couldn’t end this campaign. Try again.'
 } as const;
 
@@ -59,14 +64,22 @@ const PRESS_FAILED = {
  */
 export async function readSupporterTab(db: Db, staffId: string, search: URLSearchParams) {
 	try {
-		const [enabled, pages] = await Promise.all([
+		const [enabled, pages, waiting, blocks] = await Promise.all([
 			supporterFundraisersEnabled(db),
-			listAllFundraisers(db, null, readSupporterPageStatuses(search))
+			staffBatch(db, null, readSupporterPageStatuses(search)),
+			db.select({ id: supporterReview.id }).from(supporterReview).where(waitingSql(db, new Date())),
+			db.select().from(supporterBlock).orderBy(desc(supporterBlock.blockedAt))
 		]);
 		return {
 			enabled,
 			mayManage: staffId === STAFF_USER_ID,
-			pages: pages.pages.map(listedRow),
+			pages: pages.pages,
+			waitingIds: waiting.map((r) => r.id),
+			queueLimit: QUEUE_LIMIT,
+			blocked: blocks.map(({ email, blockedAt }) => ({
+				email,
+				blockedAt: blockedAt.toISOString()
+			})),
 			total: pages.total,
 			// Load more asks ../../../routes/_app.admin.campaigns.supporter-pages.more.ts for the batch
 			// after this, under the same filter keys.
@@ -87,25 +100,111 @@ export type WriteSupporterFormDeps = {
 	readonly defer: (work: Promise<unknown>) => void;
 };
 
-/** the write one of the tab's forms asks for, `form` being the id its body named. */
+const stale = 'This request has changed. Refresh the page to see the current version.';
 export async function writeSupporterForm(
 	db: Db,
 	body: FormData,
-	form: (typeof SUPPORTER_PAGES_FORMS)[keyof typeof SUPPORTER_PAGES_FORMS],
-	deps: WriteSupporterFormDeps
+	staffId: string,
+	deps: WriteSupporterFormDeps,
+	pageId?: string
 ) {
-	switch (form) {
-		case SUPPORTER_PAGES_FORMS.hide:
-			return rowPress('hide', body, parseForm(body, HIDE), (pageId, value) =>
-				hideFundraiser(db, pageId, value.note ?? null, new Date())
-			);
-		case SUPPORTER_PAGES_FORMS.show:
-			return rowPress('show', body, parseForm(body, SHOW), (pageId) => showFundraiser(db, pageId));
-		case SUPPORTER_PAGES_FORMS.end:
-			return endPress(db, body, parseForm(body, END), deps);
+	const now = new Date();
+	function notify(reviews: Review[]) {
+		if (reviews.length) deps.defer(sendDecisions(db, deps.env, reviews));
+	}
+	const submitted = submittedForm(
+		body,
+		pageId ? [APPROVE.id, DECLINE.id, END.id] : [SETTING.id, BULK.id, UNBLOCK.id]
+	);
+	const form =
+		submitted === APPROVE.id
+			? APPROVE
+			: submitted === DECLINE.id
+				? DECLINE
+				: submitted === END.id
+					? END
+					: submitted === BULK.id
+						? BULK
+						: submitted === UNBLOCK.id
+							? UNBLOCK
+							: SETTING;
+	try {
+		if (submitted === END.id) {
+			if (body.get(PAGE_ID_FIELD) !== pageId)
+				return invalid(400, { id: END.id, result: { initialValue: {}, error: { '': [stale] } } });
+			return await endPress(db, body, parseForm(body, END), deps);
+		}
+		if (submitted === SETTING.id) {
+			if (staffId !== STAFF_USER_ID)
+				return invalid(404, {
+					id: SETTING.id,
+					result: { initialValue: {}, error: { '': [NOT_LISTED] } }
+				});
+			const result = parseForm(body, SETTING);
+			if (!result.ok) return invalid(400, result.reject());
+			const { enabled, decline, message, ids } = result.value;
+			if (enabled) await setSupporterFundraisersEnabled(db, true);
+			else {
+				const reviews = await turnOffFundraisers(
+					db,
+					staffId,
+					decline ? { ids: ids.split(',').filter(Boolean), message } : null,
+					now
+				);
+				if (!reviews) return invalid(409, result.reject({ formErrors: [stale] }));
+				notify(reviews);
+			}
+			return { landed: 'updated' };
+		}
+		if (submitted === UNBLOCK.id) {
+			const result = parseForm(body, UNBLOCK);
+			if (!result.ok) return invalid(400, result.reject());
+			if (!(await unblockSupporter(db, result.value.email)))
+				return invalid(409, result.reject({ formErrors: [stale] }));
+			return { landed: 'unblocked' };
+		}
+		const result =
+			submitted === BULK.id
+				? parseForm(body, BULK)
+				: submitted === APPROVE.id
+					? parseForm(body, APPROVE)
+					: parseForm(body, DECLINE);
+		if (!result.ok) return invalid(400, result.reject());
+		const value = result.value;
+		const ids = 'ids' in value ? value.ids.split(',') : [value.review_id];
+		if (
+			pageId &&
+			!(await db.$count(
+				supporterReview,
+				and(eq(supporterReview.pageId, pageId), eq(supporterReview.id, ids[0] ?? ''))
+			))
+		)
+			return invalid(409, result.reject({ formErrors: [stale] }));
+		const reviews = await decideReviews(
+			db,
+			ids,
+			staffId,
+			'message' in value
+				? {
+						kind: 'decline',
+						message: value.message,
+						block: 'block' in value && value.block === true
+					}
+				: { kind: 'approve' },
+			now
+		);
+		if (!reviews.length) return invalid(409, result.reject({ formErrors: [stale] }));
+		notify(reviews);
+		return { landed: submitted === APPROVE.id ? 'approved' : 'declined' };
+	} catch (e) {
+		if (e instanceof Response) throw e;
+		console.error('supporter campaign decision failed:', e);
+		return invalid(500, {
+			id: form.id,
+			result: { initialValue: {}, error: { '': ['Couldn’t save this decision. Try again.'] } }
+		});
 	}
 }
-
 function postedPageId(body: FormData): { readonly pageId: string } | undefined {
 	const raw = body.get(PAGE_ID_FIELD);
 	return typeof raw === 'string' && raw !== '' ? { pageId: raw } : undefined;
@@ -182,23 +281,4 @@ async function sendEndNotice(
 	} catch (e) {
 		console.error(`sending ended email for supporter campaign ${pageId} failed:`, e);
 	}
-}
-
-async function rowPress<V extends { readonly [PAGE_ID_FIELD]: string }>(
-	pressed: 'hide' | 'show',
-	body: FormData,
-	submission: ParsedForm<V>,
-	write: (pageId: string, value: V) => Promise<string>
-) {
-	if (!submission.ok) return invalid(400, submission.reject(), postedPageId(body));
-	const pageId = submission.value[PAGE_ID_FIELD];
-	try {
-		if ((await write(pageId, submission.value)) === 'not_found') {
-			return invalid(404, submission.reject({ formErrors: [NOT_LISTED] }), { pageId });
-		}
-	} catch (e) {
-		console.error(`${pressed} on supporter campaign ${pageId} failed:`, e);
-		return invalid(500, submission.reject({ formErrors: [PRESS_FAILED[pressed]] }), { pageId });
-	}
-	return { landed: pressed === 'hide' ? ('hidden' as const) : ('shown' as const), pageId };
 }

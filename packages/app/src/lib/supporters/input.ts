@@ -1,3 +1,5 @@
+import { readStory } from './story';
+import { plainText } from '../rich-text/document';
 // supporter forms and staff controls share flat schemas (AGENTS.md, Forms) with
 // $lib/server/conform.ts. keeping them outside `$lib/server/**` lets the browser check the
 // same lengths and goal rules before submitting.
@@ -137,7 +139,28 @@ const PAGE_BOXES = {
 	title: text(SUPPORTER_TITLE_MAX),
 	goal_mode: z.enum(GOAL_MODES, { error: REQUIRED }),
 	goal: z.string().trim().prefault(''),
-	story: text(SUPPORTER_STORY_MAX),
+	story: z
+		.string()
+		.trim()
+		.max(100000)
+		.prefault('')
+		.transform((value, ctx) => {
+			const doc = readStory(value);
+			const content = doc ? plainText(doc).trim() : '';
+			if (!doc || !content || content.length > SUPPORTER_STORY_MAX) {
+				ctx.addIssue({
+					code: 'custom',
+					continue: true,
+					message: !doc
+						? 'Use only text, lists and web links.'
+						: !content
+							? REQUIRED
+							: atMost(SUPPORTER_STORY_MAX)
+				});
+				return value;
+			}
+			return value.startsWith('{') ? JSON.stringify(doc) : value;
+		}),
 	end_date: END_DATE,
 	time_zone: TIME_ZONE
 };
@@ -177,7 +200,13 @@ export const SUPPORTER_END_INPUT = z.object({
 });
 
 /** The campaign switch sends `on` when checked and omits the field when unchecked. */
-export const SUPPORTER_SETTING_INPUT = z.object({ enabled: z.boolean().default(false) });
+export const SUPPORTER_SETTING_INPUT = SUPPORTER_END_INPUT.extend({
+	enabled: z.boolean().default(false),
+	decline: z.boolean().default(false),
+	ids: z.string().max(1000).prefault('')
+});
 
 /** the id that setting's form posts in its `whichForm` box. */
 export const SUPPORTER_SETTING_FORM_ID = 'settings-supporter-campaigns';
+
+export const SEND_LIMIT = 3;

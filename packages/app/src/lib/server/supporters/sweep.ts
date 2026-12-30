@@ -4,11 +4,13 @@ import { inPage } from '../db/id-set';
 import {
 	donation,
 	form,
+	image,
 	supporter,
 	supporterLink,
 	supporterPage,
 	supporterSession
 } from '../db/schema';
+import { neverSent } from './review';
 import { freeImageStatements, unheldImagesMadeBefore } from '../images/free';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -27,8 +29,8 @@ export const LINK_KEEP_PAST_EXPIRY_MS = 24 * 60 * 60_000;
 export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 
 /**
- * how long a fundraiser may wait to be published, from its start: once the day this ends on is over
- * (`pendingPageDeletedAt`), a pending page is deleted, so an address nobody confirms stops holding
+ * how long a fundraiser may wait to be submitted, from its start: once the day this ends on is over
+ * (`pendingPageDeletedAt`), a never-submitted page is deleted, so an address nobody confirms stops holding
  * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told so on its edit screen
  * (src/routes/_supporter.fundraise.pages.$id._index.tsx). a link resent late in it (`resendConfirmLink` in
  * ./links.ts) goes with the page.
@@ -86,17 +88,21 @@ function abandonedSupporter(db: Db) {
 		isNull(supporter.lastSignInAt),
 		naming(supporterPage),
 		naming(supporterLink),
-		naming(supporterSession)
+		naming(supporterSession),
+		notExists(
+			db.select({ id: image.id }).from(image).where(eq(image.supporterOwnerId, supporter.id))
+		)
 	);
 }
 
 /**
- * a page still pending once the day `pendingPageDeletedAt` names is over, and that no gift names,
- * by itself or through its settings row: never one published, ended or given to.
+ * a page still awaiting confirmation once the day `pendingPageDeletedAt` names is over, and that no gift names,
+ * by itself or through its settings row: never one submitted, ended or given to.
  */
 function unconfirmedPage(db: Db, now: Date) {
 	return and(
 		eq(supporterPage.status, 'pending'),
+		neverSent(db),
 		// `now` cut back to the start of its UTC day, so a page's last day is over before it goes.
 		lt(
 			supporterPage.createdAt,

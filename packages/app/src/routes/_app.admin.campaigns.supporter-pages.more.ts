@@ -1,6 +1,6 @@
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import { moreRows } from '$lib/server/more-rows';
-import { listAllFundraisers, listedRow } from '$lib/server/supporters/admin';
+import { staffBatch } from '$lib/server/supporters/review-views';
 import { readSupporterPageStatuses } from '$lib/server/supporters/page-filters';
 import { database } from '../context';
 import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
@@ -14,11 +14,11 @@ import type { Route } from './+types/_app.admin.campaigns.supporter-pages.more';
 
 export function loader({ context, url }: Route.LoaderArgs) {
 	return moreRows(url.searchParams, 'supporter campaigns', parseKeysetCursor, async (after) => {
-		const { pages, total, next } = await listAllFundraisers(
+		const { pages, total, next } = await staffBatch(
 			context.get(database),
 			after,
 			readSupporterPageStatuses(url.searchParams)
 		);
-		return { rows: pages.map(listedRow), total, next };
+		return { rows: pages, total, next };
 	});
 }

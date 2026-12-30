@@ -8,7 +8,7 @@ import { StartFundraiser } from '$lib/supporter/area/start-form';
 import { usePosting } from '$lib/supporter/area/use-posting';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { parseForm, unread } from '$lib/server/conform';
-import { supporterFundraisersEnabled } from '$lib/server/org/queries';
+import { startHeld } from '$lib/server/supporters/review-views';
 import { readSupporterOrg } from '$lib/server/supporters/area';
 import { readSupporterSession } from '$lib/server/supporters/session';
 import { answerStart, challengeConfig } from '$lib/server/supporters/start-post';
@@ -29,8 +29,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	if ((await readSupporterSession(db, request, new Date())) !== null) {
 		throw redirectDocument(href('/fundraise/pages/new'), 303);
 	}
-	const [org, open] = await Promise.all([readSupporterOrg(db), supporterFundraisersEnabled(db)]);
-	return { org, open, challenge: open ? challengeConfig(context.get(platform).env) : null };
+	const [org, held] = await Promise.all([readSupporterOrg(db), startHeld(db, new Date())]);
+	const open = held === null;
+	return { org, open, held, challenge: open ? challengeConfig(context.get(platform).env) : null };
 }
 
 /** where it leads turns on who is signed in: no copy is kept. */
@@ -68,6 +69,7 @@ export default function StartRoute({ loaderData, actionData }: Route.ComponentPr
 		<StartFundraiser
 			org={org}
 			open={open}
+			held={loaderData.held}
 			donateHref={href('/')}
 			signInHref={href('/fundraise/sign-in')}
 			lastResult={actionData?.form.result}

@@ -27,7 +27,7 @@ import {
 	pendingPage,
 	STARTED_AT
 } from '$lib/server/supporters/fundraiser.testing';
-import { signInWithLink } from '$lib/server/supporters/links';
+import { approveLink } from '$lib/server/supporters/fundraiser.testing';
 import { startSupporterSession } from '$lib/server/supporters/session';
 import * as entryServer from './entry.server';
 import { requestContext } from './request-context';
@@ -649,9 +649,7 @@ describe('a campaign’s address and a supporter’s fundraiser', () => {
 		paths['a campaign'] = '/winter-coat-drive';
 		const { slug, token } = await pendingPage(db);
 		// opened at the start's own instant, so the link is still one that opens
-		if (!(await signInWithLink(db, new Request(ORIGIN), token, STARTED_AT)).ok) {
-			throw new Error('the fixture fundraiser’s link did not open');
-		}
+		await approveLink(db, token, STARTED_AT);
 		paths['a fundraiser'] = `/f/${slug}`;
 	});
 	afterAll(emptySupporterTables);

@@ -7,10 +7,9 @@ import { SUPPORTER_PAGE_LIST_LIMIT } from '$lib/server/supporters/admin';
 import {
 	emptySupporterTables,
 	STARTED_AT,
-	startDeps,
-	startInput
+	approveLink,
+	pendingPage
 } from '$lib/server/supporters/fundraiser.testing';
-import { startFundraiser } from '$lib/server/supporters/start';
 import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
@@ -38,20 +37,19 @@ beforeEach(async () => {
 	staff = await signInAsDeployer(db);
 });
 
-/** `count` pending pages started a minute apart, the newest last. */
+/** Approved campaigns, newest last. Unconfirmed drafts are private. */
 async function pagesStarted(count: number) {
-	for (let i = 0; i < count; i += 1) {
-		const { deps, settled } = startDeps(db, { now: new Date(STARTED_AT.getTime() + i * 60_000) });
-		const started = await startFundraiser(
-			deps,
-			startInput({ email: `runner${i}@example.org`, title: `Run number ${i}` })
+	for (let i = 0; i < count; i++) {
+		const now = new Date(STARTED_AT.getTime() + i * 60000);
+		const { token } = await pendingPage(
+			db,
+			{ email: `runner${i}@example.org`, title: `Run number ${i}` },
+			now
 		);
-		if (!started.ok) throw new Error(`start ${i} was refused: ${started.reason}`);
-		await settled();
+		await approveLink(db, token, now);
 	}
 }
-
-type Row = { id: string; title: string; hidden: boolean; publicHref: string | null };
+type Row = { id: string; title: string; status: string };
 type Listed = { pages: Row[]; total: number; next: string | null };
 type Batch = { kind: string; rows: Row[]; total: number; next: string | null };
 
@@ -66,14 +64,6 @@ const morePath = (after: string) => `${MORE}?${new URLSearchParams({ after })}`;
 describe('GET /admin/campaigns/supporter-pages/more', () => {
 	it('answers the batch after the screen’s first, mapped as the screen maps its rows', async () => {
 		await pagesStarted(SUPPORTER_PAGE_LIST_LIMIT + 2);
-		await db
-			.update(supporterPage)
-			.set({
-				status: 'live',
-				publishedAt: STARTED_AT,
-				hiddenAt: new Date(STARTED_AT.getTime() + 60_000)
-			})
-			.where(eq(supporterPage.slug, 'run-number-0'));
 		const first = await firstBatch(staff);
 		expect(first.pages).toHaveLength(SUPPORTER_PAGE_LIST_LIMIT);
 		expect(first.total).toBe(SUPPORTER_PAGE_LIST_LIMIT + 2);
@@ -88,8 +78,8 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			next: null
 		});
 		expect(batch.rows).toMatchObject([
-			{ title: 'Run number 1', hidden: false, publicHref: null },
-			{ title: 'Run number 0', hidden: true, publicHref: '/f/run-number-0' }
+			{ title: 'Run number 1', status: 'live' },
+			{ title: 'Run number 0', status: 'live' }
 		]);
 		const [, oldest] = batch.rows;
 		expect(Object.keys(oldest ?? {}).toSorted()).toEqual(
@@ -105,9 +95,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			.set({ status: 'ended', endedAt: new Date() })
 			.where(eq(supporterPage.slug, 'run-number-0'));
 
-		const loaded = (await (
-			await screenAt.get(`${TAB}&status=PENDING,bogus,pending`, staff)
-		).json()) as {
+		const loaded = (await (await screenAt.get(`${TAB}&status=LIVE,bogus,live`, staff)).json()) as {
 			supporters: Listed & { filters: { param: string }[]; filtered: boolean };
 		};
 		const first = loaded.supporters;
@@ -115,7 +103,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		expect(first.filters.map((f) => f.param)).toEqual(['status']);
 
 		const answer = await moreAt.get(
-			`${MORE}?${new URLSearchParams({ after: first.next ?? '', status: 'pending' })}`,
+			`${MORE}?${new URLSearchParams({ after: first.next ?? '', status: 'live' })}`,
 			staff
 		);
 		const batch = (await answer.json()) as Batch;
@@ -148,8 +136,8 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 
 	it('answers a failing read as a 500 refusal, not a thrown load', async () => {
 		const after = Buffer.from(`${Date.UTC(2027, 0, 1)}.z`).toString('base64url');
-		// the read selects hidden_note, so a column that is not there fails it in sqlite itself.
-		await client.execute('alter table supporter_page rename column hidden_note to hidden_note_x');
+		// the read selects title, so a column that is not there fails it in sqlite itself.
+		await client.execute('alter table supporter_page rename column title to title_x');
 		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const answer = await moreAt.get(morePath(after), staff);
@@ -157,7 +145,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			expect(await answer.json()).toEqual({ kind: 'refused' });
 		} finally {
 			quiet.mockRestore();
-			await client.execute('alter table supporter_page rename column hidden_note_x to hidden_note');
+			await client.execute('alter table supporter_page rename column title_x to title');
 		}
 	});
 });

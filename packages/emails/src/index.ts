@@ -23,6 +23,7 @@ export * as pledgeTold from './templates/pledge-told';
 export * as receipt from './templates/receipt';
 export * as refundNotice from './templates/refund-notice';
 export * as supporterCampaignEnded from './templates/supporter-campaign-ended';
+export * as supporterReview from './templates/supporter-review';
 export * as supporterSignIn from './templates/supporter-sign-in';
 export * as testSend from './templates/test-send';
 export * as tribute from './templates/tribute';

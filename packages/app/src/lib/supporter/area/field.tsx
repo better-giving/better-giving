@@ -1,4 +1,7 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from 'react';
+import { RichTextEditor } from '$lib/admin/rich-text/rich-text-editor';
+import { plainText } from '$lib/rich-text/document';
+import { storyDocument } from '$lib/supporters/story';
 import { charactersLeft, counted } from './copy';
 
 // one box of a supporter's form, in the registry's field classes (field-css): the label above, the
@@ -121,68 +124,80 @@ const SETTLED_MS = 1000;
 const NEAR = 0.9;
 
 /**
- * the story's box: a textarea with the count of what is typed against its cap under it, in
+ * the story’s box: the shared editor with the count of the words alone against its cap under it, in
  * field-css's counter. the count is drawn for the eye and describes the box; a crossing into the
  * last tenth of the cap is said once the typing stops, in a status kept on the page.
  */
-export function StoryField({
-	box,
-	label,
-	max,
-	placeholder
-}: Shared & { readonly max: number; readonly placeholder?: string | undefined }) {
+export function StoryField({ box, label, max }: Shared & { readonly max: number }) {
 	const { id, name, defaultValue, error } = box;
-	const [used, setUsed] = useState(defaultValue?.length ?? 0);
+	const [initial] = useState(() => storyDocument(defaultValue ?? ''));
+	const [story, setStory] = useState(initial);
+	const used = plainText(story).length;
+	const [reset, setReset] = useState(0);
+	const host = useRef<HTMLDivElement>(null);
 	const [said, setSaid] = useState('');
 	const settling = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	/** the length last typed, read when the typing stops. */
 	const latest = useRef(used);
 	useEffect(() => () => clearTimeout(settling.current), []);
-	// a reset puts the box back and types nothing. the count waits for it, since the event comes before
-	// the boxes change.
-	const textarea = useRef<HTMLTextAreaElement>(null);
+	// The editor writes a hidden field. Notify Conform after React has committed its new value.
 	useEffect(() => {
-		const form = textarea.current?.form;
+		if (story === initial) return;
+		host.current
+			?.querySelector('input[type="hidden"]')
+			?.dispatchEvent(new Event('input', { bubbles: true }));
+	}, [story, initial]);
+	// Conform finds a hidden input for the story. If it is the first invalid field,
+	// send focus to the editable surface instead.
+	useEffect(() => {
+		const form = host.current?.closest('form');
 		if (!form) return;
-		const onReset = () => setTimeout(() => setUsed(textarea.current?.value.length ?? 0));
+		const onReset = () => {
+			clearTimeout(settling.current);
+			settling.current = undefined;
+			setSaid('');
+			setStory(initial);
+			setReset((value) => value + 1);
+		};
+		const onSubmit = () =>
+			queueMicrotask(() => {
+				const first = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+				if (first?.id === id) first.focus();
+			});
 		form.addEventListener('reset', onReset);
-		return () => form.removeEventListener('reset', onReset);
-	}, []);
+		form.addEventListener('submit', onSubmit);
+		return () => {
+			form.removeEventListener('reset', onReset);
+			form.removeEventListener('submit', onSubmit);
+		};
+	}, [initial, id]);
 	const near = used >= max * NEAR;
 	return (
-		<div className="ds-field">
-			<label className="ds-label" htmlFor={id}>
-				{label}
-			</label>
-			<textarea
-				ref={textarea}
-				id={id}
+		<div className="ds-field" ref={host}>
+			<RichTextEditor
+				key={reset}
 				name={name}
-				defaultValue={defaultValue}
-				className="ds-field-input"
-				style={{ resize: 'vertical' }}
-				rows={6}
-				maxLength={max}
-				placeholder={placeholder}
-				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={`${error ? `${id}-err ` : ''}${id}-count`}
-				onInput={(event) => {
-					const typed = event.currentTarget.value.length;
+				id={id}
+				defaultValue={initial}
+				label={label}
+				error={error}
+				describedBy={`${id}-count`}
+				onChange={(doc) => {
+					const typed = plainText(doc).length;
 					const crossed = typed >= max * NEAR !== near;
 					latest.current = typed;
-					setUsed(typed);
+					setStory(doc);
 					// a crossing waits for the typing to stop, and every key until then puts it off.
 					if (!crossed && settling.current === undefined) return;
 					clearTimeout(settling.current);
 					settling.current = setTimeout(() => {
 						settling.current = undefined;
 						const now = latest.current;
-						setSaid(now >= max * NEAR ? charactersLeft(max - now) : '');
+						setSaid(now >= max * NEAR ? charactersLeft(Math.max(0, max - now)) : '');
 					}, SETTLED_MS);
 				}}
 			/>
 			<div className="ds-field-meta">
-				<Refusal id={id} error={error} />
 				<span
 					className="ds-field-counter"
 					id={`${id}-count`}

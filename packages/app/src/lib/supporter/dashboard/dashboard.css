@@ -36,7 +36,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-7);
-		max-inline-size: 42rem; /* raw-length-ok: the width a form stands at alone (form-section-css). */
+		overflow-wrap: anywhere;
 	}
 
 	/* an amount, an end date and a photo take what they need of it. */
@@ -49,16 +49,26 @@
 		max-inline-size: var(--admin-measure-panel);
 	}
 
-	.adm-ownaddress {
+	.adm-ownedit > .adm-review-photo {
+		max-inline-size: var(--admin-measure-panel);
+	}
+	.adm-ownsent {
+		display: grid;
+		gap: var(--admin-space-3);
 		font-size: var(--admin-hint-size);
-		overflow-wrap: anywhere;
+		font-weight: var(--admin-label-weight);
 	}
-
-	/* a date reads as one word. */
-	.adm-owndate {
-		white-space: nowrap;
+	.adm-ownsent > div {
+		display: grid;
+		grid-template-columns: calc(2 * var(--admin-space-11)) minmax(0, 1fr);
+		gap: var(--admin-space-5);
 	}
-
+	.adm-ownsent dt {
+		color: var(--admin-ink-muted);
+	}
+	.adm-ownsent dd {
+		margin: 0;
+	}
 	/* notice-card-css's glyph. */
 	.adm-ownedit .ds-notice-card-icon > svg {
 		inline-size: var(--admin-space-7);
@@ -70,38 +80,10 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
-	/* the last press on its page, clear of Save. */
+	/* the last press on its page, clear of the review controls. */
 	.adm-ownend {
 		justify-self: start;
 		margin-block-start: calc(var(--admin-space-12) - var(--admin-space-7));
-	}
-
-	/* final totals on an ended campaign's dashboard view. */
-	.adm-ownended {
-		display: grid;
-		gap: var(--admin-space-4);
-	}
-
-	.adm-ownended__badge {
-		margin: 0;
-	}
-
-	.adm-ownended__figure {
-		margin: 0;
-		font-size: var(--admin-subhead-size);
-		color: var(--admin-ink-muted);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.adm-ownended__figure > b {
-		color: var(--admin-ink);
-		font-weight: var(--admin-label-weight);
-	}
-
-	.adm-ownended__gifts {
-		margin: 0;
-		font-size: var(--admin-hint-size);
-		color: var(--admin-ink-muted);
 	}
 
 	/* ── a form's last row ── */
@@ -128,19 +110,17 @@
 		justify-self: end;
 	}
 
-	.adm-ownedit .adm-ownsave > .ds-form-section-actions,
-	.adm-ownsave__three {
+	.adm-ownedit .adm-ownsave > .ds-form-section-actions {
 		gap: var(--admin-space-4);
 	}
 
-	/* on phones, put Publish or Save first and keep Reset last. */
+	/* on phones, put the main action first and keep Reset last. */
 	@media (width < 40rem) {
 		.adm-ownsave__refused {
 			justify-self: start;
 		}
 
-		.adm-ownedit .adm-ownsave > .ds-form-section-actions,
-		.adm-ownsave__three {
+		.adm-ownedit .adm-ownsave > .ds-form-section-actions {
 			flex-flow: column-reverse nowrap;
 			align-items: stretch;
 			reading-flow: flex-visual;
@@ -202,28 +182,76 @@
 		container-type: inline-size;
 	}
 
-	.adm-owncampaign {
-		display: flex;
-		align-items: center;
-		gap: var(--admin-space-5);
+	.adm-owncreate,
+	.adm-ownstatus {
+		display: grid;
+		gap: var(--admin-space-2);
+		justify-items: start;
+		white-space: normal;
 	}
-
-	.adm-owncampaign > .ds-avatar {
-		flex: none;
+	.adm-owncreate {
+		justify-items: end;
+		text-align: end;
 	}
-
-	.adm-ownwhy {
+	.adm-ownlist--campaigns .ds-table-scroll {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		--ds-table-pin-fill: transparent;
+	}
+	.adm-ownlist--campaigns .ds-table {
+		inline-size: 100%;
+	}
+	.adm-ownlist--campaigns .ds-table tr > th:first-child {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		padding-inline-start: 0;
+	}
+	.adm-ownlist--campaigns .ds-table tr > :last-child {
+		padding-inline-end: 0;
+	}
+	.adm-ownraised,
+	.adm-owngoal {
 		display: block;
-		margin-block-start: var(--admin-space-2);
 		color: var(--admin-ink-muted);
+		font-size: var(--admin-hint-size);
+		font-weight: var(--admin-label-weight);
 	}
-
-	.adm-ownactions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--admin-space-8);
+	.adm-ownraised {
+		display: none;
 	}
-
+	@container (width < 40rem) {
+		.adm-ownlist--campaigns .ds-table tr {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+		}
+		.adm-ownlist--campaigns .ds-table tr > th:first-child {
+			grid-row: span 2;
+			min-inline-size: 0;
+			position: static;
+		}
+		.adm-ownlist--campaigns .ds-table tr > :nth-child(2) {
+			text-align: end;
+			padding-inline: 0;
+		}
+		.adm-ownlist--campaigns .ds-table tbody tr > td:nth-child(2) {
+			padding-block-end: var(--admin-space-2);
+		}
+		.adm-ownlist--campaigns .ds-table tr > td:last-child {
+			padding-block-start: 0;
+			border-block-start: 0;
+		}
+		.adm-ownlist--campaigns .ds-table tr > :nth-child(3),
+		.adm-ownlist--campaigns .ds-table thead tr > th:last-child {
+			display: none;
+		}
+		.adm-ownstatus {
+			justify-items: end;
+		}
+		.adm-ownraised {
+			display: block;
+		}
+	}
 	/* ── My gifts ── */
 
 	.adm-ownlist--gifts tbody :is(th, td) {
@@ -362,18 +390,11 @@
 		}
 	}
 
-	/* a long campaign name wraps so Status, End date, and Raised stay in view at every width. */
-	.adm-owncampaign > :last-child {
-		white-space: normal;
-		max-inline-size: min(26rem, 100cqi - 8rem); /* raw-length-ok: 8rem holds the widest status. */
-	}
-
 	@media (width < 48rem) {
-		/* the photo leaves the pinned column to the name, and a row's facts stand on its first line. */
-		.adm-owncampaign > .ds-avatar {
-			display: none;
+		.adm-owncreate {
+			justify-items: start;
+			text-align: start;
 		}
-
 		.adm-ownlist tbody :is(th, td) {
 			vertical-align: baseline;
 		}

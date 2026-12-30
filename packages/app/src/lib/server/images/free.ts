@@ -1,6 +1,14 @@
 import { and, eq, lt, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { image, orgProfile, page, program, supporter, supporterPage } from '../db/schema';
+import {
+	image,
+	orgProfile,
+	page,
+	program,
+	supporter,
+	supporterPage,
+	supporterReview
+} from '../db/schema';
 import { deleteBytes } from './bytes';
 
 // freeing an image: its metadata row and its bytes deleted together, and only where nothing names it.
@@ -26,13 +34,18 @@ function unreferenced(id: string | SQLWrapper, besides?: PhotoHolder): SQL {
 		besides !== undefined && 'supporterPage' in besides
 			? sql` and ${supporterPage.id} <> ${besides.supporterPage}`
 			: sql``;
+	const besidesReview =
+		besides && 'supporterPage' in besides
+			? sql` and ${supporterReview.pageId} <> ${besides.supporterPage}`
+			: sql``;
 	const besidesSupporter =
 		besides !== undefined && 'supporter' in besides
 			? sql` and ${supporter.id} <> ${besides.supporter}`
 			: sql``;
 	return sql`not exists (select 1 from ${program} where ${program.imageId} = ${id})
 		and not exists (select 1 from ${supporterPage} where ${supporterPage.photoId} = ${id}${besidesPage})
-		and not exists (select 1 from ${supporter} where ${supporter.photoId} = ${id}${besidesSupporter})
+		and not exists (select 1 from ${supporterReview} where ${supporterReview.photoId} = ${id}${besidesReview})
+and not exists (select 1 from ${supporter} where ${supporter.photoId} = ${id}${besidesSupporter})
 		and not exists (select 1 from ${orgProfile} where ${orgProfile.logoImageId} = ${id} or ${orgProfile.bannerImageId} = ${id})
 		and not exists (select 1 from ${page} where instr(${page.content}, ${id}) > 0)`;
 }
@@ -44,7 +57,11 @@ function unreferenced(id: string | SQLWrapper, besides?: PhotoHolder): SQL {
  * /fundraise/photo and not yet saved, whose id only the browser that stored it was told.
  */
 export function unheldBeyond(id: string, holder: PhotoHolder): SQL {
-	return unreferenced(id, holder);
+	const owner =
+		'supporter' in holder
+			? sql`${holder.supporter}`
+			: sql`(select ${supporterPage.supporterId} from ${supporterPage} where ${supporterPage.id} = ${holder.supporterPage})`;
+	return sql`${unreferenced(id, holder)} and not exists (select 1 from ${image} where ${image.id} = ${id} and ${image.supporterOwnerId} is not null and ${image.supporterOwnerId} <> ${owner})`;
 }
 
 /**

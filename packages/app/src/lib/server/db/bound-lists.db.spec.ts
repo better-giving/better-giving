@@ -170,7 +170,7 @@ describe('a list of ids of any length', () => {
 
 	it('is one bound value in the sweep of pages never confirmed, which deletes them all', async () => {
 		await emptySupporterTables();
-		for (let n = 0; n < 120; n += 1) await pendingPage(db);
+		for (let n = 0; n < 120; n += 1) await pendingPage(db, { email: `owner${n}@example.org` });
 		const count = async (table: string) =>
 			(await all<{ n: number }>(stmt(`select count(*) as n from ${table}`)))[0]?.n;
 		// the 120 fundraisers' settings rows, and the Donation page's they were copied from

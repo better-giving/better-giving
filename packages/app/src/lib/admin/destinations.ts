@@ -122,6 +122,7 @@ const PLAN_PAGES = '/admin/recurring/';
  * address is a prefix of every other one, so `SURFACE` is matched exactly.
  */
 export function currentDestination(pathname: string): { label: string } | undefined {
+	if (pathname.startsWith('/admin/supporter-pages/')) return { label: 'Campaigns' };
 	if (pathname.startsWith(PLAN_PAGES)) return { label: 'Donors' };
 	let best: Destination | undefined;
 	for (const destination of DESTINATIONS) {

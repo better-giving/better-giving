@@ -13,9 +13,8 @@ import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { repeatingGift, repeatingSeries } from '$lib/server/pages/settled-gifts.testing';
 import { type PaymentProvider, refusing, type Settlement } from '$lib/server/payments/provider';
 import { soleProcessor } from '$lib/server/payments/processors.testing';
-import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
+import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { hideFundraiser, showFundraiser } from './admin';
-import { signInWithLink } from './links';
 import { endOwnFundraiser, fundraiserRaised } from './pages';
 
 // every path that writes a gift row tags it with the fundraiser its form belongs to, so the page's
@@ -41,7 +40,7 @@ const LIVE_AT = new Date(STARTED_AT.getTime() + 60_000);
 
 async function livePage() {
 	const { pageId, token } = await pendingPage(db);
-	await signInWithLink(db, new Request('https://give.example/f/link'), token, LIVE_AT);
+	await approveLink(db, token, LIVE_AT);
 	const [row] = await db
 		.select({ formId: supporterPage.formId, supporterId: supporterPage.supporterId })
 		.from(supporterPage)

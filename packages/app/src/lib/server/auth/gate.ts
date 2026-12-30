@@ -55,43 +55,7 @@ export async function staffGate(
 	// whoever is signed in, because the browser that sends it is the signed-in one.
 	refuseWriteFromAnotherOrigin(request);
 
-	const { env } = context.get(platform);
-	// the request's own handle, seeded above the router (src/request-context.ts) and taken off the
-	// context here like every other surface takes it. built from the binding here instead, this
-	// would be a second module naming `DB` — and the surfaces outside this layout, which is most
-	// of them, would each be a third (CLAUDE.md, src/context.ts).
-	const db = context.get(database);
-	const authEnv = readAuthEnv(env);
-
-	const signingKey = await resolveAuthSecret(db, authEnv);
-	if (!signingKey.ok) {
-		// 500 rather than a redirect to the login: nothing the caller sent is wrong, and a
-		// deployment that cannot sign a cookie cannot sign one at the login either. the key is read
-		// before any session, so the caller is as likely anonymous as staff: the cause, which can
-		// quote the database's own error, goes to the logs, and the response is the shared reply.
-		console.error('the dashboard has no signing key:', signingKey.cause);
-		throw data(SIGNING_KEY_UNREADABLE, { status: 500 });
-	}
-	// the same 500 for the same reason, and before `createAuth`, which throws a bare error on it.
-	requirePin(authEnv);
-
-	// the origin is passed rather than configured: `createAuth` derives the trusted-origin list
-	// and the cookie `Secure` policy from it, so a deployment answers correctly on workers.dev and
-	// on a custom domain without a deploy-time variable naming either.
-	const auth = createAuth(db, authEnv, {
-		secret: signingKey.secret,
-		requestOrigin: url.origin
-	});
-
-	// `returnHeaders` because better-auth rolls the session forward on read — past `updateAge`
-	// (./index.ts) `getSession` writes a fresh expiry and a fresh cookie — and nothing copies that
-	// cookie onto the response for us. dropped, an operator is signed out seven days after signing
-	// in however much they used the app in between.
-	const { headers, response: session } = await auth.api.getSession({
-		headers: request.headers,
-		returnHeaders: true
-	});
-
+	const { auth, headers, session } = await staffSession(context, request, url);
 	if (!session) {
 		// one percent-encoded parameter, so a `?` in the destination cannot read as the login's own
 		// query. what may be returned to is `safeNext`'s decision at the other end (./next.ts),
@@ -194,4 +158,45 @@ export function refuseWriteFromAnotherOrigin(request: Request): void {
 		`\`Sec-Fetch-Site: ${site}\` on a ${request.method}: a write to this deployment's sign-in or dashboard is accepted only from a page on its own origin (\`same-origin\`). submit it from the screen on this deployment that owns it.`,
 		{ status: 403 }
 	);
+}
+
+export async function staffSession(context: GateArgs['context'], request: Request, url: URL) {
+	const { env } = context.get(platform);
+	// the request's own handle, seeded above the router (src/request-context.ts) and taken off the
+	// context here like every other surface takes it. built from the binding here instead, this
+	// would be a second module naming `DB` — and the surfaces outside this layout, which is most
+	// of them, would each be a third (CLAUDE.md, src/context.ts).
+	const db = context.get(database);
+	const authEnv = readAuthEnv(env);
+
+	const signingKey = await resolveAuthSecret(db, authEnv);
+	if (!signingKey.ok) {
+		// 500 rather than a redirect to the login: nothing the caller sent is wrong, and a
+		// deployment that cannot sign a cookie cannot sign one at the login either. the key is read
+		// before any session, so the caller is as likely anonymous as staff: the cause, which can
+		// quote the database's own error, goes to the logs, and the response is the shared reply.
+		console.error('the dashboard has no signing key:', signingKey.cause);
+		throw data(SIGNING_KEY_UNREADABLE, { status: 500 });
+	}
+	// the same 500 for the same reason, and before `createAuth`, which throws a bare error on it.
+	requirePin(authEnv);
+
+	// the origin is passed rather than configured: `createAuth` derives the trusted-origin list
+	// and the cookie `Secure` policy from it, so a deployment answers correctly on workers.dev and
+	// on a custom domain without a deploy-time variable naming either.
+	const auth = createAuth(db, authEnv, {
+		secret: signingKey.secret,
+		requestOrigin: url.origin
+	});
+
+	// `returnHeaders` because better-auth rolls the session forward on read — past `updateAge`
+	// (./index.ts) `getSession` writes a fresh expiry and a fresh cookie — and nothing copies that
+	// cookie onto the response for us. dropped, an operator is signed out seven days after signing
+	// in however much they used the app in between.
+	const { headers, response: session } = await auth.api.getSession({
+		headers: request.headers,
+		returnHeaders: true
+	});
+
+	return { headers, session, auth };
 }

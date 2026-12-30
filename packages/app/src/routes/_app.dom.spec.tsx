@@ -48,6 +48,7 @@ const drawnFor = (
 	orgLogo: string | null = null,
 	orgName: string | null = 'Riverbank Trust'
 ): Drawn => ({
+	waiting: 0,
 	orgName,
 	orgLogo,
 	staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },

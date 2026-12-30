@@ -78,9 +78,9 @@ import type { PostableAccountId } from './postable';
 //             (../donations/receive-pledge.ts); `org_profile`, `supporter_campaign_settings`,
 //             `quickbooks_connection`, `giving_choice` and `donor_address_setting` are singletons with a fixed id; `dispute`,
 //             `quickbooks_sync` and `image_bytes` are keyed by their parent row's id; and
-//             `webhook_delivery`, `supporter_link`, `supporter_session`, `pledge_rail` and
-//             `ticker` are keyed by a value of their own (a `msg_` id, a token hash, a
-//             method, a symbol).
+//             `webhook_delivery`, `supporter_link`, `supporter_session`, `supporter_block`,
+//             `pledge_rail` and `ticker` are keyed by a value of their own (a `msg_` id,
+//             a token hash, an email address, a method, a symbol).
 //             sqlite has no gen_random_uuid(), so generation is ours either way; v7 is
 //             time-ordered, which keeps index locality on the append-only tables.
 //             text(36), not blob(16) — legibility beats index size at nonprofit scale.
@@ -3455,10 +3455,13 @@ export const image = sqliteTable(
 		byteSize: integer('byte_size').notNull(),
 		alt: text('alt'),
 		createdAt: createdAt(),
-		updatedAt: updatedAt()
+		updatedAt: updatedAt(),
 		// append new columns below this line — see rule 1 at the top of this file.
+		/** identifies a private upload even before a campaign submission holds the photo. */
+		supporterOwnerId: text('supporter_owner_id').references((): AnySQLiteColumn => supporter.id)
 	},
 	(t) => [
+		index('image_supporter_owner_id_idx').on(t.supporterOwnerId),
 		check('image_kind_check', enumCheck(t.kind, IMAGE_KINDS)),
 		check('image_content_type_check', enumCheck(t.contentType, IMAGE_CONTENT_TYPES)),
 		check('image_size_check', sql`${t.width} > 0 and ${t.height} > 0 and ${t.byteSize} > 0`),
@@ -3690,9 +3693,8 @@ export const SUPPORTER_PAGE_STATUSES = ['pending', 'live', 'ended'] as const;
 export type SupporterPageStatus = (typeof SUPPORTER_PAGE_STATUSES)[number];
 
 /**
- * one supporter's fundraiser. `pending` until the supporter publishes it, by the confirm link
- * mailed to them or from its edit screen, `live` from then, and `ended` for good; hiding is
- * staff's, beside the status and not one of them.
+ * one supporter's fundraiser. `pending` until staff approve the first version, `live` from then,
+ * and `ended` for good. a subsequent submission stays in `supporter_review` until approved.
  *
  * **it owns one `form` row**, exactly as a campaign `page` does (see the header on `page`): `form_id`
  * is unique, the row is its donation settings, and a gift through it names that row in
@@ -3737,7 +3739,7 @@ export const supporterPage = sqliteTable(
 			.notNull()
 			.references(() => form.id),
 		status: text('status').$type<SupporterPageStatus>().notNull(),
-		/** when its supporter published it; null while `pending`. */
+		/** when staff first published it; null while `pending`. */
 		publishedAt: at('published_at'),
 		/** when the page ended; set exactly while `ended`. */
 		endedAt: at('ended_at'),
@@ -3789,6 +3791,8 @@ export const supporterPage = sqliteTable(
 		check('supporter_page_ends_zone_not_blank_check', optionalNotBlank(t.endsZone)),
 		uniqueIndex('supporter_page_slug_idx').on(t.slug),
 		uniqueIndex('supporter_page_form_id_idx').on(t.formId),
+		// the parent key for supporter_review: the waiting limit must count against the actual owner.
+		uniqueIndex('supporter_page_owner_idx').on(t.id, t.supporterId),
 		// one supporter's pages, newest first; also the index `supporter_id`'s foreign key is checked by.
 		index('supporter_page_supporter_created_idx').on(t.supporterId, t.createdAt, t.id),
 		// every page, newest first, for the admin list.
@@ -3799,12 +3803,87 @@ export const supporterPage = sqliteTable(
 	]
 );
 
+const SUPPORTER_REVIEW_STATUSES = ['waiting', 'approved', 'declined', 'withdrawn'] as const;
+export type SupporterReviewStatus = (typeof SUPPORTER_REVIEW_STATUSES)[number];
+const REVIEW_NOTIFICATIONS = ['first', 'summary'] as const;
+
+/** each send owns the content staff decide on, including the photo and the end date's time zone. */
+export const supporterReview = sqliteTable(
+	'supporter_review',
+	{
+		id: id(),
+		pageId: text('page_id').notNull(),
+		supporterId: text('supporter_id').notNull(),
+		version: integer('version').notNull(),
+		title: text('title').notNull(),
+		story: text('story').notNull(),
+		photoId: text('photo_id').references(() => image.id),
+		goalMinor: integer('goal_minor'),
+		goalSmart: integer('goal_smart', { mode: 'boolean' }).notNull().default(false),
+		endsAt: at('ends_at'),
+		endsZone: text('ends_zone'),
+		status: text('status').$type<SupporterReviewStatus>().notNull(),
+		submittedAt: at('submitted_at').notNull(),
+		decidedAt: at('decided_at'),
+		// staff ids survive removal of a member's sign-in.
+		decidedBy: text('decided_by'),
+		decisionId: text('decision_id'),
+		message: text('message'),
+		notification: text('notification').$type<(typeof REVIEW_NOTIFICATIONS)[number]>()
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.pageId, t.supporterId],
+			foreignColumns: [supporterPage.id, supporterPage.supporterId]
+		}),
+		uniqueIndex('supporter_review_version_idx').on(t.pageId, t.version),
+		uniqueIndex('supporter_review_waiting_idx')
+			.on(t.supporterId)
+			.where(sql`${t.status} = 'waiting'`),
+		index('supporter_review_photo_id_idx').on(t.photoId),
+		index('supporter_review_notification_idx').on(t.notification, t.submittedAt),
+		check('supporter_review_version_check', sql`${t.version} between 1 and 3`),
+		check('supporter_review_status_check', enumCheck(t.status, SUPPORTER_REVIEW_STATUSES)),
+		check('supporter_review_notification_check', enumCheck(t.notification, REVIEW_NOTIFICATIONS)),
+		check('supporter_review_title_not_blank_check', notBlank(t.title)),
+		check('supporter_review_story_not_blank_check', notBlank(t.story)),
+		check('supporter_review_goal_smart_bool_check', boolCheck(t.goalSmart)),
+		check(
+			'supporter_review_goal_check',
+			sql`${t.goalMinor} is null or (${t.goalMinor} > 0 and ${t.goalSmart} = 0)`
+		),
+		check('supporter_review_ends_pair_check', sql`(${t.endsAt} is null) = (${t.endsZone} is null)`),
+		check('supporter_review_ends_at_positive_check', sql`${t.endsAt} is null or ${t.endsAt} > 0`),
+		check('supporter_review_ends_zone_not_blank_check', optionalNotBlank(t.endsZone)),
+		check(
+			'supporter_review_decision_check',
+			sql`(${t.status} = 'waiting' and ${t.decidedAt} is null and ${t.decidedBy} is null and ${t.decisionId} is null)
+				or ${t.status} = 'withdrawn'
+				or (${t.status} in ('approved', 'declined') and ${t.decidedAt} is not null
+					and ${t.decidedBy} is not null and ${t.decisionId} is not null)`
+		)
+	]
+);
+
+export const supporterBlock = sqliteTable(
+	'supporter_block',
+	{
+		email: text('email').primaryKey(),
+		blockedAt: at('blocked_at').notNull(),
+		blockedBy: text('blocked_by').notNull()
+	},
+	(t) => [
+		check('supporter_block_email_lowercase_check', sql`${t.email} = lower(${t.email})`),
+		check('supporter_block_email_not_blank_check', notBlank(t.email))
+	]
+);
+
 export const SUPPORTER_LINK_PURPOSES = ['confirm', 'sign_in'] as const;
 export type SupporterLinkPurpose = (typeof SUPPORTER_LINK_PURPOSES)[number];
 
 /**
  * a single-use link mailed to a supporter, stored as its hash. a `confirm` link names the page that
- * opening it publishes; a `sign_in` link names none.
+ * confirmation sends for review. a `sign_in` link names none.
  */
 export const supporterLink = sqliteTable(
 	'supporter_link',
@@ -4316,6 +4395,10 @@ export type Supporter = typeof supporter.$inferSelect;
 export type NewSupporter = typeof supporter.$inferInsert;
 export type SupporterPage = typeof supporterPage.$inferSelect;
 export type NewSupporterPage = typeof supporterPage.$inferInsert;
+export type SupporterReview = typeof supporterReview.$inferSelect;
+export type NewSupporterReview = typeof supporterReview.$inferInsert;
+export type SupporterBlock = typeof supporterBlock.$inferSelect;
+export type NewSupporterBlock = typeof supporterBlock.$inferInsert;
 export type SupporterLink = typeof supporterLink.$inferSelect;
 export type NewSupporterLink = typeof supporterLink.$inferInsert;
 export type SupporterSession = typeof supporterSession.$inferSelect;

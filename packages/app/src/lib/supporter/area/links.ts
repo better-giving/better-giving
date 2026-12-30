@@ -12,6 +12,7 @@ import registryTextButton from '@better-giving/operator/registry/styles/text-but
 import registryTooltip from '@better-giving/operator/registry/styles/tooltip-css.css?url';
 import { donorPageLinks, FIELD_SHEETS, SITE_CHROME_SHEETS } from '$lib/donate/plain-page';
 import area from './area.css?url';
+import story from './story.css?url';
 
 // the stylesheets a supporter screen's route links: the donor page's own chain (`donorPageLinks` in
 // $lib/donate/plain-page.tsx, with the registry's field passed as its controls (`FIELD_SHEETS`)),
@@ -38,6 +39,7 @@ export function supporterAreaLinks() {
 			registrySpamCheck,
 			registryDialog,
 			registryImageCropper,
+			story,
 			area
 		].map((href) => ({ rel: 'stylesheet' as const, href }))
 	];

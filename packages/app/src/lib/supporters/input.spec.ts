@@ -223,3 +223,28 @@ describe('ending a fundraiser by staff, as posted', () => {
 		expect(issuesAt(SUPPORTER_END_INPUT.safeParse({ message: over }))).toEqual(['message']);
 	});
 });
+
+it('accepts the web link sent for review and refuses executable links', () => {
+	const story = (href: string) =>
+		JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{
+							type: 'text',
+							text: 'Our packing schedule',
+							marks: [{ type: 'link', attrs: { href } }]
+						}
+					]
+				}
+			]
+		});
+	expect(
+		SUPPORTER_EDIT_INPUT.safeParse({ ...START, story: story('https://example.org/pack') }).success
+	).toBe(true);
+	expect(
+		SUPPORTER_EDIT_INPUT.safeParse({ ...START, story: story('javascript:alert(1)') }).success
+	).toBe(false);
+});

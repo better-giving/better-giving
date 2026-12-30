@@ -48,7 +48,7 @@ describe('sendSupporterSignInEmail', () => {
 		const mail = recording();
 		await sendSupporterSignInEmail({ email: mail.email }, input({ arm: { kind: 'first' } }));
 
-		expect(mail.sent[0]?.subject).toBe('Confirm your email to publish your campaign');
+		expect(mail.sent[0]?.subject).toBe('Confirm your email to send your campaign for approval');
 		expect(mail.sent[0]?.text).toContain('Harbor Light');
 	});
 

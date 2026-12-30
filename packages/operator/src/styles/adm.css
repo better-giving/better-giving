@@ -3804,19 +3804,6 @@
 		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
 	}
 
-	/* as wide as the presses it answers, and never what sets their width. */
-	.adm-campaign__refusal {
-		inline-size: 0;
-		min-inline-size: 100%;
-		text-align: end;
-	}
-
-	.adm-campaign__refusal:not(:empty) {
-		margin-block-start: var(--admin-space-4);
-	}
-
-	/* set to the end as one piece: words that wrap still start beside their mark. */
-	.adm-campaign__refusal > .adm-momentary,
 	.adm-video__refusal > .adm-momentary {
 		text-align: start;
 	}
@@ -4399,13 +4386,6 @@
 
 	.adm-tablelead:empty {
 		display: none;
-	}
-
-	/* a list of cards has no heads, so its buttons stay above the cards at every width. */
-	.adm-cardfilters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--admin-space-4);
 	}
 
 	/* the chips take a full line under the caption and any action. */

@@ -6,7 +6,7 @@ import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { heroShowing, insertPage } from '$lib/server/pages/page-row.testing';
 import { heldAddresses } from '$lib/server/pages/queries';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
-import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
+import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { signInWithLink } from './links';
 import { sweepSupporterLeftovers } from './sweep';
 
@@ -191,7 +191,7 @@ describe('sweeping fundraisers nobody confirmed', () => {
 		expect(await stored(db, photoId)).toEqual({ row: true, bytes: true });
 	});
 
-	it('keeps one its confirm link published, however old', async () => {
+	it('keeps a submitted campaign awaiting approval, however old', async () => {
 		const { pageId, token, photoId, formId } = await pendingWithPhoto();
 		const opened = await signInWithLink(
 			db,
@@ -199,7 +199,7 @@ describe('sweeping fundraisers nobody confirmed', () => {
 			token,
 			new Date(STARTED_AT.getTime() + 60_000)
 		);
-		expect(opened).toMatchObject({ ok: true, published: true });
+		expect(opened).toMatchObject({ ok: true, review: { status: 'waiting' } });
 
 		await sweepSupporterLeftovers(db, pastWindow(1));
 
@@ -215,13 +215,7 @@ describe('sweeping fundraisers nobody confirmed', () => {
 			email: 'sam@example.org',
 			title: 'Swim for the shelter'
 		});
-		const opened = await signInWithLink(
-			db,
-			new Request('https://give.example/fundraise/open'),
-			started.token,
-			new Date(STARTED_AT.getTime() + 60_000)
-		);
-		expect(opened).toMatchObject({ ok: true, published: true });
+		await approveLink(db, started.token, new Date(STARTED_AT.getTime() + 60_000));
 		return started.pageId;
 	}
 

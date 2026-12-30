@@ -1,3 +1,5 @@
+import { RichText } from '$lib/rich-text/render';
+import { storyDocument } from '$lib/supporters/story';
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
@@ -197,9 +199,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								{copy.story(first)}
 							</h2>
 							<div className="fundraiser-story">
-								{paragraphs(fundraiser.story).map((text, at) => (
-									<p key={at}>{text}</p>
-								))}
+								<RichText doc={storyDocument(fundraiser.story)} />
 							</div>
 						</section>
 						{messages === undefined || fundraiser.messages === null ? null : (
@@ -237,14 +237,6 @@ function HiddenNotice({ note }: { readonly note: string | null }) {
 			)}
 		</NoticeCard>
 	);
-}
-
-/** the story's paragraphs: plain text, a blank line between two, a single break kept inside one. */
-function paragraphs(story: string): string[] {
-	return story
-		.split(/\n\s*\n/)
-		.map((text) => text.trim())
-		.filter((text) => text !== '');
 }
 
 function Byline({
@@ -404,9 +396,7 @@ export function FundraiserEndedPage({
 								{copy.story(first)}
 							</h2>
 							<div className="fundraiser-story">
-								{paragraphs(fundraiser.story).map((text, at) => (
-									<p key={at}>{text}</p>
-								))}
+								<RichText doc={storyDocument(fundraiser.story)} />
 							</div>
 						</section>
 						{messages === undefined || fundraiser.messages === null ? null : (

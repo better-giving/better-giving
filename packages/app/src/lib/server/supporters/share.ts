@@ -1,3 +1,5 @@
+import { storyDocument } from '../../supporters/story';
+import { plainText } from '../../rich-text/document';
 import { href } from 'react-router';
 import { imageSrc } from '../../page/image-src';
 import type { OrgLogo } from '../org/queries';
@@ -18,7 +20,7 @@ export const SHARE_DESCRIPTION_MAX = 160;
  * in code points, so a cut never splits a character.
  */
 export function shareDescription(story: string): string {
-	const text = [...story.trim().replace(/\s+/g, ' ')];
+	const text = [...plainText(storyDocument(story)).trim().replace(/\s+/g, ' ')];
 	if (text.length <= SHARE_DESCRIPTION_MAX) return text.join('');
 	const room = SHARE_DESCRIPTION_MAX - 1;
 	const lastSpace = text.slice(0, room + 1).lastIndexOf(' ');

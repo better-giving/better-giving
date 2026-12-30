@@ -1,3 +1,4 @@
+import { waitingCount } from '$lib/server/supporters/review';
 import { Shell } from '@better-giving/operator/components/shell/Shell';
 import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { parseRail } from '@better-giving/operator/rail-preference';
@@ -65,9 +66,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const user = context.get(staff);
 	const deployer = user.id === STAFF_USER_ID;
-	const [state, ownPassword] = await Promise.all([
+	const [state, ownPassword, waiting] = await Promise.all([
 		readSetupState(db, context.get(platform).env),
-		!deployer && hasPasswordCredential(db, user.id)
+		!deployer && hasPasswordCredential(db, user.id),
+		waitingCount(db, new Date())
 	]);
 
 	// the shell's head draws the organization's logo and name: `null` where there is no row or the
@@ -92,6 +94,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	// `railCollapsed` is the rail as the shell's own cookie left it (@better-giving/operator's
 	// rail-preference.ts), so the server draws it that way and the first client render matches.
 	return {
+		waiting,
 		orgName: profile?.legalName ?? null,
 		// the logo at the address the app serves every image from (./image.$id.ts).
 		orgLogo: logo === null ? null : imageSrc(logo),

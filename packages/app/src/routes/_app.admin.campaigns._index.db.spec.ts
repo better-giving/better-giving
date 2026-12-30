@@ -268,6 +268,8 @@ describe('the Supporter campaigns tab', () => {
 	function switchTo(enabled: boolean) {
 		const body = new FormData();
 		body.set(WHICH_FORM, SUPPORTER_SETTING_FORM_ID);
+		body.set('ids', '');
+		body.set('message', '');
 		if (enabled) body.set('enabled', 'on');
 		return request(
 			new Request(`${ORIGIN}${LIST}?tab=supporters&index`, {
@@ -302,7 +304,7 @@ describe('the Supporter campaigns tab', () => {
 			expect(await refused.json()).toMatchObject({
 				form: {
 					id: SUPPORTER_SETTING_FORM_ID,
-					result: { error: { '': ['Couldn’t save the supporter campaign setting. Try again.'] } }
+					result: { error: { '': ['Couldn’t save this decision. Try again.'] } }
 				}
 			});
 			expect(await supporterFundraisersEnabled(db)).toBe(enabled);

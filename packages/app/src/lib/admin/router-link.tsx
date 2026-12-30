@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes } from 'react';
-import { Link } from 'react-router';
+import { Link, useRouteLoaderData } from 'react-router';
 
 // what a part of the dashboard that navigates is drawn as. ../../routes/_app.tsx hands it to the
 // shell for every row of its rail, its mark and its account menu, and each screen to its heading's
@@ -23,5 +23,17 @@ import { Link } from 'react-router';
 type Addressed = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { href: string };
 
 export function RouterLink({ href, ...rest }: Addressed) {
-	return <Link to={href} prefetch="intent" {...rest} />;
+	const frame = useRouteLoaderData<{ waiting: number }>('routes/_app');
+	const waiting =
+		href === '/admin/campaigns' && rest.className?.includes('nav') ? frame?.waiting : 0;
+	return (
+		<Link to={href} prefetch="intent" {...rest}>
+			{rest.children}
+			{waiting ? (
+				<span role="img" className="ds-badge" aria-label={`${waiting} waiting for approval`}>
+					{waiting}
+				</span>
+			) : null}
+		</Link>
+	);
 }

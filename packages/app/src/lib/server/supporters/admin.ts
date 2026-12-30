@@ -10,6 +10,7 @@ import {
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
+import { closeEnded } from './review';
 import { smartGoal } from '../pages/goal';
 import { fundraiserRaised, type Raised, raisedByPage } from './pages';
 
@@ -223,19 +224,22 @@ export async function endFundraiserByStaff(
 	now: Date
 ): Promise<StaffEndResult> {
 	const notExpired = or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
-	const written = await db
-		.update(supporterPage)
-		.set({ status: 'ended', endedAt: now, updatedAt: now })
-		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
-		.returning({
-			endsAt: supporterPage.endsAt,
-			supporterId: supporterPage.supporterId,
-			title: supporterPage.title,
-			slug: supporterPage.slug,
-			currency: supporterPage.currency,
-			hiddenAt: supporterPage.hiddenAt,
-			endsZone: supporterPage.endsZone
-		});
+	const [written] = await db.batch([
+		db
+			.update(supporterPage)
+			.set({ status: 'ended', endedAt: now, updatedAt: now })
+			.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
+			.returning({
+				endsAt: supporterPage.endsAt,
+				supporterId: supporterPage.supporterId,
+				title: supporterPage.title,
+				slug: supporterPage.slug,
+				currency: supporterPage.currency,
+				hiddenAt: supporterPage.hiddenAt,
+				endsZone: supporterPage.endsZone
+			}),
+		closeEnded(db, now, { pageId })
+	]);
 	const [row] = written;
 	if (!row) {
 		const [existing] = await db

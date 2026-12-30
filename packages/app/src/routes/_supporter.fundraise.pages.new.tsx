@@ -7,7 +7,7 @@ import { usePosting } from '$lib/supporter/area/use-posting';
 import { NextCampaign } from '$lib/supporter/dashboard/next-campaign';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { parseForm, unread } from '$lib/server/conform';
-import { supporterFundraisersEnabled } from '$lib/server/org/queries';
+import { startHeld } from '$lib/server/supporters/review-views';
 import { DASHBOARD_PATH, readSupporterOrg, signedInSupporter } from '$lib/server/supporters/area';
 import { answerStart, challengeConfig } from '$lib/server/supporters/start-post';
 import { database, platform } from '../context';
@@ -22,8 +22,8 @@ const START = defineForm({ id: NEXT_START_FORM.id, schema: NEXT_START_FORM.schem
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
-	await signedInSupporter(db, request);
-	if (!(await supporterFundraisersEnabled(db))) throw redirect(DASHBOARD_PATH, 303);
+	const user = await signedInSupporter(db, request);
+	if (await startHeld(db, new Date(), user.supporterId)) throw redirect(DASHBOARD_PATH, 303);
 	const { name: orgName } = await readSupporterOrg(db);
 	return { orgName, challenge: challengeConfig(context.get(platform).env) };
 }

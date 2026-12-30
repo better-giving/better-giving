@@ -42,7 +42,7 @@ export interface ServeOptions {
 	 * read and nothing kept, and `null` lets the read go ahead. the place to charge a meter that
 	 * protects D1, since a hit never reaches D1 and never reaches this.
 	 */
-	readonly beforeRead?: () => Promise<Response | null>;
+	readonly beforeRead?: () => Promise<Response | 'private' | null>;
 }
 
 const CACHE_PATH = '/__image/';
@@ -64,7 +64,8 @@ export async function servedImage(
 	if (kept !== undefined) return kept;
 
 	const instead = await options.beforeRead?.();
-	if (instead) return instead;
+	if (instead instanceof Response) return instead;
+	const privatePhoto = instead === 'private';
 
 	const stored = await port.get(address.id);
 	if (stored === null) return new Response(null, { status: 404 });
@@ -75,11 +76,11 @@ export async function servedImage(
 		// browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
 		headers: {
 			'content-type': stored.contentType,
-			'cache-control': 'public, max-age=31536000, immutable',
+			'cache-control': privatePhoto ? 'private, no-store' : 'public, max-age=31536000, immutable',
 			'x-content-type-options': 'nosniff',
 			'content-disposition': 'inline'
 		}
 	});
-	deferred.waitUntil(responseCache.put(key, response.clone()));
+	if (!privatePhoto) deferred.waitUntil(responseCache.put(key, response.clone()));
 	return response;
 }

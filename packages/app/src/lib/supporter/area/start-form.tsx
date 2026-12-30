@@ -4,7 +4,7 @@ import { Form } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { CampaignBoxes } from './campaign-boxes';
-import { StateCard } from './cards';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import {
 	CREATE_CAMPAIGN,
 	PHOTO_NOT_STORED,
@@ -35,6 +35,7 @@ export type StartFundraiserProps = {
 	readonly org: SupporterOrg;
 	/** whether the organisation takes new supporter campaigns (`supporterFundraisersEnabled`). */
 	readonly open: boolean;
+	readonly held?: string | null;
 	/** where the off card's one way on goes: the organisation's donation page. */
 	readonly donateHref: string;
 	/** "Get a sign-in link". */
@@ -56,16 +57,17 @@ export function StartFundraiser(props: StartFundraiserProps) {
 			{open ? (
 				<StartLayout {...props} />
 			) : (
-				<div className="sa-narrow">
-					<StateCard
-						heading="h1"
-						title="You can’t start a campaign right now"
-						action={
-							<a className="ds-btn ds-btn-primary" href={donateHref}>
-								Donate to {org.name}
-							</a>
-						}
-					/>
+				<div className="sa-narrow sa-confirm">
+					<Mark name="clock" size="lg" />
+					<h1 className="sa-h1-sm">New supporter campaigns are paused for now</h1>
+					<p>
+						{props.held} Check back later, or give directly to support {org.name}.
+					</p>
+					<div>
+						<a className="ds-btn ds-btn-primary" href={donateHref}>
+							Donate to {org.name}
+						</a>
+					</div>
 				</div>
 			)}
 		</SupporterShell>

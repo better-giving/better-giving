@@ -73,8 +73,8 @@ export function CheckEmail({
 				</h1>
 				{kind === 'start' ? (
 					<p>
-						We sent a link to <b>{email}</b>. Open it to publish your page. It works once and
-						expires in an hour.
+						We sent a link to <b>{email}</b>. Open it to confirm and send your campaign for
+						approval. It works once and expires in an hour.
 					</p>
 				) : (
 					<p>

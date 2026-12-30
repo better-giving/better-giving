@@ -139,10 +139,6 @@
 		min-block-size: var(--_row-min);
 	}
 
-	.sa-card .ds-btn {
-		inline-size: 100%;
-	}
-
 	.sa-foot {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -194,8 +190,7 @@
 	border-radius: var(--page-plane-radius);
 }
 
-.sa-form,
-.sa-card {
+.sa-form {
 	display: grid;
 	gap: var(--page-gap-item);
 	align-content: start;
@@ -312,5 +307,24 @@
 
 	.sa-dialog .ds-dialog-actions > .ds-btn-secondary {
 		order: 1;
+	}
+}
+
+.sa-confirm {
+	display: grid;
+	gap: var(--page-gap-item);
+	overflow-wrap: anywhere;
+}
+.sa-confirm p {
+	margin-block: var(--_sp2) 0;
+}
+.sa-confirm img {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+}
+@media (max-width: 40rem) {
+	.sa-confirm button {
+		width: 100%;
 	}
 }

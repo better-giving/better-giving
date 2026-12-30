@@ -15,7 +15,7 @@ import {
 } from '../db/schema';
 import { readGiftTarget } from '../matching/views';
 import { emptySupporterTables, pendingPage, STARTED_AT } from '../supporters/fundraiser.testing';
-import { signInWithLink } from '../supporters/links';
+import { approveLink } from '../supporters/fundraiser.testing';
 import { endOwnFundraiser } from '../supporters/pages';
 import { ensureDonationPage } from './donation-page';
 import { resolveGiftPublicShare } from './gift-share';
@@ -80,7 +80,7 @@ async function recordGift(
 
 async function liveFundraiser(title = 'Run for the shelter') {
 	const started = await pendingPage(db, { title });
-	await signInWithLink(db, new Request(`${ORIGIN}/f/link`), started.token, LIVE_AT);
+	await approveLink(db, started.token, LIVE_AT);
 	const [row] = await db
 		.select({ formId: supporterPage.formId, supporterId: supporterPage.supporterId })
 		.from(supporterPage)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loader } from './_app.admin.supporter-pages';
+import { loader } from './_app.admin.supporter-pages._index';
 
 // Supporter campaigns is a tab of the Campaigns screen, so its old address leads there.
 

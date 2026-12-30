@@ -1,0 +1,59 @@
+/* The public start uses the same editor as Edit campaign, on the donor page's scale. */
+.sa-main .adm-field,
+.sa-main .adm-rte {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.sa-main .adm-field {
+	gap: var(--_sp2);
+}
+.sa-main .adm-field__label {
+	font-size: var(--_t-sm);
+	font-weight: var(--_w-medium);
+}
+.sa-main .adm-rte {
+	border: var(--_border) solid var(--_n7);
+	border-radius: var(--_r-in);
+	background: var(--page-plane);
+}
+.sa-main .adm-rte:has([aria-invalid='true']) {
+	border-color: var(--destructive-subtle-fg);
+}
+.sa-main .adm-rte:has(.adm-rte__content:focus-visible) {
+	outline: calc(2 * var(--_border)) solid var(--page-ring);
+}
+.sa-main .adm-rte__bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--_sp1);
+	padding: var(--_sp2);
+	border-block-end: var(--_border) solid var(--page-plane-edge);
+}
+.sa-main .adm-rte__sep {
+	margin-inline: var(--_sp1);
+	inline-size: var(--_border);
+	background: var(--page-plane-edge);
+}
+.sa-main .adm-rte__bar .ds-btn {
+	padding-inline: var(--_sp2);
+}
+.sa-main .adm-rte__bar svg {
+	inline-size: var(--_glyph-beside);
+	block-size: var(--_glyph-beside);
+}
+.sa-main .adm-rte__bar [aria-pressed='true'] {
+	background: var(--secondary);
+}
+.sa-main .adm-rte__content {
+	min-block-size: 5lh;
+	padding: var(--_sp3);
+	overflow-wrap: anywhere;
+}
+.sa-main .adm-rte__content :is(ul, ol) {
+	padding-inline-start: var(--_sp5);
+	list-style: revert;
+}
+.sa-main .adm-rte__link {
+	padding: var(--_sp3);
+	border-block-start: var(--_border) solid var(--page-plane-edge);
+}

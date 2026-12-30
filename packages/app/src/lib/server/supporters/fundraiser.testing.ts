@@ -3,11 +3,12 @@ import type { Db } from '../db/client';
 import { CLIENT_IP_HEADER } from '../runtime/client-ip';
 import { createDeferredWork } from '../runtime/deferred';
 import { run, stmt } from '$lib/server/db/database.testing';
-import type { LinkMail } from './links';
+import { type LinkMail, signInWithLink } from './links';
+import { decideReviews } from './review';
 import { type StartDeps, type StartResult, startFundraiser } from './start';
 
 // supporter fundraisers put in by the path production makes them by — `startFundraiser`, then the
-// confirm link it mails — for a spec that reads or acts on one. not a spec itself: no project's
+// confirm link it mails, then staff approval — for a spec that reads or acts on one. not a spec itself: no project's
 // `include` matches this name.
 
 /** every table a supporter spec writes, children first. */
@@ -25,6 +26,8 @@ const SUPPORTER_TABLES = [
 	'donation',
 	'recurring_plan',
 	'contact',
+	'supporter_review',
+	'supporter_block',
 	'supporter_page',
 	'supporter',
 	'page',
@@ -34,6 +37,9 @@ const SUPPORTER_TABLES = [
 ] as const;
 
 export async function emptySupporterTables(): Promise<void> {
+	await run(
+		stmt('update image set supporter_owner_id = null where supporter_owner_id is not null')
+	);
 	for (const table of SUPPORTER_TABLES) await run(stmt(`delete from ${table}`));
 }
 
@@ -86,13 +92,29 @@ export function startDeps(db: Db, over: Partial<StartDeps> = {}) {
 /** a started page, pending, and the confirm token mailed for it. */
 export async function pendingPage(
 	db: Db,
-	over: Partial<Record<keyof SupporterStart, string>> = {}
+	over: Partial<Record<keyof SupporterStart, string>> = {},
+	now: Date = STARTED_AT
 ): Promise<{ pageId: string; slug: string; token: string }> {
-	const { deps, mailed, settled } = startDeps(db);
+	const { deps, mailed, settled } = startDeps(db, { now });
 	const started: StartResult = await startFundraiser(deps, startInput(over));
 	if (!started.ok) throw new Error(`the fixture fundraiser was refused: ${started.reason}`);
 	await settled();
 	const mail = mailed.at(-1);
 	if (!mail) throw new Error('the fixture fundraiser mailed no link');
 	return { pageId: started.pageId, slug: started.slug, token: mail.token };
+}
+
+/** the staff decision following a confirmation in a fixture for a public page. */
+export async function approveLink(db: Db, token: string, now: Date) {
+	const opened = await signInWithLink(db, fromCaller(), token, now);
+	if (!opened.ok || !opened.review) throw new Error('the fixture link did not submit a page');
+	const [approved] = await decideReviews(
+		db,
+		[opened.review.id],
+		'reviewer',
+		{ kind: 'approve' },
+		now
+	);
+	if (!approved) throw new Error('the fixture review was refused');
+	return approved;
 }

@@ -5,7 +5,7 @@ import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
 // the mail that carries a supporter's sign-in link: after each start the link confirms the address
-// and publishes that page, and otherwise it signs a returning supporter in to manage theirs.
+// and submits that page, and otherwise it signs a returning supporter in to manage theirs.
 //
 // pure, the same as ./password-reset.tsx: a model in, a subject and a body out, no database, no
 // clock and no I/O. it is handed the link and the sign-in page's address rather than an origin and a
@@ -17,7 +17,7 @@ import type { EmailTemplate } from '../template';
 // into the address.
 
 /**
- * which mail this is: the first, which publishes a page, or a returning supporter's sign-in. the
+ * which mail this is: the first, which submits a page, or a returning supporter's sign-in. the
  * first carries no field a supporter typed: anyone who can type an address can cause it.
  */
 export type SupporterSignInArm = { readonly kind: 'first' } | { readonly kind: 'returning' };
@@ -41,7 +41,7 @@ export function template(data: SupporterSignInData): EmailTemplate {
 		subject: words.subject,
 		node: (
 			<Layout title={words.subject}>
-				<Heading>{words.subject}</Heading>
+				<Heading>{data.arm.kind === 'first' ? 'Confirm your email' : words.subject}</Heading>
 				<Paragraph>{words.opening}</Paragraph>
 				{/*
 				 * the address is its own text as well as its href: a client that strips the anchor
@@ -75,12 +75,12 @@ interface Words {
 
 function firstTime(org: string): Words {
 	return {
-		subject: 'Confirm your email to publish your campaign',
-		opening: `A campaign for ${org} was started with this email address. Open the link below to publish it and manage it.`,
+		subject: 'Confirm your email to send your campaign for approval',
+		opening: `A supporter campaign for ${org} was started with this email address. Open the link and choose “Confirm and send for approval” to submit your campaign.`,
 		// the recipient's question is whether something went public in their name. it has not until
 		// the link is opened.
 		closing:
-			'If you didn’t start a campaign, ignore this message. Nothing is published until the link is opened.'
+			'If you didn’t start a campaign, ignore this message. Nothing goes to the organization until you confirm.'
 	};
 }
 

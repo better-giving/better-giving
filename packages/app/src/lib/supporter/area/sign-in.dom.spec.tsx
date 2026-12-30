@@ -43,7 +43,7 @@ describe('check your email', () => {
 	it('names the address after a start, and says the link opens once for an hour', () => {
 		const { root } = check();
 		expect(one(root, 'b').textContent).toBe('maya@example.org');
-		expect(root.textContent).toContain('Open it to publish your page.');
+		expect(root.textContent).toContain('Open it to confirm and send your campaign for approval.');
 		expect(root.textContent).toContain('It works once and expires in an hour.');
 		expect(one<HTMLAnchorElement>(root, 'a[href="/fundraise"]').textContent).toBe(
 			'Use a different address'

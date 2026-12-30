@@ -16,15 +16,14 @@ import { ensureDonationPage } from '../pages/donation-page';
 import { addressTaken, SLUG_ATTEMPTS } from '../pages/queries';
 import type { supporterLinkOrigin } from './area';
 import { linkInsert, type SendLink } from './links';
+import { mayStart } from './review';
+import { sqliteResultCode } from '../db/rejection';
 import { checkSupporterPhoto } from './photo';
 
 // starting a fundraiser: a member of the public makes a page of their own for this organisation. one
 // `batch()` writes the supporter (or finds the one at that address), the page `pending`, its photo
 // where one was posted with the start, the settings row it owns, and the confirm link; the link is
-// mailed after the answer. the page goes live when that link is opened (`signInWithLink` in
-// ./links.ts), or when its supporter, signed in by any mailed link, publishes it
-// (`publishOwnFundraiser` in ./pages.ts), so an address typed by somebody else puts nothing in
-// public.
+// mailed after the answer. confirmation submits the page for staff review (./links.ts).
 //
 // the settings row is the Donation page's live row copied, as a campaign's is
 // (`createCampaign` in ../pages/campaign.ts), and made live: whether the page takes a gift is the
@@ -56,6 +55,7 @@ export const UNMAILABLE_START =
 
 /**
  * the page made, or why not: `closed` where the organisation has switched supporter campaigns off,
+ * `ineligible` where the address or site cannot accept a new campaign,
  * `unmailable` where no link can be mailed (`linkOrigin`, logged for whoever runs the server),
  * `challenge_failed` for a token or payload that did not clear (a fresh challenge is the answer),
  * `challenge_unavailable` where the check could not be made, and `photo_missing` for a posted photo
@@ -67,6 +67,7 @@ export type StartResult =
 			readonly ok: false;
 			readonly reason:
 				| 'closed'
+				| 'ineligible'
 				| 'unmailable'
 				| 'challenge_failed'
 				| 'challenge_unavailable'
@@ -122,6 +123,7 @@ export async function startFundraiser(
 
 	const settings = await copiedSettings(deps.db, input.title);
 	const made = await insertFundraiser(deps, input, settings, posted, end);
+	if (!made) return { ok: false, reason: 'ineligible' };
 	deps.defer(
 		deps.sendLink({
 			to: input.email,
@@ -176,7 +178,7 @@ async function insertFundraiser(
 	{ settings, currency }: { settings: ParsedForm; currency: string },
 	photo: Extract<PostedPhoto, { ok: true }> | null,
 	end: { readonly endsAt: Date | null; readonly endsZone: string | null }
-): Promise<{ pageId: string; slug: string; token: string }> {
+): Promise<{ pageId: string; slug: string; token: string } | null> {
 	const { db, now } = deps;
 	const supporterId = sql`(select ${supporter.id} from ${supporter} where ${supporter.email} = ${input.email})`;
 	for (let attempt = 1; ; attempt += 1) {
@@ -204,7 +206,8 @@ async function insertFundraiser(
 				owned.statement,
 				db.insert(supporterPage).values({
 					id: pageId,
-					supporterId,
+					// the required owner makes a refused start roll back the photo, form and link with the page.
+					supporterId: sql`case when ${mayStart(db, supporterId, now)} then ${supporterId} end`,
 					slug,
 					title: input.title,
 					story: input.story,
@@ -223,6 +226,7 @@ async function insertFundraiser(
 			]);
 			return { pageId, slug, token: link.token };
 		} catch (error) {
+			if (sqliteResultCode(error) === 'SQLITE_CONSTRAINT_NOTNULL') return null;
 			if (attempt === SLUG_ATTEMPTS || !addressTaken(error)) {
 				throw error;
 			}
