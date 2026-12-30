@@ -70,7 +70,7 @@ There is no screen for either. You do them in the database file.
    ```
 
 5. Clear the employer on their `gift_match` rows.
-6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. Replace the title and story and clear the photo and message on their `supporter_review` rows. Delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On their `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
+6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. The page's address and its settings carry the title too: replace the `slug` on those rows with an unused placeholder, and the `name` on the `form` row each one's `form_id` points to. Replace the title and story and clear the photo and message on their `supporter_review` rows. Delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On their `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
 7. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
 8. Remember the older backups. They still hold the erased data until they are replaced.
 

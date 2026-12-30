@@ -11,6 +11,7 @@ it('keeps a web address in a decline message whole in the text arm, so a copied 
 			name: 'Maya Rivera',
 			edit: false,
 			approved: false,
+			opens: true,
 			message: 'Use a photo from https://photos.example.org/ours first.',
 			remaining: 2
 		})

@@ -40,6 +40,7 @@ const campaign: Campaign = {
 	approvedVersion: null,
 	endedOn: null,
 	hidden: false,
+	takesGifts: true,
 	publicHref: null,
 	currency: 'USD',
 	raisedMinor: 0,
@@ -135,6 +136,7 @@ it('holds approval of changes to a page off public view, says why, and still tak
 	click('Approve changes');
 	expect(sent).toHaveLength(0);
 	expect(host.textContent).toContain('off public view, so these changes can’t be approved');
+	expect(host.textContent).toContain('No changes to the approved campaign.');
 	click('Decline');
 	expect(dialog().textContent).toContain('They can’t send changes while the page is off');
 	expect(dialog().textContent).not.toContain('send it again');

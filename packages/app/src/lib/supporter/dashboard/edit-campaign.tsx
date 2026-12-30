@@ -272,7 +272,13 @@ function Submitted({
 				/>
 			)}
 			{live ? (
-				<Comparison live={live} proposed={page} currency={page.currency} supporter />
+				<Comparison
+					live={live}
+					proposed={page}
+					currency={page.currency}
+					hidden={page.hidden}
+					supporter
+				/>
 			) : (
 				<>
 					<dl className="adm-ownsent">

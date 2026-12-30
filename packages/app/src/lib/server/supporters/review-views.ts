@@ -13,6 +13,7 @@ import {
 } from '../db/schema';
 import { supporterFundraisersEnabled } from '../org/queries';
 import { smartGoal } from '../pages/goal';
+import { pageTakesGifts } from '../pages/view';
 import { SUPPORTER_PAGE_LIST_LIMIT } from './admin';
 import { readSupporterOrg } from './area';
 import { fundraiserRaised } from './pages';
@@ -134,7 +135,7 @@ export async function staffBatch(
 	};
 }
 
-export async function readStaffCampaign(db: Db, id: string, now: Date) {
+export async function readStaffCampaign(db: Db, env: Env, request: Request, id: string, now: Date) {
 	const [found] = await db
 		.select({
 			campaign: page,
@@ -147,7 +148,7 @@ export async function readStaffCampaign(db: Db, id: string, now: Date) {
 		.where(eq(page.id, id));
 	if (!found) return null;
 	const { campaign, ...supporter } = found;
-	const [reviews, raised, org, accepting] = await Promise.all([
+	const [reviews, raised, org, accepting, takesGifts] = await Promise.all([
 		db
 			.select({ request: review, staffName: authUser.name })
 			.from(review)
@@ -156,7 +157,8 @@ export async function readStaffCampaign(db: Db, id: string, now: Date) {
 			.orderBy(desc(review.version)),
 		fundraiserRaised(db, id),
 		readSupporterOrg(db),
-		supporterFundraisersEnabled(db)
+		supporterFundraisersEnabled(db),
+		pageTakesGifts(db, env, campaign.formId, request, { now: now.getTime() })
 	]);
 	const latest = reviews[0]?.request;
 	if (!latest || (!campaign.publishedAt && latest.status === 'withdrawn')) return null;
@@ -180,6 +182,7 @@ export async function readStaffCampaign(db: Db, id: string, now: Date) {
 	return {
 		...supporter,
 		accepting,
+		takesGifts,
 		id,
 		state,
 		orgName: org.name,

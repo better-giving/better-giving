@@ -47,6 +47,8 @@ type Campaign = {
 	readonly endedOn: string | null;
 	/** off public view, so no changes to it can be approved or sent. */
 	readonly hidden: boolean;
+	/** whether the organisation can take gifts online, which an approved page needs to open. */
+	readonly takesGifts: boolean;
 	readonly publicHref: string | null;
 	readonly currency: string;
 	readonly raisedMinor: number;
@@ -197,14 +199,15 @@ function decisionWords({
 	version,
 	live,
 	accepting,
-	hidden
+	hidden,
+	takesGifts
 }: Campaign) {
 	if (hidden)
 		return 'This page is off public view, so these changes can’t be approved. You can still decline them.';
 	if (state === 'expired')
 		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
 	if (live) return 'The live version stays the same unless you approve.';
-	return 'Approving makes this page public at its own link. You can end it any time.';
+	return `Approving makes this page public at its own link${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
 }
 
 export function StaffCampaign({
@@ -276,7 +279,12 @@ export function StaffCampaign({
 			<div className="adm-review-grid">
 				<div className="ds-card adm-review-panel">
 					{live && proposed ? (
-						<Comparison live={live} proposed={proposed} currency={campaign.currency} />
+						<Comparison
+							live={live}
+							proposed={proposed}
+							currency={campaign.currency}
+							hidden={campaign.hidden}
+						/>
 					) : (
 						<Preview campaign={campaign} />
 					)}

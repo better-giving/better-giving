@@ -593,7 +593,7 @@ describe('approval requests', () => {
 		expect(root.textContent).not.toContain('Your live page stays the same');
 		act(() => button(root, 'Withdraw changes').click());
 		expect(one(root, 'dialog').textContent).toContain(
-			'you can’t send changes again until it’s back'
+			'you can’t send changes again until it’s back. Your page will stay hidden.'
 		);
 		expect(posted).toHaveLength(0);
 	});

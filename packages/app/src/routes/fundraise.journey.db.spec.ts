@@ -207,7 +207,7 @@ describe('a confirm link opened after its hour', () => {
 			deletedAt: '2026-11-18T12:00:00.000Z',
 			review: null
 		});
-		const published = await call(
+		const submitted = await call(
 			edit.action,
 			request(at, {
 				cookie: browser.header(),
@@ -216,9 +216,9 @@ describe('a confirm link opened after its hour', () => {
 			{ id: waiting.id }
 		);
 		await lastWork.settled();
-		browser.take(published);
-		expect(published.status).toBe(303);
-		expect(published.location).toBe(at);
+		browser.take(submitted);
+		expect(submitted.status).toBe(303);
+		expect(submitted.location).toBe(at);
 		const landed = await call(edit.loader, request(at, { cookie: browser.header() }), {
 			id: waiting.id
 		});

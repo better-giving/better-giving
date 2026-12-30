@@ -13,6 +13,9 @@ export function SupporterCampaignsForm({
 	const id = useId();
 	const [waiting, setWaiting] = useState<readonly string[] | null>(null);
 	const { pending, answer } = reviewAction;
+	// the route keeps the last answer across a change of tab, and by then the list is read again.
+	const [openingAnswer] = useState(answer);
+	const old = answer === openingAnswer;
 	if (!tab.enabled && waiting) setWaiting(null);
 	return (
 		<div>
@@ -39,13 +42,13 @@ export function SupporterCampaignsForm({
 				<span role="status" className="ds-sr-only">
 					{pending
 						? 'Saving…'
-						: answer?.landed === 'updated'
+						: !old && answer?.landed === 'updated'
 							? `Supporter campaigns turned ${tab.enabled ? 'on' : 'off'}.`
 							: ''}
 				</span>
 			</label>
 			<Refusal className="adm-under" id={`${id}-refusal`}>
-				{waiting ? null : refusalOf(SETTING, reviewAction)}
+				{waiting || old ? null : refusalOf(SETTING, reviewAction)}
 			</Refusal>
 			{waiting && (
 				<Decision

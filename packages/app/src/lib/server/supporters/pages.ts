@@ -114,7 +114,7 @@ export function countOwnFundraisers(db: Db, supporterId: string): Promise<number
 export type OwnFundraiser = OwnFundraiserListing & {
 	readonly startedAt: Date;
 	readonly story: string;
-	/** the note staff left when they hid it, passed on as written; null with none or while shown. */
+	/** staff's note on why they hid it, which no supporter screen shows; null with none or while shown. */
 	readonly hiddenNote: string | null;
 };
 

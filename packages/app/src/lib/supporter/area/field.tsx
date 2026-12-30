@@ -167,7 +167,13 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 			setStory(initial);
 			setReset((value) => value + 1);
 		};
-		const onSubmit = () => {
+		const onSubmit = (event: SubmitEvent) => {
+			// conform checks a refused form's boxes again on each input by submitting it through a button
+			// of this name. nobody pressed that one, so the focus stays where the supporter is typing.
+			if (event.submitter?.getAttribute('name') === '__intent__') {
+				awaiting.current = false;
+				return;
+			}
 			awaiting.current = true;
 			queueMicrotask(() => focusIfFirstInvalid(form, id));
 		};

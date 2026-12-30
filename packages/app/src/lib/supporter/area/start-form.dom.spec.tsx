@@ -301,9 +301,34 @@ describe('a refused start', () => {
 				?.split(' ')
 				.map((id) => document.getElementById(id)?.textContent)
 		).toContain('required');
+		// typing in another box has conform check the form again, which is no press to move the focus for.
+		const title = boxLabelled(root, 'Campaign name');
+		title.focus();
+		await act(async () => {
+			title.value = `${FILLED.title}s`;
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(document.activeElement).toBe(title);
 		writeStory(root, 'Bring food to families.');
 		expect(story.getAttribute('aria-invalid')).not.toBe('true');
 	});
+
+	it('moves the focus to the story once the server is what refuses it', async () => {
+		const { root, posted } = mountScreen(
+			function Answered() {
+				return <StartFundraiser {...BASE} lastResult={useActionData<FormResult>()} />;
+			},
+			(body) =>
+				parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
+					fieldErrors: { story: ['required'] }
+				})
+		);
+		fillStarter(root);
+		await submit(one<HTMLFormElement>(root, 'form'));
+		expect(posted).toHaveLength(1);
+		expect(document.activeElement).toBe(storyBox(root));
+	});
+
 	it('refuses a blank goal amount when Fixed is picked and other fields are filled', async () => {
 		const { root, posted } = start();
 		chooseGoalMode(root, 'fixed');

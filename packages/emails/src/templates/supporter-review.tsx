@@ -13,7 +13,13 @@ type Request = Campaign & {
 	endsAt: Date | null;
 	endsZone: string | null;
 };
-type Decision = Campaign & { approved: boolean; message: string | null; remaining: number };
+type Decision = Campaign & {
+	approved: boolean;
+	/** whether visitors can open the page once approved: the organisation can take gifts online. */
+	opens: boolean;
+	message: string | null;
+	remaining: number;
+};
 
 function letter(
 	data: Letter,
@@ -70,7 +76,7 @@ export function request(data: Request) {
 		data,
 		`${heading}: ${data.title}`,
 		heading,
-		// a stranger wrote both, so a mail client gets no address in them to draw as a link.
+		// a stranger wrote both, so the HTML body gives a mail client no address to draw as a link.
 		neutralizeLinks(data.name) +
 			' sent ' +
 			(data.edit ? 'changes to a campaign' : 'a campaign page') +
@@ -120,12 +126,12 @@ export function summary(data: Letter & { total: number; changes: number }) {
 }
 
 export function decision(data: Decision) {
-	const { approved, edit, remaining, orgName, title } = data;
+	const { approved, edit, opens, remaining, orgName, title } = data;
 	const subject =
 		(approved
 			? edit
-				? 'Your campaign changes are live'
-				: 'Your campaign is live'
+				? `Your campaign changes ${opens ? 'are live' : 'were approved'}`
+				: `Your campaign ${opens ? 'is live' : 'was approved'}`
 			: edit
 				? 'Your campaign changes were declined'
 				: 'Your campaign was declined') +
@@ -140,7 +146,11 @@ export function decision(data: Decision) {
 			' approved ' +
 			what +
 			'. ' +
-			(edit ? 'Donors can see your changes now.' : 'Donors can give now.')
+			(opens
+				? edit
+					? 'Donors can see your changes now.'
+					: 'Donors can give now.'
+				: `Your page opens once ${orgName} can take gifts online.`)
 		: `${greeting + orgName} declined ${what}${message ? ' and sent you this message:' : '.'}`;
 	const next = remaining === 1 ? 'You have 1 send left.' : `You have ${remaining} sends left.`;
 	return letter(

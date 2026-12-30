@@ -171,14 +171,18 @@ export function Comparison({
 	live,
 	proposed,
 	currency,
-	supporter = false
+	supporter = false,
+	hidden = false
 }: {
 	readonly live: ReviewFields;
 	readonly proposed: ReviewFields;
 	readonly currency: string;
 	readonly supporter?: boolean;
+	/** the page is off public view, so its approved version is not live. */
+	readonly hidden?: boolean;
 }) {
 	const heading = supporter ? 'Your changes' : 'Proposed';
+	const current = hidden ? 'Last approved' : 'Live now';
 	const rows: [string, ReactNode, ReactNode][] = [];
 	if (live.title !== proposed.title)
 		rows.push(['Campaign name', ...highlight(live.title, proposed.title)]);
@@ -202,7 +206,7 @@ export function Comparison({
 			id ? <img className="adm-review-photo" src={imageSrc(id)} alt={label} /> : 'None';
 		rows.push([
 			'Photo',
-			photo(live.photoId, 'Live campaign photo'),
+			photo(live.photoId, hidden ? 'Approved campaign photo' : 'Live campaign photo'),
 			photo(proposed.photoId, 'Proposed campaign photo')
 		]);
 	}
@@ -210,21 +214,21 @@ export function Comparison({
 		<section className="adm-review-comparison">
 			<h2>{supporter ? 'Waiting for approval' : 'Proposed changes'}</h2>
 			{rows.length === 0 ? (
-				<p>No changes to the live campaign.</p>
+				<p>No changes to the {hidden ? 'approved' : 'live'} campaign.</p>
 			) : (
 				<>
 					<div className="adm-review-columns" aria-hidden="true">
 						<span>Field</span>
-						<span>Live now</span>
+						<span>{current}</span>
 						<span>{heading}</span>
 					</div>
 					{rows.map(([name, before, after]) => (
 						<section className="adm-review-pair" key={name}>
 							<h3>{name}</h3>
 							<div>
-								<span className="ds-sr-only">Live now</span>
+								<span className="ds-sr-only">{current}</span>
 								<span className="adm-review-side" aria-hidden="true">
-									Live now
+									{current}
 								</span>
 								{before}
 							</div>

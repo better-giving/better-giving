@@ -60,11 +60,17 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-async function staffRequest(route: RouteRequester, at: string, cookie: string, fields?: Fields) {
+async function staffRequest(
+	route: RouteRequester,
+	at: string,
+	cookie: string,
+	fields?: Fields,
+	env = supporterEnv()
+) {
 	const deferred = createDeferredWork();
 	const response = await route(
 		request(at, fields ? { cookie, body: formBody(fields) } : { cookie }),
-		{ env: supporterEnv(), deferred }
+		{ env, deferred }
 	);
 	await deferred.settled();
 	return response;
@@ -109,15 +115,17 @@ async function start(email = 'maya@example.org') {
 				...changes
 			}),
 		withdraw: (review_id: string) => post({ intent: 'withdraw', review_id }),
-		inspect: (cookie: string) => staffRequest(reviewRoute, reviewPath, cookie),
-		decide: (cookie: string, review_id: string, decline?: Fields) =>
+		inspect: (cookie: string, env?: Env) =>
+			staffRequest(reviewRoute, reviewPath, cookie, undefined, env),
+		decide: (cookie: string, review_id: string, decline?: Fields, env?: Env) =>
 			staffRequest(
 				reviewRoute,
 				reviewPath,
 				cookie,
 				decline
 					? { [WHICH_FORM]: 'supporter-page-decline', review_id, message: '', ...decline }
-					: { [WHICH_FORM]: 'supporter-page-approve', review_id }
+					: { [WHICH_FORM]: 'supporter-page-approve', review_id },
+				env
 			)
 	};
 }
@@ -157,12 +165,35 @@ it('mails staff a private review link, then one summary counting new pages and e
 	expect(notices()).toHaveLength(3);
 });
 
+it('promises no open page to staff or the supporter while the organisation can take no gift', async () => {
+	const staff = await signInAsMember(db);
+	const { STRIPE_SECRET_KEY: _removed, ...noPayments } = supporterEnv();
+	const closed = noPayments as Env;
+	const campaign = await start();
+	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({ takesGifts: false });
+	const approve = async () =>
+		(await campaign.decide(staff, await campaign.current(), undefined, closed)).status;
+	expect(await approve()).toBe(200);
+	expect(mailed.at(-1)?.subject).toContain('Your campaign was approved');
+	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
+	expect(await approve()).toBe(200);
+	expect(mailed.at(-1)?.subject).toContain('Your campaign changes were approved');
+	for (const letter of mailed.filter(({ subject }) => subject.includes('approved'))) {
+		expect(letter.text).toMatch(/Your page opens once .+ can take gifts online\./);
+		expect(letter.text).not.toContain('/f/run-for-the-shelter');
+	}
+});
+
 it('offers no send again when changes to a page off public view are declined', async () => {
 	const staff = await signInAsMember(db);
 	const campaign = await start();
 	expect((await campaign.decide(staff, await campaign.current())).status).toBe(200);
 	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
 	await db.update(supporterPage).set({ hiddenAt: new Date() });
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		hidden: true,
+		publicHref: null
+	});
 	const id = await campaign.current();
 	expect((await campaign.decide(staff, id)).status).toBe(409);
 	expect((await campaign.decide(staff, id, {})).status).toBe(200);

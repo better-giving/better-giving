@@ -13,8 +13,14 @@ import { SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.supporter-pages.$id.review';
 
-export async function loader({ params, context }: Route.LoaderArgs) {
-	const campaign = await readStaffCampaign(context.get(database), params.id, new Date());
+export async function loader({ params, context, request }: Route.LoaderArgs) {
+	const campaign = await readStaffCampaign(
+		context.get(database),
+		context.get(platform).env,
+		request,
+		params.id,
+		new Date()
+	);
 	if (!campaign) notFound('This campaign is no longer available to review.');
 	return campaign;
 }

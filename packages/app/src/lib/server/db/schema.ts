@@ -3693,8 +3693,8 @@ export const SUPPORTER_PAGE_STATUSES = ['pending', 'live', 'ended'] as const;
 export type SupporterPageStatus = (typeof SUPPORTER_PAGE_STATUSES)[number];
 
 /**
- * one supporter's fundraiser. `pending` until staff approve the first version, `live` from then,
- * and `ended` for good. a subsequent submission stays in `supporter_review` until approved.
+ * one supporter's fundraiser. `pending` until staff first approve a version, `live` from then, and
+ * `ended` for good. a subsequent submission stays in `supporter_review` until approved.
  *
  * **it owns one `form` row**, exactly as a campaign `page` does (see the header on `page`): `form_id`
  * is unique, the row is its donation settings, and a gift through it names that row in
@@ -3745,7 +3745,7 @@ export const supporterPage = sqliteTable(
 		endedAt: at('ended_at'),
 		/** when staff took the page down, null while it is up. */
 		hiddenAt: at('hidden_at'),
-		/** staff's note on why they hid it, which its supporter reads too; null for none. */
+		/** staff's note on why they hid it, shown only on the staff preview; null for none. */
 		hiddenNote: text('hidden_note'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

@@ -30,6 +30,7 @@ import { endOwnFundraiser } from '$lib/server/supporters/pages';
 import { writeResendTicket } from '$lib/server/supporters/resend-ticket';
 import { supporterSessionCookieName } from '$lib/server/supporters/session';
 import { PHOTO_NOT_STORED } from '$lib/supporter/area/copy';
+import { PHOTO_FILE_FIELD } from '$lib/supporter/area/forms';
 import { PHOTO_WIDTH_MIN } from '$lib/supporter/area/photo-crop';
 import { mountRoutes } from '../route-request.testing';
 import {
@@ -1290,6 +1291,31 @@ describe('a supporter’s photo', () => {
 		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
 		expect((await read()).headers.get('cache-control')).toContain('public');
 		await lastWork.settled();
+	});
+
+	it('sent with the start is private from the start until staff approve the campaign', async () => {
+		const fields = form(STARTED);
+		fields.set(PHOTO_FILE_FIELD, new File([pngHeader(1600, 900)], 'p.png', { type: 'image/png' }));
+		const browser = cookieJar();
+		browser.take(await call(start.action, request('/fundraise', { body: fields })));
+		await lastWork.settled();
+		const [draft] = await db.select({ photoId: supporterPage.photoId }).from(supporterPage);
+		const id = draft?.photoId;
+		if (!id) throw new Error('No photo');
+		const read = (cookie = '') =>
+			call(imageRoute.loader, request(`/image/${id}`, { cookie }), { id });
+		const staff = await signInAsMember(db);
+		expect((await read()).status).toBe(404);
+		expect((await read(staff)).status).toBe(404);
+		browser.take(await openLink(tokenIn(mailed.at(-1)?.text ?? '')));
+		await lastWork.settled();
+		expect((await read()).status).toBe(404);
+		expect((await read(browser.header())).headers.get('cache-control')).toBe('private, no-store');
+		expect((await read(staff)).headers.get('cache-control')).toBe('private, no-store');
+		const [waiting] = await db.select().from(supporterReview);
+		if (!waiting) throw new Error('No review');
+		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
+		expect((await read()).headers.get('cache-control')).toContain('public');
 	});
 
 	it.each(['declined', 'withdrawn'] as const)(

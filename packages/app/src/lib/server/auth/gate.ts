@@ -41,11 +41,12 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * beneath resolves one of its own. `src/routes.spec.ts` refuses a route under the layout that
  * reaches for `createAuth`, `resolveAuthSecret`, `getSession` or `staffSession`.
  *
- * **this is where the signing key read now falls.** the key is normally a row rather than a
- * secret (./signing-key.ts), so resolving it is one D1 read — and mounting the gate on the layout
- * keeps the public api, the processor's callback, the console surface and an address no route
- * answers from paying for one. the login pays it because it signs one in, and
- * `src/routes/image.$id.ts` because a photo sent for review opens to staff.
+ * **this is where the signing key is resolved for the dashboard.** it comes from
+ * `BETTER_AUTH_SECRET`, and only without one from a row, which costs a read (./signing-key.ts).
+ * mounting the gate on the layout keeps the public api, the processor's callback, the console
+ * surface and an address no route answers from resolving it. the sign-in, join, password and
+ * QuickBooks connection routes resolve their own, and `src/routes/image.$id.ts` asks for a staff
+ * session because a photo sent for review opens to staff.
  */
 export async function staffGate(
 	{ context, request, url }: GateArgs,

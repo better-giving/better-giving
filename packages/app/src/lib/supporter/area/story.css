@@ -45,9 +45,16 @@
 	background: var(--secondary);
 }
 .sa-main .adm-rte__content {
+	display: grid;
+	align-content: start;
+	gap: var(--_sp2);
 	min-block-size: 5lh;
 	padding: var(--_sp3);
 	overflow-wrap: anywhere;
+}
+/* the whole box carries the ring, as in /admin. */
+.sa-main .adm-rte__content:focus-visible {
+	outline: none;
 }
 .sa-main .adm-rte__content :is(ul, ol) {
 	padding-inline-start: var(--_sp5);
