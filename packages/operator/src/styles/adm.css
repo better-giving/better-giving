@@ -5582,17 +5582,18 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
+		/* the ways to give and goal chips keep the registry's sizes. their touch areas reach
+		   past what is drawn. */
 		.adm-edit-links a,
 		.adm-edit-links button,
-		.adm-edit-card button:not(:where(.adm-ways *)),
+		.adm-edit-card button:not(:where(.adm-ways *, .adm-choice-amount *)),
 		.adm-edit-final button,
 		.adm-edit-card .adm-check,
 		.adm-tabs__tab {
 			min-block-size: var(--admin-touch-min);
 		}
 		.adm-edit-links button,
-		.adm-edit-card button:not(:where(.adm-ways *)),
+		.adm-edit-card button:not(:where(.adm-ways *, .adm-choice-amount *)),
 		.adm-amount > .adm-btn,
 		.adm-edit-card .adm-rows__remove {
 			min-inline-size: var(--admin-touch-min);

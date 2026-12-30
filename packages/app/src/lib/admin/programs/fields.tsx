@@ -94,6 +94,7 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 			/>
 
 			<GoalChoiceField
+				key={goal.key}
 				id={boxes.goal_mode.id}
 				legend={PROGRAM_FIELD_LABELS.goal_mode}
 				modeName={boxes.goal_mode.name}
@@ -102,7 +103,6 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 				modeError={boxes.goal_mode.errors?.[0]}
 				amountId={goal.id}
 				amountName={goal.name}
-				inputKey={goal.key}
 				defaultValue={goal.defaultValue}
 				amountError={
 					goal.errors?.[0] === undefined ? undefined : <MarkedText text={goal.errors[0]} />

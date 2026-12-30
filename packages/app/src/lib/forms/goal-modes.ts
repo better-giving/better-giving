@@ -6,13 +6,6 @@
 export const GOAL_MODES = ['none', 'smart', 'fixed'] as const;
 export type GoalMode = (typeof GOAL_MODES)[number];
 
-/** the modes as an editor offers them, in chip order. */
-export const GOAL_CHOICES = [
-	{ value: 'none', label: 'None' },
-	{ value: 'smart', label: 'Smart' },
-	{ value: 'fixed', label: 'Fixed' }
-] as const satisfies readonly { value: GoalMode; label: string }[];
-
 /** how Smart works, shown in the on-demand tooltip inside the Smart chip. */
 export function smartGoalTip(currency: string): string {
 	const start = new Intl.NumberFormat('en-US', {

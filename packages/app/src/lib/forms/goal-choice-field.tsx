@@ -26,12 +26,10 @@ type ControlledAmount = {
 	readonly value: string;
 	readonly onValueChange: (next: string) => void;
 	readonly defaultValue?: undefined;
-	readonly inputKey?: undefined;
 };
 
 type UncontrolledAmount = {
 	readonly defaultValue?: string | undefined;
-	readonly inputKey?: string | undefined;
 	readonly value?: undefined;
 	readonly onValueChange?: undefined;
 };
@@ -62,8 +60,7 @@ export function GoalChoiceField({
 	currency = FORM_CURRENCY,
 	value,
 	onValueChange,
-	defaultValue,
-	inputKey
+	defaultValue
 }: GoalChoiceFieldProps) {
 	useTips();
 	const rootRef = useRef<HTMLFieldSetElement>(null);
@@ -84,7 +81,7 @@ export function GoalChoiceField({
 	useEffect(() => {
 		const root = rootRef.current;
 		if (root !== null) sync_choice_amount(root);
-	}, [mode, value, defaultValue, inputKey, modeError, amountError]);
+	}, [mode, value, defaultValue, modeError, amountError]);
 
 	const handleUncontrolledInput = (event: SyntheticEvent<HTMLInputElement>) => {
 		regroupAmountBox(event, currency);
@@ -171,7 +168,6 @@ export function GoalChoiceField({
 								{currencySymbol(currency)}
 							</span>
 							<input
-								key={inputKey}
 								type="text"
 								id={amountId}
 								name={amountName}
