@@ -1579,24 +1579,41 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 	 * new on every delivery and would therefore guarantee the second capture it exists to prevent.
 	 * one order is one capture, so the order's own id is the key that says so.
 	 *
+	 * the key covers a capture that took the money and not one PayPal refused: a refused order stays
+	 * `APPROVED`, and a repeat under the same key is a new attempt that can succeed. so a refused
+	 * order is never handed back here (`readSettlement` below).
+	 *
 	 * `ORDER_ALREADY_CAPTURED` is the answer to a repeat PayPal no longer holds a key for, and it is
 	 * read as "the money already moved" rather than as a refusal: what the caller wanted was the
 	 * order's current state, and a re-read is what gives it.
 	 */
-	async function capture(orderId: string) {
+	async function capture(orderId: string): Promise<{ order: Order; refused: boolean }> {
 		try {
-			return (
-				await orders.captureOrder({
-					id: orderId,
-					paypalRequestId: `capture-${orderId}`,
-					// the whole order back rather than the id and status a minimal answer carries, so
-					// the capture is named without a second read to find it.
-					prefer: 'return=representation'
-				})
-			).result;
+			return {
+				order: (
+					await orders.captureOrder({
+						id: orderId,
+						paypalRequestId: `capture-${orderId}`,
+						// the whole order back rather than the id and status a minimal answer carries, so
+						// the capture is named without a second read to find it.
+						prefer: 'return=representation'
+					})
+				).result,
+				refused: false
+			};
 		} catch (error) {
-			if (error instanceof ApiError && issuesOf(readErrorBody(error)).includes(ALREADY_CAPTURED)) {
-				return (await orders.getOrder({ id: orderId })).result;
+			// every issue branched on here is documented on a 422 alone, so an answer of any
+			// other status carrying one of these strings stays the refusal it is.
+			const issues =
+				error instanceof ApiError && error.statusCode === 422 ? issuesOf(readErrorBody(error)) : [];
+			if (issues.includes(ALREADY_CAPTURED)) {
+				return { order: (await orders.getOrder({ id: orderId })).result, refused: false };
+			}
+			// a payment PayPal refused at capture is the capture's result rather than a failed
+			// call: nothing was taken. the order is re-read for the capture it may now carry, and
+			// `refused` covers an order carrying none a reader can see.
+			if (issues.some((issue) => REFUSED_CAPTURE_ISSUES.includes(issue))) {
+				return { order: (await orders.getOrder({ id: orderId })).result, refused: true };
 			}
 			throw error;
 		}
@@ -1865,7 +1882,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * identical on every one after it — so a second attempt resolves to the capture that already
 		 * exists rather than taking the money twice. `ORDER_ALREADY_CAPTURED` is read as a state
 		 * rather than as a failure for the same reason: PayPal honours a request id for a bounded
-		 * window and a redelivery can arrive after it, so the two mechanisms cover each other.
+		 * window and a redelivery can arrive after it, so the two mechanisms cover each other. neither
+		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` with no
+		 * capture on it, so the order alone cannot say it was ever asked.
 		 *
 		 * the capture is then read through Payments v2 rather than off whatever the order carries
 		 * inline, and that is deliberate at the cost of a round trip: `seller_receivable_breakdown` is
@@ -1879,7 +1898,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * ids the same shape and publishes no prefix to tell them apart, so which one this is, is
 		 * decided by asking — the order first, so the majority path pays for no extra call.
 		 */
-		async readSettlement(providerTxnId: string): Promise<PaymentResult<Settlement>> {
+		async readSettlement(
+			providerTxnId: string,
+			standing?: { readonly refused: boolean }
+		): Promise<PaymentResult<Settlement>> {
 			let order: Order;
 			try {
 				order = (await orders.getOrder({ id: providerTxnId })).result;
@@ -1893,8 +1915,15 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 			}
 
 			try {
-				if (order.status === OrderStatus.Approved) {
-					order = await capture(providerTxnId);
+				let refused = standing?.refused ?? false;
+				// an order already refused, by the row's word or by a capture it carries, is read and
+				// not captured again: PayPal treats a repeat as a new attempt and can take the money.
+				if (
+					order.status === OrderStatus.Approved &&
+					!refused &&
+					captureOutcome(order) !== 'failed'
+				) {
+					({ order, refused } = await capture(providerTxnId));
 				}
 
 				// the first capture, because this app never partially captures: one order is one gift and
@@ -1906,7 +1935,15 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 				const id = order.purchaseUnits?.[0]?.payments?.captures?.[0]?.id;
 				const captured = id ? (await payments.getCapturedPayment({ captureId: id })).result : null;
 
-				const settlement = settlementOf(order, captured);
+				const read = settlementOf(order, captured);
+				// a payment PayPal refused at capture is a failed settlement, never
+				// money still in flight: the capture it now carries says so where it states one
+				// (`CAPTURE_STATUSES`), and `refused` says so where it states none a reader can
+				// see. read as `pending` the gift would stand as if it were still coming.
+				const settlement =
+					read !== null && refused && read.status === 'pending'
+						? { ...read, status: 'failed' as const }
+						: read;
 				if (settlement === null) {
 					// a figure that cannot be read is a refusal rather than a zero. `unreachable` and
 					// `provider_error` are both retryable (`RETRYABLE_FAILURE_REASONS` in ./provider.ts), so
@@ -1936,15 +1973,26 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * read as a subscription. only the states PayPal gives before the payer approves, and an order
 		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
 		 * included, because the form offers a second payment on `unapproved`.
+		 *
+		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
+		 * did approve, and saying only that would leave the donor on a screen that says the gift is
+		 * coming. a capture PayPal refused outright is not listed on its order, so that refusal is the
+		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and `unapproved` are the two answers the
+		 * form offers a second payment on (`PayerApproval` in ./provider.ts).
 		 */
 		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {
 			try {
+				let order: Order | undefined;
 				let status: string | undefined;
 				try {
-					status = (await orders.getOrder({ id: paymentToken })).result.status;
+					order = (await orders.getOrder({ id: paymentToken })).result;
+					status = order.status;
 				} catch (error) {
 					if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
 					status = (await subscriptions.getSubscription({ id: paymentToken })).result.status;
+				}
+				if (order !== undefined && captureOutcome(order) === 'failed') {
+					return { ok: true, value: 'declined' };
 				}
 				return {
 					ok: true,
@@ -2832,10 +2880,37 @@ function unstatedFailure(event: RecurringEvent): PaymentFailure {
 /**
  * the issue code PayPal answers a second capture of one order with.
  *
- * a state rather than a failure — see `capture` — and spelled once because it is the only issue code
- * this adapter branches on. every other one reaches a caller inside a message.
+ * a state rather than a failure — see `capture`. it and `REFUSED_CAPTURE_ISSUES` below are the
+ * issue codes this adapter branches on; every other one reaches a caller inside a message.
  */
 const ALREADY_CAPTURED = 'ORDER_ALREADY_CAPTURED';
+
+/**
+ * the issue codes PayPal answers a capture with where it refused this payment.
+ *
+ * each says nothing was taken, whether the payer's bank, PayPal or a fraud filter said no, so the
+ * settlement failed rather than the call, and the way back is a fresh order.
+ * `PAYER_ACTION_REQUIRED` is here because it wants the payer back in PayPal's window, which a
+ * capture driven by a delivery cannot ask for. the two payee codes are here because the account's
+ * fraud filter refused this one payment. an issue naming a defect in the request, or an account that
+ * cannot take payments like it, is not: it stays a refusal of the call (`classify`), which tells an
+ * operator. (https://developer.paypal.com/api/orders/v2/error-messages, capture order)
+ */
+const REFUSED_CAPTURE_ISSUES: readonly string[] = [
+	'INSTRUMENT_DECLINED',
+	'PAYER_ACTION_REQUIRED',
+	'REDIRECT_PAYER_FOR_ALTERNATE_FUNDING',
+	'TRANSACTION_REFUSED',
+	'PAYMENT_DENIED',
+	'PAYER_CANNOT_PAY',
+	'PAYER_ACCOUNT_LOCKED_OR_CLOSED',
+	'PAYER_ACCOUNT_RESTRICTED',
+	'COMPLIANCE_VIOLATION',
+	'TRANSACTION_LIMIT_EXCEEDED',
+	'MAX_NUMBER_OF_PAYMENT_ATTEMPTS_EXCEEDED',
+	'PAYEE_BLOCKED_TRANSACTION',
+	'TRANSACTION_BLOCKED_BY_PAYEE'
+];
 
 /**
  * capture states onto this schema's four (`PAYMENT_STATUSES` in ../db/schema.ts).
@@ -3335,6 +3410,25 @@ function upLinkId(links: readonly { rel: string; href: string }[] | undefined): 
 const ORDER_STATUSES: Readonly<Record<string, PaymentStatus>> = Object.freeze({
 	VOIDED: 'cancelled'
 });
+
+/**
+ * what the captures an order already carries say, read through the one table (`CAPTURE_STATUSES`).
+ *
+ * `succeeded` where any capture took money, `failed` where one refused and none took any, and
+ * `null` where there is nothing to read a result from. money taken wins over a refusal beside
+ * it: a donor is only ever offered another payment on an order nothing was taken on.
+ */
+function captureOutcome(order: Order): 'succeeded' | 'failed' | null {
+	let refused = false;
+	for (const unit of order.purchaseUnits ?? []) {
+		for (const capture of unit.payments?.captures ?? []) {
+			const status = CAPTURE_STATUSES[capture.status ?? ''];
+			if (status === 'succeeded') return 'succeeded';
+			if (status === 'failed') refused = true;
+		}
+	}
+	return refused ? 'failed' : null;
+}
 
 /**
  * one order as the port carries it, with the capture Payments v2 reported for it, or nothing where

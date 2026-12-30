@@ -288,7 +288,8 @@ describe('the approval read a closed PayPal window is settled by', () => {
 		);
 	});
 
-	// the form offers a second payment on `unapproved` alone, so nothing else may read as it.
+	// the form offers a second payment on `unapproved` and `declined`, so nothing else may read as
+	// either.
 	it.each([
 		['an answer that is not a success', () => json({ state: 'unapproved' }, 502)],
 		['a state it does not know', () => json({ state: 'maybe' })],

@@ -28,6 +28,7 @@ import type { CheckoutPorts, ConfirmInput } from './ports';
 import { toState } from './connect';
 import { methodInCurrency } from './currency';
 import type {
+	ApprovalStatus,
 	DonationStatus,
 	FeeRules,
 	FormConfig,
@@ -137,6 +138,7 @@ type Calls = {
 	confirm: ConfirmInput[];
 	resume: string[];
 	status: string[];
+	approval: string[];
 	employer: { formId: string; giftToken: string; employer: string }[];
 	estimate: { formId: string; coin: string; amount: string }[];
 };
@@ -159,6 +161,8 @@ type HarnessOptions = {
 	readonly confirm?: (input: ConfirmInput) => Promise<import('./ports').ConfirmOutcome>;
 	readonly resumeWith?: () => Promise<import('./ports').ConfirmOutcome>;
 	readonly status?: () => Promise<DonationStatus>;
+	/** what an approval read answers; unsaid, the ports are built without one. */
+	readonly approval?: () => Promise<ApprovalStatus>;
 	/** what the employer write answers, handed its signal; `null` builds the ports without one. */
 	readonly employer?: ((signal: AbortSignal) => Promise<void>) | null;
 	/** what a pledge's save answers; the pledge ports are on every harness. */
@@ -186,6 +190,7 @@ function harness(options: HarnessOptions = {}) {
 		confirm: [],
 		resume: [],
 		status: [],
+		approval: [],
 		employer: [],
 		estimate: []
 	};
@@ -209,6 +214,14 @@ function harness(options: HarnessOptions = {}) {
 			calls.status.push(paymentToken);
 			return options.status?.() ?? Promise.resolve({ state: 'waiting' as const });
 		},
+		...(options.approval === undefined
+			? {}
+			: {
+					approval: ({ paymentToken }: { paymentToken: string }) => {
+						calls.approval.push(paymentToken);
+						return options.approval?.() ?? Promise.resolve({ state: 'approved' as const });
+					}
+				}),
 		now: clock.now,
 		pledges: {
 			id: () => `pledge-${++pledgeIds}`,
@@ -1953,7 +1966,7 @@ describe('3DS and the cold return', () => {
 			resumeWith: async () => ({ kind: 'processing' })
 		});
 		await settle();
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	it('sends a returning donor back to their bank rather than telling them the gift failed', async () => {
@@ -3205,7 +3218,7 @@ describe('a gift from a donor-advised fund', () => {
 			authorizedMinor: 2600
 		});
 		expect(calls.confirm).toHaveLength(0);
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	it('leaves the cause alone while the fund’s window is open, and sends the one it opened on', async () => {
@@ -3282,7 +3295,7 @@ describe('a gift from a donor-advised fund', () => {
 			authorizedMinor: 2600,
 			turnstileToken: 'second'
 		});
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	it('keeps the approval through a send that timed out', async () => {
@@ -3300,7 +3313,7 @@ describe('a gift from a donor-advised fund', () => {
 		actor.send({ type: 'RETRY' });
 		await settle();
 		expect(calls.quote[1]?.authorizationId).toBe('wfs_1');
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	// the answers worth sending the same approval to again: the processor faulted, the token was
@@ -3450,7 +3463,7 @@ describe('a gift from a donor-advised fund', () => {
 		actor.send({ type: 'FUND_APPROVED', authorizationId: 'wfs_2', authorizedMinor: 2600 });
 		await settle();
 		expect(calls.quote[1]?.authorizationId).toBe('wfs_2');
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	// the fund's own reason, as the server carried it, and marked as the rail's: the donor settles it
@@ -3874,6 +3887,153 @@ describe('a gift through PayPal or Venmo', () => {
 	it('offers no Venmo on a form that does not offer the rail', () => {
 		const { actor } = readyToSubmit({ config: { ...WALLET_CONFIG, paymentMethods: ['paypal'] } });
 		expect(venmoIsOffered(actor.getSnapshot())).toBe(false);
+	});
+
+	/**
+	 * a capture refused after the donor approved ends the settling screen on the failure one.
+	 *
+	 * capture is the server's and lands after the window closes, so the approval is the only
+	 * outcome the press can answer with. the settling screen reads it back, and only the
+	 * deployment's own word that the capture was declined takes the donor there: an approval
+	 * still in flight, here the first read, changes nothing. Try again is the review step
+	 * with the gift as filled in, which is what a fresh order is minted from.
+	 */
+	it('tells the donor on the form when the capture of an approved gift is declined', async () => {
+		const answers: ApprovalStatus[] = [{ state: 'approved' }, { state: 'declined' }];
+		const { actor, calls, clock } = readyToSubmit({
+			config: WALLET_CONFIG,
+			method: 'paypal',
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => answers.shift() ?? { state: 'declined' as const }
+		});
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		// the quote this harness answers was priced for a card, so a PayPal gift stops on the
+		// correction screen first; the donor's press there is the one that spends it.
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().value).toBe('failed');
+		expect(actor.getSnapshot().context.failure).toEqual({
+			message: 'PayPal declined the payment. Try again or use another payment method.',
+			refusedByRail: true
+		});
+		expect(calls.approval).toEqual([QUOTE.paymentToken, QUOTE.paymentToken]);
+
+		actor.send({ type: 'RETRY' });
+		expect(actor.getSnapshot().value).toBe('give');
+		// the gift as filled in is the one the fresh attempt is minted from.
+		expect(actor.getSnapshot().context.draft.amountMinor).toBe(2500);
+		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
+	});
+
+	// the same refusal on the other window rail names that rail, and no other.
+	it('names Venmo when a Venmo capture is the one declined', async () => {
+		const { actor, clock } = readyToSubmit({
+			config: WALLET_CONFIG,
+			method: 'venmo',
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => ({ state: 'declined' as const })
+		});
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+
+		expect(actor.getSnapshot().context.failure).toEqual({
+			message: 'Venmo declined the payment. Try again or use another payment method.',
+			refusedByRail: true
+		});
+	});
+
+	// an answer nobody has — the read refused or lost — never offers the second payment a decline
+	// does, and the next read is still made: a decline after it is still told.
+	it('keeps the settling screen through a failed approval read, and reads again', async () => {
+		let reads = 0;
+		const { actor, clock } = readyToSubmit({
+			config: WALLET_CONFIG,
+			method: 'paypal',
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => {
+				reads += 1;
+				if (reads === 1) throw new Error('unreachable');
+				return { state: 'declined' as const };
+			}
+		});
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(reads).toBe(1);
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().value).toBe('failed');
+	});
+
+	// a donor back from their bank holds a Stripe secret, which must never be sent as a PayPal id,
+	// even on a form whose first payment method is PayPal.
+	it('reads no approval back while a gift resumed from a Stripe return settles', async () => {
+		const { actor, calls, clock } = harness({
+			config: WALLET_CONFIG,
+			resume: { paymentToken: 'pi_ach_secret_x' },
+			resumeWith: async () => ({ kind: 'processing' as const }),
+			approval: async () => ({ state: 'declined' as const })
+		});
+
+		await settle();
+		clock.advance(DEPOSIT_POLL_MS * 2);
+		await settle();
+
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+		expect(calls.approval).toEqual([]);
+	});
+
+	// a bank debit's token is a Stripe secret and a repeating gift's is a subscription: neither is
+	// an order whose capture can be read back as declined.
+	it.each([
+		{ gift: 'a bank debit', method: 'ach', frequency: 'one_time' },
+		{ gift: 'a repeating PayPal gift', method: 'paypal', frequency: 'monthly' }
+	] as const)('reads no approval back while $gift settles', async ({ method, frequency }) => {
+		const { actor, calls, clock } = readyToSubmit({
+			config: { ...WALLET_CONFIG, paymentMethods: ['ach', 'paypal'] },
+			method,
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => ({ state: 'declined' as const })
+		});
+		if (frequency === 'monthly') {
+			actor.send({ type: 'GO_TO_STEP', step: 'amount' });
+			actor.send({ type: 'SET_FREQUENCY', frequency });
+			actor.send({ type: 'CONTINUE' });
+			actor.send({ type: 'CONTINUE' });
+		}
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		expect(calls.quote[0]).toMatchObject({ method, frequency });
+		expect(calls.confirm).toHaveLength(1);
+
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+		expect(calls.approval).toEqual([]);
 	});
 });
 

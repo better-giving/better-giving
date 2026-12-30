@@ -888,12 +888,14 @@ export type CheckoutEvent =
 export const MICRODEPOSIT_WINDOW_MS = 10 * 24 * 60 * 60 * 1000;
 
 /**
- * how long the address screen waits between two readings of where the gift stands.
+ * how long a waiting screen rests between two reads: the address screen's of where the gift
+ * stands, and the settling screen's of a one-time PayPal or Venmo approval.
  *
- * the read is metered by the `/api/v1` bucket every endpoint there shares, per client IP
- * (`API_RATE_LIMITER` in packages/app/src/lib/server/runtime/rate-limiter.ts), and a chain
- * confirms in minutes rather than seconds — so every few seconds is as soon as a donor could be told and still leaves the bucket to
- * the presses that spend it. exported for the reason `MICRODEPOSIT_WINDOW_MS` is.
+ * both reads are metered by the `/api/v1` bucket every endpoint there shares, per client IP, and the
+ * approval read by a count of its own on `QUOTE_RATE_LIMITER` as well (both in
+ * packages/app/src/lib/server/runtime/rate-limiter.ts). every few seconds is soon enough to tell a
+ * donor and leaves the buckets to the presses that spend them. exported for the reason
+ * `MICRODEPOSIT_WINDOW_MS` is.
  */
 export const DEPOSIT_POLL_MS = 5000;
 
@@ -910,10 +912,9 @@ const EARLIEST_PLAUSIBLE_DEADLINE_MS = 1_000_000_000_000;
 /**
  * how long the machine waits on a port it is allowed to give up on.
  *
- * `quote` and `resume` only. Both are mints or reads with nothing authorized behind them, so
- * abandoning the call abandons nothing, and a promise that never settles otherwise leaves a
- * donation form spinning on a stranger's page with no way out of it. `confirm` has no timeout at
- * all — giving up on it tells nobody whether the money moved, and the answer to that question is
+ * every port but `confirm`. Giving up on any other loses no charge, and a promise that never
+ * settles otherwise leaves a donation form spinning on a stranger's page with no way out of it.
+ * `confirm` has no timeout at all — giving up on it tells nobody whether the money moved, and the answer to that question is
  * `indeterminate`, never `failed`.
  */
 export const PORT_TIMEOUT_MS = 30_000;
@@ -933,6 +934,19 @@ const CHECK_UNFINISHED =
  * somewhere else. `UNCHARGED` in ./embed/api.ts says the same thing at the port.
  */
 const GENERIC_FAILURE = 'This gift was not started, and nothing was charged. Try again.';
+
+/**
+ * what a donor is told when the window rail they approved in then refused the capture.
+ *
+ * it names the rail, for `WINDOW_BLOCKED`'s reason in ./embed/paypal.ts: PayPal and Venmo are
+ * names donors know as ways to pay, where a card donor never chose their processor. it is said
+ * only on a server-read decline (`readApprovalOutcome` below), which is what makes offering
+ * another attempt in the same sentence safe: nothing was taken on that order.
+ */
+function captureDeclined(method: PaymentMethod | undefined): string {
+	const name = method === 'venmo' ? 'Venmo' : 'PayPal';
+	return `${name} declined the payment. Try again or use another payment method.`;
+}
 
 /**
  * what a donor is told when a pledge's save answered without the pledge, or its answer was lost
@@ -2101,6 +2115,37 @@ export const checkoutMachine = setup({
 		>(({ input }) =>
 			input.ports.status({ formId: input.formId, paymentToken: input.paymentToken })
 		),
+		/**
+		 * one read of what became of a window approval, as an outcome.
+		 *
+		 * only a `declined` the deployment itself answered becomes a decline here,
+		 * for ./embed/outcome.ts's rule: `failed` offers a Retry, and that press mints a second
+		 * order, so an answer nobody has — no port, no token, another rail, a state this build
+		 * does not name — stays `processing` and the settling screen stands. no port and another
+		 * rail answer without a call, so a gift settling on any other rail reads nothing.
+		 */
+		readApprovalOutcome: fromPromise<
+			ConfirmOutcome,
+			{
+				ports: CheckoutPorts;
+				formId: string;
+				paymentToken: string | null;
+				method: PaymentMethod | undefined;
+			}
+		>(async ({ input }) => {
+			const { ports, formId, paymentToken, method } = input;
+			if (
+				ports.approval === undefined ||
+				paymentToken === null ||
+				(method !== 'paypal' && method !== 'venmo')
+			) {
+				return { kind: 'processing' };
+			}
+			const { state } = await ports.approval({ formId, paymentToken });
+			return state === 'declined'
+				? { kind: 'declined', message: captureDeclined(method) }
+				: { kind: 'processing' };
+		}),
 		/** `POST /api/v1/forms/:id/gifts/:token/employer`, reached only past `asksForEmployer`. */
 		writeEmployer: fromPromise<
 			void,
@@ -4434,8 +4479,52 @@ export const checkoutMachine = setup({
 		 * webhook has not made yet. a verified delivery is what puts the gift in the books and
 		 * sends the receipt (`src/routes/api.stripe.webhook.ts` →
 		 * `src/lib/server/donations/settle.ts`), and this state is the client saying so.
+		 *
+		 * while it stands, a one-time gift's approval on a window rail is read again every
+		 * `DEPOSIT_POLL_MS`, the one cadence a waiting screen here reads on: capture on those
+		 * rails is the server's and lands after this screen does, so a capture it refused would
+		 * otherwise leave the donor in front of a gift said to be coming. only that decline, as
+		 * the deployment answers it, leaves this state — to `failed`, whose Retry is a fresh
+		 * attempt on the form as filled in. every other answer, a rejection included, changes
+		 * nothing and says nothing, for `awaitingDeposit`'s reason. the donor is still free to
+		 * go: the reads stop with the screen, and a gift that settles or fails after they leave
+		 * is the receipt's and the deployment's mail to say.
 		 */
-		processing: {},
+		processing: {
+			initial: 'resting',
+			states: {
+				resting: { after: { [DEPOSIT_POLL_MS]: 'asking' } },
+				asking: {
+					invoke: {
+						src: 'readApprovalOutcome',
+						input: ({ context }) => ({
+							ports: context.ports,
+							formId: context.config.formId,
+							// a window rail's order committed on this load, and no other gift: a
+							// resumed token is Stripe's (`RESUME_TOKEN_PARAMS` in
+							// ./embed/resume.ts), and a repeating gift's is a subscription, which
+							// never reads `declined`. the committed rail, not the first step's
+							// pick, which a rail ruled out while this screen stands rewrites.
+							paymentToken: context.quote?.paymentToken ?? null,
+							method: context.fv?.frequency === 'one_time' ? context.payer?.method : undefined
+						}),
+						onDone: [
+							{
+								guard: { type: 'outcomeGoesTo', params: { route: 'failed' } },
+								target: '#checkout.failed',
+								actions: {
+									type: 'rememberDecline',
+									params: ({ event }) => ({ outcome: event.output })
+								}
+							},
+							{ target: 'resting' }
+						],
+						onError: { target: 'resting' }
+					},
+					after: { portTimeout: 'resting' }
+				}
+			}
+		},
 
 		/**
 		 * microdeposits are on their way and the donor must go and find them.

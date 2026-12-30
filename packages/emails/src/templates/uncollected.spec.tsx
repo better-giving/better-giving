@@ -9,6 +9,7 @@ function data(overrides: Partial<UncollectedData> = {}): UncollectedData {
 	return {
 		legalName: 'Hope Foundation',
 		donorName: 'Ada Lovelace',
+		method: 'ach',
 		amountMinor: 10_000,
 		currency: 'USD',
 		...overrides
@@ -36,19 +37,23 @@ describe('uncollected.template — what the donor is told', () => {
 	/**
 	 * the sentence the whole message exists for. a donor who reads "your gift was not collected"
 	 * and is not told the money stayed put has been given a reason to go looking at their
-	 * statement — and on the one rail that reaches this template, a bank debit, that is exactly
-	 * the fear an unexplained failure produces.
+	 * statement.
 	 */
 	it('says plainly that nothing was charged', async () => {
 		for (const arm of await arms()) expect(arm).toContain('Nothing was charged');
 	});
 
 	/**
-	 * the one rail that reaches this template is a bank debit, and naming it is the explanation:
-	 * "your payment did not go through" leaves a donor guessing which card it was.
+	 * naming what the donor paid with is the explanation, and naming another one is a message about
+	 * a payment they never made.
 	 */
-	it('names the bank debit as what did not complete', async () => {
-		for (const arm of await arms()) expect(arm).toContain('bank debit');
+	it.each([
+		{ method: 'ach', named: 'The USD 100.00 bank debit for your gift' },
+		{ method: 'paypal', named: 'The USD 100.00 PayPal payment for your gift' },
+		{ method: 'venmo', named: 'The USD 100.00 Venmo payment for your gift' }
+	] as const)('names a $method payment as what did not complete', async ({ method, named }) => {
+		const [text] = await arms({ method });
+		expect(text).toContain(named);
 	});
 
 	/**
@@ -73,7 +78,7 @@ describe('uncollected.template — what the donor is told', () => {
 
 	/**
 	 * a donor told a payment failed and left there will assume the failure is theirs to fix. it
-	 * is not: this deployment cannot re-run a bank debit, and nothing is owed.
+	 * is not: this deployment cannot re-run the payment, and nothing is owed.
 	 */
 	it('closes the matter rather than leaving the donor holding it', async () => {
 		for (const arm of await arms()) expect(arm).toContain('There is nothing you need to do');

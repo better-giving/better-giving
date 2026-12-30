@@ -485,14 +485,15 @@ async function mounted(kit: Kit, config: FormConfig = CONFIG): Promise<PaypalPay
 function pressed(
 	surface: PaypalPaymentSurface,
 	paymentToken: string,
-	frequency: Frequency = 'one_time'
+	frequency: Frequency = 'one_time',
+	method: 'paypal' | 'venmo' = 'paypal'
 ) {
 	const request: QuoteRequest = {
 		formId: CONFIG.formId,
 		amountMinor: 2500,
 		currency: 'USD',
 		frequency,
-		method: 'paypal',
+		method,
 		coversFee: false,
 		email: 'donor@example.org',
 		firstName: 'Ada',
@@ -500,7 +501,7 @@ function pressed(
 		consentedToContact: null
 	};
 	surface.quoting(request, Promise.resolve({ paymentToken, feeMinor: 0, totalMinor: 2500 }));
-	return surface.confirm({ paymentToken, method: 'paypal', mandateAccepted: false });
+	return surface.confirm({ paymentToken, method, mandateAccepted: false });
 }
 
 describe('the buttons this adapter draws', () => {
@@ -1069,6 +1070,32 @@ describe('a donor’s gift through PayPal’s window', () => {
 		await expect(confirming).resolves.toEqual({ kind: 'processing' });
 	});
 
+	// the donor did approve, and PayPal then refused the capture: nothing was taken, and the
+	// refusal is said out loud rather than the form coming back as if nothing had happened.
+	it('tells the donor where the closed window had been approved and then declined at capture', async () => {
+		const k = kit({ readApproval: () => Promise.resolve('declined') });
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({
+			kind: 'declined',
+			message: 'PayPal declined the payment. Try again or use another payment method.'
+		});
+	});
+
+	it('names Venmo where the closed window was a Venmo one', async () => {
+		const k = kit({ readApproval: () => Promise.resolve('declined') });
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1', 'one_time', 'venmo');
+		await nextTask();
+		latest(k, 'venmo')?.options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({
+			kind: 'declined',
+			message: 'Venmo declined the payment. Try again or use another payment method.'
+		});
+	});
+
 	// a subscription can still read `unapproved` for a moment after the donor agreed to it, and a form
 	// offered again in that moment can start a second one.
 	it('offers no second repeating gift where a later read finds the first approved', async () => {
@@ -1116,6 +1143,28 @@ describe('a donor’s gift through PayPal’s window', () => {
 		expect(k.approvalReads).toEqual(['I-1', 'I-1', 'I-1']);
 		// on PayPal's sandbox a subscription took up to 1.2 seconds to read `approved`.
 		expect(k.delays.slice(armed).reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(1200);
+	});
+
+	// an earlier gift that read unapproved when its window closed, and declined when read again,
+	// holds nothing, so it never blocks the next attempt the way an approved one does.
+	it('lets the next attempt stand where an earlier gift has since been declined at capture', async () => {
+		const answers: ApprovalState[] = ['unapproved', 'declined'];
+		const k = kit({
+			readApproval: (token) =>
+				Promise.resolve(token === 'o1' ? (answers.shift() ?? 'declined') : 'unapproved')
+		});
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(first).resolves.toEqual({ kind: 'unfinished' });
+
+		const second = pressed(surface, 'o2');
+		await nextTask();
+		latest(k, 'paypal')?.options.onCancel({ orderId: 'o2' });
+		await expect(second).resolves.toEqual({ kind: 'unfinished' });
+		// read at its own closing and once before o2, and not again when o2 closed.
+		expect(k.approvalReads).toEqual(['o1', 'o1', 'o2']);
 	});
 
 	it('offers no second payment where the gift before it was approved between a subscription’s reads', async () => {
@@ -1570,7 +1619,7 @@ describe('the Donate press with PayPal chosen', () => {
 		sessionFor(k, 'paypal').options.onCancel({});
 		await nextTask();
 		expect(k.approvalReads).toEqual(['o_corrected']);
-		expect(actor.getSnapshot().value).toBe('processing');
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
 
 	// a 2xx the flow refuses is a quote nothing will ever confirm, so the window opened for it closes.
