@@ -2501,15 +2501,14 @@ describe('the gift the donor dedicates', () => {
 		const field = card.find('#tribute-notify-message');
 		const count = card.find('#tribute-notify-message-count');
 		expect(count.textContent).toBe('0 of 250');
-		type(field, 'a'.repeat(251));
-		expect(count.textContent).toBe('251 of 250');
-		expect(field.hasAttribute('aria-invalid')).toBe(false);
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(honoree);
 		expect(card.text('#tribute-honoree-problem')).toBe('Enter their name');
+		type(honoree, 'Elena');
+		press(card.find('#gift-save'));
+		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
 		expect(card.text('#tribute-notify-name-problem')).toBe('Enter a name');
 		expect(card.text('#tribute-notify-email-problem')).toBe('Enter their email address');
-		type(honoree, 'Elena');
 		type(card.find('#tribute-notify-name'), 'David');
 		// a bad recipient address risks a bounce on the same domain that sends receipts.
 		type(card.find('#tribute-notify-email'), 'no');
@@ -2517,6 +2516,9 @@ describe('the gift the donor dedicates', () => {
 			'Enter an email address like name@example.org'
 		);
 		type(card.find('#tribute-notify-email'), 'david@example.org');
+		type(field, 'a'.repeat(251));
+		expect(count.textContent).toBe('251 of 250');
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(field);
 		expect(field.getAttribute('aria-invalid')).toBe('true');

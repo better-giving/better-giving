@@ -2450,7 +2450,7 @@ export function createCard(
 			},
 			[glyph(doc, 'trash-2', '')]
 		);
-		trigger.addEventListener('click', () => {
+		function open() {
 			drawer.open(trigger, title, [form], {
 				kind,
 				begin() {
@@ -2468,7 +2468,8 @@ export function createCard(
 				for (const node of [scroll, ...contents]) scrollObserver.observe(node);
 			}
 			overflow();
-		});
+		}
+		trigger.addEventListener('click', open);
 		remove.addEventListener('click', () => {
 			draft.remove();
 			drawer.close();
@@ -2486,6 +2487,7 @@ export function createCard(
 			draft.commit();
 			drawer.close();
 		});
+		return open;
 	}
 
 	const note = extra('add-note', 'message-square-text', 'Add a note', 'Note added');
@@ -2607,7 +2609,6 @@ export function createCard(
 			// these are someone else's details, so avoid filling in the donor's own name and email.
 			autocomplete: 'off',
 			'data-manual-invalid': true,
-			autofocus: id === 'tribute-honoree',
 			maxlength: type === 'email' ? MAX_TRIBUTE_EMAIL : MAX_TRIBUTE_NAME
 		});
 		const entry = problem(input, () => reason(input.value.trim()));
@@ -2734,7 +2735,7 @@ export function createCard(
 		placeCount();
 	}
 	notify.input.addEventListener('change', updateNotify);
-	editor(
+	const openDedication = editor(
 		'tribute',
 		'Dedicate this gift',
 		tribute.button,
@@ -2746,6 +2747,7 @@ export function createCard(
 		{
 			begin() {
 				const api = now();
+				honoree.input.autofocus = !root.hidden;
 				for (const { radio, value } of kinds) radio.checked = value === api.tributeKindSelect.value;
 				honoree.input.value = api.tributeHonoreeField.value;
 				recipient.input.value = api.tributeNotifyNameField.value;
@@ -5390,17 +5392,23 @@ export function createCard(
 		toldChallenge,
 		ira: iraPanel.host,
 		focus() {
-			headings[shown].focus();
+			if (drawer.sheet.hidden) headings[shown].focus();
+			else honoree.input.focus();
 		},
 		pressRefused() {
 			answerPress('give');
 		},
 		update(api) {
-			if (current === null) build(api);
+			const first = current === null;
+			if (first) build(api);
 			update(api);
 			if (openTribute && api.state.step === 'amount') {
 				openTribute = false;
-				tribute.button.click();
+				// the sheet focuses and reveals its first field. prepare a preset before showing
+				// the card so a late embed cannot interrupt typing elsewhere on the page.
+				root.hidden = first;
+				openDedication();
+				root.hidden = false;
 			}
 		},
 		reattached() {

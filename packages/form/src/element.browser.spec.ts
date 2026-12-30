@@ -904,6 +904,44 @@ describe('the closed choices on the amount step', () => {
 		expect(note.value).toBe('For the gala');
 	});
 
+	it('opens a preset dedication without interrupting a donor typing in another form', async () => {
+		const first = shadow(await mount());
+		first.getElementById('add-note')?.click();
+		const note = first.getElementById('note') as HTMLTextAreaElement;
+		await userEvent.fill(note, 'Thank');
+		const second = await mount();
+		second.style.marginBlockStart = '200vh';
+		const before = window.scrollY;
+		second.setAttribute('open-tribute', '');
+		await settle();
+		await expect.element(shadow(second).getElementById('tribute-honoree')).toBeVisible();
+		expect(window.scrollY).toBe(before);
+		await userEvent.keyboard(' you');
+		expect(note.value).toBe('Thank you');
+	});
+
+	it('saves only the names and address that fit the dedication fields', async () => {
+		const root = shadow(await mount());
+		const open = root.getElementById('add-tribute') as HTMLButtonElement;
+		open.click();
+		root.getElementById('notify-recipient')?.click();
+		const fields = [
+			['honoree', 'A'.repeat(200)],
+			['notify-name', 'B'.repeat(200)],
+			['notify-email', `${'c'.repeat(308)}@example.org`]
+		] as const;
+		for (const [id, value] of fields) {
+			const field = root.getElementById(`tribute-${id}`) as HTMLInputElement;
+			await userEvent.fill(field, `${value}x`);
+		}
+		root.getElementById('gift-save')?.click();
+		expect(open.textContent).toBe('Gift dedicated');
+		open.click();
+		for (const [id, value] of fields) {
+			await expect.element(root.getElementById(`tribute-${id}`)).toHaveValue(value);
+		}
+	});
+
 	it('reveals the end of a refused personal message on a short card and reopens at its choices', async () => {
 		const host = await mount({
 			...CONFIG,
