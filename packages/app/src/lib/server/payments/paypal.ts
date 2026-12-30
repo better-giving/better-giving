@@ -1598,7 +1598,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 				refused: false
 			};
 		} catch (error) {
-			const issues = error instanceof ApiError ? issuesOf(readErrorBody(error)) : [];
+			// every issue branched on here is documented on a 422 alone, so an answer of any
+			// other status carrying one of these strings stays the refusal it is.
+			const issues =
+				error instanceof ApiError && error.statusCode === 422 ? issuesOf(readErrorBody(error)) : [];
 			if (issues.includes(ALREADY_CAPTURED)) {
 				return { order: (await orders.getOrder({ id: orderId })).result, refused: false };
 			}
@@ -1906,7 +1909,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 
 			try {
 				let refused = false;
-				if (order.status === OrderStatus.Approved) {
+				// an order already carrying its refusal is read, not captured at again: the one
+				// capture state a redelivery must not re-present a declined instrument for.
+				if (order.status === OrderStatus.Approved && captureOutcome(order) !== 'failed') {
 					({ order, refused } = await capture(providerTxnId));
 				}
 
@@ -1958,7 +1963,7 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
 		 * included, because the form offers a second payment on `unapproved`.
 		 *
-		 * an order whose capture PayPal refused for the payer's funding is `declined` rather than
+		 * an order whose capture PayPal refused is `declined` rather than
 		 * `approved`, read off the capture the order now carries: the payer did approve, and saying
 		 * only that would leave the donor on a screen that says the gift is coming. it is the same
 		 * `DECLINED`/`FAILED` split `CAPTURE_STATUSES` maps a settlement by. no other answer here
@@ -1975,8 +1980,7 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
 					status = (await subscriptions.getSubscription({ id: paymentToken })).result.status;
 				}
-				const captureStatus = order?.purchaseUnits?.[0]?.payments?.captures?.[0]?.status;
-				if (captureStatus === 'DECLINED' || captureStatus === 'FAILED') {
+				if (order !== undefined && captureOutcome(order) === 'failed') {
 					return { ok: true, value: 'declined' };
 				}
 				return {
@@ -2871,14 +2875,18 @@ function unstatedFailure(event: RecurringEvent): PaymentFailure {
 const ALREADY_CAPTURED = 'ORDER_ALREADY_CAPTURED';
 
 /**
- * the issue codes PayPal answers a capture with where the payer's funding refused.
+ * the issue codes PayPal answers a capture with where nothing was taken and another attempt
+ * is the payer's to make.
  *
- * `INSTRUMENT_DECLINED` is the instrument the payer picked saying no, and
- * `PAYER_ACTION_REQUIRED` is PayPal needing an action from the payer before it can be
- * used. either way nothing was taken on this order, which is what separates both from
- * every other 422 a capture can answer: those stay refusals of the call (`classify`).
- * the same pair the word `DECLINED` states once a capture exists (`CAPTURE_STATUSES`),
- * read off the error where PayPal made none.
+ * they are not the same refusal. `INSTRUMENT_DECLINED` is the instrument the payer picked
+ * saying no: PayPal's own recovery is a different way to pay. `PAYER_ACTION_REQUIRED` is
+ * PayPal wanting the payer back in its window before the same order can be captured, which
+ * a capture driven by a delivery after that window closed cannot ask for — a fresh order
+ * and a fresh window are the only way back to it here. what they share, and what separates
+ * both from every other 422 a capture can answer, is the outcome this adapter reports:
+ * nothing was taken on this order, so the settlement failed rather than the call. those
+ * others stay refusals of the call (`classify`). read off the error where PayPal made no
+ * capture for `CAPTURE_STATUSES` to state it from.
  */
 const REFUSED_CAPTURE_ISSUES: readonly string[] = ['INSTRUMENT_DECLINED', 'PAYER_ACTION_REQUIRED'];
 
@@ -3380,6 +3388,25 @@ function upLinkId(links: readonly { rel: string; href: string }[] | undefined): 
 const ORDER_STATUSES: Readonly<Record<string, PaymentStatus>> = Object.freeze({
 	VOIDED: 'cancelled'
 });
+
+/**
+ * what the captures an order already carries say, read through the one table (`CAPTURE_STATUSES`).
+ *
+ * `succeeded` where any capture took money, `failed` where one refused and none took any, and
+ * `null` where there is nothing to read a result from. money taken wins over a refusal beside
+ * it: a donor is only ever offered another payment on an order nothing was taken on.
+ */
+function captureOutcome(order: Order): 'succeeded' | 'failed' | null {
+	let refused = false;
+	for (const unit of order.purchaseUnits ?? []) {
+		for (const capture of unit.payments?.captures ?? []) {
+			const status = CAPTURE_STATUSES[capture.status ?? ''];
+			if (status === 'succeeded') return 'succeeded';
+			if (status === 'failed') refused = true;
+		}
+	}
+	return refused ? 'failed' : null;
+}
 
 /**
  * one order as the port carries it, with the capture Payments v2 reported for it, or nothing where

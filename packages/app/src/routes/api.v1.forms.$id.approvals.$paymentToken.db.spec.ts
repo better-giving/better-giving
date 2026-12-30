@@ -93,6 +93,38 @@ describe('GET /api/v1/forms/:id/approvals/:paymentToken', () => {
 		expect(asked).toEqual([`GET /v2/checkout/orders/${ORDER}`]);
 	});
 
+	// the row this app settled from outranks the order's own word: a capture refused for the
+	// payer's funding can leave nothing on the order to decline from, so PayPal still calls
+	// this gift APPROVED after its attempt here already stands failed.
+	it('answers declined where this app has already ended the attempt as failed', async () => {
+		await run(
+			stmt(
+				`insert into contact (id, kind, display_name, primary_email, created_at, updated_at)
+				 values ('019fba00-0000-7000-8000-000000000101', 'individual', 'Ada Okafor', 'ada@example.org', 0, 0)`
+			)
+		);
+		await run(
+			stmt(
+				`insert into donation (id, contact_id, form_id, total_minor, currency, fee_minor, received_at, created_at)
+				 values ('019fba00-0000-7000-8000-000000000102', '019fba00-0000-7000-8000-000000000101', ?, 2500, 'USD', 0, 0, 0)`,
+				FORM_ID
+			)
+		);
+		await run(
+			stmt(
+				`insert into payment (id, donation_id, amount_minor, currency, direction, method, status, provider, provider_txn_id, occurred_at, created_at)
+				 values ('019fba00-0000-7000-8000-000000000103', '019fba00-0000-7000-8000-000000000102', 2500, 'USD', 'inbound', 'paypal', 'failed', 'paypal', ?, 0, 0)`,
+				ORDER
+			)
+		);
+		paypalAnswers(200, { id: ORDER, status: 'APPROVED' });
+
+		const response = await get();
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ state: 'declined' });
+	});
+
 	it('answers no state where PayPal refused the read, and logs why', async () => {
 		paypalAnswers(422, { name: 'UNPROCESSABLE_ENTITY' });
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -944,7 +944,7 @@ const GENERIC_FAILURE = 'This gift was not started, and nothing was charged. Try
  */
 function captureDeclined(method: PaymentMethod | undefined): string {
 	const name = method === 'venmo' ? 'Venmo' : 'PayPal';
-	return `${name} declined the payment. Please try again or use another payment method.`;
+	return `${name} declined the payment. Try again or use another payment method.`;
 }
 
 /**
@@ -4500,7 +4500,11 @@ export const checkoutMachine = setup({
 							ports: context.ports,
 							formId: context.config.formId,
 							paymentToken: context.quote?.paymentToken ?? context.resumeToken,
-							method: pickedMethod(context)
+							// the rail the gift in flight was committed on, not the first step's
+							// pick: a rail ruled out while this screen stands rewrites that pick
+							// and must not stop the reads for the gift already on it. a resumed
+							// gift committed nothing on this load, so the pick is its only word.
+							method: context.payer?.method ?? pickedMethod(context)
 						}),
 						onDone: [
 							{

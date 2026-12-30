@@ -1069,6 +1069,20 @@ describe('a donor’s gift through PayPal’s window', () => {
 		await expect(confirming).resolves.toEqual({ kind: 'processing' });
 	});
 
+	// the donor did approve, and PayPal then refused the capture: nothing was taken, and the
+	// refusal is said out loud rather than the form coming back as if nothing had happened.
+	it('tells the donor where the closed window had been approved and then declined at capture', async () => {
+		const k = kit({ readApproval: () => Promise.resolve('declined') });
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({
+			kind: 'declined',
+			message: 'PayPal declined the payment. Try again or use another payment method.'
+		});
+	});
+
 	// a subscription can still read `unapproved` for a moment after the donor agreed to it, and a form
 	// offered again in that moment can start a second one.
 	it('offers no second repeating gift where a later read finds the first approved', async () => {
@@ -1116,6 +1130,24 @@ describe('a donor’s gift through PayPal’s window', () => {
 		expect(k.approvalReads).toEqual(['I-1', 'I-1', 'I-1']);
 		// on PayPal's sandbox a subscription took up to 1.2 seconds to read `approved`.
 		expect(k.delays.slice(armed).reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(1200);
+	});
+
+	// an earlier gift read back as declined holds nothing either, so it never blocks the next
+	// attempt the way an approved one does.
+	it('lets the next attempt stand where the gift before it was declined at capture', async () => {
+		const k = kit({
+			readApproval: (token) => Promise.resolve(token === 'o1' ? 'declined' : 'unapproved')
+		});
+		const surface = await mounted(k);
+		const first = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(first).resolves.toMatchObject({ kind: 'declined' });
+
+		const second = pressed(surface, 'o2');
+		await nextTask();
+		latest(k, 'paypal')?.options.onCancel({ orderId: 'o2' });
+		await expect(second).resolves.toEqual({ kind: 'unfinished' });
 	});
 
 	it('offers no second payment where the gift before it was approved between a subscription’s reads', async () => {

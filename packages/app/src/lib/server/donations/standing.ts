@@ -39,3 +39,34 @@ export async function readCryptoGiftState(
 	if (attempts.some((a) => a.status === 'failed' || a.status === 'cancelled')) return 'expired';
 	return 'waiting';
 }
+
+/**
+ * whether the attempt a processor knows as `providerTxnId` already stands `failed` on a gift of
+ * `formId`'s, read off the payment row settle wrote.
+ *
+ * the row is the settled word where the processor's own order may carry nothing a reader can
+ * see: a capture refused for the payer's funding is answered as an error with no capture
+ * behind it, so an order read can keep saying only that the payer approved after this app has
+ * already ended the attempt. `failed` alone counts: a `cancelled` row is a voided or expired
+ * order, which the window read already answers for itself.
+ */
+export async function attemptFailed(
+	db: Db,
+	formId: string,
+	providerTxnId: string
+): Promise<boolean> {
+	const attempts = await db
+		.select({ status: payment.status })
+		.from(payment)
+		.innerJoin(donation, eq(donation.id, payment.donationId))
+		.where(
+			and(
+				eq(payment.providerTxnId, providerTxnId),
+				eq(donation.formId, formId),
+				eq(payment.direction, 'inbound'),
+				eq(payment.status, 'failed')
+			)
+		)
+		.limit(1);
+	return attempts.length > 0;
+}

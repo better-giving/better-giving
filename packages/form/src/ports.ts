@@ -134,7 +134,7 @@ export type ConfirmInput = {
 };
 
 /**
- * the outside world, in five functions and two optional ports beside them.
+ * the outside world, as the few functions below and their optional ports beside them.
  *
  * small on purpose. Every function added here is one more thing a headless adapter must
  * implement and one more thing the spec must stand in for; the flow needs exactly these, and
@@ -197,8 +197,7 @@ export type CheckoutPorts = {
 	 * `GET /api/v1/forms/:id/approvals/:paymentToken` — what became of a PayPal or Venmo approval.
 	 *
 	 * optional, as `employer` below is: a surface that leaves it out keeps the settling screen as
-	 * the last word, and a capture the processor refused after approval reaches the donor only by
-	 * the deployment's mail. read on a timer while the settling screen stands on those rails
+	 * the last word. read on a timer while the settling screen stands on those rails
 	 * (`processing` in ./checkout.machine.ts), because capture is the server's and lands after the
 	 * window closes: `declined` is the one answer that moves the donor, and every other answer —
 	 * a rejection included — changes nothing, for `status`'s reason above. a second payment is

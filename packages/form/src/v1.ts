@@ -1081,8 +1081,9 @@ export type DonationStatus = {
  *
  * `approved` says nothing about the money: it stays the answer once the gift is collected.
  * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later.
- * `declined` is an approval whose capture the processor refused for the payer's funding, so
- * nothing was taken on that order and a fresh attempt is the donor's to make. a
+ * `declined` is an approval whose capture the processor refused, so
+ * nothing was taken on that order when it was read and a fresh attempt is the donor's to make;
+ * an order that later collects answers `approved` again. a
  * vocabulary under this file's add-never-rename rule.
  */
 export const APPROVAL_STATES = ['unapproved', 'approved', 'declined'] as const;

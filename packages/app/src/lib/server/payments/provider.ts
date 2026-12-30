@@ -696,10 +696,12 @@ export type PayableCoin = {
  * whether the payer approved a payment in the processor's own window. `approved` says nothing about
  * the money, and stays the answer once it is collected.
  *
- * `declined` is an approval whose capture the processor then refused for the payer's funding:
- * nothing was taken on that order. it and `unapproved` are the two answers the form offers a
- * second payment on, each for its own reason — nothing approved, or approved and refused at
- * capture — and no other answer here may be read as either.
+ * `declined` is an approval whose capture the processor then refused:
+ * nothing was taken on that order when it was read. it and `unapproved` are the two answers the
+ * form offers a second payment on, each for its own reason — nothing approved, or approved and
+ * refused at capture — and no other answer here may be read as either. it is not sticky: an
+ * order that later collects answers `approved` again, so the word licenses a fresh attempt
+ * only while no capture on that order has taken money.
  */
 export type PayerApproval = 'unapproved' | 'approved' | 'declined';
 
@@ -914,15 +916,16 @@ export type SettlementEvent = VerifiedDelivery & {
 	/**
 	 * the settlement as the verified body itself states it — an exception to `VerifiedDelivery`'s
 	 * rule. NOWPayments states one because its IPNs carry no version to replay an older shape
-	 * under, and a payment it minted itself (a repeat deposit) may not answer the read; a
-	 * processor whose read is built from its own rows states one where a capture it refused
-	 * wrote no row for that read to find.
+	 * under, and a payment it minted itself (a repeat deposit) may not answer the read. the
+	 * same field is the contract a processor whose read is built from its own rows would state
+	 * a capture it refused on, where that refusal wrote no row for its read to find; no adapter
+	 * in this app states one for that reason.
 	 *
 	 * a fallback and never the source: a caller reaches for it only where
-	 * `readSettlement` refused `not_found` or `not_configured`, or answered `pending` against a
-	 * `failed` or `cancelled` stated here, and only for a `succeeded`, `failed` or
-	 * `cancelled` status. absent on every other processor, and where the body could not be read into
-	 * a settlement.
+	 * `readSettlement` refused `not_found` or `not_configured`, or for the ended status alone
+	 * where the read answered `pending` against a `failed` or `cancelled` stated here, and
+	 * only for a `succeeded`, `failed` or `cancelled` status. absent where the body could not
+	 * be read into a settlement.
 	 */
 	readonly delivered?: Settlement;
 };

@@ -3923,13 +3923,61 @@ describe('a gift through PayPal or Venmo', () => {
 		await settle();
 		expect(actor.getSnapshot().value).toBe('failed');
 		expect(actor.getSnapshot().context.failure).toEqual({
-			message: 'PayPal declined the payment. Please try again or use another payment method.',
+			message: 'PayPal declined the payment. Try again or use another payment method.',
 			refusedByRail: true
 		});
 		expect(calls.approval).toEqual([QUOTE.paymentToken, QUOTE.paymentToken]);
 
 		actor.send({ type: 'RETRY' });
 		expect(actor.getSnapshot().value).toBe('give');
+		// the gift as filled in is the one the fresh attempt is minted from.
+		expect(actor.getSnapshot().context.draft.amountMinor).toBe(2500);
+		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
+	});
+
+	// the same refusal on the other window rail names that rail, and no other.
+	it('names Venmo when a Venmo capture is the one declined', async () => {
+		const { actor, clock } = readyToSubmit({
+			config: WALLET_CONFIG,
+			method: 'venmo',
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => ({ state: 'declined' as const })
+		});
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		clock.advance(DEPOSIT_POLL_MS);
+		await settle();
+
+		expect(actor.getSnapshot().context.failure).toEqual({
+			message: 'Venmo declined the payment. Try again or use another payment method.',
+			refusedByRail: true
+		});
+	});
+
+	// an answer nobody has — the read refused or lost — never offers the second payment a
+	// decline does: the money may have moved, so the settling screen simply stands.
+	it('leaves the settling screen standing when the approval read fails', async () => {
+		const { actor, calls, clock } = readyToSubmit({
+			config: WALLET_CONFIG,
+			method: 'paypal',
+			confirm: async () => ({ kind: 'processing' as const }),
+			approval: async () => {
+				throw new Error('unreachable');
+			}
+		});
+
+		actor.send({ type: 'SUBMIT' });
+		await settle();
+		if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+		await settle();
+		clock.advance(DEPOSIT_POLL_MS * 2);
+		await settle();
+
+		expect(actor.getSnapshot().matches('processing')).toBe(true);
+		expect(calls.approval.length).toBeGreaterThan(0);
 	});
 
 	// a gift settling on a rail with no approval to read back asks nothing: the reads are a

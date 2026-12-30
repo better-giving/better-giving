@@ -991,6 +991,30 @@ describe('settleDelivery() — a transaction that did not settle', () => {
 		const [groups] = await db.select({ n: sql<number>`count(*)` }).from(entryGroup);
 		expect(groups?.n).toBe(0);
 	});
+
+	// the other half of that guard: a body about another transaction ends nothing here.
+	it('ignores a verified delivery stating another transaction failed', async () => {
+		const gift = await pendingGift();
+
+		const result = await settleDelivery(
+			deps({
+				provider: provider(
+					{
+						ok: true,
+						value: settledEvent({
+							delivered: settlement({ status: 'failed', providerTxnId: 'pi_someone_else' })
+						})
+					},
+					{ ok: true, value: settlement({ status: 'pending' }) }
+				)
+			}),
+			DELIVERY
+		);
+
+		expect(result).toMatchObject({ ok: true, outcome: 'updated' });
+		const [row] = await db.select().from(payment).where(eq(payment.id, gift.paymentId));
+		expect(row?.status).toBe('pending');
+	});
 });
 
 describe('settleDelivery() — a gift that could not be collected', () => {
@@ -1193,7 +1217,22 @@ describe('failureIsNewsToTheDonor()', () => {
 	// is where they will be made to make it.
 	it.each([
 		{ rail: 'ach', news: true, why: 'it fails days later, with the donor long gone' },
+		{
+			rail: 'paypal',
+			news: true,
+			why: 'its capture is this app’s, after the window closed, so a refused capture is news'
+		},
 		{ rail: 'card', news: false, why: 'the decline was on screen in the donor’s browser' },
+		{
+			rail: 'venmo',
+			news: false,
+			why: 'a balance transfer refuses in the window or not at all, on that screen'
+		},
+		{
+			rail: 'crypto',
+			news: false,
+			why: 'an address that expires unfilled was a deposit the donor chose not to send'
+		},
 		{ rail: 'daf', news: false, why: 'the donor was told the grant request went to their fund' },
 		{ rail: 'cash', news: false, why: 'staff entered it and no donor session existed' },
 		{ rail: 'check', news: false, why: 'staff entered it and no donor session existed' },

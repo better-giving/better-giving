@@ -393,15 +393,19 @@ export async function settleTransaction(
 	// would be wrong for any donor whose bank was slow.
 	const read = await deps.provider.readSettlement(transaction.providerTxnId);
 	let settlement: Settlement;
+	let deliveredStoodIn = false;
 	if (read.ok) {
 		settlement = read.value;
 		// a verified delivery stating this same transaction ended, against a read stating it is
-		// still in flight, is the delivery's to win: a processor whose read is built from its
-		// own rows can keep saying `pending` after a capture it refused without writing that
-		// refusal to a row, so the read alone would leave this row standing as if the money
-		// were coming. no other reading is overridden — a read that settled, failed or
-		// cancelled is the freshest word either way, and a `succeeded` row is never walked
-		// back by the write below whatever a late delivery states.
+		// still in flight, wins on the ended status alone. that is a coin deposit the body
+		// states as failed or expired while the payment read still calls it waiting; it is also
+		// the shape of a processor whose read is built from rows a refused capture wrote none
+		// of. either way the read alone would leave this row standing as if the money were
+		// coming. only the status crosses — the read's figures, metadata and dates stay the
+		// ones acted on — and no other reading is overridden: a read that settled, failed or
+		// cancelled is the freshest word either way. a stale body can still end a row a later
+		// read would have kept pending, which is bounded by the write below: a `succeeded`
+		// row is never walked back, and a later `succeeded` read still posts over this one.
 		const delivered = transaction.delivered;
 		if (
 			settlement.status === 'pending' &&
@@ -409,7 +413,8 @@ export async function settleTransaction(
 			delivered.providerTxnId === settlement.providerTxnId &&
 			(delivered.status === 'failed' || delivered.status === 'cancelled')
 		) {
-			settlement = delivered;
+			settlement = { ...settlement, status: delivered.status };
+			deliveredStoodIn = true;
 		}
 	} else {
 		const fallback = fallbackFor(read.reason, transaction.delivered);
@@ -425,7 +430,7 @@ export async function settleTransaction(
 	}
 	// a verified state standing in for a read may be older than the one that settled the payment,
 	// and nothing here can say which came first.
-	const stoodInForRead = !read.ok;
+	const stoodInForRead = !read.ok || deliveredStoodIn;
 
 	// money sent again to an address whose payment already settled is a gift of its own. the read
 	// names its first payment, and where a read that answered does not, the verified delivery does.

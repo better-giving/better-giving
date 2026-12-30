@@ -457,7 +457,7 @@ const WINDOW_BLOCKED =
  */
 function captureDeclined(rail: PaypalRail): string {
 	const name = rail === 'venmo' ? 'Venmo' : 'PayPal';
-	return `${name} declined the payment. Please try again or use another payment method.`;
+	return `${name} declined the payment. Try again or use another payment method.`;
 }
 
 /**
@@ -1545,6 +1545,9 @@ export function createPaymentSurface(
 				// with the refusal said out loud, because the donor did approve and would
 				// otherwise read the press as having done nothing.
 				if (state === 'declined') {
+					// a refusal is the order's end, so an earlier gift read this way is not
+					// read again before the next window either.
+					closedOn.delete(handed);
 					return { kind: 'declined', message: captureDeclined(rail) };
 				}
 				if (left <= 1) break;
