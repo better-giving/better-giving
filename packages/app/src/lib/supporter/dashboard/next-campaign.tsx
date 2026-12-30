@@ -16,11 +16,10 @@ import {
 	startRefusal
 } from '../area/copy';
 import { INTENT, INTENTS, NEXT_START_FORM, PHOTO_FILE_FIELD } from '../area/forms';
-import { useGoalMode } from '../area/goal-field';
+import { GoalField, useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { usePhotoRefusals } from '../area/use-photo-refusals';
-import { DashboardGoalField } from './goal-field';
 
 // Create campaign for a supporter already signed in: the public start's boxes
 // (../area/start-form.tsx) without a name and an email, which are the session's. it is answered as
@@ -90,7 +89,7 @@ export function NextCampaign({
 						}}
 						photoKey={photoRefusals}
 						goalField={
-							<DashboardGoalField
+							<GoalField
 								id={fields.goal_mode.id}
 								name={fields.goal_mode.name}
 								mode={goalMode}

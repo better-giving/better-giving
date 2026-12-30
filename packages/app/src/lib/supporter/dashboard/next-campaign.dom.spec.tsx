@@ -37,14 +37,14 @@ describe('NextCampaign', () => {
 		expect(boxLabelled(root, 'Campaign name')).toBeTruthy();
 		expect(boxLabelled(root, 'Story')).toBeTruthy();
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
-		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
 		expect(root.querySelector('input[name="name"]')).toBeNull();
 		expect(root.querySelector('input[name="email"]')).toBeNull();
 		expect(root.querySelector('[data-challenge]')?.textContent).toBe('Spam check');
 		expect(root.textContent).toContain('Harbor Light');
 	});
 
-	it('posts No goal when a signed-in supporter leaves the goal untouched', async () => {
+	it('posts None when a signed-in supporter leaves the goal untouched', async () => {
 		const { root, posted } = mountNext();
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
 		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
@@ -54,33 +54,29 @@ describe('NextCampaign', () => {
 		expect(posted[0]?.getAll('goal').filter(Boolean)).toEqual([]);
 	});
 
-	it('reveals the Smart goal note only when Smart goal is selected, and posts Fixed amount when picked', async () => {
+	it('offers Smart help without changing selection, keeps the Fixed draft, and posts Fixed when picked', async () => {
 		const { root, posted } = mountNext();
-		const smartRadio = one<HTMLInputElement>(root, 'input[name="goal_mode"][value="smart"]');
-		const noteId = smartRadio
-			.getAttribute('aria-describedby')
-			?.split(' ')
-			.find((id) => id.endsWith('-note'));
-		expect(noteId).toBeTruthy();
-		expect(one(root, `#${noteId}`).hidden).toBe(true);
+		const help = button(root, 'How Smart works');
+		const tipId = help.getAttribute('aria-describedby') ?? '';
+		expect(one(root, `#${CSS.escape(tipId)}`).textContent).toBe(
+			'Starts at $100 and doubles each time donations reach it.'
+		);
+		act(() => help.click());
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
 
 		chooseGoalMode(root, 'smart');
-		expect(one(root, `#${noteId}`).hidden).toBe(false);
-		expect(one(root, `#${noteId}`).textContent).toBe(
-			'A smart goal starts at $100 and doubles each time gifts reach it.'
-		);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
 
 		chooseGoalMode(root, 'fixed');
-		expect(one(root, `#${noteId}`).hidden).toBe(true);
 		const form = one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`);
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
 		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
-		boxLabelled(root, 'Amount to raise').value = '500';
+		boxLabelled(root, 'Goal amount (US dollars)').value = '500';
 		chooseGoalMode(root, 'none');
 		expect(new FormData(form).getAll('goal')).toEqual(['']);
 		chooseGoalMode(root, 'fixed');
-		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).toBeNull();
-		expect(boxLabelled(root, 'Amount to raise').value).toBe('500');
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(false);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('500');
 
 		await submitTwice(form);
 		expect(posted).toHaveLength(1);

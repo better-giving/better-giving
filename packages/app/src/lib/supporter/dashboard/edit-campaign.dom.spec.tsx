@@ -104,7 +104,7 @@ describe('editing a page', () => {
 	it('seeds every box from the page, the goal grouped as a box draws it', () => {
 		const { root } = edit();
 		expect(boxLabelled(root, 'Campaign name').value).toBe(BASE.page.title);
-		expect(boxLabelled(root, 'Amount to raise').value).toBe('5,000');
+		expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('5,000');
 		expect(boxLabelled(root, 'Story').value).toBe(STORY);
 		expect(one(root, `#${boxLabelled(root, 'Story').id}-count`).textContent).toBe(
 			`${STORY.length} of 1,500`
@@ -122,16 +122,16 @@ describe('editing a page', () => {
 		}
 	});
 
-	it('seeds goal mode from No goal and Smart goal, and resets mode on Reset changes', async () => {
+	it('seeds goal mode from None and Smart, and resets mode on Reset changes', async () => {
 		const none = edit({}, { goalMinor: null, goalSmart: false });
 		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
 			true
 		);
-		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
+		expect(boxLabelled(none.root, 'Goal amount (US dollars)').disabled).toBe(true);
 		act(() => {
 			one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="fixed"]').click();
 		});
-		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).toBeNull();
+		expect(boxLabelled(none.root, 'Goal amount (US dollars)').disabled).toBe(false);
 		await act(async () => {
 			button(none.root, 'Reset changes').click();
 			await new Promise((done) => setTimeout(done));
@@ -139,7 +139,7 @@ describe('editing a page', () => {
 		expect(one<HTMLInputElement>(none.root, 'input[name="goal_mode"][value="none"]').checked).toBe(
 			true
 		);
-		expect(boxLabelled(none.root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
+		expect(boxLabelled(none.root, 'Goal amount (US dollars)').disabled).toBe(true);
 
 		const smart = edit({}, { goalMinor: null, goalSmart: true });
 		expect(
@@ -147,12 +147,17 @@ describe('editing a page', () => {
 		).toBe(true);
 	});
 
-	it('retains edits and a cleared amount across goal choices until Reset changes', async () => {
+	it('retains edits and a cleared amount across goal choices and Smart help until Reset changes', async () => {
 		const { root } = edit();
 		const choose = (mode: 'none' | 'fixed' | 'smart') =>
 			act(() => one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click());
-		const amount = () => boxLabelled(root, 'Amount to raise');
+		const amount = () => boxLabelled(root, 'Goal amount (US dollars)');
 		amount().value = '7,500';
+		act(() => button(root, 'How Smart works').click());
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
+			true
+		);
+		expect(amount().value).toBe('7,500');
 		choose('smart');
 		choose('fixed');
 		expect(amount().value).toBe('7,500');
@@ -196,7 +201,7 @@ describe('editing a page', () => {
 			);
 			const form = one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`);
 			act(() => one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').click());
-			boxLabelled(root, 'Amount to raise').value = '500';
+			boxLabelled(root, 'Goal amount (US dollars)').value = '500';
 			boxLabelled(root, 'End date').value = '2026-12-29';
 			await submit(form);
 
@@ -204,7 +209,7 @@ describe('editing a page', () => {
 			expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
 				true
 			);
-			expect(boxLabelled(root, 'Amount to raise').value).toBe('500');
+			expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('500');
 			boxLabelled(root, 'End date').value = '2027-01-02';
 			await submit(form);
 			expect(posted[1]?.get('end_date')).toBe('2027-01-02');

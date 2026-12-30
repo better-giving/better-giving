@@ -99,7 +99,8 @@ const COMPONENT_SHEETS = [
 	'sortable-list-css',
 	'locked-section-css',
 	'ext-link-css',
-	'link-card-css'
+	'link-card-css',
+	'choice-amount-css'
 ];
 
 /** the specifiers a sheet `@import`s into the `registry` layer. */
@@ -157,14 +158,17 @@ describe('the registry component sheets', () => {
 	});
 });
 
-// the tooltip's script is not imported by a sheet: a screen imports it by this export key, so a
-// rename of the key in package.json breaks only the screen that spells it, at build time.
-describe('the registry tooltip script', () => {
-	it('resolves by the export key the screens import', () => {
-		const resolved = createRequire(import.meta.url).resolve(
-			'@better-giving/operator/registry/styles/tooltip-css.js'
-		);
+// the tooltip and choice-amount scripts are not imported by a sheet: screens import them by these
+// export keys, so a rename in package.json breaks only the screen that spells them, at build time.
+describe('the registry scripts', () => {
+	it.each(['tooltip-css.js', 'choice-amount-css.js'])(
+		'resolves %s by the export key the screens import',
+		(file) => {
+			const resolved = createRequire(import.meta.url).resolve(
+				`@better-giving/operator/registry/styles/${file}`
+			);
 
-		expect(resolved).toBe(new URL('../registry/styles/tooltip-css.js', import.meta.url).pathname);
-	});
+			expect(resolved).toBe(new URL(`../registry/styles/${file}`, import.meta.url).pathname);
+		}
+	);
 });

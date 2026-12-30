@@ -1,0 +1,629 @@
+/* plain-css choice chips with an optional inline info button and one chip that
+   expands in place into a currency amount input. no tailwind, no react. reads
+   only the variables the `variables` item declares, and composes with
+   `field-css` (.ds-label, .ds-field-hint, .ds-field-err),
+   `bare-icon-button-css` (.ds-icon-bare, .ds-icon-bare-xs-plus) and opt-in
+   `tooltip-css` (.ds-tip). choice-amount-css.js measures intrinsic widths,
+   aligns errors, handles keyboard/pointer focus, early typing reveal and
+   oversized-value blur wrap.
+
+   the spacing step, the type ladder, the weights and the easings live only in
+   tailwind's theme; they are declared here under ds- names with the same
+   values, and choice-amount-css.test.tsx holds them equal. */
+
+.ds-choice-amount {
+  --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
+  --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
+  --ds-text-sm-lh: calc(1.25 / 0.875);
+  --ds-text-base: calc(1 * var(--ds-rem, 1rem));
+  --ds-text-base-lh: calc(1.5 / 1);
+  --ds-font-weight-normal: 400;
+  --ds-font-weight-bold: 700;
+  --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ds-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ds-choice-amount-err-inset: 0px;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ds-choice-amount > legend.ds-label {
+  padding: 0;
+  margin-block-end: calc(var(--ds-spacing) * 1);
+}
+.ds-choice-amount > legend.ds-label:has(+ .ds-field-hint) {
+  margin-block-end: 0;
+}
+
+.ds-choice-amount-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(var(--ds-spacing) * 2);
+}
+
+/* plain radio chip: matches choice-chip-css */
+.ds-choice-amount-chip {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  justify-content: safe center;
+  flex: none;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 9);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--ds-spacing) * 4);
+  border: 1px solid var(--gray-7);
+  border-radius: calc(infinity * 1px);
+  background-color: var(--surface);
+  color: var(--gray-12);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-bold);
+  overflow-wrap: break-word;
+  cursor: pointer;
+  touch-action: manipulation;
+  outline-color: var(--ring);
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-choice-amount-chip > input[type="radio"] {
+  position: absolute;
+  inset-block: calc((100% - max(100%, calc(var(--ds-spacing) * 11))) / 2);
+  inset-inline: 0;
+  inline-size: 100%;
+  block-size: max(100%, calc(var(--ds-spacing) * 11));
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-choice-amount-chip:hover:not(
+    :has(> input:disabled),
+    :has(> input:checked)
+  ) {
+    border-color: var(--gray-8);
+    background-color: var(--gray-3);
+  }
+}
+.ds-choice-amount-chip:active:not(
+  :has(> input:disabled),
+  :has(> input:checked)
+) {
+  border-color: var(--gray-8);
+  background-color: var(--gray-4);
+}
+.ds-choice-amount-chip:has(> input:checked) {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-fg);
+}
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .ds-choice-amount-chip:has(> input:checked):hover:not(
+    :has(> input:disabled)
+  ) {
+    border-color: var(--primary-hover);
+    background-color: var(--primary-hover);
+  }
+}
+.ds-choice-amount-chip:has(> input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-choice-amount-chip:has(> input:disabled) {
+  border-color: var(--hairline);
+  background-color: var(--gray-3);
+  color: var(--gray-11);
+  cursor: not-allowed;
+}
+
+/* info chip: pill shell holding a radio label and a sibling bare icon button
+   with independent, non-overlapping hit areas */
+.ds-choice-amount-pill {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  flex: none;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 9);
+  margin: 0;
+  padding-block: 0;
+  padding-inline-start: 0;
+  padding-inline-end: calc(var(--ds-spacing) * 1.5);
+  border: 1px solid var(--gray-7);
+  border-radius: calc(infinity * 1px);
+  background-color: var(--surface);
+  color: var(--gray-12);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-bold);
+  outline-color: var(--ring);
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ds-ease-out);
+}
+.ds-choice-amount-option {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  align-self: stretch;
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 0;
+  padding-inline-start: calc(var(--ds-spacing) * 4);
+  padding-inline-end: 0;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ds-choice-amount-option > input[type="radio"] {
+  position: absolute;
+  inset-block: calc((100% - max(100%, calc(var(--ds-spacing) * 11))) / 2);
+  inset-inline: 0;
+  inline-size: 100%;
+  block-size: max(100%, calc(var(--ds-spacing) * 11));
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+/* 14px glyph centered in a 26px × 44px anchor box (6px visual gap after the
+   label, 12px to the pill's end edge). anchoring tooltip-css to the 44px
+   height clears the 36px pill cleanly without overlapping the chip; ::after
+   widens the hit area only toward the trailing gap so it never overlaps the
+   radio label */
+.ds-choice-amount-pill > .ds-choice-amount-tip {
+  display: inline-grid;
+  place-items: safe center;
+  inline-size: calc(var(--ds-spacing) * 6.5);
+  block-size: calc(var(--ds-spacing) * 11);
+  margin-block: calc(
+    (var(--ds-spacing) * 9 - 2px - var(--ds-spacing) * 11) /
+    2
+  );
+  color: var(--gray-11);
+}
+.ds-choice-amount-pill > .ds-choice-amount-tip > svg {
+  inline-size: var(--ds-icon);
+  block-size: var(--ds-icon);
+  border-radius: calc(infinity * 1px);
+}
+.ds-choice-amount-pill > .ds-choice-amount-tip::after {
+  inset-block: 0;
+  inset-inline-start: 0;
+  inset-inline-end: calc(var(--ds-spacing) * -2.5);
+}
+.ds-choice-amount-pill > .ds-choice-amount-tip:focus-visible {
+  outline: 0;
+}
+.ds-choice-amount-pill > .ds-choice-amount-tip:focus-visible > svg {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-choice-amount-pill > .ds-choice-amount-tip:disabled {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-choice-amount-pill:has(> .ds-choice-amount-option:hover):not(
+    :has(> .ds-choice-amount-option > input:disabled),
+    :has(> .ds-choice-amount-option > input:checked)
+  ) {
+    border-color: var(--gray-8);
+    background-color: var(--gray-3);
+  }
+}
+.ds-choice-amount-pill:has(> .ds-choice-amount-option:active):not(
+  :has(> .ds-choice-amount-option > input:disabled),
+  :has(> .ds-choice-amount-option > input:checked)
+) {
+  border-color: var(--gray-8);
+  background-color: var(--gray-4);
+}
+.ds-choice-amount-pill:has(> .ds-choice-amount-option > input:checked) {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-fg);
+}
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .ds-choice-amount-pill:has(> .ds-choice-amount-option > input:checked):has(
+    > .ds-choice-amount-option:hover
+  ):not(:has(> .ds-choice-amount-option > input:disabled)) {
+    border-color: var(--primary-hover);
+    background-color: var(--primary-hover);
+  }
+}
+.ds-choice-amount-pill:has(
+    > .ds-choice-amount-option > input:checked:not(:disabled)
+  )
+  > .ds-choice-amount-tip {
+  color: var(--primary-fg);
+}
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .ds-choice-amount-pill:has(
+      > .ds-choice-amount-option > input:checked:not(:disabled)
+    )
+    > .ds-choice-amount-tip:hover:not(:disabled) {
+    color: var(--primary-fg);
+  }
+}
+@media (forced-colors: none) {
+  .ds-choice-amount-pill:has(
+      > .ds-choice-amount-option > input:checked:not(:disabled)
+    )
+    > .ds-choice-amount-tip:active:not(:disabled) {
+    color: var(--primary-fg);
+  }
+}
+.ds-choice-amount-pill:has(
+    > .ds-choice-amount-option > input:checked:not(:disabled)
+  )
+  > .ds-choice-amount-tip:focus-visible
+  > svg {
+  outline-color: var(--primary-ring);
+}
+.ds-choice-amount-pill:has(> .ds-choice-amount-option > input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ds-choice-amount-pill:has(> .ds-choice-amount-option > input:disabled) {
+  border-color: var(--hairline);
+  background-color: var(--gray-3);
+  color: var(--gray-11);
+}
+.ds-choice-amount-pill:has(> .ds-choice-amount-option > input:disabled)
+  > .ds-choice-amount-option {
+  cursor: not-allowed;
+}
+
+/* expanding amount chip: anchored at its inline-start edge; grows into the
+   remaining row space up to 11rem (or intrinsic value width when wider)
+   without moving preceding siblings */
+.ds-choice-amount-expand {
+  --ds-choice-amount-collapsed: max-content;
+  --ds-choice-amount-expanded: min(calc(11 * var(--ds-rem, 1rem)), 100%);
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  flex: none;
+  inline-size: var(--ds-choice-amount-collapsed);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 9);
+  margin: 0;
+  border: 1px solid var(--gray-7);
+  border-radius: calc(infinity * 1px);
+  background-color: var(--surface);
+  color: var(--gray-12);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: var(--ds-font-weight-bold);
+  outline-color: var(--ring);
+}
+/* transitions run only on pointer mode changes under no-preference motion
+   (and not when collapsing from a wrapped row); keyboard changes, initial
+   render, hydration, reset, restore, typing and blur stay instant */
+@media (prefers-reduced-motion: no-preference) {
+  .ds-choice-amount-expand[data-ds-animate] {
+    transition-property: inline-size, color, background-color, border-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ds-ease-in-out);
+  }
+  .ds-choice-amount-expand[data-ds-animate]:has(
+    > .ds-choice-amount-face > input:checked
+  ) {
+    transition-duration: var(--duration-base);
+  }
+}
+
+/* collapsed label face: keeps its intrinsic width anchored at inline-start so
+   the word never shifts or stretches while fading out or back in */
+.ds-choice-amount-face {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: safe center;
+  justify-content: safe center;
+  flex: none;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-block-size: calc(var(--ds-spacing) * 9 - 2px);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--ds-spacing) * 4);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  opacity: 1;
+}
+.ds-choice-amount-face > span {
+  min-inline-size: 0;
+  overflow: clip;
+}
+.ds-choice-amount-face > input[type="radio"] {
+  position: absolute;
+  inset-block: calc((100% - max(100%, calc(var(--ds-spacing) * 11))) / 2);
+  inset-inline: 0;
+  inline-size: 100%;
+  block-size: max(100%, calc(var(--ds-spacing) * 11));
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/* inline currency editor: sibling of the radio label, never nested in it */
+.ds-choice-amount-editor {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: safe center;
+  gap: calc(var(--ds-spacing) * 1);
+  padding-block: 0;
+  padding-inline: calc(var(--ds-spacing) * 3);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-text-base-lh);
+  font-weight: var(--ds-font-weight-normal);
+  opacity: 0;
+  pointer-events: none;
+  cursor: text;
+}
+/* 44px vertical touch target over the expanded pill */
+.ds-choice-amount-editor::before {
+  content: "";
+  position: absolute;
+  inset-block: calc((100% - max(100%, calc(var(--ds-spacing) * 11))) / 2);
+  inset-inline: 0;
+}
+.ds-choice-amount-prefix {
+  position: relative;
+  flex: none;
+  color: var(--gray-11);
+  user-select: none;
+  white-space: nowrap;
+}
+.ds-choice-amount-input {
+  position: relative;
+  box-sizing: border-box;
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--gray-12);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: inherit;
+  outline: 0;
+}
+.ds-choice-amount-input::placeholder {
+  color: var(--gray-11);
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ds-choice-amount-expand:hover:not(
+    :has(> .ds-choice-amount-face > input:checked),
+    :has(> .ds-choice-amount-face > input:disabled)
+  ) {
+    border-color: var(--gray-8);
+    background-color: var(--gray-3);
+  }
+}
+.ds-choice-amount-expand:active:not(
+  :has(> .ds-choice-amount-face > input:checked),
+  :has(> .ds-choice-amount-face > input:disabled)
+) {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-fg);
+  transition-duration: 0ms;
+}
+
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:checked) {
+  inline-size: var(--ds-choice-amount-expanded);
+  border-color: var(--primary);
+  background-color: var(--secondary);
+}
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:checked)
+  > .ds-choice-amount-face {
+  opacity: 0;
+  pointer-events: none;
+}
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:checked)
+  > .ds-choice-amount-editor {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* cross-fade timings during pointer expand (75ms out, 100ms in) and collapse
+   (60ms out, 90ms in); early typing cancels the fade immediately */
+@media (prefers-reduced-motion: no-preference) {
+  .ds-choice-amount-expand[data-ds-animate]:not([data-ds-typing])
+    > .ds-choice-amount-face {
+    transition-property: opacity;
+    transition-duration: calc(var(--duration-fast) * 0.6);
+    transition-delay: calc(var(--duration-fast) * 0.4);
+    transition-timing-function: var(--ds-ease-out);
+  }
+  .ds-choice-amount-expand[data-ds-animate]:not([data-ds-typing])
+    > .ds-choice-amount-editor {
+    transition-property: opacity;
+    transition-duration: calc(var(--duration-fast) * 0.4);
+    transition-delay: 0ms;
+    transition-timing-function: var(--ds-ease-out);
+  }
+  .ds-choice-amount-expand[data-ds-animate]:not([data-ds-typing]):has(
+      > .ds-choice-amount-face > input:checked
+    )
+    > .ds-choice-amount-face {
+    transition-duration: calc(var(--duration-fast) * 0.5);
+    transition-delay: 0ms;
+  }
+  .ds-choice-amount-expand[data-ds-animate]:not([data-ds-typing]):has(
+      > .ds-choice-amount-face > input:checked
+    )
+    > .ds-choice-amount-editor {
+    transition-duration: calc(var(--duration-base) * 0.5);
+    transition-delay: calc(var(--duration-fast) * 0.5);
+  }
+}
+
+/* oversized value wrapped onto its own full-width row (held until it fits on
+   blur, resize, or reset, or until mode changes) */
+.ds-choice-amount-expand[data-ds-wrapped]:has(
+  > .ds-choice-amount-face > input:checked
+) {
+  flex: 1 0 100%;
+  inline-size: 100%;
+}
+
+.ds-choice-amount-expand:has(
+  > .ds-choice-amount-face > input:checked:not(:disabled)
+):has(.ds-choice-amount-input[aria-invalid="true"]) {
+  border-color: var(--destructive);
+  background-color: var(--surface);
+  transition-property: inline-size;
+}
+.ds-choice-amount-expand:has(
+  > .ds-choice-amount-face > input:checked:not(:disabled)
+):has(.ds-choice-amount-input:user-invalid:not([data-manual-invalid])) {
+  border-color: var(--destructive);
+  background-color: var(--surface);
+  transition-property: inline-size;
+}
+
+/* focus ring on the pill shell while arrowing onto the hidden radio or editing the input */
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:focus-visible),
+.ds-choice-amount-expand:has(.ds-choice-amount-input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:disabled) {
+  border-color: var(--hairline);
+  background-color: var(--gray-3);
+  color: var(--gray-11);
+}
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:disabled)
+  > .ds-choice-amount-face,
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:disabled)
+  > .ds-choice-amount-editor {
+  cursor: not-allowed;
+}
+.ds-choice-amount-expand:has(> .ds-choice-amount-face > input:disabled)
+  .ds-choice-amount-input {
+  color: var(--gray-11);
+  cursor: not-allowed;
+}
+.ds-choice-amount-expand[data-ds-typing]:has(
+    > .ds-choice-amount-face > input:checked
+  )
+  > .ds-choice-amount-face,
+.ds-choice-amount-expand[data-ds-typing]:has(
+    > .ds-choice-amount-face > input:checked
+  )
+  > .ds-choice-amount-editor {
+  transition-property: none;
+}
+
+/* errors below the row: 4px under the pills. a group/mode error with no
+   invalid amount edge uses --destructive-subtle-fg; an active amount error
+   sits under the amount pill (aligned to its inline-start edge when it fits,
+   full width when long) in --gray-12 since the pill carries the destructive
+   edge */
+.ds-choice-amount > .ds-field-err {
+  margin-block-start: calc(var(--ds-spacing) * 1);
+  color: var(--destructive-subtle-fg);
+}
+.ds-choice-amount > .ds-choice-amount-err {
+  margin-inline-start: var(--ds-choice-amount-err-inset);
+}
+.ds-choice-amount:not(
+    :has(.ds-choice-amount-expand > .ds-choice-amount-face > input:checked)
+  )
+  > .ds-choice-amount-err {
+  display: none;
+}
+.ds-choice-amount:has(
+    .ds-choice-amount-expand
+      > .ds-choice-amount-face
+      > input:checked:not(:disabled)
+  ):has(.ds-choice-amount-input[aria-invalid="true"])
+  > .ds-field-err,
+.ds-choice-amount:has(
+    .ds-choice-amount-expand
+      > .ds-choice-amount-face
+      > input:checked:not(:disabled)
+  ):has(.ds-choice-amount-input:user-invalid:not([data-manual-invalid]))
+  > .ds-field-err {
+  color: var(--gray-12);
+}
+
+/* forced colors flatten checked fills to ButtonFace, so checked plain/info
+   chips opt out for Highlight/HighlightText; the expanded editor keeps
+   Field/FieldText and marks invalid with a 2px Mark border */
+@media (forced-colors: active) {
+  .ds-choice-amount-chip:has(> input:checked:not(:disabled)),
+  .ds-choice-amount-pill:has(
+    > .ds-choice-amount-option > input:checked:not(:disabled)
+  ) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: Highlight;
+  }
+  .ds-choice-amount-pill:has(
+      > .ds-choice-amount-option > input:checked:not(:disabled)
+    )
+    > .ds-choice-amount-tip {
+    color: HighlightText;
+  }
+  .ds-choice-amount-pill:has(
+      > .ds-choice-amount-option > input:checked:not(:disabled)
+    )
+    > .ds-choice-amount-tip:focus-visible
+    > svg {
+    outline-color: HighlightText;
+  }
+  .ds-choice-amount-expand:has(
+    > .ds-choice-amount-face > input:checked:not(:disabled)
+  ) {
+    border-color: Highlight;
+    background-color: Field;
+    color: FieldText;
+  }
+  .ds-choice-amount-expand:has(
+      > .ds-choice-amount-face > input:checked:not(:disabled)
+    )
+    .ds-choice-amount-prefix,
+  .ds-choice-amount-expand:has(
+      > .ds-choice-amount-face > input:checked:not(:disabled)
+    )
+    .ds-choice-amount-input {
+    color: FieldText;
+  }
+  .ds-choice-amount-expand:has(
+    > .ds-choice-amount-face > input:checked:not(:disabled)
+  ):has(.ds-choice-amount-input[aria-invalid="true"]),
+  .ds-choice-amount-expand:has(
+    > .ds-choice-amount-face > input:checked:not(:disabled)
+  ):has(.ds-choice-amount-input:user-invalid:not([data-manual-invalid])) {
+    border-width: 2px;
+    border-color: Mark;
+  }
+}

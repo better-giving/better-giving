@@ -41,23 +41,12 @@
 
 	/* an amount, an end date and a photo take what they need of it. */
 	.adm-ownedit .ds-field:has(> .ds-field-input-container),
-	.adm-ownedit .ds-field:has(> input[type='date']) {
+	.adm-ownedit .ds-field > input[type='date'] {
 		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
 	}
 
 	.adm-ownedit .ds-field:has(> :is(.ds-dropzone, .ds-dropzone-preview)) {
 		max-inline-size: var(--admin-measure-panel);
-	}
-
-	/* keeps the conditional goal amount box closer to the Goal choices than to End date. */
-	.adm-owngoal {
-		display: grid;
-		gap: var(--admin-space-4);
-	}
-
-	/* the registry draws one focus ring around both the amount and its prefix. */
-	.adm-owngoal .ds-field-input-container > input:focus-visible {
-		box-shadow: none;
 	}
 
 	.adm-ownaddress {

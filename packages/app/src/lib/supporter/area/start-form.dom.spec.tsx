@@ -91,11 +91,11 @@ const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
 	});
 
 describe('the start form, empty', () => {
-	it('draws the boxes in order, defaulting Goal to No goal without the amount box', () => {
+	it('draws the boxes in order, defaulting Goal to None with the amount disabled', () => {
 		const { root } = start();
-		const labels = [...root.querySelectorAll('form .ds-label, form .sa-goal-legend')]
-			.filter((label) => !label.closest('[hidden]'))
-			.map((label) => label.textContent?.trim());
+		const labels = [...root.querySelectorAll('form .ds-label')].map((label) =>
+			label.textContent?.trim()
+		);
 		expect(labels).toEqual([
 			'Your name',
 			'Email',
@@ -105,29 +105,51 @@ describe('the start form, empty', () => {
 			'Goal',
 			'End date'
 		]);
+		expect(
+			[...root.querySelectorAll<HTMLInputElement>('input[name="goal_mode"]')].map((radio) => [
+				radio.value,
+				radio.labels?.[0]?.textContent?.trim()
+			])
+		).toEqual([
+			['none', 'None'],
+			['smart', 'Smart'],
+			['fixed', 'Fixed']
+		]);
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
 		// the optional boxes say so (field-css).
 		expect(
 			[...root.querySelectorAll('[data-required="false"]')].map((label) => label.textContent)
 		).toEqual(['Photo', 'End date']);
 	});
 
-	it('reveals the Smart goal note only when Smart goal is selected, and Amount to raise only for Fixed amount', () => {
+	it('offers Smart help without changing the selected goal or losing a typed amount', () => {
 		const { root } = start();
-		const smartRadio = one<HTMLInputElement>(root, 'input[name="goal_mode"][value="smart"]');
-		const noteId = smartRadio.getAttribute('aria-describedby') ?? '';
-		expect(one(root, `#${noteId}`).hidden).toBe(true);
+		const help = button(root, 'How Smart works');
+		expect(help.getAttribute('data-ds-tip-press')).toBe('open');
+		const tipId = help.getAttribute('aria-describedby') ?? '';
+		const tip = one(root, `#${CSS.escape(tipId)}`);
+		expect(tip.getAttribute('role')).toBe('tooltip');
+		expect(tip.textContent).toBe('Starts at $100 and doubles each time donations reach it.');
 
-		chooseGoalMode(root, 'smart');
-		expect(one(root, `#${noteId}`).hidden).toBe(false);
-		expect(one(root, `#${noteId}`).textContent).toBe(
-			'A smart goal starts at $100 and doubles each time gifts reach it.'
-		);
-		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).not.toBeNull();
+		act(() => help.click());
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
 
 		chooseGoalMode(root, 'fixed');
-		expect(one(root, `#${noteId}`).hidden).toBe(true);
-		expect(boxLabelled(root, 'Amount to raise').closest('[hidden]')).toBeNull();
+		const amount = boxLabelled(root, 'Goal amount (US dollars)');
+		expect(amount.disabled).toBe(false);
+		act(() => {
+			amount.value = '7500';
+			amount.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		act(() => help.click());
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
+			true
+		);
+		expect(amount.value).toBe('7,500');
+
+		chooseGoalMode(root, 'smart');
+		expect(amount.disabled).toBe(true);
 	});
 
 	it('sets End date min to tomorrow in the browser time zone and records the hidden time_zone', () => {
@@ -154,17 +176,17 @@ describe('the start form, empty', () => {
 		}
 	});
 
-	it('takes the goal after a $ and as a decimal when Fixed amount is picked, and counts the story', () => {
+	it('takes the goal after a $ and as a decimal when Fixed is picked, and counts the story', () => {
 		const { root } = start();
 		chooseGoalMode(root, 'fixed');
-		const goal = boxLabelled(root, 'Amount to raise');
+		const goal = boxLabelled(root, 'Goal amount (US dollars)');
 		expect(goal.inputMode).toBe('decimal');
 		act(() => {
 			goal.value = '50000';
 			goal.dispatchEvent(new Event('input', { bubbles: true }));
 		});
 		expect(goal.value).toBe('50,000');
-		const sign = one(root, '.ds-field-input-container > .ds-field-affix.ds-field-prefix');
+		const sign = one(root, '.ds-choice-amount-editor > .ds-choice-amount-prefix');
 		expect(sign.textContent).toBe('$');
 		expect(sign.getAttribute('aria-hidden')).toBe('true');
 		expect(sign.nextElementSibling).toBe(goal);
@@ -197,7 +219,7 @@ describe('a start', () => {
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		fillStarter(root);
 		chooseGoalMode(root, 'fixed');
-		const amount = boxLabelled(root, 'Amount to raise');
+		const amount = boxLabelled(root, 'Goal amount (US dollars)');
 		act(() => {
 			amount.value = '7500';
 			amount.dispatchEvent(new Event('input', { bubbles: true }));
@@ -205,7 +227,7 @@ describe('a start', () => {
 		chooseGoalMode(root, 'smart');
 		expect(new FormData(form).getAll('goal')).toEqual(['']);
 		chooseGoalMode(root, 'fixed');
-		expect(boxLabelled(root, 'Amount to raise').value).toBe('7,500');
+		expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('7,500');
 		await submit(form);
 		expect(posted[0]?.getAll('goal')).toEqual(['7,500']);
 	});
@@ -215,7 +237,7 @@ describe('a start', () => {
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		chooseGoalMode(root, 'fixed');
 		fillStarter(root);
-		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
+		boxLabelled(root, 'Goal amount (US dollars)').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('start');
@@ -224,7 +246,7 @@ describe('a start', () => {
 		expect(posted[0]?.get('email')).toBe('maya@example.org');
 	});
 
-	it('posts No goal once on a double press without touching the goal choices', async () => {
+	it('posts None once on a double press without touching the goal choices', async () => {
 		const { root, posted } = start();
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		fillStarter(root);
@@ -241,7 +263,7 @@ describe('a start', () => {
 		expect(posted).toHaveLength(0);
 		chooseGoalMode(root, 'fixed');
 		fillStarter(root);
-		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
+		boxLabelled(root, 'Goal amount (US dollars)').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 	});
@@ -267,21 +289,21 @@ describe('a refused start', () => {
 		expect(document.activeElement).toBe(boxLabelled(root, 'Your name'));
 	});
 
-	it('refuses a blank Amount to raise when Fixed amount is picked and other fields are filled', async () => {
+	it('refuses a blank goal amount when Fixed is picked and other fields are filled', async () => {
 		const { root, posted } = start();
 		chooseGoalMode(root, 'fixed');
 		const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 		fillStarter(root);
 		await submit(form);
 		expect(posted).toHaveLength(0);
-		const goal = boxLabelled(root, 'Amount to raise');
+		const goal = boxLabelled(root, 'Goal amount (US dollars)');
 		expect(goal.getAttribute('aria-invalid')).toBe('true');
 		expect(goal.getAttribute('aria-describedby')?.split(' ')).toContain(`${goal.id}-err`);
 		expect(one(root, `#${goal.id}-err`).textContent).toBe('at least $50');
 		expect(document.activeElement).toBe(goal);
 	});
 
-	it('reports sibling field errors and goal error together when Fixed amount is blank on an empty submit', async () => {
+	it('reports sibling field errors and goal error together when Fixed is blank on an empty submit', async () => {
 		const { root, posted } = start();
 		chooseGoalMode(root, 'fixed');
 		await submit(one<HTMLFormElement>(root, `form#${START_FORM.id}`));
@@ -291,7 +313,7 @@ describe('a refused start', () => {
 			['Email', 'use an address like maya@example.org'],
 			['Campaign name', 'required'],
 			['Story', 'required'],
-			['Amount to raise', 'at least $50']
+			['Goal amount (US dollars)', 'at least $50']
 		] as const) {
 			const box = boxLabelled(root, label);
 			expect(box.getAttribute('aria-invalid')).toBe('true');
@@ -328,7 +350,7 @@ describe('a refused start', () => {
 
 	it('draws the server’s refusal of one box, keeping what was typed', () => {
 		const { root } = start({ lastResult: serverResult({ ...FILLED, goal: '20' }) });
-		const goal = boxLabelled(root, 'Amount to raise');
+		const goal = boxLabelled(root, 'Goal amount (US dollars)');
 		expect(goal.value).toBe('20');
 		expect(goal.getAttribute('aria-invalid')).toBe('true');
 		expect(one(root, `#${goal.id}-err`).textContent).toBe('at least $50');
@@ -353,7 +375,7 @@ describe('a refused start', () => {
 			const form = one<HTMLFormElement>(root, `form#${START_FORM.id}`);
 			chooseGoalMode(root, 'fixed');
 			fillStarter(root);
-			boxLabelled(root, 'Amount to raise').value = '500';
+			boxLabelled(root, 'Goal amount (US dollars)').value = '500';
 			boxLabelled(root, 'End date').value = '2026-12-29';
 			await submit(form);
 
@@ -363,7 +385,7 @@ describe('a refused start', () => {
 			expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
 				true
 			);
-			expect(boxLabelled(root, 'Amount to raise').value).toBe('500');
+			expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('500');
 			endDate.value = '2027-01-02';
 			await submit(form);
 			expect(posted[1]?.get('end_date')).toBe('2027-01-02');
@@ -487,7 +509,7 @@ describe('a photo posted with the start', () => {
 		expect(button(root, 'Replace photo')).toBeTruthy();
 		chooseGoalMode(root, 'fixed');
 		fillStarter(root);
-		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
+		boxLabelled(root, 'Goal amount (US dollars)').value = FILLED.goal;
 		await submit(form);
 		expect(posted).toHaveLength(1);
 		const photo = posted[0]?.get(PHOTO_FILE_FIELD);
@@ -516,12 +538,12 @@ describe('a photo posted with the start', () => {
 		await addPhoto(root);
 		chooseGoalMode(root, 'fixed');
 		fillStarter(root);
-		boxLabelled(root, 'Amount to raise').value = '20';
+		boxLabelled(root, 'Goal amount (US dollars)').value = '20';
 		await submit(form);
 		expect(button(root, 'Replace photo')).toBeTruthy();
 		expect(one<HTMLInputElement>(root, `input[name="${PHOTO_FILE_FIELD}"]`).files).toHaveLength(1);
 
-		boxLabelled(root, 'Amount to raise').value = FILLED.goal;
+		boxLabelled(root, 'Goal amount (US dollars)').value = FILLED.goal;
 		await submit(form);
 		const press = photoArea(root);
 		expect(photoRefusal(root)[0]).toBe('That photo didn’t upload.');

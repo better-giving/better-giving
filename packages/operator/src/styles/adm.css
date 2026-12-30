@@ -1549,6 +1549,13 @@
 		box-shadow: none;
 	}
 
+	/* choice-amount-css draws its own outline ring on the chips, help glyph and expanded pill;
+	   take ./base.css's shadow ring off the controls inside it so no second ring appears. */
+	.adm-choice-amount :is(input, button):focus-visible,
+	.adm-choice-amount :is(input, button).is-focus {
+		box-shadow: none;
+	}
+
 	/* a multi-line box: the registry's floor is a single line's. */
 	/* carried-ok: .adm-field__box--multiline — put on the box by the derived class list in
 	   packages/operator/src/components/forms/Field.jsx. */
@@ -2643,12 +2650,6 @@
 	.adm-stack > .adm-fieldset:not(:first-child),
 	.adm-stack > .adm-fieldset + * {
 		margin-block-start: var(--admin-space-6);
-	}
-
-	/* the box a picked choice opens is the rest of that question, so it stands the stack's own step
-	   under the group, with no moat between them. */
-	.adm-stack > .adm-fieldset ~ .adm-chosen-box {
-		margin-block-start: 0;
 	}
 
 	/* a group inside a group is moated, for the same reason: the inner group's last box and the box
@@ -5504,11 +5505,6 @@
 	.adm-edit-card > .adm-stack > .adm-fieldset,
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
-	}
-	/* the box a picked choice opens stands closer to its group than the card's next field, at the
-	   step it takes in a form's stack. */
-	.adm-edit-card > .adm-stack > .adm-fieldset ~ .adm-chosen-box {
-		margin-block-start: calc(var(--admin-space-6) - var(--admin-space-8));
 	}
 	/* a group of its own over the card's fields, as it is over a form's. */
 	.adm-edit-card .adm-ways + * {

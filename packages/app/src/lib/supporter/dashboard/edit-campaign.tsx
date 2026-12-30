@@ -27,12 +27,11 @@ import {
 	statusBadge
 } from '../area/copy';
 import { EDIT_FORM, INTENT, INTENTS } from '../area/forms';
-import { useGoalMode } from '../area/goal-field';
+import { GoalField, useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { CopyLink } from './copy-link';
 import { EndDialog, endConsequence } from './end-dialog';
-import { DashboardGoalField } from './goal-field';
 import { SaveRow } from './save-row';
 
 // Edit campaign: the one screen a supporter has for a campaign of theirs, and it is the form that
@@ -359,7 +358,7 @@ function EditableCampaignView({
 							onProgress: post.onProgress
 						}}
 						goalField={
-							<DashboardGoalField
+							<GoalField
 								id={fields.goal_mode.id}
 								name={fields.goal_mode.name}
 								mode={goalMode}
