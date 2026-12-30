@@ -191,6 +191,7 @@ describe('who is signed in', () => {
 		const page = await drawn(member);
 
 		expect(page.loaderData.app).toEqual({
+			waiting: 0,
 			orgName: null,
 			orgLogo: null,
 			staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },

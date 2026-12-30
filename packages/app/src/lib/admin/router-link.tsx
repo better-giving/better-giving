@@ -1,5 +1,5 @@
-import type { AnchorHTMLAttributes } from 'react';
-import { Link, useRouteLoaderData } from 'react-router';
+import { type AnchorHTMLAttributes, createContext, useContext } from 'react';
+import { Link } from 'react-router';
 
 // what a part of the dashboard that navigates is drawn as. ../../routes/_app.tsx hands it to the
 // shell for every row of its rail, its mark and its account menu, and each screen to its heading's
@@ -22,10 +22,16 @@ import { Link, useRouteLoaderData } from 'react-router';
 
 type Addressed = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { href: string };
 
+/**
+ * supporter campaigns waiting for a staff decision, counted by ../../routes/_app.tsx's loader and
+ * handed down here because the shell's rail rows take no badge of their own. 0 outside that frame,
+ * so a part drawn on its own shows no count.
+ */
+export const WaitingCount = createContext(0);
+
 export function RouterLink({ href, ...rest }: Addressed) {
-	const frame = useRouteLoaderData<{ waiting: number }>('routes/_app');
-	const waiting =
-		href === '/admin/campaigns' && rest.className?.includes('nav') ? frame?.waiting : 0;
+	const all = useContext(WaitingCount);
+	const waiting = href === '/admin/campaigns' && rest.className?.includes('nav') ? all : 0;
 	return (
 		<Link to={href} prefetch="intent" {...rest}>
 			{rest.children}
