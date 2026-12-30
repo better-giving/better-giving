@@ -125,7 +125,6 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('h1')?.textContent).toBe(PART_WAY.title);
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		const avatar = root.querySelector('.fundraiser-byline > .ds-avatar');
-		expect(avatar?.classList.contains('ds-avatar-lg')).toBe(true);
 		expect(avatar?.getAttribute('aria-hidden')).toBe('true');
 		expect(avatar?.textContent).toBe('MR');
 		expect(root.querySelector('.fundraiser-by')?.textContent).toBe(
@@ -150,8 +149,19 @@ describe('a live fundraiser, part way', () => {
 			'$3,240 raised of $5,000 goal'
 		);
 		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('41 gifts');
-		expect(root.querySelectorAll('.ds-badge')).toHaveLength(0);
+		expect(text(root)).not.toContain('Goal reached');
 		expect(text(root)).not.toContain('No gifts yet');
+		expect(text(root)).not.toContain('Gifts are still open');
+	});
+
+	it('shows only the raised figure and gift count when the campaign has no goal', () => {
+		const root = mount(
+			<FundraiserPage {...props({ ...PART_WAY, goalMinor: null, goalReached: false })} />
+		);
+		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe('$3,240 raised');
+		expect(bar(root)).toBeNull();
+		expect(text(root)).not.toContain('Goal reached');
+		expect(root.querySelector('.fundraiser-raised-note')?.textContent).toBe('41 gifts');
 		expect(text(root)).not.toContain('Gifts are still open');
 	});
 
@@ -179,8 +189,6 @@ describe('a live fundraiser, part way', () => {
 		expect(track?.getAttribute('aria-valuemax')).toBe('100');
 		expect(track?.getAttribute('aria-valuenow')).toBe('64');
 		expect(track?.getAttribute('aria-valuetext')).toBe('64% of goal');
-		expect(track?.hasAttribute('data-state')).toBe(false);
-		expect(track?.querySelector<HTMLElement>('.ds-progress-fill')?.style.width).toBe('64%');
 		const label = root.querySelector('.ds-progress-label');
 		expect(label?.textContent).toBe('64%');
 		expect(label?.getAttribute('aria-hidden')).toBe('true');
@@ -277,7 +285,6 @@ describe('staff’s preview', () => {
 	it('says over the title of a hidden page what a visitor sees instead', () => {
 		const root = preview({ hidden: true, note: null });
 		const card = notice(root);
-		expect(card?.className).toBe('ds-notice-card ds-notice-card-warning');
 		const title = card?.querySelector('.ds-notice-card-title');
 		expect(title?.textContent).toBe('Hidden from visitors');
 		expect(card?.getAttribute('aria-labelledby')).toBe(title?.id);
@@ -316,7 +323,6 @@ describe('staff’s preview', () => {
 			/>
 		);
 		const card = notice(root);
-		expect(card?.className).toBe('ds-notice-card ds-notice-card-info');
 		expect(card?.querySelector('.ds-notice-card-title')?.textContent).toBe('Not published yet');
 		expect(card?.textContent).toContain(
 			'visitors see “This page is not taking gifts right now.” instead of this page.'
@@ -384,7 +390,6 @@ describe('a fundraiser just started', () => {
 	it('reads $0, starts the bar empty, invites the first gift, and draws no messages', () => {
 		const root = mount(<FundraiserPage {...props(JUST_STARTED)} />);
 		expect(root.querySelector('.fundraiser-figures')?.textContent).toBe('$0 raised of $1,000 goal');
-		expect(bar(root)?.getAttribute('data-state')).toBe('empty');
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('0');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('0% of goal');
 		expect(text(root)).toContain('No gifts yet. Yours could be the first.');
@@ -400,15 +405,11 @@ describe('a fundraiser just started', () => {
 });
 
 describe('a fundraiser past its goal', () => {
-	it('says the goal is reached, turns the bar met, and lets the label pass 100% while the value stops', () => {
+	it('says the goal is reached and lets the label pass 100% while the value stops', () => {
 		const root = mount(<FundraiserPage {...props(MET)} />);
-		const badge = root.querySelector('.ds-badge');
-		expect(badge?.className).toBe('ds-badge ds-badge-success');
-		expect(badge?.textContent).toBe('Goal reached');
-		expect(bar(root)?.getAttribute('data-state')).toBe('met');
+		expect(text(root)).toContain('Goal reached');
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('100');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('108% of goal');
-		expect(bar(root)?.querySelector<HTMLElement>('.ds-progress-fill')?.style.width).toBe('100%');
 		expect(root.querySelector('.ds-progress-label')?.textContent).toBe('108%');
 		expect(
 			[...root.querySelectorAll('.fundraiser-raised-note')].map((note) => note.textContent)

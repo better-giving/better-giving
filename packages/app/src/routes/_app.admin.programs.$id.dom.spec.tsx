@@ -358,24 +358,38 @@ it('offers no save over an amount left behind when the goal goes back to what it
 	expect(save.getAttribute('aria-disabled')).toBe('true');
 });
 
-it('puts the amount’s box back with the choice when a save of the name lands', async () => {
+it('restores None after saving the name and lets Enter on Fixed focus the amount again', async () => {
 	const { promise: reading, resolve: land } = Promise.withResolvers<Loaded>();
 	const { root } = screen({ reading });
 	const choice = (mode: string) =>
 		root.querySelector<HTMLInputElement>(`[name="goal_mode"][value="${mode}"]`);
-	const amount = root.querySelector('[id="program-edit-goal_minor"]');
+	const amount = () =>
+		root.querySelector<HTMLInputElement>('input[type="text"][name="goal_minor"]');
 
 	type(root, 'name', 'Night Shelter');
 	await press(buttonReading(root, 'Save changes'));
 	await act(async () => choice('fixed')?.click());
-	expect(amount?.closest('[hidden]')).toBeNull();
+	expect(amount()?.disabled).toBe(false);
 
 	const saved = record(false, null);
 	await act(async () =>
 		land({ ...saved, editor: { ...saved.editor, name: 'Night Shelter' } } as Loaded)
 	);
 	expect(choice('none')?.checked).toBe(true);
-	expect(amount?.closest('[hidden]')).not.toBeNull();
+	expect(amount()?.disabled).toBe(true);
+	const fixed = choice('fixed');
+	if (!fixed?.form) throw new Error('no Fixed goal choice in the program form');
+	expect(new FormData(fixed.form).getAll('goal_minor')).toEqual(['']);
+
+	await act(async () => fixed.click());
+	expect(fixed.checked).toBe(true);
+	act(() => {
+		fixed.focus();
+		fixed.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+		);
+	});
+	expect(document.activeElement).toBe(amount());
 });
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {

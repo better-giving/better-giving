@@ -1,21 +1,26 @@
 import { and, desc, eq, gt, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { effectiveStatus, resolveSupporterEndDate } from '../../supporters/end-date';
-import type { SupporterEdit } from '../../supporters/input';
+import { resolveSupporterGoal, type SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
 import { supporterPage, type SupporterPageStatus } from '../db/schema';
 import { freeLetGoStatements, unheldBeyond } from '../images/free';
 import { readRaisedThroughFundraisers } from '../ledger/queries';
 import { supporterFundraisersEnabledSql } from '../org/queries';
+import { smartGoal } from '../pages/goal';
 
 // a supporter's own fundraisers: what each has raised, the list, one page whole, and the supporter's
 // edits to it. every read and write takes the signed-in supporter and answers only for their own
 // pages, so another supporter's page id is not-found here exactly as an unknown one is.
 
-/** what a fundraiser has raised and from how many gifts: a `SUM` on every read, never stored. */
-export type Raised = { readonly raisedMinor: number; readonly gifts: number };
+/** the ledger supplies the amount, gift count and distinct donor count on every read. */
+export type Raised = {
+	readonly raisedMinor: number;
+	readonly gifts: number;
+	readonly donors: number;
+};
 
-const NOTHING_RAISED: Raised = { raisedMinor: 0, gifts: 0 };
+const NOTHING_RAISED: Raised = { raisedMinor: 0, gifts: 0, donors: 0 };
 
 /** what each page `where` admits has raised, by page id; a page with no gift reads as nothing. */
 export async function raisedByPage(db: Db, where: SQL): Promise<(pageId: string) => Raised> {
@@ -23,7 +28,7 @@ export async function raisedByPage(db: Db, where: SQL): Promise<(pageId: string)
 	const byPage = new Map(
 		rows.map((row): [string, Raised] => [
 			row.pageId,
-			{ raisedMinor: row.raisedMinor, gifts: row.gifts }
+			{ raisedMinor: row.raisedMinor, gifts: row.gifts, donors: row.donors }
 		])
 	);
 	return (pageId) => byPage.get(pageId) ?? NOTHING_RAISED;
@@ -43,7 +48,11 @@ export type OwnFundraiserListing = Raised & {
 	readonly status: SupporterPageStatus;
 	/** staff took it down; it serves nothing and takes no gift until shown again. */
 	readonly hidden: boolean;
-	readonly goalMinor: number;
+	/** the stored fixed goal in minor units; null for no goal or a smart goal. */
+	readonly goalMinor: number | null;
+	readonly goalSmart: boolean;
+	/** the effective goal donors see (the current smart-goal step or the fixed goal); null for none. */
+	readonly targetMinor: number | null;
 	readonly currency: string;
 	/** the settings row its donation form takes gifts through. */
 	readonly formId: string;
@@ -73,6 +82,7 @@ export async function listOwnFundraisers(
 				status: supporterPage.status,
 				hiddenAt: supporterPage.hiddenAt,
 				goalMinor: supporterPage.goalMinor,
+				goalSmart: supporterPage.goalSmart,
 				currency: supporterPage.currency,
 				formId: supporterPage.formId,
 				publishedAt: supporterPage.publishedAt,
@@ -86,12 +96,16 @@ export async function listOwnFundraisers(
 		raisedByPage(db, eq(supporterPage.supporterId, supporterId))
 	]);
 	const nowMs = now.getTime();
-	return rows.map(({ hiddenAt, ...row }) => ({
-		...row,
-		status: effectiveStatus(row, nowMs),
-		hidden: hiddenAt !== null,
-		...raised(row.id)
-	}));
+	return rows.map(({ hiddenAt, ...row }) => {
+		const raisedForRow = raised(row.id);
+		return {
+			...row,
+			status: effectiveStatus(row, nowMs),
+			hidden: hiddenAt !== null,
+			targetMinor: row.goalSmart ? smartGoal(raisedForRow.raisedMinor) : row.goalMinor,
+			...raisedForRow
+		};
+	});
 }
 
 /** how many pages a supporter has, whatever state each is in. */
@@ -129,6 +143,7 @@ export async function readOwnFundraiser(
 			hiddenAt: supporterPage.hiddenAt,
 			hiddenNote: supporterPage.hiddenNote,
 			goalMinor: supporterPage.goalMinor,
+			goalSmart: supporterPage.goalSmart,
 			currency: supporterPage.currency,
 			formId: supporterPage.formId,
 			startedAt: supporterPage.createdAt,
@@ -141,11 +156,13 @@ export async function readOwnFundraiser(
 		.where(owned(supporterId, pageId));
 	if (!row) return null;
 	const { hiddenAt, ...page } = row;
+	const raised = await fundraiserRaised(db, pageId);
 	return {
 		...page,
 		status: effectiveStatus(page, now.getTime()),
 		hidden: hiddenAt !== null,
-		...(await fundraiserRaised(db, pageId))
+		targetMinor: page.goalSmart ? smartGoal(raised.raisedMinor) : page.goalMinor,
+		...raised
 	};
 }
 
@@ -218,13 +235,15 @@ export async function editOwnFundraiser(
 			held === null ? isNull(supporterPage.photoId) : eq(supporterPage.photoId, held),
 			input.photo_id === null ? undefined : unheldBeyond(input.photo_id, { supporterPage: pageId })
 		);
+		const goal = resolveSupporterGoal(input);
 		try {
 			const [written] = await db.batch([
 				db
 					.update(supporterPage)
 					.set({
 						title: input.title,
-						goalMinor: input.goal,
+						goalMinor: goal.goalMinor,
+						goalSmart: goal.goalSmart,
 						story: input.story,
 						photoId: input.photo_id,
 						endsAt: end.endsAt,

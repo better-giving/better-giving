@@ -44,14 +44,14 @@ import { readCampaignsTab } from '$lib/server/pages/campaigns-tab';
 import { readSupporterTab, writeSupporterForm } from '$lib/server/supporters/screen';
 import { SUPPORTER_SETTING_FORM_ID, SUPPORTER_SETTING_INPUT } from '$lib/supporters/input';
 import { SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
-import { database, staff } from '../context';
+import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.campaigns._index';
 
 // Campaigns holds two tabs under one heading, the chosen one kept in the address as `?tab=`
 // (absent is your campaigns): the organization's own, below, and Supporter campaigns at
-// `?tab=supporters`, every one supporters have started, with View and Hide or Show again
+// `?tab=supporters`, with an option to end a campaign only while it is live
 // ($lib/admin/supporter-pages/supporter-tab.tsx). each tab's read is made only where the address asks
-// for it. any member may hide or show a campaign through $lib/server/supporters/screen.ts.
+// for it. any member may hide, show or end a campaign through $lib/server/supporters/screen.ts.
 // only the deployer may change whether supporters can start new campaigns.
 //
 // your campaigns: every campaign newest first, the ended ones among them, each with its banner,
@@ -155,7 +155,13 @@ export async function action({ context, request }: Route.ActionArgs) {
 		}
 		case SUPPORTER_PAGES_FORMS.hide:
 		case SUPPORTER_PAGES_FORMS.show:
-			return writeSupporterForm(db, body, submitted);
+		case SUPPORTER_PAGES_FORMS.end: {
+			const { env, deferred } = context.get(platform);
+			return writeSupporterForm(db, body, submitted, {
+				env,
+				defer: (work) => deferred.waitUntil(work)
+			});
+		}
 		case CREATE_FORM_ID:
 			return create(parseForm(body, CAMPAIGN_CREATE));
 	}

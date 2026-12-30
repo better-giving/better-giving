@@ -12,8 +12,7 @@ export function entryHeading(orgName: string): string {
 	return `Raise money for ${orgName}`;
 }
 
-export const ENTRY_BODY =
-	'Tell your story and set a goal, then share your page with friends and family.';
+export const ENTRY_BODY = 'Tell your story and share your page with friends and family.';
 
 /** the entry card's press, and the link over the footer of a supporter's own page. */
 export const CREATE_CAMPAIGN = 'Create campaign';
@@ -37,6 +36,9 @@ export function startedOn(startedAt: string, now: string, locale: string): strin
 export function giftCount(gifts: number, locale: string): string {
 	return gifts === 1 ? '1 gift' : `${new Intl.NumberFormat(locale).format(gifts)} gifts`;
 }
+
+/** beside the figure when there is no goal: `raised`. */
+export const RAISED = 'raised';
 
 /** beside the figure: `raised of $5,000 goal`. */
 export const raisedOfGoal = (goal: string): string => `raised of ${goal} goal`;

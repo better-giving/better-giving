@@ -15,6 +15,7 @@ import {
 } from './copy';
 import { TextField } from './field';
 import { INTENT, INTENTS, PHOTO_FILE_FIELD, START_FORM } from './forms';
+import { GoalField, useGoalMode } from './goal-field';
 import { SupporterShell, type SupporterOrg } from './shell';
 import { answered, boxOf, type FormResult } from './supporter-form';
 import { useFormPost } from './use-form-post';
@@ -79,7 +80,10 @@ function StartLayout({
 	sending,
 	challenge
 }: StartFundraiserProps) {
-	const [form, fields] = useAdminForm(START, answered(START, lastResult));
+	const [form, fields] = useAdminForm(START, answered(START, lastResult), {
+		defaultValue: { goal_mode: 'none', goal: '' }
+	});
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none');
 	// a second post would re-spend the single-use spam answer, and its refusal would be drawn over
 	// the first post's way on to Check your email.
 	const post = useFormPost(sending, lastResult ?? refused);
@@ -126,7 +130,16 @@ function StartLayout({
 						onProgress: post.onProgress
 					}}
 					photoKey={photoRefusals}
-					goal={boxOf(fields.goal)}
+					goalField={
+						<GoalField
+							id={fields.goal_mode.id}
+							name={fields.goal_mode.name}
+							mode={goalMode}
+							onModeChange={setGoalMode}
+							goal={boxOf(fields.goal)}
+							error={boxOf(fields.goal_mode).error}
+						/>
+					}
 					endDate={boxOf(fields.end_date)}
 					timeZoneName={fields.time_zone.name}
 				/>
@@ -145,10 +158,10 @@ function StartLayout({
 							aria-busy={busy || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>
-							{sending ? START_SENDING.press : CREATE_CAMPAIGN}
+							{CREATE_CAMPAIGN}
 						</button>
 						<p className="sa-quiet" role="status">
-							{sending ? START_SENDING.note : null}
+							{sending ? START_SENDING : null}
 						</p>
 					</div>
 				</div>

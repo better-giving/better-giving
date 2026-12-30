@@ -270,6 +270,7 @@ export const STARTED = {
 	name: 'Maya Rivera',
 	email: 'Maya@Example.org',
 	title: 'Run for the shelter',
+	goal_mode: 'fixed',
 	goal: '500',
 	story: 'I am running 10k for the shelter.',
 	end_date: '',

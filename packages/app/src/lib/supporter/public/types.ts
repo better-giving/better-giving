@@ -23,8 +23,8 @@ export type FundraiserOrg = {
 /** the figures every arm states: what was raised toward what, from how many gifts. */
 export type FundraiserTotals = {
 	readonly raisedMinor: number;
-	/** above nothing: a fundraiser is published with a goal. */
-	readonly goalMinor: number;
+	/** null when the fundraiser has no goal. */
+	readonly goalMinor: number | null;
 	readonly gifts: number;
 };
 

@@ -24,7 +24,7 @@ export type CampaignSummary = {
 	readonly hidden: boolean;
 	/** a `SUM` at read time, in minor units, as the goal is. */
 	readonly raisedMinor: number;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
 	readonly currency: string;
 	/** the page's public path, `/f/…`, opened by View. */
 	readonly address: string;
@@ -137,7 +137,9 @@ function cellsOf(page: CampaignSummary) {
 		raised:
 			page.status === 'pending'
 				? null
-				: `${money(page.raisedMinor, currency)} of ${money(page.goalMinor, currency)}`,
+				: page.goalMinor === null
+					? money(page.raisedMinor, currency)
+					: `${money(page.raisedMinor, currency)} of ${money(page.goalMinor, currency)}`,
 		actions: (
 			<div className="adm-ownactions">
 				{opens ? (

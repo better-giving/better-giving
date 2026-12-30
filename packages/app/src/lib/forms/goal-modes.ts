@@ -2,17 +2,29 @@
 // import from. a component cannot import from `$lib/server/**`, so it is not there. the step a
 // smart goal has reached is worked out in `$lib/server/pages/goal.ts`.
 
-/** no goal, one amount, or one that moves up as gifts come in: what a `goal_mode` box posts. */
-export const GOAL_MODES = ['none', 'fixed', 'smart'] as const;
+/** no goal, a growing goal, or one fixed amount: what a `goal_mode` box posts. */
+export const GOAL_MODES = ['none', 'smart', 'fixed'] as const;
 export type GoalMode = (typeof GOAL_MODES)[number];
 
-/** the modes as an editor offers them, in order. a smart goal's name does not say what it does. */
-export const GOAL_CHOICES = [
-	{ value: 'none', label: 'No goal' },
-	{ value: 'fixed', label: 'Fixed amount' },
-	{
-		value: 'smart',
-		label: 'Smart goal',
-		note: 'A smart goal starts at $100 and doubles each time gifts reach it.'
-	}
-] as const satisfies readonly { value: GoalMode; label: string; note?: string }[];
+/** how Smart works, shown in the on-demand tooltip inside the Smart chip. */
+export function smartGoalTip(currency: string): string {
+	const start = new Intl.NumberFormat('en-US', {
+		style: 'currency',
+		currency,
+		maximumFractionDigits: 0
+	}).format(100);
+	return `Starts at ${start} and doubles each time donations reach it.`;
+}
+
+/** accessible name for the inline Fixed amount input, naming its currency unit. */
+export function goalAmountLabel(currency: string): string {
+	const unit =
+		new Intl.NumberFormat('en-US', {
+			style: 'currency',
+			currency,
+			currencyDisplay: 'name'
+		})
+			.formatToParts(100)
+			.find((part) => part.type === 'currency')?.value ?? currency;
+	return `Goal amount (${unit})`;
+}

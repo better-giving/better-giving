@@ -1,6 +1,6 @@
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { boxLabelled, button, mountScreen, one, submit, submitTwice } from '../area/area.testing';
-import { START_SENDING } from '../area/copy';
 import { NEXT_START_FORM } from '../area/forms';
 import { NextCampaign } from './next-campaign';
 
@@ -20,6 +20,11 @@ function mountNext(over: Partial<Parameters<typeof NextCampaign>[0]> = {}) {
 	));
 }
 
+const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
+	act(() => {
+		one<HTMLInputElement>(root, `input[name="goal_mode"][value="${mode}"]`).click();
+	});
+
 describe('NextCampaign', () => {
 	it('renders the heading, breadcrumbs, campaign boxes without name/email, and start note', () => {
 		const { root } = mountNext();
@@ -31,23 +36,53 @@ describe('NextCampaign', () => {
 		expect(crumbs).toEqual([['My campaigns', '/fundraise/pages']]);
 		expect(boxLabelled(root, 'Campaign name')).toBeTruthy();
 		expect(boxLabelled(root, 'Story')).toBeTruthy();
-		expect(boxLabelled(root, 'Amount to raise')).toBeTruthy();
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
 		expect(root.querySelector('input[name="name"]')).toBeNull();
 		expect(root.querySelector('input[name="email"]')).toBeNull();
 		expect(root.querySelector('[data-challenge]')?.textContent).toBe('Spam check');
 		expect(root.textContent).toContain('Harbor Light');
 	});
 
-	it('posts the campaign boxes with intent=start and blocks duplicate submits in one tick', async () => {
+	it('posts None when a signed-in supporter leaves the goal untouched', async () => {
 		const { root, posted } = mountNext();
+		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
+		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
+		await submit(one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`));
+		expect(posted).toHaveLength(1);
+		expect(posted[0]?.getAll('goal_mode')).toEqual(['none']);
+		expect(posted[0]?.getAll('goal').filter(Boolean)).toEqual([]);
+	});
+
+	it('offers Smart help without changing selection, keeps the Fixed draft, and posts Fixed when picked', async () => {
+		const { root, posted } = mountNext();
+		const help = button(root, 'How Smart works');
+		const tipId = help.getAttribute('aria-describedby') ?? '';
+		expect(one(root, `#${CSS.escape(tipId)}`).textContent).toBe(
+			'Starts at $100 and doubles each time donations reach it.'
+		);
+		act(() => help.click());
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
+
+		chooseGoalMode(root, 'smart');
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
+
+		chooseGoalMode(root, 'fixed');
 		const form = one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`);
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
 		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
-		boxLabelled(root, 'Amount to raise').value = '500';
+		boxLabelled(root, 'Goal amount (US dollars)').value = '500';
+		chooseGoalMode(root, 'none');
+		expect(new FormData(form).getAll('goal')).toEqual(['']);
+		chooseGoalMode(root, 'fixed');
+		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(false);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('500');
 
 		await submitTwice(form);
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('start');
+		expect(posted[0]?.get('goal_mode')).toBe('fixed');
+		expect(posted[0]?.get('goal')).toBe('500');
 		expect(posted[0]?.get('title')).toBe('Winter coat drive');
 	});
 
@@ -59,8 +94,13 @@ describe('NextCampaign', () => {
 		expect(button(refused.root, 'Create campaign').getAttribute('aria-describedby')).toBe(alert.id);
 
 		const sending = mountNext({ sending: true });
-		const press = button(sending.root, START_SENDING.press);
+		const press = button(sending.root, 'Create campaign');
+		expect(
+			[...sending.root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
+		).toContain('Keep this tab open while we create your campaign.');
 		expect(press.getAttribute('aria-busy')).toBe('true');
+		boxLabelled(sending.root, 'Campaign name').value = 'Winter coat drive';
+		boxLabelled(sending.root, 'Story').value = 'Warm coats for neighbors this winter.';
 		await submit(one<HTMLFormElement>(sending.root, `form#${NEXT_START_FORM.id}`));
 		expect(sending.posted).toHaveLength(0);
 	});

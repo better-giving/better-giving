@@ -3,6 +3,7 @@ import type { DonorMessages } from '../../donate/messages';
 import { effectiveStatus, endedDayOf, isFundraiserEnded } from '../../supporters/end-date';
 import type { Db } from '../db/client';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
+import { smartGoal } from '../pages/goal';
 import { readShownMessages } from '../pages/messages';
 import { fundraiserRaised } from './pages';
 
@@ -28,7 +29,7 @@ export type LiveFundraiser = {
 	readonly startedAt: Date;
 	readonly photoId: string | null;
 	readonly raisedMinor: number;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
 	readonly currency: string;
 	readonly gifts: number;
 	readonly goalReached: boolean;
@@ -52,7 +53,7 @@ export type EndedFundraiser = {
 	readonly startedAt: Date;
 	readonly photoId: string | null;
 	readonly raisedMinor: number;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
 	readonly currency: string;
 	readonly gifts: number;
 	readonly goalReached: boolean;
@@ -76,6 +77,7 @@ function readPage(db: Db, where: SQL) {
 			namePhotoId: supporter.photoId,
 			photoId: supporterPage.photoId,
 			goalMinor: supporterPage.goalMinor,
+			goalSmart: supporterPage.goalSmart,
 			currency: supporterPage.currency,
 			formId: supporterPage.formId,
 			status: supporterPage.status,
@@ -108,10 +110,11 @@ async function drawnLive(db: Db, row: PageRow): Promise<Omit<LiveFundraiser, 'st
 		name: row.name,
 		namePhotoId: row.namePhotoId,
 		photoId: row.photoId,
-		...raised,
-		goalMinor: row.goalMinor,
+		raisedMinor: raised.raisedMinor,
+		gifts: raised.gifts,
+		goalMinor: row.goalSmart ? smartGoal(raised.raisedMinor) : row.goalMinor,
 		currency: row.currency,
-		goalReached: raised.raisedMinor >= row.goalMinor,
+		goalReached: !row.goalSmart && row.goalMinor !== null && raised.raisedMinor >= row.goalMinor,
 		messages: messages.total > 0 ? messages : null,
 		endsAt: row.endsAt,
 		endsZone: row.endsZone,

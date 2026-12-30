@@ -58,6 +58,7 @@ export function startInput(
 		name: 'Maya Rivera',
 		email: 'maya@example.org',
 		title: 'Run for the shelter',
+		goal_mode: 'fixed',
 		goal: '500',
 		story: 'I am running 10k.',
 		...over

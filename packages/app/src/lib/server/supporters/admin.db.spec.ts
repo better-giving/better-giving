@@ -9,6 +9,7 @@ import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { parseKeysetCursor } from '$lib/server/db/keyset-cursor';
 import {
+	endFundraiserByStaff,
 	hideFundraiser,
 	listAllFundraisers,
 	listedRow,
@@ -85,6 +86,7 @@ describe('every fundraiser, for staff', () => {
 					currency: 'USD',
 					raisedMinor: 0,
 					gifts: 0,
+					donors: 0,
 					status: 'pending',
 					hidden: false,
 					hiddenNote: null,
@@ -107,6 +109,7 @@ describe('every fundraiser, for staff', () => {
 					currency: 'USD',
 					raisedMinor: 10_000,
 					gifts: 1,
+					donors: 1,
 					status: 'live',
 					hidden: true,
 					hiddenNote: 'spam',
@@ -122,6 +125,24 @@ describe('every fundraiser, for staff', () => {
 			total: 2,
 			next: null
 		});
+	});
+
+	it('resolves smart goals to their current step and leaves no-goal campaigns null', async () => {
+		const smart = await livePage('maya@example.org', 'Smart run');
+		const none = await livePage('ben@example.org', 'No goal run');
+		await db
+			.update(supporterPage)
+			.set({ goalMinor: null, goalSmart: true })
+			.where(eq(supporterPage.id, smart.pageId));
+		await db
+			.update(supporterPage)
+			.set({ goalMinor: null, goalSmart: false })
+			.where(eq(supporterPage.id, none.pageId));
+		await gift(db, smart.formId, 10_000);
+
+		const { pages } = await listAllFundraisers(db, null, [], LATER);
+		const goals = Object.fromEntries(pages.map((p) => [p.id, p.goalMinor]));
+		expect(goals).toEqual({ [smart.pageId]: 20_000, [none.pageId]: null });
 	});
 });
 
@@ -354,5 +375,40 @@ describe('hiding a fundraiser', () => {
 	it('answers not found for a page that is not there', async () => {
 		expect(await hideFundraiser(db, 'no-such-page', null, LATER)).toBe('not_found');
 		expect(await showFundraiser(db, 'no-such-page')).toBe('not_found');
+	});
+});
+
+describe('ending a fundraiser by staff', () => {
+	it('preserves the original end time on repeat', async () => {
+		const page = await livePage();
+		expect(await endFundraiserByStaff(db, page.pageId, LATER)).toMatchObject({
+			kind: 'ended',
+			endedAt: LATER,
+			endedOn: '2026-11-11'
+		});
+		expect(await endFundraiserByStaff(db, page.pageId, new Date(LATER.getTime() + 1_000))).toEqual({
+			kind: 'already_ended',
+			endedAt: LATER,
+			endedOn: '2026-11-11'
+		});
+		expect(await readPublicFundraiser(db, page.slug, LATER)).toMatchObject({ kind: 'ended' });
+	});
+
+	it('refuses pending pages, treats expired live pages as already_ended, and reports missing ids', async () => {
+		const pending = await pendingPage(db, { email: 'ben@example.org', title: 'Draft run' });
+		expect(await endFundraiserByStaff(db, pending.pageId, LATER)).toEqual({ kind: 'not_live' });
+
+		const expired = await livePage('dev@example.org', 'Expired run');
+		await db
+			.update(supporterPage)
+			.set({ endsAt: LATER, endsZone: 'UTC' })
+			.where(eq(supporterPage.id, expired.pageId));
+		expect(await endFundraiserByStaff(db, expired.pageId, LATER)).toEqual({
+			kind: 'already_ended',
+			endedAt: LATER,
+			endedOn: '2026-11-11'
+		});
+
+		expect(await endFundraiserByStaff(db, 'no-such-page', LATER)).toEqual({ kind: 'not_found' });
 	});
 });

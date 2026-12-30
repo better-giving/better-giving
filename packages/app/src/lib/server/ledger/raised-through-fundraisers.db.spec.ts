@@ -4,7 +4,7 @@ import { createDb, type Db } from '$lib/server/db/client';
 import { all, client, stmt } from '$lib/server/db/database.testing';
 import { supporterPage } from '$lib/server/db/schema';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
-import { dispute, gift, refund } from '$lib/server/pages/settled-gifts.testing';
+import { dispute, gift, noteGift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { emptySupporterTables, pendingPage } from '$lib/server/supporters/fundraiser.testing';
 import { statementsOf } from '../integrations/statements.testing';
 import { readRaisedThroughFundraisers } from './queries';
@@ -61,29 +61,43 @@ describe('a fundraiser total’s plan', () => {
 });
 
 describe('a fundraiser total', () => {
-	it('nets refunds and withdrawn disputes, ignores fees, and counts only its own gifts', async () => {
+	it('nets refunds and withdrawn disputes, ignores fees, and counts only its own gifts and distinct donors', async () => {
 		const maya = await fundraiser('maya@example.org');
 		const theo = await fundraiser('theo@example.org');
 
 		await gift(db, maya.formId, 10_000);
 		await refund(db, await gift(db, maya.formId, 5_000), 2_000);
-		await refund(db, await gift(db, maya.formId, 3_000), 3_000);
+		await refund(
+			db,
+			await noteGift(db, maya.formId, {
+				amountMinor: 3_000,
+				email: 'only-refunded@example.org'
+			}).then((g) => g.txn),
+			3_000
+		);
 		await dispute(db, await gift(db, maya.formId, 4_000));
-		await dispute(db, await gift(db, maya.formId, 1_000), null, 'won');
+		await dispute(
+			db,
+			await noteGift(db, maya.formId, { amountMinor: 1_000, email: 'second@example.org' }).then(
+				(g) => g.txn
+			),
+			null,
+			'won'
+		);
 		await gift(db, maya.formId, 7_000, false);
 		await gift(db, theo.formId, 2_500);
 
 		const everyPage = await readRaisedThroughFundraisers(db, sql`1`);
 		expect(everyPage.toSorted((a, b) => a.raisedMinor - b.raisedMinor)).toEqual([
-			{ pageId: theo.pageId, raisedMinor: 2_500, gifts: 1 },
-			{ pageId: maya.pageId, raisedMinor: 14_000, gifts: 3 }
+			{ pageId: theo.pageId, raisedMinor: 2_500, gifts: 1, donors: 1 },
+			{ pageId: maya.pageId, raisedMinor: 14_000, gifts: 3, donors: 2 }
 		]);
 		expect(await readRaisedThroughFundraisers(db, eq(supporterPage.id, maya.pageId))).toEqual([
-			{ pageId: maya.pageId, raisedMinor: 14_000, gifts: 3 }
+			{ pageId: maya.pageId, raisedMinor: 14_000, gifts: 3, donors: 2 }
 		]);
 		expect(
 			await readRaisedThroughFundraisers(db, eq(supporterPage.supporterId, theo.supporterId))
-		).toEqual([{ pageId: theo.pageId, raisedMinor: 2_500, gifts: 1 }]);
+		).toEqual([{ pageId: theo.pageId, raisedMinor: 2_500, gifts: 1, donors: 1 }]);
 	});
 
 	it('is no row for a page with no settled gift', async () => {

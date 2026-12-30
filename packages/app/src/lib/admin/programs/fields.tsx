@@ -1,13 +1,11 @@
-import { ChoiceChips } from '@better-giving/operator/components/forms/ChoiceChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
-import type { ReactNode, SyntheticEvent } from 'react';
-import { currencySymbol } from '$lib/donations/money';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { FORM_CURRENCY } from '$lib/forms/amounts';
-import { GOAL_CHOICES } from '$lib/forms/goal-modes';
+import { GoalChoiceField } from '$lib/forms/goal-choice-field';
+import { GOAL_MODES, type GoalMode } from '$lib/forms/goal-modes';
 import { PROGRAM_FIELD_LABELS } from '$lib/programs/fields';
 import { MAX_PROGRAM_DESCRIPTION } from '$lib/programs/input-schema';
-import { drawAmountEntry, keyInAmountBox, regroupAmountBox } from '../amount-box';
 import { useSeeded } from '../page-edit/section-card';
 import { type Box, boxProps } from '../use-admin-form';
 
@@ -27,6 +25,11 @@ import { type Box, boxProps } from '../use-admin-form';
 // handed, so this file composes no `aria-describedby` of its own. what is left is the arrangement,
 // which packages/operator/src/styles/adm.css draws and this file names rather than restates.
 
+const asGoalMode = (value: unknown): GoalMode =>
+	typeof value === 'string' && (GOAL_MODES as readonly string[]).includes(value)
+		? (value as GoalMode)
+		: 'none';
+
 type ProgramFieldsProps = {
 	/** the boxes this group is, as conform's metadata describes them. */
 	readonly boxes: {
@@ -34,7 +37,7 @@ type ProgramFieldsProps = {
 		readonly description: Box;
 		/** `key` is conform's, and a reset of the form is what renews it. */
 		readonly goal_mode: Box & { readonly key?: string | undefined };
-		readonly goal_minor: Box;
+		readonly goal_minor: Box & { readonly key?: string | undefined };
 	};
 	/** the program's photo, beside the name: ./photo-control.tsx. */
 	readonly photo?: ReactNode;
@@ -43,16 +46,21 @@ type ProgramFieldsProps = {
 };
 
 export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
+	const stackRef = useRef<HTMLDivElement>(null);
 	const goal = boxes.goal_minor;
-	const chosen = boxes.goal_mode.defaultValue;
+	const chosen = asGoalMode(boxes.goal_mode.defaultValue);
 	// put back whenever the form is, and not only when the stored choice moves: a save of another box
 	// resets the chips too.
-	const [mode, setMode] = useSeeded(boxes.goal_mode.key, () => chosen);
-	const regroup = (event: SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-		regroupAmountBox(event, FORM_CURRENCY);
-	};
+	const [mode, setMode] = useSeeded<GoalMode>(boxes.goal_mode.key, () => chosen);
+	useEffect(() => {
+		const form = stackRef.current?.closest('form');
+		if (form === null || form === undefined) return;
+		const onReset = () => setMode(chosen);
+		form.addEventListener('reset', onReset);
+		return () => form.removeEventListener('reset', onReset);
+	}, [chosen, setMode]);
 	return (
-		<div className="adm-stack">
+		<div className="adm-stack" ref={stackRef}>
 			{/* the message is handed over as a node rather than as the string, so a sentence that
 			    marks a value with backticks is drawn as code rather than shown with the marks in
 			    it (`@better-giving/operator/code-spans`). `Field` hands whatever it is given to
@@ -85,46 +93,22 @@ export function ProgramFields({ boxes, photo, footer }: ProgramFieldsProps) {
 				}
 			/>
 
-			{/* the chips are seeded and not held, as every box here is, so the form's own reset
-			    (../use-admin-form.ts) puts them back with the rest. */}
-			<ChoiceChips
+			<GoalChoiceField
+				key={goal.key}
 				id={boxes.goal_mode.id}
-				name={boxes.goal_mode.name}
 				legend={PROGRAM_FIELD_LABELS.goal_mode}
-				taken={mode}
-				error={boxes.goal_mode.errors?.[0]}
-				options={GOAL_CHOICES.map((choice) => ({
-					...choice,
-					defaultChecked: chosen === choice.value,
-					onChange: () => setMode(choice.value)
-				}))}
+				modeName={boxes.goal_mode.name}
+				mode={mode}
+				onModeChange={setMode}
+				modeError={boxes.goal_mode.errors?.[0]}
+				amountId={goal.id}
+				amountName={goal.name}
+				defaultValue={goal.defaultValue}
+				amountError={
+					goal.errors?.[0] === undefined ? undefined : <MarkedText text={goal.errors[0]} />
+				}
+				currency={FORM_CURRENCY}
 			/>
-
-			{/* the amount posts only for a fixed goal, so one typed and left behind is no change to save.
-			    its box is hidden rather than taken away, and still holds it when Fixed amount is chosen
-			    again. every box a form states must arrive ($lib/server/conform.ts), so an empty one
-			    stands in. */}
-			{mode === 'fixed' ? null : <input type="hidden" name={goal.name} value="" />}
-			<div className="adm-chosen-box" hidden={mode !== 'fixed'}>
-				<Field
-					label={PROGRAM_FIELD_LABELS.goal_minor}
-					required
-					className="adm-num"
-					inputMode="decimal"
-					{...boxProps(goal)}
-					name={mode === 'fixed' ? goal.name : undefined}
-					prefix={currencySymbol(FORM_CURRENCY)}
-					defaultValue={
-						goal.defaultValue === undefined
-							? undefined
-							: drawAmountEntry(goal.defaultValue, FORM_CURRENCY)
-					}
-					onKeyDown={(event) => keyInAmountBox(event, FORM_CURRENCY)}
-					onInput={regroup}
-					onCompositionEnd={regroup}
-					error={goal.errors?.[0] === undefined ? undefined : <MarkedText text={goal.errors[0]} />}
-				/>
-			</div>
 
 			{footer}
 		</div>

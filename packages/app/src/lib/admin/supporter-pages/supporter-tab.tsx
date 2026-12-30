@@ -12,7 +12,12 @@ import {
 	type SupporterPagesProps
 } from './supporter-pages';
 import { defineForm } from '$lib/forms/definition';
-import { HIDE_SCHEMA, SHOW_SCHEMA, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
+import {
+	END_SCHEMA,
+	HIDE_SCHEMA,
+	SHOW_SCHEMA,
+	SUPPORTER_PAGES_FORMS
+} from '$lib/supporters/pages-forms';
 
 // the Supporter campaigns tab as the Campaigns screen mounts it
 // (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
@@ -41,12 +46,28 @@ function rowOutcome(answer: AdminActionData): RowOutcome | null {
 	if (typeof answer?.pageId !== 'string') return null;
 	const landed = answer.landed;
 	if (landed === 'hidden' || landed === 'shown') return { landed };
-	const refused = (resultFor(HIDE, answer) ?? resultFor(SHOW, answer))?.error?.['']?.at(-1);
-	return refused === undefined ? null : { refused };
+	if (
+		landed === 'ended' &&
+		typeof answer.endedAt === 'string' &&
+		(typeof answer.endedOn === 'string' || answer.endedOn === null)
+	) {
+		return { landed, endedAt: answer.endedAt, endedOn: answer.endedOn };
+	}
+	const hide = resultFor(HIDE, answer);
+	const show = resultFor(SHOW, answer);
+	const result = hide ?? show ?? resultFor(END, answer);
+	const refused =
+		result?.error?.['']?.at(-1) ??
+		Object.values(result?.error ?? {})
+			.flat()
+			.filter((entry): entry is string => typeof entry === 'string')
+			.at(-1);
+	return refused === undefined ? null : { kind: hide ? 'hide' : show ? 'show' : 'end', refused };
 }
 
 const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
 const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
+const END = defineForm({ id: SUPPORTER_PAGES_FORMS.end, schema: END_SCHEMA });
 
 /** the fetcher a row's presses go through, one per page. */
 const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
@@ -98,6 +119,7 @@ export function SupporterTab({
 				presses={presses}
 				onHide={press}
 				onShow={press}
+				onEnd={press}
 			/>
 		</>
 	);

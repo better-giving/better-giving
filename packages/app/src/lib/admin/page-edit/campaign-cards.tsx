@@ -1,7 +1,6 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Banner } from '@better-giving/operator/components/status/Banner';
-import { ChoiceChips } from '@better-giving/operator/components/forms/ChoiceChips';
 import { DateField } from '@better-giving/operator/components/forms/DateField';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
@@ -16,7 +15,8 @@ import { Counter, ProgramPair, ShareMessage } from './page-fields';
 import { type AdminActionData, resultFor, useAdminForm } from '../use-admin-form';
 import { readAmount } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
-import { GOAL_CHOICES, type GoalMode } from '$lib/forms/goal-modes';
+import { GoalChoiceField } from '$lib/forms/goal-choice-field';
+import type { GoalMode } from '$lib/forms/goal-modes';
 import { choiceOnForm, leavesNoGift } from '$lib/forms/giving-choice';
 import type { FormGiving } from '$lib/forms/giving-choice-input';
 import {
@@ -410,36 +410,19 @@ function GoalCardFields({ seed, version }: CardProps<CampaignGoalSeed>) {
 			version={version}
 			changed={changed}
 		>
-			<ChoiceChips
+			<GoalChoiceField
 				id={`${id}-mode`}
-				name={fields.goal_mode.name}
-				legend="Goal"
-				taken={mode}
-				error={firstError(errors, fields.goal_mode.name)}
-				options={GOAL_CHOICES.map((choice) => ({
-					...choice,
-					checked: mode === choice.value,
-					onChange: () => setMode(choice.value)
-				}))}
+				modeName={fields.goal_mode.name}
+				mode={mode}
+				onModeChange={setMode}
+				modeError={firstError(errors, fields.goal_mode.name)}
+				amountId={fields.goal_amount.id}
+				amountName={fields.goal_amount.name}
+				value={goal}
+				onValueChange={setGoal}
+				amountError={firstError(errors, fields.goal_amount.name)}
+				currency={currency}
 			/>
-			{mode === 'fixed' ? (
-				<div className="adm-chosen-box">
-					<MoneyField
-						id={fields.goal_amount.id}
-						name={fields.goal_amount.name}
-						label="How much do you want to raise?"
-						currency={currency}
-						affix={symbolOf(currency)}
-						affixAt="start"
-						value={goal}
-						onValueChange={setGoal}
-						error={firstError(errors, fields.goal_amount.name)}
-					/>
-				</div>
-			) : (
-				// every box the card states arrives ($lib/server/conform.ts): any other goal posts an empty one.
-				<input type="hidden" name={fields.goal_amount.name} value="" />
-			)}
 		</SectionCard>
 	);
 }

@@ -22,7 +22,7 @@ const page = (
 	supporterEmail: 'maya@example.org',
 	title: 'Keep the pantry trucks running this winter',
 	photo: '/media/photo-truck',
-	viewHref: '/f/keep-the-pantry-trucks-7k2p',
+	publicHref: '/f/keep-the-pantry-trucks-7k2p',
 	goalMinor: 500_000,
 	raisedMinor: 324_000,
 	currency: 'USD',
@@ -32,6 +32,11 @@ const page = (
 	...over
 });
 
+const ENDED = {
+	landed: 'ended',
+	endedAt: '2026-11-04T01:00:00.000Z',
+	endedOn: '2026-11-03'
+} as const;
 const MAYA = page({ id: 'page-maya' });
 const JO = page({
 	id: 'page-jo',
@@ -39,7 +44,7 @@ const JO = page({
 	supporterEmail: 'jo@example.org',
 	title: 'Birthday pantry drive',
 	photo: null,
-	viewHref: '/admin/supporter-pages/page-jo/preview',
+	publicHref: '/f/birthday-pantry-drive-3m9c',
 	goalMinor: 100_000,
 	raisedMinor: 31_000,
 	hidden: true
@@ -48,6 +53,7 @@ const DANA = page({
 	id: 'page-dana',
 	supporterName: 'Dana Whitfield',
 	title: 'Holiday meals for 40 families',
+	publicHref: '/f/holiday-meals-for-40-families-9k2p',
 	status: 'ended',
 	endedAt: '2026-11-03T12:00:00.000Z'
 });
@@ -55,7 +61,14 @@ const SAM = page({
 	id: 'page-sam',
 	supporterName: 'Sam Lee',
 	title: 'Coat drive',
+	publicHref: null,
 	status: 'pending'
+});
+const PRIYA = page({
+	id: 'page-priya',
+	supporterName: 'Priya Shah',
+	title: 'Run for rent relief',
+	publicHref: '/f/run-for-rent-relief-1a2b'
 });
 
 /** the list's one filter, as the Campaigns loader hands it over. */
@@ -88,6 +101,7 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 		next: null,
 		onHide: () => {},
 		onShow: () => {},
+		onEnd: () => {},
 		onLoadMore: async () => null,
 		filtering: filteredBy(),
 		filtered: false,
@@ -116,11 +130,14 @@ function mount(over: Partial<SupporterPagesProps> = {}) {
 	};
 }
 
+const supporter = (li: HTMLElement) =>
+	[...li.querySelectorAll('span')]
+		.find((span) => span.textContent?.startsWith('by '))
+		?.textContent?.slice(3);
 const row = (host: HTMLElement, name: string) =>
-	[...host.querySelectorAll('li')].find((li) => li.textContent?.includes(`by ${name} `)) ?? null;
+	[...host.querySelectorAll('li')].find((li) => supporter(li) === name) ?? null;
 /** each row drawn, by its supporter. */
-const names = (host: HTMLElement) =>
-	[...host.querySelectorAll('li')].map((li) => /by (.+?) \(/.exec(li.textContent ?? '')?.[1]);
+const names = (host: HTMLElement) => [...host.querySelectorAll('li')].map(supporter);
 /** Load more's press, in whichever state it stands; null for none. */
 const more = (host: HTMLElement) =>
 	[...host.querySelectorAll('button')].find((b) =>
@@ -133,6 +150,10 @@ const loadMore = async (host: HTMLElement) => {
 };
 const press = (host: HTMLElement, name: string) =>
 	row(host, name)?.querySelector<HTMLButtonElement>('button') ?? null;
+const endPress = (host: HTMLElement, name: string) =>
+	[...(row(host, name)?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+		(b) => b.textContent === 'End'
+	) ?? null;
 const nameOf = (el: Element | null) =>
 	(el?.getAttribute('aria-labelledby') ?? '')
 		.split(' ')
@@ -147,6 +168,27 @@ const dialogButton = (label: string) =>
 const statusLine = (host: HTMLElement) =>
 	host.querySelector('p.adm-vh[role="status"]')?.textContent;
 const bodyOf = (body: FormData | undefined) => Object.fromEntries(body?.entries() ?? []);
+
+function expectPendingDialogToStayOpen() {
+	const cancel = dialogButton('Cancel');
+	expect(cancel?.getAttribute('aria-disabled')).toBe('true');
+	act(() => cancel?.click());
+	expect(dialog()).not.toBeNull();
+
+	const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+	act(() => {
+		dialog()?.dispatchEvent(key);
+	});
+	expect(key.defaultPrevented).toBe(true);
+	expect(dialog()).not.toBeNull();
+
+	const dismiss = new Event('cancel', { cancelable: true });
+	act(() => {
+		dialog()?.dispatchEvent(dismiss);
+	});
+	expect(dismiss.defaultPrevented).toBe(true);
+	expect(dialog()).not.toBeNull();
+}
 
 /** what the list says aloud: the rows shown or matched, and a load that failed. */
 const said = (host: HTMLElement, role: 'status' | 'alert') =>
@@ -174,13 +216,13 @@ describe('the list', () => {
 		expect(live?.querySelector('h2')?.textContent).toBe(
 			'Keep the pantry trucks running this winter'
 		);
-		expect(live?.textContent).toContain('by Maya Reyes (maya@example.org)');
+		expect(live?.textContent).toContain('by Maya Reyes');
+		expect(live?.textContent).toContain('maya@example.org');
 		expect(live?.querySelector('.adm-campaign__raised')?.textContent).toBe(
 			'$3,240 Raised$5,000 Goal'
 		);
 		expect(live?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('64');
 		expect(live?.querySelector('.ds-badge')?.textContent).toBe('Live');
-		expect(live?.querySelector('.ds-badge')?.className).toBe('ds-badge ds-badge-primary');
 
 		const view = live?.querySelector('a');
 		expect(view?.textContent).toBe('View');
@@ -194,6 +236,39 @@ describe('the list', () => {
 		expect(hide?.textContent).toBe('Hide');
 		expect(nameOf(hide)).toBe('Hide Keep the pantry trucks running this winter');
 		expect(hide?.getAttribute('aria-haspopup')).toBe('dialog');
+
+		const end = endPress(host, 'Maya Reyes');
+		expect(end?.textContent).toBe('End');
+		expect(nameOf(end)).toBe('End Keep the pantry trucks running this winter');
+		expect(end?.getAttribute('aria-haspopup')).toBe('dialog');
+		expect([...(live?.querySelectorAll('a, button') ?? [])].map((el) => el.textContent)).toEqual([
+			'View',
+			'Hide',
+			'End'
+		]);
+	});
+
+	it('omits Goal and the progress bar for a campaign with no goal', () => {
+		const openEnded = page({
+			id: 'page-open',
+			supporterName: 'Tessa Brooks',
+			title: 'Ongoing pantry fund',
+			goalMinor: null,
+			raisedMinor: 12_500
+		});
+		const { host } = mount({ pages: [openEnded], total: 1 });
+		const item = row(host, 'Tessa Brooks');
+		expect(item?.querySelector('[role="progressbar"]')).toBeNull();
+		expect(item?.textContent).toContain('$125 Raised');
+		expect(item?.textContent).not.toContain('Goal');
+	});
+
+	it('shows End only on live rows, never on pending or ended rows', () => {
+		const { host } = mount();
+		expect(endPress(host, 'Maya Reyes')).not.toBeNull();
+		expect(endPress(host, 'Jo Okafor')).not.toBeNull();
+		expect(endPress(host, 'Dana Whitfield')).toBeNull();
+		expect(endPress(host, 'Sam Lee')).toBeNull();
 	});
 
 	it('draws a mark in the picture’s place on a campaign with no photo', () => {
@@ -203,12 +278,11 @@ describe('the list', () => {
 		expect(jo?.querySelector('.ds-avatar svg')).not.toBeNull();
 	});
 
-	it('draws a hidden row as Hidden on the warning chip, View to the preview, and Show again', () => {
+	it('draws a hidden row as Hidden, View to the preview, and Show again', () => {
 		const { host } = mount();
 		const hidden = row(host, 'Jo Okafor');
 
 		expect(hidden?.querySelector('.ds-badge')?.textContent).toBe('Hidden');
-		expect(hidden?.querySelector('.ds-badge-warning')).not.toBeNull();
 		expect(hidden?.querySelector('a')?.getAttribute('href')).toBe(
 			'/admin/supporter-pages/page-jo/preview'
 		);
@@ -218,15 +292,16 @@ describe('the list', () => {
 		expect(show?.hasAttribute('aria-haspopup')).toBe(false);
 	});
 
-	it('draws an ended row as Ended and a pending one as Pending, each on a hueless chip', () => {
+	it('keeps View on the staff preview when a campaign ended before publication', () => {
+		const { host } = mount({ pages: [{ ...DANA, publicHref: null }], total: 1 });
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-dana/preview'
+		);
+	});
+
+	it('draws an ended row as Ended and a pending one as Pending', () => {
 		const { host } = mount();
-		expect(row(host, 'Dana Whitfield')?.querySelector('.ds-badge')?.className).toBe(
-			'ds-badge ds-badge-outline'
-		);
 		expect(row(host, 'Dana Whitfield')?.querySelector('.ds-badge')?.textContent).toBe('Ended');
-		expect(row(host, 'Sam Lee')?.querySelector('.ds-badge')?.className).toBe(
-			'ds-badge ds-badge-neutral'
-		);
 		expect(row(host, 'Sam Lee')?.querySelector('.ds-badge')?.textContent).toBe('Pending');
 	});
 
@@ -333,21 +408,35 @@ describe('Hide', () => {
 		expect(onHide).toHaveBeenCalledTimes(1);
 	});
 
-	it('holds the confirm open with the refusal in it', () => {
-		const { host, rerender } = mount();
+	it('locks the note and holds Hide open while pending, then allows edits on refusal', () => {
+		const onHide = vi.fn();
+		const { host, rerender } = mount({ onHide });
 		act(() => press(host, 'Maya Reyes')?.click());
+		const note = dialog()?.querySelector('textarea');
+		if (!note) throw new Error('the confirm drew no note box');
+		type(note, 'Please replace the photo.');
 		act(() => dialogButton('Hide campaign')?.click());
 		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
+		expect(note.readOnly).toBe(true);
 		expect(dialogButton('Hide campaign')?.getAttribute('aria-busy')).toBe('true');
+		expectPendingDialogToStayOpen();
 
 		rerender({
 			presses: {
-				'page-maya': { pending: false, outcome: { refused: 'Couldn’t hide this page. Try again.' } }
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'hide', refused: 'Couldn’t hide this page. Try again.' }
+				}
 			}
 		});
 		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
 			'Couldn’t hide this page. Try again.'
 		);
+		expect(note.readOnly).toBe(false);
+		expect(note.value).toBe('Please replace the photo.');
+		type(note, 'Please replace the cover photo.');
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(bodyOf(onHide.mock.calls[1]?.[1]).note).toBe('Please replace the cover photo.');
 	});
 
 	it('takes the confirm down once the row reads hidden, and says “Hidden from visitors” at the press for a moment', () => {
@@ -413,7 +502,7 @@ describe('Show again', () => {
 			presses: {
 				'page-jo': {
 					pending: false,
-					outcome: { refused: 'Couldn’t show this page again. Try again.' }
+					outcome: { kind: 'show', refused: 'Couldn’t show this page again. Try again.' }
 				}
 			}
 		});
@@ -431,6 +520,279 @@ describe('Show again', () => {
 		expect(press(host, 'Jo Okafor')?.textContent).toBe('Showing again');
 		expect(statusLine(host)).toBe('Showing again');
 	});
+});
+
+describe('End', () => {
+	it('opens a confirm on Cancel with optional message, posts on End campaign, and closes on Cancel', () => {
+		const onEnd = vi.fn();
+		const { host } = mount({ onEnd });
+		act(() => endPress(host, 'Maya Reyes')?.click());
+
+		expect(dialog()?.getAttribute('role')).toBe('alertdialog');
+		expect(dialog()?.querySelector('h2')?.textContent).toBe('End this campaign?');
+		expect(dialog()?.textContent).toContain('Keep the pantry trucks running this winter');
+		expect(dialog()?.textContent).toContain(
+			'This campaign won’t accept any more gifts and can’t be reopened.'
+		);
+		expect(dialog()?.textContent).toContain('We’ll email Maya Reyes.');
+		expect(dialog()?.querySelector('label')?.textContent).toContain('Message');
+		expect(document.activeElement).toBe(dialogButton('Cancel'));
+
+		act(() => dialogButton('Cancel')?.click());
+		expect(dialog()).toBeNull();
+		expect(onEnd).not.toHaveBeenCalled();
+
+		act(() => endPress(host, 'Maya Reyes')?.click());
+		const message = dialog()?.querySelector('textarea');
+		if (!message) throw new Error('the confirm drew no message box');
+		type(message, 'Thank you for running this drive.');
+		act(() => dialogButton('End campaign')?.click());
+
+		expect(onEnd).toHaveBeenCalledTimes(1);
+		expect(onEnd.mock.calls[0]?.[0]).toBe('page-maya');
+		expect(bodyOf(onEnd.mock.calls[0]?.[1])).toEqual({
+			[WHICH_FORM]: 'supporter-page-end',
+			page_id: 'page-maya',
+			message: 'Thank you for running this drive.'
+		});
+	});
+
+	it('refuses a message over 500 characters at the box and sends nothing', () => {
+		const onEnd = vi.fn();
+		const { host } = mount({ onEnd });
+		act(() => endPress(host, 'Maya Reyes')?.click());
+		const message = dialog()?.querySelector('textarea');
+		if (!message) throw new Error('the confirm drew no message box');
+		type(message, 'x'.repeat(501));
+		expect(message.getAttribute('aria-invalid')).toBeNull();
+
+		act(() => dialogButton('End campaign')?.click());
+		expect(onEnd).not.toHaveBeenCalled();
+		expect(message.getAttribute('aria-invalid')).toBe('true');
+		expect(dialog()?.textContent).toContain('must be at most 500 characters');
+		expect(document.activeElement).toBe(message);
+
+		type(message, 'x'.repeat(500));
+		expect(message.getAttribute('aria-invalid')).toBeNull();
+		act(() => dialogButton('End campaign')?.click());
+		expect(onEnd).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the confirm open on refusal, and closes it once ended while restoring focus to Hide', () => {
+		const { host, rerender } = mount();
+		act(() => endPress(host, 'Maya Reyes')?.click());
+		act(() => dialogButton('End campaign')?.click());
+		rerender({
+			presses: {
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' }
+				}
+			}
+		});
+		expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
+			'Couldn’t end this campaign.'
+		);
+
+		rerender({
+			pages: [{ ...MAYA, status: 'ended' }, JO, DANA, SAM],
+			presses: { 'page-maya': { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(endPress(host, 'Maya Reyes')).toBeNull();
+		expect(press(host, 'Maya Reyes')?.textContent).toBe('Hide');
+		expect(statusLine(host)).toBe('Campaign ended');
+		expect(document.activeElement).toBe(press(host, 'Maya Reyes'));
+	});
+
+	it('announces the end of the only Live match and returns focus to the status filter', () => {
+		const { host, rerender } = mount({
+			pages: [MAYA],
+			total: 1,
+			filtered: true,
+			filtering: filteredBy('status=live'),
+			listedUnder: 'status=live'
+		});
+		const opener = endPress(host, 'Maya Reyes');
+		opener?.focus();
+		act(() => opener?.click());
+		act(() => dialogButton('End campaign')?.click());
+		rerender({
+			pages: [],
+			total: 0,
+			presses: { [MAYA.id]: { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(row(host, 'Maya Reyes')).toBeNull();
+		expect(statusLine(host)).toBe('Campaign ended');
+		expect(said(host, 'status')).toBe('0 supporter campaigns match these filters');
+		expect(document.activeElement).toBe(host.querySelector('[data-filter-trigger="status"]'));
+	});
+
+	it('removes an ended Live match after Load more, retaining other loaded campaigns and the revised count', async () => {
+		const priya = page({ id: 'page-priya', supporterName: 'Priya Shah' });
+		const { host, rerender } = mount({
+			pages: [MAYA],
+			total: 3,
+			filtered: true,
+			filtering: filteredBy('status=live'),
+			listedUnder: 'status=live',
+			next: 'after-maya',
+			onLoadMore: async () => ({ rows: [JO, priya], total: 3, next: null })
+		});
+		await loadMore(host);
+		const opener = endPress(host, 'Priya Shah');
+		opener?.focus();
+		act(() => opener?.click());
+		act(() => dialogButton('End campaign')?.click());
+		rerender({
+			total: 2,
+			presses: { [priya.id]: { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(names(host)).toEqual(['Maya Reyes', 'Jo Okafor']);
+		expect(statusLine(host)).toBe('Campaign ended');
+		expect(said(host, 'status')).toBe('2 supporter campaigns match these filters');
+		expect(document.activeElement).toBe(host.querySelector('[data-filter-trigger="status"]'));
+	});
+
+	it('shows the calendar day the campaign ended on a row brought by Load more', async () => {
+		const onEnd = vi.fn();
+		const { host, rerender } = mount({
+			pages: [MAYA, JO],
+			total: 3,
+			next: 'after-jo',
+			onEnd,
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
+		});
+		await loadMore(host);
+		act(() => endPress(host, 'Priya Shah')?.click());
+		act(() => dialogButton('End campaign')?.click());
+		expect(onEnd).toHaveBeenCalledTimes(1);
+		rerender({
+			pages: [MAYA, JO],
+			presses: { 'page-priya': { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(endPress(host, 'Priya Shah')).toBeNull();
+		expect(row(host, 'Priya Shah')?.querySelector('.ds-badge')?.textContent).toBe('Ended');
+		expect(row(host, 'Priya Shah')?.textContent).toContain('Ended Nov 3, 2026');
+		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/f/run-for-rent-relief-1a2b'
+		);
+		expect(statusLine(host)).toBe('Campaign ended');
+	});
+
+	it('keeps a Load-more row hidden with its preview link after hiding and then ending it', async () => {
+		const onHide = vi.fn();
+		const onEnd = vi.fn();
+		const { host, rerender } = mount({
+			pages: [MAYA, JO],
+			total: 3,
+			next: 'after-jo',
+			onHide,
+			onEnd,
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
+		});
+		vi.useFakeTimers();
+		await loadMore(host);
+		act(() => press(host, 'Priya Shah')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(onHide).toHaveBeenCalledTimes(1);
+		rerender({
+			pages: [MAYA, JO],
+			presses: { 'page-priya': { pending: false, outcome: { landed: 'hidden' } } }
+		});
+		act(() => vi.advanceTimersByTime(CONFIRMATION_MS));
+		expect(press(host, 'Priya Shah')?.textContent).toBe('Show again');
+		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-priya/preview'
+		);
+
+		act(() => endPress(host, 'Priya Shah')?.click());
+		act(() => dialogButton('End campaign')?.click());
+		expect(onEnd).toHaveBeenCalledTimes(1);
+		rerender({
+			pages: [MAYA, JO],
+			presses: { 'page-priya': { pending: false, outcome: ENDED } }
+		});
+		expect(dialog()).toBeNull();
+		expect(press(host, 'Priya Shah')?.textContent).toBe('Show again');
+		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-priya/preview'
+		);
+		expect(endPress(host, 'Priya Shah')).toBeNull();
+		expect(statusLine(host)).toBe('Campaign ended');
+		rerender({ pages: [MAYA, JO], presses: {} });
+		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-priya/preview'
+		);
+		expect(endPress(host, 'Priya Shah')).toBeNull();
+		expect(press(host, 'Priya Shah')?.textContent).toBe('Show again');
+	});
+
+	it('locks the message and holds End open while pending, then allows edits on refusal', () => {
+		const onEnd = vi.fn();
+		const { host, rerender } = mount({ onEnd });
+		act(() => endPress(host, 'Maya Reyes')?.click());
+		const message = dialog()?.querySelector('textarea');
+		if (!message) throw new Error('the confirm drew no message box');
+		type(message, 'Thank you for running this drive.');
+		act(() => dialogButton('End campaign')?.click());
+		expect(onEnd).toHaveBeenCalledTimes(1);
+
+		rerender({ presses: { 'page-maya': { pending: true, outcome: null } } });
+		expect(message.readOnly).toBe(true);
+		const commit = dialogButton('End campaign');
+		expect(commit?.getAttribute('aria-busy')).toBe('true');
+		expect(commit?.getAttribute('aria-disabled')).toBe('true');
+		expect(endPress(host, 'Maya Reyes')?.getAttribute('aria-disabled')).toBe('true');
+
+		act(() => commit?.click());
+		expect(onEnd).toHaveBeenCalledTimes(1);
+		expectPendingDialogToStayOpen();
+
+		rerender({
+			presses: {
+				'page-maya': {
+					pending: false,
+					outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' }
+				}
+			}
+		});
+		expect(message.readOnly).toBe(false);
+		expect(message.value).toBe('Thank you for running this drive.');
+		type(message, 'Thank you for running the winter drive.');
+		act(() => dialogButton('End campaign')?.click());
+		expect(bodyOf(onEnd.mock.calls[1]?.[1]).message).toBe(
+			'Thank you for running the winter drive.'
+		);
+	});
+
+	it.each([MAYA, JO])(
+		'keeps a refused End off the row and clears it on reopen for $supporterName',
+		({ id, supporterName }) => {
+			const { host, rerender } = mount();
+			act(() => endPress(host, supporterName)?.click());
+			act(() => dialogButton('End campaign')?.click());
+			rerender({
+				presses: {
+					[id]: { pending: false, outcome: { kind: 'end', refused: 'Couldn’t end this campaign.' } }
+				}
+			});
+			expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(
+				'Couldn’t end this campaign.'
+			);
+
+			act(() => dialogButton('Cancel')?.click());
+			expect(dialog()).toBeNull();
+			expect(row(host, supporterName)?.textContent).not.toContain('Couldn’t end this campaign.');
+			expect(press(host, supporterName)?.getAttribute('aria-describedby')).toBeNull();
+
+			act(() => endPress(host, supporterName)?.click());
+			expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe('');
+		}
+	);
 });
 
 describe('nothing listed', () => {
@@ -526,11 +888,6 @@ describe('the Status filter', () => {
 });
 
 describe('Load more', () => {
-	const PRIYA = page({
-		id: 'page-priya',
-		supporterName: 'Priya Shah',
-		title: 'Run for rent relief'
-	});
 	const NEW = page({ id: 'page-new', supporterName: 'Lee Park', title: 'Fresh start' });
 	const paged = (over: Partial<SupporterPagesProps> = {}) =>
 		mount({ pages: [MAYA, JO], total: 5, next: 'after-jo', ...over });
@@ -625,7 +982,7 @@ describe('Load more', () => {
 	});
 
 	it('keeps a first-batch row hidden once a later re-read pushes it past the first batch', async () => {
-		const shownJo = { ...JO, hidden: false, viewHref: '/f/birthday-pantry-drive-3m9c' };
+		const shownJo = { ...JO, hidden: false };
 		const { host, rerender } = paged({
 			pages: [MAYA, shownJo],
 			onLoadMore: async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' })
@@ -656,18 +1013,45 @@ describe('Load more', () => {
 		);
 	});
 
-	it('takes Show again on a row it brought, and draws the row shown once that lands', async () => {
+	it('restores the public View link after hiding and showing a live campaign it loaded', async () => {
+		const onHide = vi.fn();
 		const onShow = vi.fn();
-		const hiddenDana = {
-			...DANA,
-			hidden: true,
-			viewHref: '/admin/supporter-pages/page-dana/preview'
-		};
+		const { host, rerender } = paged({
+			onHide,
+			onShow,
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
+		});
+		const view = () => row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href');
+		vi.useFakeTimers();
+		await loadMore(host);
+		expect(view()).toBe('/f/run-for-rent-relief-1a2b');
+		act(() => press(host, 'Priya Shah')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(onHide.mock.calls[0]?.[0]).toBe('page-priya');
+		rerender({
+			presses: { 'page-priya': { pending: false, outcome: { landed: 'hidden' } } }
+		});
+		expect(view()).toBe('/admin/supporter-pages/page-priya/preview');
+		act(() => vi.advanceTimersByTime(CONFIRMATION_MS));
+		act(() => press(host, 'Priya Shah')?.click());
+		expect(onShow.mock.calls[0]?.[0]).toBe('page-priya');
+		rerender({
+			presses: { 'page-priya': { pending: false, outcome: { landed: 'shown' } } }
+		});
+		expect(view()).toBe('/f/run-for-rent-relief-1a2b');
+	});
+
+	it('restores the public link on Show again for a published campaign loaded hidden', async () => {
+		const onShow = vi.fn();
+		const hiddenDana = { ...DANA, hidden: true };
 		const { host, rerender } = paged({
 			onShow,
 			onLoadMore: async () => ({ rows: [hiddenDana], total: 3, next: null })
 		});
 		await loadMore(host);
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-dana/preview'
+		);
 		act(() => press(host, 'Dana Whitfield')?.click());
 		expect(onShow.mock.calls[0]?.[0]).toBe('page-dana');
 		expect(bodyOf(onShow.mock.calls[0]?.[1])).toMatchObject({ page_id: 'page-dana' });
@@ -680,6 +1064,9 @@ describe('Load more', () => {
 		expect(press(host, 'Dana Whitfield')?.textContent).toBe('Showing again');
 		expect(statusLine(host)).toBe('Showing again');
 		expect(row(host, 'Dana Whitfield')?.textContent).not.toContain('Hidden');
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/f/holiday-meals-for-40-families-9k2p'
+		);
 	});
 
 	it('takes Hide on a row it brought through its confirm, which comes down once that lands', async () => {

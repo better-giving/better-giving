@@ -1130,24 +1130,26 @@ describe('Goal and amounts', () => {
 		};
 	};
 
-	it('asks how much to raise only for a fixed goal, and says what a smart one does only for it', async () => {
+	it('enables the inline goal amount only for Fixed and exposes Smart help via its tooltip', async () => {
 		await screen();
 		const goal = card('Goal');
-		const shown = () =>
-			[...goal.querySelectorAll<HTMLElement>('.adm-hint')]
-				.filter((line) => !line.hidden)
-				.map((line) => line.textContent);
-		expect(shown()).toEqual([]);
-		expect(goal.textContent).not.toContain('How much do you want to raise?');
+		const amount = goal.querySelector<HTMLInputElement>('input[name="goal_amount"]');
+		expect(amount?.getAttribute('aria-label')).toBe('Goal amount (US dollars)');
+		expect(amount?.disabled).toBe(true);
+		const help = button('How Smart works', goal);
+		const tipId = help.getAttribute('aria-describedby') ?? '';
+		expect(document.getElementById(tipId)?.textContent).toBe(
+			'Starts at $100 and doubles each time donations reach it.'
+		);
+		await press(help);
+		expect(chip('none').checked).toBe(true);
 
 		await choose('fixed');
-		expect(goal.textContent).toContain('How much do you want to raise?');
-		expect(shown()).toEqual([]);
+		expect(amount?.disabled).toBe(false);
 		expect(held(button('Save changes', goal))).toBe(false);
 
 		await choose('smart');
-		expect(goal.textContent).not.toContain('How much do you want to raise?');
-		expect(shown()).toEqual(['A smart goal starts at $100 and doubles each time gifts reach it.']);
+		expect(amount?.disabled).toBe(true);
 		expect(held(button('Save changes', goal))).toBe(false);
 	});
 
@@ -1165,7 +1167,9 @@ describe('Goal and amounts', () => {
 
 		await choose('fixed');
 
-		expect(card('Goal').textContent).toContain('How much do you want to raise?');
+		expect(
+			card('Goal').querySelector<HTMLInputElement>('input[name="goal_amount"]')?.disabled
+		).toBe(false);
 		expect(card('Goal').querySelector('[role="alert"]')?.textContent ?? '').toBe('');
 
 		await press(button('Save changes', card('Goal')));

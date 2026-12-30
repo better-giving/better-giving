@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.13.0",
+  "registryVersion": "11.14.0",
   "items": {
     "app-shell-css": {
       "version": "4.3.0",
@@ -57,6 +57,14 @@
       "files": {
         "styles/chip-list-css.css": "e4d5fa592f97605842424e892bdd496ecf213465067a623fa2ac9b01575f4dc4",
         "styles/chip-list-css.usage.md": "ddcc9ac0350b89e039b6186263c18b659372b6e8b0a72c85f9b070597d76470b"
+      }
+    },
+    "choice-amount-css": {
+      "version": "1.0.0",
+      "files": {
+        "styles/choice-amount-css.css": "921781ae73e058b6193c886fed7ef871d4f7f4bfb2d501b4eff688c0d3358cc7",
+        "styles/choice-amount-css.js": "d0392c7786c96ba9557eb51d9df7541777ee90dd5cd6036379cc2a61a459f7ff",
+        "styles/choice-amount-css.usage.md": "169621a972659ba79bdcf3a6c460d38df86d63aaca3f42f80787bc894e160c0a"
       }
     },
     "column-filter-css": {

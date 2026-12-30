@@ -9,6 +9,7 @@ import { useAdminForm } from '$lib/admin/use-admin-form';
 import { FORM_CURRENCY, groupedEntry } from '$lib/forms/amounts';
 import { defineForm } from '$lib/forms/definition';
 import { dayWords } from '$lib/page/end-date';
+import { supporterGoalMode } from '$lib/supporters/input';
 import { percentOfGoal } from '../public/raised';
 import { CampaignBoxes } from '../area/campaign-boxes';
 import { NoticeCard } from '../area/cards';
@@ -26,6 +27,7 @@ import {
 	statusBadge
 } from '../area/copy';
 import { EDIT_FORM, INTENT, INTENTS } from '../area/forms';
+import { GoalField, useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { CopyLink } from './copy-link';
@@ -54,7 +56,8 @@ const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 /** one of the supporter's pages as the screen is seeded from it (`readOwnFundraiser`). */
 export type EditedCampaign = {
 	readonly title: string;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
+	readonly goalSmart: boolean;
 	readonly story: string;
 	readonly photoId: string | null;
 	readonly status: 'pending' | 'live' | 'ended';
@@ -117,8 +120,11 @@ function EndedCampaignView({ orgName, page, orgContactEmail, listHref, here }: E
 		page.endedOn === null
 			? 'This campaign has ended'
 			: `This campaign ended on ${dayWords(page.endedOn)}`;
-	const percent = percentOfGoal(page);
-	const shown = Math.min(100, percent);
+	const goalMinor = page.goalMinor;
+	const percent =
+		goalMinor === null ? null : percentOfGoal({ raisedMinor: page.raisedMinor, goalMinor });
+	const shown = percent === null ? 0 : Math.min(100, percent);
+	const reached = percent !== null && !page.goalSmart && percent >= 100;
 	return (
 		<div className="adm-ownedit">
 			<PageHeading
@@ -158,32 +164,40 @@ function EndedCampaignView({ orgName, page, orgContactEmail, listHref, here }: E
 				</NoticeCard>
 			) : null}
 			<div className="adm-ownended">
-				{percent >= 100 ? (
-					<p className="adm-ownended__badge">
-						<span className="ds-badge ds-badge-success">Goal reached</span>
+				{goalMinor === null ? (
+					<p className="adm-ownended__figure">
+						<b>{money(page.raisedMinor, page.currency)}</b> raised
 					</p>
-				) : null}
-				<p className="adm-ownended__figure">
-					<b>{money(page.raisedMinor, page.currency)}</b> raised of{' '}
-					{money(page.goalMinor, page.currency)} goal
-				</p>
-				<div className="ds-progress">
-					<div
-						className="ds-progress-track"
-						data-state={percent >= 100 ? 'met' : shown === 0 ? 'empty' : undefined}
-						role="progressbar"
-						aria-label="Amount raised"
-						aria-valuemin={0}
-						aria-valuemax={100}
-						aria-valuenow={shown}
-						aria-valuetext={`${percent}% of goal`}
-					>
-						<div className="ds-progress-fill" style={{ width: `${shown}%` }} />
-					</div>
-					<span className="ds-progress-label" aria-hidden="true">
-						{percent}%
-					</span>
-				</div>
+				) : (
+					<>
+						{reached ? (
+							<p className="adm-ownended__badge">
+								<span className="ds-badge ds-badge-success">Goal reached</span>
+							</p>
+						) : null}
+						<p className="adm-ownended__figure">
+							<b>{money(page.raisedMinor, page.currency)}</b> raised of{' '}
+							{money(goalMinor, page.currency)} goal
+						</p>
+						<div className="ds-progress">
+							<div
+								className="ds-progress-track"
+								data-state={reached ? 'met' : shown === 0 ? 'empty' : undefined}
+								role="progressbar"
+								aria-label="Amount raised"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={shown}
+								aria-valuetext={`${percent}% of goal`}
+							>
+								<div className="ds-progress-fill" style={{ width: `${shown}%` }} />
+							</div>
+							<span className="ds-progress-label" aria-hidden="true">
+								{percent}%
+							</span>
+						</div>
+					</>
+				)}
 				<p className="adm-ownended__gifts">{giftCount(page.gifts)}</p>
 			</div>
 		</div>
@@ -205,16 +219,22 @@ function EditableCampaignView({
 	refused,
 	sending
 }: EditCampaignProps) {
+	const defaultMode = supporterGoalMode(page);
 	const [form, fields] = useAdminForm(EDIT, answered(EDIT, lastResult), {
 		defaultValue: {
 			title: page.title,
-			goal: groupedEntry(page.goalMinor, FORM_CURRENCY),
+			goal_mode: defaultMode,
+			goal:
+				defaultMode === 'fixed' && page.goalMinor !== null
+					? groupedEntry(page.goalMinor, FORM_CURRENCY)
+					: '',
 			story: page.story,
 			photo_id: page.photoId ?? '',
 			end_date: page.endDate,
 			time_zone: ''
 		}
 	});
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode);
 	const post = useFormPost(
 		sending === INTENTS.save || sending === INTENTS.publish,
 		lastResult ?? savedAt
@@ -337,7 +357,16 @@ function EditableCampaignView({
 							error: photoRefused,
 							onProgress: post.onProgress
 						}}
-						goal={boxOf(fields.goal)}
+						goalField={
+							<GoalField
+								id={fields.goal_mode.id}
+								name={fields.goal_mode.name}
+								mode={goalMode}
+								onModeChange={setGoalMode}
+								goal={boxOf(fields.goal)}
+								error={boxOf(fields.goal_mode).error}
+							/>
+						}
 						endDate={boxOf(fields.end_date)}
 						timeZoneName={fields.time_zone.name}
 					/>

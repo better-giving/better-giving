@@ -10,12 +10,14 @@ import {
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { supporter, supporterPage, type SupporterPageStatus } from '../db/schema';
-import { type Raised, raisedByPage } from './pages';
+import { smartGoal } from '../pages/goal';
+import { fundraiserRaised, type Raised, raisedByPage } from './pages';
 
-// staff's side of supporter fundraisers: every page, and hiding one or showing it again. each is
-// behind the staff gate, and the routes that call these gate on it; the organisation setting is
-// `supporterFundraisersEnabled` and `setSupporterFundraisersEnabled` in ../org/queries.ts, gated
-// on `STAFF_USER_ID` like the deployer's other settings.
+// staff's side of supporter fundraisers: every page, hiding one or showing it again, and ending a
+// live campaign (`endFundraiserByStaff`). each is behind the staff gate, and the routes that call
+// these gate on it; the organisation setting is `supporterFundraisersEnabled` and
+// `setSupporterFundraisersEnabled` in ../org/queries.ts, gated on `STAFF_USER_ID` like the
+// deployer's other settings.
 
 /** one fundraiser as staff's list shows it. */
 export type FundraiserListing = Raised & {
@@ -25,7 +27,7 @@ export type FundraiserListing = Raised & {
 	readonly title: string;
 	readonly slug: string;
 	readonly photoId: string | null;
-	readonly goalMinor: number;
+	readonly goalMinor: number | null;
 	readonly currency: string;
 	readonly status: SupporterPageStatus;
 	readonly hidden: boolean;
@@ -90,6 +92,7 @@ export async function listAllFundraisers(
 				slug: supporterPage.slug,
 				photoId: supporterPage.photoId,
 				goalMinor: supporterPage.goalMinor,
+				goalSmart: supporterPage.goalSmart,
 				currency: supporterPage.currency,
 				status: supporterPage.status,
 				hiddenAt: supporterPage.hiddenAt,
@@ -119,11 +122,13 @@ export async function listAllFundraisers(
 	);
 	const nowMs = now.getTime();
 	return {
-		pages: batch.map(({ hiddenAt, publishedAt, ...row }) => {
+		pages: batch.map(({ hiddenAt, publishedAt, goalSmart, ...row }) => {
 			const ended = isFundraiserEnded(row, nowMs);
+			const raisedForRow = raised(row.id);
 			return {
 				...row,
-				...raised(row.id),
+				...raisedForRow,
+				goalMinor: goalSmart ? smartGoal(raisedForRow.raisedMinor) : row.goalMinor,
 				status: effectiveStatus(row, nowMs),
 				hidden: hiddenAt !== null,
 				published: publishedAt !== null,
@@ -137,21 +142,17 @@ export async function listAllFundraisers(
 }
 
 /**
- * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. View goes
- * to the public address, or to the staff preview for a page the public cannot see: hidden, or never
- * published.
+ * both staff batches keep a published page's address while hidden. Show again can then restore
+ * View on a row from Load more without fetching that batch again.
  */
 export function listedRow(page: FundraiserListing) {
-	const unseen = page.hidden || !page.published;
 	return {
 		id: page.id,
 		supporterName: page.supporterName,
 		supporterEmail: page.supporterEmail,
 		title: page.title,
 		photo: page.photoId === null ? null : imageSrc(page.photoId),
-		viewHref: unseen
-			? href('/admin/supporter-pages/:id/preview', { id: page.id })
-			: href('/f/:slug', { slug: page.slug }),
+		publicHref: page.published ? href('/f/:slug', { slug: page.slug }) : null,
 		goalMinor: page.goalMinor,
 		raisedMinor: page.raisedMinor,
 		currency: page.currency,
@@ -194,4 +195,82 @@ export async function showFundraiser(db: Db, pageId: string): Promise<'shown' | 
 		.where(eq(supporterPage.id, pageId))
 		.returning({ id: supporterPage.id });
 	return written.length > 0 ? 'shown' : 'not_found';
+}
+
+export type StaffEndResult =
+	| {
+			readonly kind: 'ended';
+			readonly supporterId: string;
+			readonly title: string;
+			readonly slug: string;
+			readonly currency: string;
+			readonly hidden: boolean;
+			readonly endedAt: Date;
+			readonly endedOn: string | null;
+			readonly endsZone: string | null;
+	  }
+	| { readonly kind: 'already_ended'; readonly endedAt: Date; readonly endedOn: string | null }
+	| { readonly kind: 'not_live' }
+	| { readonly kind: 'not_found' };
+
+/**
+ * only the request that changes a live campaign to `ended` gets the details that trigger
+ * the email in ./screen.ts. concurrent requests see `already_ended`.
+ */
+export async function endFundraiserByStaff(
+	db: Db,
+	pageId: string,
+	now: Date
+): Promise<StaffEndResult> {
+	const notExpired = or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
+	const written = await db
+		.update(supporterPage)
+		.set({ status: 'ended', endedAt: now, updatedAt: now })
+		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
+		.returning({
+			endsAt: supporterPage.endsAt,
+			supporterId: supporterPage.supporterId,
+			title: supporterPage.title,
+			slug: supporterPage.slug,
+			currency: supporterPage.currency,
+			hiddenAt: supporterPage.hiddenAt,
+			endsZone: supporterPage.endsZone
+		});
+	const [row] = written;
+	if (!row) {
+		const [existing] = await db
+			.select({
+				status: supporterPage.status,
+				endsAt: supporterPage.endsAt,
+				endedAt: supporterPage.endedAt,
+				endsZone: supporterPage.endsZone
+			})
+			.from(supporterPage)
+			.where(eq(supporterPage.id, pageId));
+		if (!existing) return { kind: 'not_found' };
+		const endedAt = existing.endedAt ?? existing.endsAt;
+		if (!endedAt || !isFundraiserEnded(existing, now.getTime())) return { kind: 'not_live' };
+		return { kind: 'already_ended', endedAt, endedOn: endedDayOf(existing, now.getTime()) };
+	}
+	return {
+		kind: 'ended',
+		supporterId: row.supporterId,
+		title: row.title,
+		slug: row.slug,
+		currency: row.currency,
+		hidden: row.hiddenAt !== null,
+		endedAt: now,
+		endedOn: endedDayOf({ ...row, status: 'ended', endedAt: now }, now.getTime()),
+		endsZone: row.endsZone
+	};
+}
+
+/** ./screen.ts reads the totals after the write so a ledger failure cannot undo the end. */
+export async function readEndNotice(db: Db, pageId: string, supporterId: string) {
+	const [[owner], raised] = await Promise.all([
+		db.select({ email: supporter.email }).from(supporter).where(eq(supporter.id, supporterId)),
+		fundraiserRaised(db, pageId)
+	]);
+	if (!owner) throw new Error(`supporter ${supporterId} missing for page ${pageId}`);
+	return { email: owner.email, raisedMinor: raised.raisedMinor, donors: raised.donors };
 }

@@ -159,7 +159,7 @@ describe('a gift row on a fundraiser carries its page', () => {
 		const { pageId, formId } = await livePage();
 		await repeatingGift(db, formId, 2_500, 3);
 		expect(await taggedWith()).toEqual([pageId, pageId, pageId]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 7_500, gifts: 3 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 7_500, gifts: 3, donors: 1 });
 	});
 
 	it('on a second deposit to a crypto gift’s address', async () => {
@@ -194,7 +194,11 @@ describe('a gift row on a fundraiser carries its page', () => {
 		);
 		expect(second).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(await taggedWith()).toEqual([pageId, pageId]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 10_514, gifts: 2 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: 10_514,
+			gifts: 2,
+			donors: 1
+		});
 	});
 
 	it('when authorized before the page ended and settled after', async () => {
@@ -222,7 +226,11 @@ describe('a gift row on a fundraiser carries its page', () => {
 		);
 		expect(settled).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(await taggedWith()).toEqual([pageId]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: 10_000, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: 10_000,
+			gifts: 1,
+			donors: 1
+		});
 	});
 
 	it('does not tag a later repeating charge received at or after a planned end date', async () => {
@@ -235,7 +243,11 @@ describe('a gift row on a fundraiser carries its page', () => {
 		const { openedMinor, charge } = await repeating(formId);
 		await charge(endsAt);
 		expect(await taggedWith()).toEqual([pageId, null]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: openedMinor, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: openedMinor,
+			gifts: 1,
+			donors: 1
+		});
 	});
 });
 
@@ -314,7 +326,8 @@ describe.each([
 		expect(await taggedWith()).toEqual([pageId, pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({
 			raisedMinor: openedMinor + LATER_MINOR,
-			gifts: 2
+			gifts: 2,
+			donors: 1
 		});
 	});
 
@@ -324,7 +337,11 @@ describe.each([
 		expect(await hideFundraiser(db, pageId, null, HIDDEN_AT)).toBe('hidden');
 		await charge(LATER_AT);
 		expect(await taggedWith()).toEqual([pageId, null]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: openedMinor, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: openedMinor,
+			gifts: 1,
+			donors: 1
+		});
 		await inTheBooks(formId, openedMinor + LATER_MINOR);
 	});
 
@@ -342,7 +359,11 @@ describe.each([
 		expect(await endOwnFundraiser(db, supporterId, pageId, ENDED_AT)).toBe('ended');
 		await charge(LATER_AT);
 		expect(await taggedWith()).toEqual([pageId, null]);
-		expect(await fundraiserRaised(db, pageId)).toEqual({ raisedMinor: openedMinor, gifts: 1 });
+		expect(await fundraiserRaised(db, pageId)).toEqual({
+			raisedMinor: openedMinor,
+			gifts: 1,
+			donors: 1
+		});
 		await inTheBooks(formId, openedMinor + LATER_MINOR);
 	});
 
@@ -362,7 +383,8 @@ describe.each([
 		expect(await taggedWith()).toEqual([pageId, pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({
 			raisedMinor: openedMinor + LATER_MINOR,
-			gifts: 2
+			gifts: 2,
+			donors: 1
 		});
 	});
 
@@ -374,7 +396,8 @@ describe.each([
 		expect(await taggedWith()).toEqual([pageId, pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({
 			raisedMinor: openedMinor + LATER_MINOR,
-			gifts: 2
+			gifts: 2,
+			donors: 1
 		});
 	});
 
@@ -386,7 +409,8 @@ describe.each([
 		expect(await taggedWith()).toEqual([pageId, pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({
 			raisedMinor: openedMinor + LATER_MINOR,
-			gifts: 2
+			gifts: 2,
+			donors: 1
 		});
 	});
 
@@ -400,7 +424,8 @@ describe.each([
 		expect(await taggedWith()).toEqual([pageId, null, pageId]);
 		expect(await fundraiserRaised(db, pageId)).toEqual({
 			raisedMinor: openedMinor + LATER_MINOR,
-			gifts: 2
+			gifts: 2,
+			donors: 1
 		});
 		await inTheBooks(formId, openedMinor + 2 * LATER_MINOR);
 	});

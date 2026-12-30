@@ -6,6 +6,7 @@ import { supporterPage } from '$lib/server/db/schema';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { endOwnFundraiser } from '$lib/server/supporters/pages';
 import { supporterSessionCookieName } from '$lib/server/supporters/session';
+import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { mountRoutes } from '../route-request.testing';
 import {
 	call,
@@ -15,6 +16,7 @@ import {
 	lastWork,
 	liveFundraiser,
 	openLink,
+	ORIGIN,
 	postStart,
 	request,
 	STARTED,
@@ -24,6 +26,7 @@ import {
 	visitFundraiser
 } from '../supporter-routes.testing';
 import { formBody, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
+import * as adminLayout from './_app';
 import * as admin from './_app.admin.campaigns._index';
 import * as list from './_supporter.fundraise.pages._index';
 import * as edit from './_supporter.fundraise.pages.$id._index';
@@ -259,6 +262,25 @@ describe('Send it again on Check your email', () => {
 });
 
 const adminScreen = page('admin/campaigns', admin);
+const adminEndpoint = mountRoutes([
+	{ path: undefined, module: adminLayout },
+	{ path: 'admin/campaigns', module: admin }
+]);
+
+/** a press on the Supporter campaigns tab with pinned origin and awaited deferred work. */
+async function pressWithMail(staff: string, fields: Record<string, string>) {
+	const deferred = createDeferredWork();
+	const answer = await adminEndpoint(
+		new Request(`${ORIGIN}/admin/campaigns`, {
+			method: 'POST',
+			headers: { cookie: staff, origin: ORIGIN },
+			body: formBody(fields)
+		}),
+		{ env: supporterEnv(), deferred }
+	);
+	await deferred.settled();
+	return answer;
+}
 
 /** a press on the Supporter campaigns tab, by `staff`'s session. */
 function press(staff: string, fields: Record<string, string>) {
@@ -287,6 +309,12 @@ async function takesGifts(formId: string): Promise<boolean> {
 	return answer.ok;
 }
 
+/** the supporter's list as My campaigns receives it. */
+async function ownPagesList(browser: ReturnType<typeof cookieJar>) {
+	const answer = await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }));
+	return answer.data as { pages: Record<string, unknown>[] };
+}
+
 /** the page as its edit screen is handed it, in the supporter's browser. */
 async function edited(browser: ReturnType<typeof cookieJar>, pageId: string) {
 	const answer = await call(
@@ -309,6 +337,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 				body: form({
 					intent: 'save',
 					title: 'Run for the new shelter',
+					goal_mode: 'fixed',
 					goal: '750',
 					story: 'Now running 21k.',
 					photo_id: '',
@@ -415,7 +444,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		});
 	});
 
-	it('lets a member hide and show, and gives them no way to the setting', async () => {
+	it('keeps the public address when a member hides a campaign and denies access to the setting', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		const member = await signInAsMember(db);
 		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', member);
@@ -423,7 +452,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			supporters: {
 				enabled: true,
 				mayManage: false,
-				pages: [{ id: pageId, viewHref: '/f/run-for-the-shelter' }]
+				pages: [{ id: pageId, hidden: false, publicHref: '/f/run-for-the-shelter' }]
 			}
 		});
 		expect(
@@ -434,7 +463,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		const relisted = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await relisted.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: pageId, viewHref: `/admin/supporter-pages/${pageId}/preview` }]
+				pages: [{ id: pageId, hidden: true, publicHref: '/f/run-for-the-shelter' }]
 			}
 		});
 		expect((await saveSetting(member, {})).status).toBe(404);
@@ -450,7 +479,157 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect((await visitFundraiser(slug)).status).toBe(200);
 	});
 
-	it('opens a page ended before its confirm link through the preview, as the public cannot see it', async () => {
+	it('ends a live campaign from admin with an optional message and sends one email (none on repeat)', async () => {
+		const { pageId, formId, slug } = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		await gift(db, formId, 10_000);
+		await gift(db, formId, 5_000);
+		const staff = await signInAsMember(db);
+
+		const ended = await pressWithMail(staff, {
+			[WHICH_FORM]: 'supporter-page-end',
+			page_id: pageId,
+			message: 'Thank you for leading this drive.'
+		});
+		expect(ended.status).toBe(200);
+		expect(await ended.json()).toMatchObject({ landed: 'ended', pageId });
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0]?.to).toBe('maya@example.org');
+		expect(mailed[0]?.subject).toBe('Your campaign has ended: Run for the shelter');
+		expect(mailed[0]?.text).toContain('Thank you for leading this drive.');
+		expect(mailed[0]?.text).toContain('USD 150.00 from 1 donor');
+		expect(mailed[0]?.text).toContain(`${ORIGIN}/f/${slug}`);
+
+		const repeated = await pressWithMail(staff, {
+			[WHICH_FORM]: 'supporter-page-end',
+			page_id: pageId,
+			message: 'Second attempt.'
+		});
+		expect(repeated.status).toBe(200);
+		expect(await repeated.json()).toMatchObject({ landed: 'ended', pageId });
+		expect(mailed).toHaveLength(1);
+		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
+	});
+
+	it('sends only the winning message when two staff requests end the same campaign together', async () => {
+		const { pageId } = await liveFundraiser(db, mailed);
+		const staff = await signInAsMember(db);
+		mailed.length = 0;
+		const messages = ['Thank you for running.', 'You made a difference.'];
+		const answers = await Promise.all(
+			messages.map((message) =>
+				pressWithMail(staff, { [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message })
+			)
+		);
+		const [first, second] = await Promise.all(answers.map((answer) => answer.json()));
+		expect(first).toMatchObject({ landed: 'ended', pageId });
+		expect(second).toEqual(first);
+		expect(mailed).toHaveLength(1);
+		expect(messages.filter((message) => mailed[0]?.text.includes(message))).toHaveLength(1);
+	});
+
+	it('confirms the end even if the email’s ledger read fails', async () => {
+		const { pageId, slug } = await liveFundraiser(db, mailed);
+		const staff = await signInAsMember(db);
+		mailed.length = 0;
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		// shadow the ledger on this connection only, leaving the campaign write available.
+		await client.execute('create temp view ledger_entry as select 1');
+		try {
+			const answer = await pressWithMail(staff, {
+				[WHICH_FORM]: 'supporter-page-end',
+				page_id: pageId,
+				message: ''
+			});
+			expect(answer.status).toBe(200);
+			expect(await answer.json()).toMatchObject({ landed: 'ended', pageId });
+			expect(mailed).toHaveLength(0);
+			expect(logged).toHaveBeenCalledWith(expect.stringContaining(pageId), expect.any(Error));
+		} finally {
+			await client.execute('drop view temp.ledger_entry');
+		}
+		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
+	});
+
+	it('omits the page link in the ended email when staff end a hidden campaign', async () => {
+		const { pageId, slug } = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		const staff = await signInAsMember(db);
+		await press(staff, { [WHICH_FORM]: 'supporter-page-hide', page_id: pageId, note: 'review' });
+
+		const ended = await pressWithMail(staff, {
+			[WHICH_FORM]: 'supporter-page-end',
+			page_id: pageId,
+			message: ''
+		});
+		expect(ended.status).toBe(200);
+		expect(await ended.json()).toMatchObject({ landed: 'ended', pageId });
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0]?.text).not.toContain(`/f/${slug}`);
+		expect(mailed[0]?.text).not.toContain('View your page');
+		expect(mailed[0]?.text).not.toContain('Anyone with the link');
+	});
+
+	it('supports none and smart goal modes across list, edit and public views', async () => {
+		const { browser, pageId, formId, slug } = await liveFundraiser(db, mailed, {
+			...STARTED,
+			goal_mode: 'none',
+			goal: ''
+		});
+		await gift(db, formId, 10_000);
+		expect((await ownPagesList(browser)).pages).toMatchObject([
+			{ id: pageId, goalMinor: null, raisedMinor: 10_000 }
+		]);
+		expect(await edited(browser, pageId)).toMatchObject({ goalMinor: null, goalSmart: false });
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'live',
+			fundraiser: { goalMinor: null, goalReached: false, raisedMinor: 10_000 }
+		});
+
+		const saved = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({
+					intent: 'save',
+					title: STARTED.title,
+					goal_mode: 'smart',
+					goal: '',
+					story: STARTED.story,
+					photo_id: '',
+					end_date: '',
+					time_zone: ''
+				})
+			}),
+			{ id: pageId }
+		);
+		expect(saved.status).toBe(200);
+		expect((await ownPagesList(browser)).pages).toMatchObject([{ id: pageId, goalMinor: 20_000 }]);
+		expect(await edited(browser, pageId)).toMatchObject({
+			goalMinor: null,
+			goalSmart: true
+		});
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'live',
+			fundraiser: { goalMinor: 20_000, goalReached: false }
+		});
+
+		await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({ intent: 'end' })
+			}),
+			{ id: pageId }
+		);
+		expect(await edited(browser, pageId)).toMatchObject({
+			status: 'ended',
+			goalMinor: 20_000,
+			goalSmart: true
+		});
+	});
+
+	it('lists a campaign ended before publication without a public address', async () => {
 		await postStart(cookieJar());
 		const [started] = await db
 			.select({ id: supporterPage.id, supporterId: supporterPage.supporterId })
@@ -463,7 +642,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		);
 		expect(await listed.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: started.id, viewHref: `/admin/supporter-pages/${started.id}/preview` }]
+				pages: [{ id: started.id, status: 'ended', publicHref: null }]
 			}
 		});
 	});
@@ -478,6 +657,33 @@ describe('a supporter campaign with a planned end date', () => {
 	});
 	afterEach(() => {
 		vi.useRealTimers();
+	});
+
+	it('ends early on the same local day in the admin response, the public page and the email', async () => {
+		const { pageId, slug } = await liveFundraiser(db, mailed, {
+			...STARTED,
+			end_date: '2026-12-31',
+			time_zone: 'America/New_York'
+		});
+		mailed.length = 0;
+		vi.setSystemTime(new Date('2026-12-31T03:00:00.000Z'));
+		const staff = await signInAsMember(db);
+		const fields = { [WHICH_FORM]: 'supporter-page-end', page_id: pageId, message: '' };
+		const result = {
+			landed: 'ended',
+			pageId,
+			endedAt: '2026-12-31T03:00:00.000Z',
+			endedOn: '2026-12-30'
+		};
+		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
+		expect((await visitFundraiser(slug)).data).toMatchObject({
+			kind: 'ended',
+			fundraiser: { endedOn: '2026-12-30' }
+		});
+		expect(mailed[0]?.text).toContain('On December 30, 2026, Riverbank Trust ended your campaign.');
+		vi.setSystemTime(new Date('2026-12-31T06:00:00.000Z'));
+		expect(await (await pressWithMail(staff, fields)).json()).toEqual(result);
+		expect(mailed).toHaveLength(1);
 	});
 
 	it('refuses today on start, stores tomorrow, and turns ended across public, supporter and admin once passed', async () => {
@@ -531,6 +737,7 @@ describe('a supporter campaign with a planned end date', () => {
 				body: form({
 					intent: 'save',
 					title: 'Try reopen',
+					goal_mode: 'fixed',
 					goal: '500',
 					story: 'Nope',
 					photo_id: '',

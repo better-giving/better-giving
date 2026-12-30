@@ -82,6 +82,32 @@ describe('a live fundraiser’s public page', () => {
 		expect(await readPublicFundraiser(db, page.slug)).toMatchObject({ goalReached: true });
 	});
 
+	it('returns null goalMinor for no goal and the stepped target for smart goal, neither marked reached', async () => {
+		const page = await livePage();
+		await db
+			.update(supporterPage)
+			.set({ goalMinor: null, goalSmart: false })
+			.where(eq(supporterPage.id, page.pageId));
+		await gift(db, page.formId, 10_000);
+		expect(await readPublicFundraiser(db, page.slug, LIVE_AT)).toMatchObject({
+			goalMinor: null,
+			goalReached: false
+		});
+
+		await db
+			.update(supporterPage)
+			.set({ goalMinor: null, goalSmart: true })
+			.where(eq(supporterPage.id, page.pageId));
+		expect(await readPublicFundraiser(db, page.slug, LIVE_AT)).toMatchObject({
+			goalMinor: 20_000,
+			goalReached: false
+		});
+		expect(await readFundraiserPreview(db, page.pageId, LIVE_AT)).toMatchObject({
+			goalMinor: 20_000,
+			goalReached: false
+		});
+	});
+
 	it('lists the messages of its own gifts whose donors chose to show them', async () => {
 		const page = await livePage();
 		await noteGift(db, page.formId, { note: 'Go Maya!', noteOnPage: 'named' });

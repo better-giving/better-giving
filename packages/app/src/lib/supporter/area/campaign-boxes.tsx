@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { tomorrowInZone } from '$lib/supporters/end-date';
 import { SUPPORTER_STORY_MAX } from '$lib/supporters/input';
 import { type BoxState, DateField, StoryField, TextField } from './field';
@@ -15,7 +15,7 @@ export function CampaignBoxes({
 	story,
 	photo,
 	photoKey,
-	goal,
+	goalField,
 	endDate,
 	timeZoneName
 }: {
@@ -24,7 +24,7 @@ export function CampaignBoxes({
 	readonly photo: Omit<PhotoFieldProps, 'rule'>;
 	/** each new value draws the photo's field afresh, holding nothing. */
 	readonly photoKey?: number | undefined;
-	readonly goal: BoxState;
+	readonly goalField: ReactNode;
 	readonly endDate: BoxState;
 	readonly timeZoneName: string;
 }) {
@@ -41,7 +41,7 @@ export function CampaignBoxes({
 			<TextField box={title} label="Campaign name" />
 			<StoryField box={story} label="Story" max={SUPPORTER_STORY_MAX} />
 			<PhotoField key={photoKey} {...photo} rule={CAMPAIGN_PHOTO} />
-			<TextField box={goal} label="Amount to raise" prefix="$" inputMode="decimal" />
+			{goalField}
 			<DateField box={endDate} label="End date" min={earliest} />
 			<input type="hidden" name={timeZoneName} value={zone} readOnly />
 		</>

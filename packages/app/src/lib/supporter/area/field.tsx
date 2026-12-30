@@ -33,7 +33,13 @@ export function TextField({
 }: Shared &
 	Pick<
 		InputHTMLAttributes<HTMLInputElement>,
-		'type' | 'autoComplete' | 'inputMode' | 'placeholder'
+		| 'type'
+		| 'autoComplete'
+		| 'inputMode'
+		| 'placeholder'
+		| 'onKeyDown'
+		| 'onInput'
+		| 'onCompositionEnd'
 	> & {
 		/** a sign at the box's start, said by the label rather than read out: the goal's `$`. */
 		readonly prefix?: string | undefined;

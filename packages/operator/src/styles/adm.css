@@ -1549,6 +1549,13 @@
 		box-shadow: none;
 	}
 
+	/* choice-amount-css draws its own outline ring on the chips, help glyph and expanded pill;
+	   take ./base.css's shadow ring off the controls inside it so no second ring appears. */
+	.adm-choice-amount :is(input, button):focus-visible,
+	.adm-choice-amount :is(input, button).is-focus {
+		box-shadow: none;
+	}
+
 	/* a multi-line box: the registry's floor is a single line's. */
 	/* carried-ok: .adm-field__box--multiline — put on the box by the derived class list in
 	   packages/operator/src/components/forms/Field.jsx. */
@@ -2645,12 +2652,6 @@
 		margin-block-start: var(--admin-space-6);
 	}
 
-	/* the box a picked choice opens is the rest of that question, so it stands the stack's own step
-	   under the group, with no moat between them. */
-	.adm-stack > .adm-fieldset ~ .adm-chosen-box {
-		margin-block-start: 0;
-	}
-
 	/* a group inside a group is moated, for the same reason: the inner group's last box and the box
 	   that follows the inner group would otherwise stand the group's own step apart, and the box
 	   after it would read as one more box of the inner group. the moat is `--admin-gap-groups`, the
@@ -3731,6 +3732,13 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* base.css sets break-word directly on headings and paragraphs, so the grid's
+	   wrapping rule doesn't reach a campaign hashtag or a long email address. */
+	.adm-campaign__name,
+	.adm-campaign__words > .adm-hint {
+		overflow-wrap: anywhere;
+	}
+
 	.adm-campaign__head {
 		display: flex;
 		flex-wrap: wrap;
@@ -4533,8 +4541,11 @@
 		--_ground: var(--admin-surface);
 	}
 
-	/* a confirmation can name a form or company with no spaces. */
-	.adm-dialog__surface > h2 {
+	/* a confirmation can name a form, company, campaign or supporter with no spaces. */
+	.adm-dialog__surface > h2,
+	.adm-dialog__body .adm-prose,
+	.adm-dialog__body label,
+	.adm-dialog__body .adm-quote > p {
 		overflow-wrap: anywhere;
 	}
 
@@ -5498,11 +5509,6 @@
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
 	}
-	/* the box a picked choice opens stands closer to its group than the card's next field, at the
-	   step it takes in a form's stack. */
-	.adm-edit-card > .adm-stack > .adm-fieldset ~ .adm-chosen-box {
-		margin-block-start: calc(var(--admin-space-6) - var(--admin-space-8));
-	}
 	/* a group of its own over the card's fields, as it is over a form's. */
 	.adm-edit-card .adm-ways + * {
 		margin-block-start: calc(var(--admin-gap-groups) - var(--admin-space-8));
@@ -5585,17 +5591,18 @@
 		.adm-edit-card [role='toolbar'] {
 			flex-wrap: wrap;
 		}
-		/* the ways to give keep the registry's sizes, whose touch areas reach past what is drawn. */
+		/* the ways to give and goal chips keep the registry's sizes. their touch areas reach
+		   past what is drawn. */
 		.adm-edit-links a,
 		.adm-edit-links button,
-		.adm-edit-card button:not(:where(.adm-ways *)),
+		.adm-edit-card button:not(:where(.adm-ways *, .adm-choice-amount *)),
 		.adm-edit-final button,
 		.adm-edit-card .adm-check,
 		.adm-tabs__tab {
 			min-block-size: var(--admin-touch-min);
 		}
 		.adm-edit-links button,
-		.adm-edit-card button:not(:where(.adm-ways *)),
+		.adm-edit-card button:not(:where(.adm-ways *, .adm-choice-amount *)),
 		.adm-amount > .adm-btn,
 		.adm-edit-card .adm-rows__remove {
 			min-inline-size: var(--admin-touch-min);

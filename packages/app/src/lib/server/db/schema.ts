@@ -3725,7 +3725,11 @@ export const supporterPage = sqliteTable(
 		slug: text('slug').notNull(),
 		title: text('title').notNull(),
 		story: text('story').notNull(),
-		goalMinor: integer('goal_minor').notNull(),
+		/**
+		 * the fixed amount the page is raising toward, in minor units; null for no goal or a smart
+		 * goal. what it has raised is a sum over the ledger at read time and is never stored.
+		 */
+		goalMinor: integer('goal_minor'),
 		currency: text('currency').notNull(),
 		/** the page's photo, an `image`, null for none; `org_profile.logo_image_id` is the precedent. */
 		photoId: text('photo_id').references(() => image.id),
@@ -3747,21 +3751,27 @@ export const supporterPage = sqliteTable(
 		/**
 		 * when the campaign stops taking gifts on its own: the last millisecond of the chosen day in
 		 * `endsZone`, null for none (`endOfDay` in ../../page/end-date.ts). paired with `endsZone`
-		 * by three migration-only column checks on `ADD COLUMN` in `0019_supporter_end_date.sql`
-		 * (`supporter_page_ends_at_positive_check`, `supporter_page_ends_pair_check`,
-		 * `supporter_page_ends_zone_not_blank_check`) so adding both avoids rebuilding
-		 * `supporter_page` and its slug guard triggers. any future table rebuild must preserve all
-		 * three checks (`supporter-schema.db.spec.ts` asserts them).
+		 * by the `supporter_page_ends_*` checks below.
 		 */
 		endsAt: at('ends_at'),
 		/** the IANA time zone `endsAt` was chosen in (UTC when none was sent); null for none. */
-		endsZone: text('ends_zone')
+		endsZone: text('ends_zone'),
+		/**
+		 * whether the goal moves up as gifts come in (`smartGoal` in ../pages/goal.ts). `goal_minor` is
+		 * null where it does (`supporter_page_goal_exclusive_check`).
+		 */
+		goalSmart: integer('goal_smart', { mode: 'boolean' }).notNull().default(false)
 	},
 	(t) => [
 		check('supporter_page_status_check', enumCheck(t.status, SUPPORTER_PAGE_STATUSES)),
 		check('supporter_page_title_not_blank_check', notBlank(t.title)),
 		check('supporter_page_story_not_blank_check', notBlank(t.story)),
-		check('supporter_page_goal_minor_positive_check', sql`${t.goalMinor} > 0`),
+		check(
+			'supporter_page_goal_minor_positive_check',
+			sql`${t.goalMinor} is null or ${t.goalMinor} > 0`
+		),
+		check('supporter_page_goal_smart_bool_check', boolCheck(t.goalSmart)),
+		check('supporter_page_goal_exclusive_check', sql`${t.goalMinor} is null or ${t.goalSmart} = 0`),
 		check('supporter_page_currency_check', currencyCheck(t.currency)),
 		// `ended` takes either: a page may end before it was ever published.
 		check(
@@ -3774,6 +3784,9 @@ export const supporterPage = sqliteTable(
 			'supporter_page_hidden_note_hidden_check',
 			sql`${t.hiddenNote} is null or ${t.hiddenAt} is not null`
 		),
+		check('supporter_page_ends_at_positive_check', sql`${t.endsAt} is null or ${t.endsAt} > 0`),
+		check('supporter_page_ends_pair_check', sql`(${t.endsAt} is null) = (${t.endsZone} is null)`),
+		check('supporter_page_ends_zone_not_blank_check', optionalNotBlank(t.endsZone)),
 		uniqueIndex('supporter_page_slug_idx').on(t.slug),
 		uniqueIndex('supporter_page_form_id_idx').on(t.formId),
 		// one supporter's pages, newest first; also the index `supporter_id`'s foreign key is checked by.

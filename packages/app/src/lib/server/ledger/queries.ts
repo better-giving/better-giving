@@ -479,16 +479,19 @@ export async function readRaisedForProgram(
 	return row?.raisedMinor ?? 0;
 }
 
-/** what one supporter fundraiser has raised, in its own currency, and from how many gifts. */
-export type RaisedThroughFundraiser = { pageId: string; raisedMinor: number; gifts: number };
+/** what one supporter fundraiser has raised, in its own currency, and from how many gifts and donors. */
+export type RaisedThroughFundraiser = {
+	pageId: string;
+	raisedMinor: number;
+	gifts: number;
+	donors: number;
+};
 
 /**
- * the figure and the count of gifts per supporter fundraiser, over the gifts naming each in
- * `donation.supporter_page_id` and in the page's own currency: one row per page `where` admits that
- * holds a gift with an entry, and none for a page with none. a gift is a `donation` row, so each
- * charge of a repeating gift counts as one as it settles; a gift refunded in full nets to nothing
- * and drops out of the count. the gifts are found by that column alone, never through the page's
- * settings row.
+ * one row per page matching `where` with at least one ledger entry in the page's currency.
+ * `donation.supporter_page_id` identifies the page independently of its settings. each settled
+ * charge of a recurring gift counts separately, but its donor counts once per page. only gifts
+ * with a positive net amount count toward either figure, so fully refunded gifts drop out.
  *
  * one statement, since the gifts are unbounded: reading their payment ids first would bind one
  * parameter per payment, and SQLite refuses a statement past `SQLITE_MAX_VARIABLE_NUMBER` (32766,
@@ -504,8 +507,11 @@ export function readRaisedThroughFundraisers(
 ): Promise<RaisedThroughFundraiser[]> {
 	return db.all<RaisedThroughFundraiser>(sql`
 		${DONATIONS_SUBTREE},
-		per_gift(page_id, net) as (
-			select ${supporterPage.id} as page_id, -sum(${ledgerEntry.amountMinor}) as net
+		per_gift(page_id, contact_id, net) as (
+			select
+				${supporterPage.id} as page_id,
+				${donation.contactId} as contact_id,
+				-sum(${ledgerEntry.amountMinor}) as net
 			from ${supporterPage}
 			cross join ${donation} on ${donation.supporterPageId} = ${supporterPage.id}
 			cross join ${payment} on ${payment.donationId} = ${donation.id}
@@ -522,7 +528,8 @@ export function readRaisedThroughFundraisers(
 		select
 			page_id as "pageId",
 			coalesce(sum(net), 0) as "raisedMinor",
-			count(*) filter (where net > 0) as "gifts"
+			count(*) filter (where net > 0) as "gifts",
+			count(distinct contact_id) filter (where net > 0) as "donors"
 		from per_gift
 		group by page_id
 	`);

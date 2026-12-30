@@ -94,6 +94,12 @@
 	font-size: max(16px, var(--_t-md)); /* raw-length-ok: iOS Safari zooms in on less. */
 }
 
+/* the registry already draws the focus ring. parts.css would add a second one. */
+.ds-choice-amount :is(input, button):focus-visible,
+.ds-field-input-container > input:focus-visible {
+	box-shadow: none;
+}
+
 /* a form's presses, over what its status says. */
 .sa-press {
 	display: grid;

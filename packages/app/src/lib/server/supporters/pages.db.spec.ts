@@ -50,6 +50,7 @@ async function livePage(email = 'maya@example.org', title = 'Run for the shelter
 const edit = (over: Record<string, string> = {}) =>
 	SUPPORTER_EDIT_INPUT.parse({
 		title: 'Run for the new shelter',
+		goal_mode: 'fixed',
 		goal: '750',
 		story: 'Now running 21k.',
 		...over
@@ -73,6 +74,8 @@ describe('the list of a supporter’s own pages', () => {
 				status: 'pending',
 				hidden: false,
 				goalMinor: 50_000,
+				goalSmart: false,
+				targetMinor: 50_000,
 				currency: 'USD',
 				formId: expect.any(String),
 				publishedAt: null,
@@ -80,7 +83,8 @@ describe('the list of a supporter’s own pages', () => {
 				endsAt: null,
 				endsZone: null,
 				raisedMinor: 0,
-				gifts: 0
+				gifts: 0,
+				donors: 0
 			},
 			{
 				id: first.pageId,
@@ -90,6 +94,8 @@ describe('the list of a supporter’s own pages', () => {
 				status: 'live',
 				hidden: false,
 				goalMinor: 50_000,
+				goalSmart: false,
+				targetMinor: 50_000,
 				currency: 'USD',
 				formId: first.formId,
 				publishedAt: LIVE_AT,
@@ -97,7 +103,8 @@ describe('the list of a supporter’s own pages', () => {
 				endsAt: null,
 				endsZone: null,
 				raisedMinor: 10_000,
-				gifts: 1
+				gifts: 1,
+				donors: 1
 			}
 		]);
 	});
@@ -124,7 +131,10 @@ describe('one page, as its supporter edits it', () => {
 			publishedAt: LIVE_AT,
 			raisedMinor: 7_500,
 			goalMinor: 50_000,
-			gifts: 2
+			goalSmart: false,
+			targetMinor: 50_000,
+			gifts: 2,
+			donors: 1
 		});
 	});
 
@@ -171,6 +181,43 @@ describe('editing one’s own page', () => {
 			goalMinor: 75_000,
 			story: 'Now running 21k.',
 			slug: 'run-for-the-shelter'
+		});
+	});
+
+	it('switches goal mode between fixed, none and smart and computes effective targetMinor', async () => {
+		const page = await livePage();
+		await gift(db, page.formId, 10_000);
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ goal_mode: 'smart', goal: '' }),
+				LATER
+			)
+		).toBe('saved');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
+			goalMinor: null,
+			goalSmart: true,
+			targetMinor: 20_000
+		});
+		expect(await listOwnFundraisers(db, page.supporterId, LATER)).toMatchObject([
+			{ id: page.pageId, goalMinor: null, goalSmart: true, targetMinor: 20_000 }
+		]);
+
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ goal_mode: 'none', goal: '' }),
+				LATER
+			)
+		).toBe('saved');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
+			goalMinor: null,
+			goalSmart: false,
+			targetMinor: null
 		});
 	});
 

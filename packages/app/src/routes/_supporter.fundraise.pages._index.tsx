@@ -42,7 +42,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 				endDay: page.status === 'ended' ? endedDayOf(page, nowMs) : plannedEndDayOf(page),
 				editHref: page.status === 'ended' ? null : href('/fundraise/pages/:id', { id: page.id }),
 				raisedMinor: page.raisedMinor,
-				goalMinor: page.goalMinor,
+				goalMinor: page.targetMinor,
 				currency: page.currency
 			}))
 		)

@@ -30,7 +30,8 @@ export const ORG: SupporterOrg = {
  */
 export function stubPictures(width = 1600, height = 900): void {
 	vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-		drawImage() {}
+		drawImage() {},
+		measureText: (text: string) => ({ width: text.length * 8 })
 	} as never);
 	vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) =>
 		done(new Blob([new Uint8Array([1])], { type: 'image/png' }))
@@ -105,13 +106,17 @@ export function one<E extends Element = HTMLElement>(root: ParentNode, selector:
 	return found;
 }
 
-/** the box a label names, by the label's words. */
+/** the box a label names, by its `<label>` text or `aria-label`. */
 export function boxLabelled(root: HTMLElement, words: string): HTMLInputElement {
 	const label = [...root.querySelectorAll('label')].find(
 		(found) => found.textContent?.trim() === words
 	);
-	if (label === undefined) throw new Error(`no label reads ${words}`);
-	return one<HTMLInputElement>(root, `#${CSS.escape(label.htmlFor)}`);
+	if (label !== undefined) return one<HTMLInputElement>(root, `#${CSS.escape(label.htmlFor)}`);
+	const named = [...root.querySelectorAll<HTMLInputElement>('input, textarea')].find(
+		(found) => found.getAttribute('aria-label') === words
+	);
+	if (named !== undefined) return named;
+	throw new Error(`no label reads ${words}`);
 }
 
 /** the button named `words`, by its `aria-label` where it has one. */

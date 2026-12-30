@@ -16,6 +16,7 @@ import {
 	startRefusal
 } from '../area/copy';
 import { INTENT, INTENTS, NEXT_START_FORM, PHOTO_FILE_FIELD } from '../area/forms';
+import { GoalField, useGoalMode } from '../area/goal-field';
 import { answered, boxOf, type FormResult } from '../area/supporter-form';
 import { useFormPost } from '../area/use-form-post';
 import { usePhotoRefusals } from '../area/use-photo-refusals';
@@ -47,7 +48,10 @@ export function NextCampaign({
 	/** the spam check the route mounts, drawn just above the press. */
 	readonly challenge: ReactNode;
 }) {
-	const [form, fields] = useAdminForm(START, answered(START, lastResult));
+	const [form, fields] = useAdminForm(START, answered(START, lastResult), {
+		defaultValue: { goal_mode: 'none', goal: '' }
+	});
+	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, 'none');
 	const post = useFormPost(sending, lastResult ?? refused);
 	const photoRefusals = usePhotoRefusals(refused === 'photo_missing', lastResult);
 	const refusal = startRefusal(refused, form.errors);
@@ -84,7 +88,16 @@ export function NextCampaign({
 							onProgress: post.onProgress
 						}}
 						photoKey={photoRefusals}
-						goal={boxOf(fields.goal)}
+						goalField={
+							<GoalField
+								id={fields.goal_mode.id}
+								name={fields.goal_mode.name}
+								mode={goalMode}
+								onModeChange={setGoalMode}
+								goal={boxOf(fields.goal)}
+								error={boxOf(fields.goal_mode).error}
+							/>
+						}
 						endDate={boxOf(fields.end_date)}
 						timeZoneName={fields.time_zone.name}
 					/>
@@ -104,11 +117,11 @@ export function NextCampaign({
 							aria-busy={sending || post.waiting !== null || undefined}
 							aria-describedby={refusal === undefined ? undefined : refusalId}
 						>
-							{sending ? START_SENDING.press : CREATE_CAMPAIGN}
+							{CREATE_CAMPAIGN}
 						</button>
 					</div>
 					<p className="adm-ownsave__note" role="status">
-						{sending ? START_SENDING.note : null}
+						{sending ? START_SENDING : null}
 					</p>
 				</div>
 			</Form>
