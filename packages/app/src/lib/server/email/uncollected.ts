@@ -19,6 +19,8 @@ export interface UncollectedInput {
 	readonly org: OrgProfile | null;
 	/** who to address it to. `null` prints a neutral greeting rather than "Dear null". */
 	readonly donorName: string | null;
+	/** what the donor paid with, which the notice names. */
+	readonly method: uncollected.UncollectedMethod;
 	/** minor units — what the donor agreed to give and was not charged. */
 	readonly amountMinor: number;
 	/** ISO-4217, uppercase, as `payment.currency` holds it. */
@@ -53,6 +55,7 @@ export async function renderUncollectedNotice(input: UncollectedInput): Promise<
 			uncollected.template({
 				legalName,
 				donorName: input.donorName,
+				method: input.method,
 				amountMinor: input.amountMinor,
 				currency: input.currency
 			})

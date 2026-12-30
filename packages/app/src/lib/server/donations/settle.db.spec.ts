@@ -130,7 +130,7 @@ function donor(
 /** the pending gift a quote leaves behind, written by the module that writes it in production. */
 async function pendingGift(
 	over: {
-		method?: 'card' | 'apple_pay' | 'ach' | 'paypal' | 'daf' | 'crypto';
+		method?: 'card' | 'apple_pay' | 'ach' | 'paypal' | 'venmo' | 'daf' | 'crypto';
 		/** the address facts a crypto gift is recorded with, and only a crypto gift. */
 		deposit?: Parameters<typeof recordDonation>[1]['deposit'];
 		/**
@@ -1036,6 +1036,32 @@ describe('settleDelivery() — a gift that could not be collected', () => {
 		expect(mail.sent[0]?.subject).toContain('did not go through');
 	});
 
+	it.each([
+		{ method: 'paypal', named: 'PayPal payment' },
+		{ method: 'venmo', named: 'Venmo payment' }
+	] as const)(
+		'tells the donor when a $method capture is refused, naming it',
+		async ({ method, named }) => {
+			await pendingGift({ processor: 'paypal', method });
+			const mail = mailer();
+
+			await settleDelivery(
+				deps({
+					email: mail.port,
+					provider: provider(
+						undefined,
+						{ ok: true, value: settlement({ status: 'failed', method }) },
+						'paypal'
+					)
+				}),
+				DELIVERY
+			);
+
+			expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);
+			expect(mail.sent[0]?.text).toContain(named);
+		}
+	);
+
 	it('greets the gift’s typed donor name on an uncollected ACH notice when sharing an email', async () => {
 		await run(
 			stmt(
@@ -1225,8 +1251,8 @@ describe('failureIsNewsToTheDonor()', () => {
 		{ rail: 'card', news: false, why: 'the decline was on screen in the donor’s browser' },
 		{
 			rail: 'venmo',
-			news: false,
-			why: 'a balance transfer refuses in the window or not at all, on that screen'
+			news: true,
+			why: 'its capture is this app’s, after the window closed, so a refused capture is news'
 		},
 		{
 			rail: 'crypto',
