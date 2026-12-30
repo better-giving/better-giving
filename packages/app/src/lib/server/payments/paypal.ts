@@ -1579,6 +1579,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 	 * new on every delivery and would therefore guarantee the second capture it exists to prevent.
 	 * one order is one capture, so the order's own id is the key that says so.
 	 *
+	 * the key covers a capture that took the money and not one PayPal refused: a refused order stays
+	 * `APPROVED`, and a repeat under the same key is a new attempt that can succeed. so a refused
+	 * order is never handed back here (`readSettlement` below).
+	 *
 	 * `ORDER_ALREADY_CAPTURED` is the answer to a repeat PayPal no longer holds a key for, and it is
 	 * read as "the money already moved" rather than as a refusal: what the caller wanted was the
 	 * order's current state, and a re-read is what gives it.
@@ -1878,7 +1882,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * identical on every one after it — so a second attempt resolves to the capture that already
 		 * exists rather than taking the money twice. `ORDER_ALREADY_CAPTURED` is read as a state
 		 * rather than as a failure for the same reason: PayPal honours a request id for a bounded
-		 * window and a redelivery can arrive after it, so the two mechanisms cover each other.
+		 * window and a redelivery can arrive after it, so the two mechanisms cover each other. neither
+		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` with no
+		 * capture on it, so the order alone cannot say it was ever asked.
 		 *
 		 * the capture is then read through Payments v2 rather than off whatever the order carries
 		 * inline, and that is deliberate at the cost of a round trip: `seller_receivable_breakdown` is
@@ -1892,7 +1898,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * ids the same shape and publishes no prefix to tell them apart, so which one this is, is
 		 * decided by asking — the order first, so the majority path pays for no extra call.
 		 */
-		async readSettlement(providerTxnId: string): Promise<PaymentResult<Settlement>> {
+		async readSettlement(
+			providerTxnId: string,
+			standing?: { readonly refused: boolean }
+		): Promise<PaymentResult<Settlement>> {
 			let order: Order;
 			try {
 				order = (await orders.getOrder({ id: providerTxnId })).result;
@@ -1906,10 +1915,14 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 			}
 
 			try {
-				let refused = false;
-				// an order already carrying its refusal is read, not captured at again: the one
-				// capture state a redelivery must not re-present a declined instrument for.
-				if (order.status === OrderStatus.Approved && captureOutcome(order) !== 'failed') {
+				let refused = standing?.refused ?? false;
+				// an order already refused, by the row's word or by a capture it carries, is read and
+				// not captured again: PayPal treats a repeat as a new attempt and can take the money.
+				if (
+					order.status === OrderStatus.Approved &&
+					!refused &&
+					captureOutcome(order) !== 'failed'
+				) {
 					({ order, refused } = await capture(providerTxnId));
 				}
 
@@ -1961,9 +1974,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
 		 * included, because the form offers a second payment on `unapproved`.
 		 *
-		 * an order whose capture PayPal refused is `declined`, read off the capture it carries through
-		 * `CAPTURE_STATUSES`: the payer did approve, and saying only that would leave the donor on a
-		 * screen that says the gift is coming. `declined` and `unapproved` are the two answers the
+		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
+		 * did approve, and saying only that would leave the donor on a screen that says the gift is
+		 * coming. a capture PayPal refused outright is not listed on its order, so that refusal is the
+		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and `unapproved` are the two answers the
 		 * form offers a second payment on (`PayerApproval` in ./provider.ts).
 		 */
 		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {

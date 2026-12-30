@@ -2108,7 +2108,7 @@ describe('settleDelivery() — a gift settled on PayPal', () => {
 		);
 
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
-		expect(reads).toHaveBeenCalledWith('5O190127TN364715T');
+		expect(reads).toHaveBeenCalledWith('5O190127TN364715T', { refused: false });
 	});
 });
 

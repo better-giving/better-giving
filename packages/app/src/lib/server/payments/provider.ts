@@ -1957,6 +1957,10 @@ export interface PaymentProvider {
 	 * handed a PayPal id would move the donor's money. which modules may call it is held by
 	 * ./sole-settlement-reader.spec.ts.
 	 *
+	 * `refused` says the payment already stands `failed` here, so nothing is collected on this read:
+	 * the donor has been offered another payment, and taking this one as well would charge them
+	 * twice. money the processor took anyway still reads as taken.
+	 *
 	 * it can take seconds rather than one round trip, and that is the arm's contract rather than an
 	 * implementation detail a caller may ignore: a charge whose fee the processor has not computed yet
 	 * is asked for again before this answers, and refused as `fee_not_ready` if the figure has still
@@ -1964,7 +1968,10 @@ export interface PaymentProvider {
 	 * have its fee added, because the grain that refuses a duplicate posting refuses the second write
 	 * too (`entry_group_source_idx` in ../db/schema.ts).
 	 */
-	readSettlement(providerTxnId: string): Promise<PaymentResult<Settlement>>;
+	readSettlement(
+		providerTxnId: string,
+		standing?: { readonly refused: boolean }
+	): Promise<PaymentResult<Settlement>>;
 
 	/**
 	 * whether the payer approved what `paymentToken` (`Intent.paymentToken` or a repeating gift's)
@@ -2211,7 +2218,8 @@ export function sealed(provider: PaymentProvider): PaymentProvider {
 		cancelRecurringGift: (id) => guard(() => provider.cancelRecurringGift(id)),
 		createIntent: (request) => guard(() => provider.createIntent(request)),
 		verifyEvent: (delivery) => guard(() => provider.verifyEvent(delivery)),
-		readSettlement: (providerTxnId) => guard(() => provider.readSettlement(providerTxnId)),
+		readSettlement: (providerTxnId, standing) =>
+			guard(() => provider.readSettlement(providerTxnId, standing)),
 		readApproval: (paymentToken) => guard(() => provider.readApproval(paymentToken)),
 		readRecurringGift: (event) => guard(() => provider.readRecurringGift(event)),
 		readReversal: (event) => guard(() => provider.readReversal(event)),

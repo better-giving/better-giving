@@ -137,6 +137,10 @@ import { supporterPageCountingOf } from '../supporters/gifts';
 // (`unmatched` below), and money sent again to a crypto address is named as a repeat by its read
 // alone (`recordRepeatDeposit`).
 //
+// a payment already `failed` here is read without being captured (`refused` on `readSettlement`).
+// its donor has been told and offered another payment, and PayPal takes a refused order's money on
+// a later capture if the funding source has recovered.
+//
 // ---------------------------------------------------------------------------
 // the fund a gift lands in is the one its own lines name, and no other.
 //
@@ -391,7 +395,9 @@ export async function settleTransaction(
 	// the transaction re-read rather than reconstructed from what arrived. deliveries carry no
 	// ordering guarantee, so a handler that rebuilt state from the sequence it happened to receive
 	// would be wrong for any donor whose bank was slow.
-	const read = await deps.provider.readSettlement(transaction.providerTxnId);
+	const read = await deps.provider.readSettlement(transaction.providerTxnId, {
+		refused: target?.payment.status === 'failed'
+	});
 	let settlement: Settlement;
 	if (read.ok) {
 		settlement = read.value;
