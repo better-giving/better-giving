@@ -1372,12 +1372,12 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	text-align: end;
 }
 
-.gift-details {
+:where([part~='card']) .gift-details {
 	font-size: var(--_t-xs);
 	line-height: calc(1 / 0.75);
 	color: var(--_n11);
 }
-.gift-detail span + span {
+:where([part~='card']) .gift-detail span + span {
 	color: var(--_n12);
 	font-weight: var(--_w-medium);
 }
