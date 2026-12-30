@@ -10,8 +10,7 @@ export type DonorAddressCardProps = {
 };
 
 /**
- * donations card on Settings toggling whether every donation form asks donors for a postal
- * address. saves immediately through `onChange` rather than a card-level submit button.
+ * changing the address requirement saves it immediately for every donation form.
  */
 export function DonorAddressCard({
 	enabled,
@@ -33,7 +32,7 @@ export function DonorAddressCard({
 				<div>
 					<label className="ds-switch-field ds-switch-field-inline">
 						<span className="ds-switch-label" id={`${id}-label`}>
-							Ask donors for their postal address
+							Require a postal address
 						</span>
 						<input
 							type="checkbox"
@@ -50,7 +49,7 @@ export function DonorAddressCard({
 							}}
 						/>
 						<span className="ds-switch-hint" id={`${id}-hint`}>
-							Adds five address fields to every donation form.
+							Applies to every donation form.
 						</span>
 					</label>
 					<span role="status" className="ds-sr-only">

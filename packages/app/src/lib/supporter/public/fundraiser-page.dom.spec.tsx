@@ -388,6 +388,9 @@ describe('a fundraiser just started', () => {
 		expect(bar(root)?.getAttribute('aria-valuenow')).toBe('0');
 		expect(bar(root)?.getAttribute('aria-valuetext')).toBe('0% of goal');
 		expect(text(root)).toContain('No gifts yet. Yours could be the first.');
+		const recipient = root.querySelector('.fundraiser-recipient');
+		expect(recipient?.textContent).toBe('Your gift supports Harbor Light');
+		expect(recipient?.querySelector('a')?.getAttribute('href')).toBe('/');
 		expect(text(root)).not.toContain('Messages from donors');
 		expect(root.querySelector('.fundraiser-by-when')?.textContent).toBe(
 			'Started this campaign today'
@@ -430,10 +433,10 @@ describe('an ended fundraiser', () => {
 		endedOn: '2027-03-01'
 	};
 
-	function ended() {
+	function ended(fundraiser = ENDED) {
 		return mount(
 			<FundraiserEndedPage
-				fundraiser={ENDED}
+				fundraiser={fundraiser}
 				org={{ name: 'Harbor Light', taxId: '84-1234567', logo: null }}
 				look={{ brandColour: '#1d6b4f' }}
 				money={{ locale: 'en-US', currency: 'USD' }}
@@ -449,6 +452,26 @@ describe('an ended fundraiser', () => {
 			/>
 		);
 	}
+
+	it('keeps the organisation link without claiming anyone gave when the campaign ended with no gifts', () => {
+		const root = ended({ ...ENDED, gifts: 0, raisedMinor: 0, goalReached: false, messages: null });
+		const preview = mount(
+			<FundraiserPage
+				{...props(JUST_STARTED)}
+				donationBox={null}
+				staffNotice={{ hidden: false, note: null, endedOn: ENDED.endedOn }}
+			/>
+		);
+		for (const page of [root, preview]) {
+			expect(text(page)).toContain('This campaign ended on Mar 1, 2027');
+			expect(text(page)).toContain('0 gifts');
+			expect(text(page)).not.toContain('Gifts went to');
+			expect(text(page)).not.toContain('Thank you to everyone who gave.');
+		}
+		const link = root.querySelector('.fundraiser-ended-box a');
+		expect(link?.textContent).toBe('Donate to Harbor Light');
+		expect(link?.getAttribute('href')).toBe('/');
+	});
 
 	it('keeps story, photo, raised total, Share and messages while stating the ended date', () => {
 		const root = ended();

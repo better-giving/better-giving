@@ -12,7 +12,7 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const END_DATE_PAST = 'pick a date after today';
 export const END_DATE_INVALID = 'enter a valid date';
-export const TIME_ZONE_INVALID = 'choose a valid time zone';
+export const TIME_ZONE_INVALID = 'copy your edits, then check your device’s time zone and reload';
 
 export type FundraiserLifecycle = 'pending' | 'live' | 'ended';
 

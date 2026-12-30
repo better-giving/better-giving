@@ -173,12 +173,9 @@ export type DafAuthorization = {
 /**
  * a gift marked as given in honor or in memory of a named person.
  *
- * nested where every other field on `ParsedQuoteRequest` is flat, and the nesting is the
- * enforcement: `donation.tribute_kind` and `donation.tribute_honoree` are two nullable columns
- * carrying no constraint between them, and this type is where "a kind names somebody" and "the
- * person to tell is told about somebody" stop being possible to get wrong downstream. the wire
- * stays flat — AGENTS.md refuses a body naming a value inside another — so the five
- * submitted fields become this shape here and nowhere else.
+ * the donation table allows the kind and honoree to be null independently. parse the five flat
+ * tribute fields together so every dedication names an honoree and every recipient belongs to a
+ * dedication.
  */
 export type Tribute = {
 	readonly kind: TributeKind;
@@ -623,15 +620,17 @@ function tributeText(
 			`Send \`${field}\` as a string, or leave the field out entirely.`
 		);
 	}
-	const bounded = z
-		.string()
-		.max(max, {
-			error: (issue) =>
-				`\`${field}\` is ${String(issue.input).length} characters, over the ${max}-character maximum.`
-		})
-		.safeParse(
-			singleLine ? (shape.data ?? '').replace(WHITESPACE_RUN, ' ').trim() : (shape.data ?? '')
-		);
+	const raw = shape.data ?? '';
+	const text = singleLine ? raw.replace(WHITESPACE_RUN, ' ').trim() : raw;
+	const error = () =>
+		`\`${field}\` is ${text.length} characters, over the ${max}-character maximum.`;
+	// match packages/form/src/value.ts:618. the message limit counts UTF-16 units, but
+	// `z.string().max()` counts code points.
+	const limit =
+		field === 'tributeNotifyMessage'
+			? z.string().refine((message) => message.length <= max, { error })
+			: z.string().max(max, { error });
+	const bounded = limit.safeParse(text);
 	if (!bounded.success) return refusal(first(bounded.error), `Send at most ${max} characters.`);
 
 	return { ok: true, value: bounded.data.trim() };
