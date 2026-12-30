@@ -265,6 +265,7 @@ export function createFormRuntime(
 	};
 
 	return {
+		...(origin === null ? {} : { donationPage: new URL('/', origin).href }),
 		loadConfig: loadConfig ?? shareReads(createLoadConfig(origin)),
 		checkout: (config, mount, onRail, onUnavailable, boot, fund, ira) => {
 			// the return this gift is resuming, where this form is the one that sent the donor away.

@@ -35,7 +35,7 @@
 
 .better-giving-block-preview__surface bg-donate-form:not(:defined) {
 	display: block;
-	min-height: var(--donate-reserve, 528px);
+	min-height: var(--donate-reserve, 480px);
 }
 
 /* the editor hides placeholder instructions in narrow blocks, including setup steps for non-admins. */

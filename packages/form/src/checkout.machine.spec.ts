@@ -772,35 +772,10 @@ describe('a flow the page opens preset', () => {
 		expect(actor.getSnapshot().context.draft.frequency).toBe('one_time');
 	});
 
-	it('opens with the dedication asked and every box in it empty when told to', () => {
-		const { actor } = harness({ opening: { dedication: true } });
-		expect(actor.getSnapshot().context.draft.tribute).toEqual({
-			kind: 'honor',
-			honoree: '',
-			notifyName: '',
-			notifyEmail: '',
-			notifyMessage: ''
-		});
-	});
-
-	it('opens on monthly with the dedication asked when told both', () => {
-		const { actor } = harness({ opening: { monthly: true, dedication: true } });
-		const { draft } = actor.getSnapshot().context;
-		expect(draft.frequency).toBe('monthly');
-		expect(draft.tribute).toEqual({
-			kind: 'honor',
-			honoree: '',
-			notifyName: '',
-			notifyEmail: '',
-			notifyMessage: ''
-		});
-	});
-
-	it('lets the donor switch back to one-time and take the dedication back', () => {
+	it('lets the donor switch back to one-time', () => {
 		// a preset is where the card starts, never a decision the donor is held to.
-		const { actor } = harness({ opening: { monthly: true, dedication: true } });
+		const { actor } = harness({ opening: { monthly: true } });
 		actor.send({ type: 'SET_FREQUENCY', frequency: 'one_time' });
-		actor.send({ type: 'TOGGLE_TRIBUTE' });
 		actor.send({ type: 'CONTINUE' });
 
 		expect(actor.getSnapshot().value).toBe('details');
@@ -811,13 +786,13 @@ describe('a flow the page opens preset', () => {
 		});
 	});
 
-	it('lands a declined return on the cadence and dedication the page opens on', async () => {
+	it('lands a declined return on the cadence the page opens on', async () => {
 		// a resumed page load remembers neither the donor's choice nor the page's, so the page's
 		// opening is where the card starts again. the resume still reads the token it carried.
 		const { actor, calls } = harness({
 			resume: { paymentToken: 'pi_3ds_secret_x' },
 			resumeWith: async () => ({ kind: 'declined', message: 'Your bank declined the payment.' }),
-			opening: { monthly: true, dedication: true }
+			opening: { monthly: true }
 		});
 		await settle();
 		actor.send({ type: 'RETRY' });
@@ -825,13 +800,6 @@ describe('a flow the page opens preset', () => {
 		expect(calls.resume).toEqual(['pi_3ds_secret_x']);
 		const { draft } = actor.getSnapshot().context;
 		expect(draft.frequency).toBe('monthly');
-		expect(draft.tribute).toEqual({
-			kind: 'honor',
-			honoree: '',
-			notifyName: '',
-			notifyEmail: '',
-			notifyMessage: ''
-		});
 	});
 
 	it('asks for a monthly quote when the donor takes the monthly it opened on', async () => {

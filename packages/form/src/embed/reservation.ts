@@ -91,7 +91,7 @@ import { FACE_SIZE, type FaceWeight, isFaceWeight, TRIGGER_LABEL_WIDTH, textWidt
  * a host who fills `<slot name="loading">` gets their own placeholder inside this box, and a host
  * who fills nothing — which is nearly all of them — gets an empty one of the same size.
  */
-export const RESERVED_MIN_HEIGHT = '528px';
+export const RESERVED_MIN_HEIGHT = '480px';
 
 /**
  * the public custom property a page that knows its form's first step sets on the element, or on
@@ -156,8 +156,8 @@ export type PageChoices = {
  * trigger's, are measured in red hat text, the face the deployment's donor pages set the card in
  * (./face.ts). the step's own order is `amountStep` in ../views.ts: the head, the goal where the form
  * has one, the cadences where there is more than one, the amount with its tiles' captions, the
- * program where the form draws one, the note and the dedication (its body too where the page opens
- * it), and the button with the other-methods trigger under it, wrapped onto a second line, its marks
+ * program where the form draws one, the optional actions (wrapping on narrow cards), and the button
+ * with the other-methods trigger under it, wrapped onto a second line, its marks
  * after the last word, where the card is too narrow for the words and the marks on one. two things
  * it takes as given: no wallet, whose rows only a device that supports one draws, and no program
  * set on the element (`program`, `program-id`), which takes the select off the card.
@@ -184,16 +184,11 @@ export function firstStepHeight(
 			: []),
 		amountHeight(sheet, config, card.content, opening, choices.openAmountMinor),
 		...(config.program?.mode === 'choice' ? [sheet.program] : []),
-		sheet.check,
-		sheet.check + (choices.openTribute ? tributeBodyHeight(sheet, card.box) : 0),
+		card.box < sheet.extrasWrapBelow ? sheet.extra * 2 + sheet.extraGap : sheet.extra,
 		sheet.action +
 			(trigger === null ? 0 : sheet.nextGap + triggerHeight(sheet, trigger, card.content))
 	];
-	const step =
-		rows.reduce((sum, row) => sum + row, 0) +
-		(rows.length - 1) * sheet.stepGap +
-		// the note and the dedication abut (`.disclosure + .disclosure` in ../styles/layout.css).
-		sheet.pairMargin;
+	const step = rows.reduce((sum, row) => sum + row, 0) + (rows.length - 1) * sheet.stepGap;
 	return 2 * sheet.cardBorder + 2 * card.inset + step;
 }
 
@@ -243,10 +238,11 @@ function readSheets() {
 			2 * length(declared(fieldSheet, '.ds-field-input', 'border'), fieldScope)
 	);
 	/** the width of the container condition whose block restates `property` on `selector`. */
-	const turnOf = (selector: string, property: string): string => {
-		const width = conditionsOf(layoutSheet, '@container donate (min-width: ').find((at) => {
+	const turnOf = (selector: string, property: string, condition = 'min-width: '): string => {
+		const opening = `@container donate (${condition}`;
+		const width = conditionsOf(layoutSheet, opening).find((at) => {
 			try {
-				declared(layoutSheet, selector, property, `@container donate (min-width: ${at})`);
+				declared(layoutSheet, selector, property, `${opening}${at})`);
 				return true;
 			} catch {
 				return false;
@@ -291,18 +287,6 @@ function readSheets() {
 		px(value, triggerScope, { em: cardSize, rem: ROOT });
 	const triggerType = registryScope(textButtonSheet, '.ds-text-btn-sm');
 	const triggerSize = px('var(--ds-text-sm)', triggerType, { em: cardSize, rem: ROOT });
-	/** the press over the notify pair: its floor, less the slack it pays back over its words. */
-	const quiet = "[part~='action-quiet']:where(:not(.ds-btn))";
-	const quietLine =
-		length(declared(partSheet, ".tribute [part~='action-quiet']", 'font-size')) * leading;
-	const notify =
-		length(declared(partSheet, quiet, 'min-block-size')) +
-		length(
-			declared(layoutSheet, ".tribute [part~='action-quiet']", 'margin-block-start').replaceAll(
-				'1lh',
-				`${quietLine}px`
-			)
-		);
 	return {
 		cardBorder: length(declared(partSheet, "[part~='card']", 'border')),
 		inset: length(declared(layoutSheet, '.card-body', 'padding')),
@@ -341,14 +325,9 @@ function readSheets() {
 		tileColumns: repeatCount(declared(layoutSheet, '.tiles', 'grid-template-columns')),
 		entry: length(declared(partSheet, "[part~='amount-input']", 'min-block-size')),
 		program: labelLine + ownGap('.field-row') + fieldBox,
-		fieldBox,
-		// the breakpoint whose block stands the honoree's name beside the kind of dedication.
-		dedicationLineFrom: length(turnOf('.dedication > input', 'grid-column')),
-		dedicationGap: ownGap('.dedication'),
-		tributeGap: length(declared(layoutSheet, '.tribute .disclosure-inner', '--_column-gap')),
-		notify,
-		check: length(declared(layoutSheet, '.check-row', 'min-block-size')),
-		pairMargin: length(declared(layoutSheet, '.disclosure + .disclosure', 'margin-block-start')),
+		extra: length(declared(layoutSheet, '.gift-extra', 'min-block-size')),
+		extraGap: length(declared(layoutSheet, '.gift-extras', 'row-gap')),
+		extrasWrapBelow: length(turnOf('.gift-extras', 'flex-direction', 'width < ')),
 		action: length(
 			declared(buttonSheet, '.ds-btn-lg', 'min-block-size'),
 			registryScope(buttonSheet, '.ds-btn', '.ds-btn-lg')
@@ -420,18 +399,6 @@ function cadenceHeight(sheet: SheetLengths, cadences: number, content: number): 
 		lines * sheet.cadence +
 		(lines - 1) * sheet.cadenceGap
 	);
-}
-
-/**
- * the dedication's opened body, under its tick: the kind of dedication and the honoree's name on one
- * line where the card's content box `box` is past the breakpoint that joins them and the name under
- * the kind where it is not, then the press that opens the notify pair. its refusals and the pair
- * itself are hidden on an opened, empty dedication.
- */
-function tributeBodyHeight(sheet: SheetLengths, box: number): number {
-	const dedication =
-		box >= sheet.dedicationLineFrom ? sheet.fieldBox : 2 * sheet.fieldBox + sheet.dedicationGap;
-	return dedication + sheet.tributeGap + sheet.notify;
 }
 
 /**

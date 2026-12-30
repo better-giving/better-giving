@@ -129,6 +129,7 @@ describe('reading a form configuration', () => {
 		const runtime = createFormRuntime(DEPLOYMENT, document);
 		await runtime.loadConfig('frm_a8x2k9', new AbortController().signal);
 		expect(fetched.mock.calls[0]?.[0]).toBe(`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/config`);
+		expect(runtime.donationPage).toBe(`${DEPLOYMENT}/`);
 	});
 
 	// the element aborts the read when it leaves the document or its `form` attribute changes, and

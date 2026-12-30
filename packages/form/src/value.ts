@@ -482,17 +482,14 @@ export type AmountDecision =
 /**
  * the caps the endpoint holds these boxes to, copied because they cannot be imported.
  *
- * `MAX_NAME` and `MAX_EMAIL` in the app's `src/lib/contacts/input-schema.ts`, and
- * `MAX_TRIBUTE_MESSAGE` in `src/lib/server/donations/quote-input.ts`, are the originals that
- * `parseTribute` measures against; this package imports from nothing in that app, so the numbers
- * are stated here and the comment is the pointer. they are the same limits every other stored name
- * and address in this project carries — 320 is RFC 5321's maximum for an address and the name cap
- * is round-number headroom over any real one.
+ * match `MAX_NAME` and `MAX_EMAIL` in the app's `src/lib/contacts/input-schema.ts` and
+ * `MAX_NOTE` and `MAX_TRIBUTE_MESSAGE` in `src/lib/server/donations/quote-input.ts`.
+ * this package cannot import the app's schemas.
  *
- * name and email are spent as `maxlength` on the controls (./views.ts), while the optional notify
- * message leaves `maxlength` off so a paste past `MAX_TRIBUTE_MESSAGE` is shown with a live
- * counter and refused on submit instead of silently truncated.
+ * name and email take `maxlength` in ./views.ts. the two textareas keep the entire paste
+ * so a donor can trim it after Save reports the limit. the message also has a live count.
  */
+export const MAX_NOTE = 2_000;
 export const MAX_TRIBUTE_NAME = 200;
 export const MAX_TRIBUTE_EMAIL = 320;
 export const MAX_TRIBUTE_MESSAGE = 250;
@@ -910,7 +907,7 @@ function payerOn(method: PaymentMethod, draft: PayerDraft, askDonorAddress: bool
  * containment is measured in ./styles/validity.browser.spec.ts against a real engine, because a
  * lightweight DOM ships an email rule of its own.
  */
-function looksLikeAnAddress(value: string): boolean {
+export function looksLikeAnAddress(value: string): boolean {
 	if (/\s/.test(value)) return false;
 	const at = value.indexOf('@');
 	return at > 0 && at === value.lastIndexOf('@') && at < value.length - 1;

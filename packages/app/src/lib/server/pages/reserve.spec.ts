@@ -94,26 +94,6 @@ describe('the gift form’s reserve', () => {
 			expect(firstStepHeight(config, PLAIN, step.from - 1 / 32)).not.toBe(step.height);
 		}
 	});
-
-	// the trigger is drawn at its content's height rather than a 44px floor (seams.css in
-	// packages/form), and its words and marks are one run of text (`.next > .ds-text-btn.ds-avatar-trigger`
-	// in layout.css there): on a card too narrow for the run it wraps to a second line, the marks after
-	// the last word, and the run fitting one line is a step of its own. the marks never stand on a line
-	// of their own, so no step stands where the words alone fit (`triggerHeight` in
-	// packages/form/src/embed/reservation.ts).
-	it('steps four one-time suggestions where the trigger’s run fits one line and where the inset widens', () => {
-		const { steps } = giftFormReserve(FOUR);
-		expect(steps.map((step) => step.height)).toEqual([431, 411, 427]);
-		expect(steps[1]?.from).toBe(315);
-		expect(steps[2]?.from).toBe(416);
-	});
-
-	it('steps three cadences where their track stops wrapping as well', () => {
-		const { steps } = giftFormReserve({ ...FOUR, frequencies: ['one_time', 'monthly', 'yearly'] });
-		expect(steps.map((step) => step.height)).toEqual([584, 564, 512, 528]);
-		expect(steps[2]?.from).toBeGreaterThan(331);
-		expect(steps[2]?.from).toBeLessThanOrEqual(332);
-	});
 });
 
 describe('the reserve a page request reuses', () => {

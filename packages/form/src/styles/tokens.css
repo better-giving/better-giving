@@ -435,11 +435,8 @@
 	 *   4 the widest padding a box takes — the action's inline step, the alert's on every side, and
 	 *     a payment rail's inline pad (`PAYMENT_ROW` in ./appearance.ts). it is also the gap between
 	 *     two rows of fields in the payment provider's frame, handed over as its `gridRowSpacing`.
-	 *   5 the step's own gap — the rhythm from one ask to the next, and the whole reason a rule
-	 *     that cancels it or pays it back names this token rather than a length (`.disclosure +
-	 *     .disclosure` in ./layout.css). it is also the gap between a pledge list's rows, which no
-	 *     line tells apart (`.pledge-list` in ./layout.css), and between one payment rail and the
-	 *     next, handed to the provider as `accordionItemSpacing`.
+	 *   5 the gap between decisions, between pledge rows without dividers (`.pledge-list` in
+	 *     ./layout.css) and between payment rails (`accordionItemSpacing` in ./appearance.ts).
 	 *
 	 * the ladder stops at 5 and the card's own interior is not on it. the two insets below are
 	 * lengths of the card rather than of whatever box a rule lands on, so they are stated off the
@@ -613,7 +610,7 @@
 	 * already moves at, and one that collapses with everything else under `reduce` below.
 	 */
 	--_switch-block: calc(var(--_root-size) * 0.875);
-	--_switch-inline: calc(var(--_switch-block) * 1.8);
+	--_switch-inline: calc(var(--_root-size) * 1.625);
 	--_switch-thumb: calc(var(--_switch-block) * 0.7);
 	--_switch-inset: calc((var(--_switch-block) - var(--_switch-thumb)) / 2);
 	--_switch-travel: calc(var(--_switch-inline) - var(--_switch-block));
@@ -625,7 +622,7 @@
 	 * a switch's affordance is the track and the thumb, and one at the shared corner reads as a
 	 * checkbox that grew — which is the single thing this control may not be mistaken for, because
 	 * this card draws real checkboxes elsewhere at that corner (`[part~='checkbox']` in ./parts.css,
-	 * the note disclosure and the contact consent). so the shape is the control's own.
+	 * the note's consent and the contact consent). so the shape is the control's own.
 	 *
 	 * it is one of the controls round by nature, the operator surfaces' rule for a control whose
 	 * shape is its affordance: the switch and its knob, and the caution mark on the deposit screen,
@@ -678,10 +675,8 @@
 	 * the two sizes a glyph is drawn at, and which one a rule takes is where the glyph stands
 	 * rather than what it depicts.
 	 *
-	 * `--_glyph-among` is the line's own `em`: a mark set among the words and read as one of them —
-	 * the chevron inside a closed choice's box (`[data-part='trigger']` in ./parts.css), where a
-	 * mark a shade over the line would be the one shape in that box drawn larger than the words
-	 * beside it, and the plus or minus before the notify press's words.
+	 * `--_glyph-among` matches the line's `em` so the program chevron, the gift actions' marks
+	 * and the icons beside the gift details stay the size of the words around them.
 	 *
 	 * `--_glyph-beside` is a shade over that line: a mark standing beside the words rather than in
 	 * them, and the shade is what keeps it from reading small against them. most marks this card
@@ -938,6 +933,12 @@
 		0 10px 15px -3px color-mix(in oklch, var(--shadow-ink) 10%, transparent),
 		0 4px 6px -4px color-mix(in oklch, var(--shadow-ink) 10%, transparent);
 	--duration-fast: 150ms;
+	--duration-base: 200ms;
+	--duration-slow: 300ms;
+	--_move-sheet-in: var(--duration-slow) cubic-bezier(0.32, 0.72, 0, 1);
+	--_move-sheet-out: var(--duration-base) cubic-bezier(0.32, 0.72, 0, 1);
+	--_move-reveal: var(--duration-base) var(--_ease-enter);
+	--_move-hide: var(--duration-fast) var(--_ease-exit);
 
 	/*
 	 * two corners for the whole component, the registry's pair: `--_r` is the card, which is a plane,
@@ -1033,5 +1034,7 @@
 	:host > *,
 	[data-donate-root] > * {
 		--duration-fast: 0.01ms;
+		--duration-base: 0ms;
+		--duration-slow: 0ms;
 	}
 }

@@ -175,8 +175,8 @@ export type WorkingPhase = 'quoting' | 'authorizing' | 'confirming' | 'resuming'
  *
  * `select` and `group` are both closed choices and are separate because they are drawn
  * differently, not because the flow does: a `group` spends a row per option and says every option
- * out loud, and a `select` spends one control. the tribute's kind is the second — it sits beside
- * the name it qualifies and reads as the start of the sentence that name finishes.
+ * out loud, and a `select` projects one value. the element draws the program as a dropdown
+ * and the two kinds of dedication as radios.
  */
 export type PropTypes<
 	T extends { button: unknown; group: unknown; field: unknown; select: unknown } = {

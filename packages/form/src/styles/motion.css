@@ -15,22 +15,15 @@
  * needs no rule of its own: inside the card its total stands at one size on the review step
  * and on a takeover (./tokens.css), and the takeover's entry below leaves the receipt out of
  * its fade, so the figure a donor authorizes is already the figure they just saw.
- * the one exception is a disclosure opening, which is user-initiated and grows downward.
  *
  * nothing a container query changes is transitioned. `grid-template-columns`, `display` and
  * `order` move when a host resizes their own layout or collapses a sidebar, and animating two
  * columns into one produces a scramble that reads as a defect. ../element.dom.spec.ts scans this
  * file for those property names.
  *
- * no rule here composes a duration with a curve, and the busy spinner is the one exception. the
- * three movements this component makes are named in ./tokens.css — `--_move-state`,
- * `--_move-enter` and `--_move-press` — and a rule reads the one its purpose matches, so the
- * pairing is a decision made once rather than two tokens the next rule copies off the line above
- * it. the spinner is not one of the three: it is a loop rather than a movement between two states,
- * so it reads `--_dur-spin` with a linear curve at its own rule below, and there is no fourth name
- * because there is no second loop for one to be shared with. "names every transition it makes
- * rather than composing one at the rule" in ../element.dom.spec.ts is what holds the pairing out
- * of this file and the exception at one rule.
+ * ./tokens.css pairs each duration with its curve. the spinner's continuous loop is the
+ * exception ("names every transition it makes rather than composing one at the rule" in
+ * ../element.dom.spec.ts).
  *
  * every one of those is a token pair and there is no `prefers-reduced-motion` block here. that is
  * the mechanism rather than an omission: ./tokens.css re-points `--_dur-fast` and `--_dur-screen`
@@ -255,32 +248,43 @@
 	animation: ds-spin var(--_dur-spin) linear infinite;
 }
 
-/*
- * the disclosures, and the one height in this component that is allowed to move. `0fr` to `1fr` is
- * what opens a row to a height nobody measured; `allow-discrete` is what keeps the element
- * displayed for the length of the closing half, since the attribute that hides it computes
- * `display: none` (../styles/layout.css). `@starting-style` supplies the opening half's from
- * state, which an element entering the render tree otherwise does not have.
- *
- * one selector for both of the step's disclosures rather than one each. two rules that agree today
- * is exactly how the note and the tribute come to open differently, and the class they share is
- * what makes agreeing not a thing anybody has to maintain.
- */
-.disclosure-body {
+[data-gift] > .ds-bottom-sheet {
+	transition: translate var(--_move-sheet-in);
+}
+[data-gift][hidden] > .ds-bottom-sheet {
+	transition: translate var(--_move-sheet-out);
+}
+[data-gift] > .ds-bottom-sheet-scrim {
+	transition: opacity var(--_move-sheet-in);
+}
+[data-gift][hidden] > .ds-bottom-sheet-scrim {
+	transition: opacity var(--_move-sheet-out);
+}
+/* keep the layer rendered through the exit even though the registry sets `hidden` at once. */
+.ds-bottom-sheet-layer[data-gift] {
+	transition: display var(--_move-sheet-out) allow-discrete;
+}
+.gift-icon > svg {
+	transition: opacity var(--_move-reveal);
+}
+/* `allow-discrete` lets the fields fade out before `display: none` takes effect.
+ * `@starting-style` supplies the initial opacity when they reappear. */
+.gift-notify .names,
+.gift-consent > * {
 	transition:
-		grid-template-rows var(--_move-state),
-		opacity var(--_move-state),
-		display var(--_move-state) allow-discrete;
+		opacity var(--_move-reveal),
+		display var(--_move-reveal) allow-discrete;
 }
-
-.disclosure-body[hidden] {
-	grid-template-rows: 0fr;
+.gift-notify .names[hidden],
+.gift-consent > [hidden] {
 	opacity: 0;
+	transition:
+		opacity var(--_move-hide),
+		display var(--_move-hide) allow-discrete;
 }
-
 @starting-style {
-	.disclosure-body:not([hidden]) {
-		grid-template-rows: 0fr;
+	.gift-notify .names:not([hidden]),
+	.gift-consent > :not([hidden]) {
 		opacity: 0;
 	}
 }

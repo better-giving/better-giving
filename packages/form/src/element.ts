@@ -115,8 +115,8 @@ export const OBSERVED_ATTRIBUTES = [
  * it whatever the form's program setting says (`CheckoutInput.pageProgramId` in
  * ./checkout.machine.ts), so the card draws no cause of its own for that boot. `monthly`,
  * `dedication`, `amount` and `frequency` are where the page asks the card to start (`open-monthly`,
- * `open-tribute`, `open-amount`, `open-frequency`), laid over the draft by `openingDraft` in
- * ./checkout.machine.ts.
+ * `open-tribute`, `open-amount`, `open-frequency`), with the dedication opening an unsaved drawer
+ * and the other choices applied to the draft by `openingDraft` in ./checkout.machine.ts.
  */
 type Boot = {
 	readonly formId: string;
@@ -336,6 +336,8 @@ export type FormChallenge = {
  * started deciding for itself.
  */
 export type FormRuntime = {
+	/** Public donation page at the embed's serving origin. */
+	readonly donationPage?: string;
 	/**
 	 * `GET /api/v1/forms/:id/config`, or whatever stands in for it.
 	 *
@@ -1549,7 +1551,12 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				() => this.#bootAgain(),
 				(words, again) => this.#announce(words, again),
 				(query, signal) => searchTickers(query, signal),
-				{ holdsProgram: () => pagePick !== undefined, programStopped: () => programStopped }
+				{
+					openTribute: asked.dedication,
+					donationPage: runtime.donationPage,
+					holdsProgram: () => pagePick !== undefined,
+					programStopped: () => programStopped
+				}
 			);
 			// what this card holds on the host page's own `window`, so `#stop` can let go of it. it is
 			// latched before the card is shown because from here on every path out of this method ends
@@ -1605,11 +1612,10 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				input: {
 					...checkout.input,
 					railFromPick: true,
-					...(asked.monthly || asked.dedication || asked.amount !== null || asked.frequency !== null
+					...(asked.monthly || asked.amount !== null || asked.frequency !== null
 						? {
 								opening: {
 									monthly: asked.monthly,
-									dedication: asked.dedication,
 									...(asked.amount === null ? {} : { amount: asked.amount }),
 									...(asked.frequency === null ? {} : { frequency: asked.frequency })
 								}

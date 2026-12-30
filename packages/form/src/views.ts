@@ -53,12 +53,16 @@ import {
 	type UnitMark,
 	type UnitPill
 } from './unit';
-import { createMethodDrawer } from './method-drawer';
+import { createCardSheet, createMethodDrawer } from './method-drawer';
 import { movedWords } from './methods';
 import { createUnitPanel, type UnitChoice, type UnitPanelHandlers } from './unit-panel';
 import {
 	isWalletMethod,
+	MAX_NOTE,
 	MAX_TRIBUTE_MESSAGE,
+	MAX_TRIBUTE_NAME,
+	MAX_TRIBUTE_EMAIL,
+	looksLikeAnAddress,
 	normalizeLines,
 	type AmountDecision,
 	type PayerField
@@ -79,6 +83,8 @@ import { regroup, type Typed } from './typed';
 import { CARD_THEME, part, partWhen, REGISTRY_CLASS } from './parts';
 import {
 	FREQUENCY_LABELS,
+	TRIBUTE_KIND_LABELS,
+	TRIBUTE_KINDS,
 	PAYMENT_METHOD_LABELS,
 	type FormConfig,
 	type Frequency,
@@ -1350,14 +1356,6 @@ type DetailsField = {
  */
 const FEE_TOGGLE_LABEL = COVER_THE_FEE;
 
-/**
- * the notify press, in the two directions it goes.
- *
- * the same words either way and the plus or minus before them is the whole of the difference,
- * because what the press does is add the pair or take it away and the pair is what the words name.
- */
-const NOTIFY = 'Notify recipient';
-
 /** the payment box's name. */
 const PAYMENT_NAME = 'Payment details';
 
@@ -1587,6 +1585,8 @@ export type CardView = {
 
 /** what the page around the card decides about it, asked on every patch (`#start` in ./element.ts). */
 export type CardPage = {
+	readonly openTribute: boolean;
+	readonly donationPage: string | undefined;
 	/** whether the page's own chooser holds the gift's program (`program`), so the card draws none. */
 	readonly holdsProgram: () => boolean;
 	/** whether a program page's quote was refused because its program stopped taking gifts. */
@@ -1989,18 +1989,6 @@ export function createCard(
 		reachedByPointer = false;
 	});
 
-	// whether the donor has asked to tell someone about the gift, which is the view's and not the
-	// flow's: the tick and the note both go to the flow because each changes what the flow requires,
-	// and this press changes nothing it checks — two blank notify boxes are a gift nobody is told
-	// about whether the boxes are on screen or not (`settle` in ./value.ts).
-	//
-	// it is derived rather than only held: the row is open when this is set or when either notify
-	// field arrives from the projection holding something, which is what a resumed gift with a
-	// recipient on it needs. the press is the way in and the way back out: pressed while the row is
-	// open it unsets this and blanks both boxes, which is what tells nobody (`shutNotify` below).
-	// untaking the dedication does that same shutting, because nothing inside a block a donor took
-	// back is still asked for.
-	let notifyAsked = false;
 	const NEAR_TRIBUTE_MESSAGE = Math.ceil(MAX_TRIBUTE_MESSAGE * 0.9);
 	type MessageBand = 'ok' | 'near' | 'over';
 	const messageBandOf = (used: number): MessageBand =>
@@ -2334,117 +2322,250 @@ export function createCard(
 		now().amountGroup.onTyped?.(amountMinor);
 	});
 
-	// ── the note ───────────────────────────────────────────────────────────────────────────────
+	const drawer = createCardSheet(doc, () => root);
 
-	const noteToggle = make(doc, 'input', {
-		part: part('checkbox'),
-		class: REGISTRY_CLASS.checkbox,
-		type: 'checkbox'
-	});
+	function extra(id: string, icon: 'message-square-text' | 'heart', empty: string, saved: string) {
+		const label = make(doc, 'span');
+		const button = make(
+			doc,
+			'button',
+			{
+				type: 'button',
+				class: 'gift-extra ds-text-btn ds-text-btn-primary ds-text-btn-xs',
+				id,
+				'aria-haspopup': 'dialog',
+				'aria-expanded': 'false',
+				'aria-controls': drawer.panel.id
+			},
+			[
+				make(doc, 'span', { class: 'gift-icon' }, [
+					glyph(doc, icon, 'outline'),
+					glyph(doc, icon, 'filled')
+				]),
+				label
+			]
+		);
+		return {
+			button,
+			update(present: boolean) {
+				setText(label, present ? saved : empty);
+				button.toggleAttribute('data-saved', present);
+			}
+		};
+	}
+	function checkbox(id: string, words: (Node | string)[]) {
+		const input = make(doc, 'input', {
+			id,
+			type: 'checkbox',
+			part: part('checkbox'),
+			class: REGISTRY_CLASS.checkbox
+		});
+		return {
+			input,
+			row: make(doc, 'div', { class: 'check-row' }, [
+				input,
+				make(doc, 'label', { for: id, part: part('label') }, words)
+			])
+		};
+	}
+
+	function problem(
+		field: HTMLTextAreaElement | HTMLInputElement,
+		reason: () => string,
+		description?: string
+	) {
+		const message = make(doc, 'p', {
+			class: 'ds-field-err message',
+			id: `${field.id}-problem`,
+			hidden: true
+		});
+		function show(words: string) {
+			setText(message, words);
+			setHidden(message, !words);
+			toggleAttribute(field, 'part', partWhen('field', { invalid: !!words }));
+			toggleAttribute(field, 'aria-invalid', words ? 'true' : null);
+			toggleAttribute(field, 'aria-errormessage', words ? message.id : null);
+			toggleAttribute(
+				field,
+				'aria-describedby',
+				words ? [message.id, description].filter(Boolean).join(' ') : (description ?? null)
+			);
+		}
+		field.addEventListener('input', () => {
+			if (!message.hidden) show(reason());
+		});
+		return { field, message, check: () => show(reason()), reset: () => show('') };
+	}
+
+	let scrollObserver: ResizeObserver | undefined;
+	// keep the draft in the controls so only Save and Remove change the gift.
+	function editor(
+		kind: 'note' | 'tribute',
+		title: string,
+		trigger: HTMLButtonElement,
+		contents: HTMLElement[],
+		fields: ReturnType<typeof problem>[],
+		draft: {
+			begin: () => boolean;
+			commit: () => void;
+			remove: () => void;
+			discard: () => void;
+		}
+	) {
+		const back = make(
+			doc,
+			'button',
+			{
+				type: 'button',
+				part: part('action-quiet'),
+				class: 'ds-btn ds-btn-secondary',
+				id: 'gift-back',
+				'data-ds-bottom-sheet-close': true
+			},
+			['Back to gift']
+		);
+		const save = make(
+			doc,
+			'button',
+			{ type: 'submit', part: part('action'), class: 'ds-btn ds-btn-primary', id: 'gift-save' },
+			['Save']
+		);
+		const footer = make(doc, 'div', { class: 'gift-footer' }, [back, save]);
+		const scroll = make(doc, 'div', { class: 'gift-body' }, contents);
+		function overflow() {
+			scroll.toggleAttribute(
+				'data-more',
+				scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 1
+			);
+		}
+		scroll.addEventListener('scroll', overflow);
+		const form = make(doc, 'form', { class: 'gift-form', novalidate: true }, [scroll, footer]);
+		const remove = make(
+			doc,
+			'button',
+			{
+				type: 'button',
+				class: 'ds-icon-bare ds-icon-bare-sm gift-remove',
+				'aria-label': kind === 'note' ? 'Remove note' : 'Remove dedication'
+			},
+			[glyph(doc, 'trash-2', '')]
+		);
+		trigger.addEventListener('click', () => {
+			drawer.open(trigger, title, [form], {
+				kind,
+				begin() {
+					for (const entry of fields) entry.reset();
+					return draft.begin() ? remove : null;
+				},
+				discard() {
+					scrollObserver?.disconnect();
+					draft.discard();
+				}
+			});
+			scroll.scrollTop = 0;
+			if (doc.defaultView?.ResizeObserver) {
+				scrollObserver = new doc.defaultView.ResizeObserver(overflow);
+				for (const node of [scroll, ...contents]) scrollObserver.observe(node);
+			}
+			overflow();
+		});
+		remove.addEventListener('click', () => {
+			draft.remove();
+			drawer.close();
+		});
+		form.addEventListener('submit', (event) => {
+			event.preventDefault();
+			for (const entry of fields) entry.check();
+			if (kind === 'tribute') placeCount();
+			const first = fields.find((entry) => !entry.message.hidden);
+			if (first) {
+				first.field.focus();
+				first.message.scrollIntoView({ block: 'nearest' });
+				return;
+			}
+			draft.commit();
+			drawer.close();
+		});
+	}
+
+	const note = extra('add-note', 'message-square-text', 'Add a note', 'Note added');
 	const noteField = make(doc, 'textarea', {
 		part: part('field'),
 		class: REGISTRY_CLASS.field,
 		id: 'note',
-		rows: 3
+		autofocus: true,
+		rows: 3,
+		placeholder: `Write a note for ${config.orgLegalName}`
 	});
-	// inside the disclosure, under the field it is about, so it is revealed and hidden with the note
-	// itself: a sentence about a note nobody has opened is a sentence about nothing. it carries no
-	// `::part()` name, for the reason ./parts.ts gives about every error surface.
-	//
-	// it says what to do and never how to back out: the donor who ticked by accident finds the box
-	// without being told where it is.
-	const noteMessage = make(doc, 'p', { class: 'message', id: 'note-problem', hidden: true }, [
-		'Enter a note'
-	]);
-	// the consent to show the note on the organisation's page, and to sign it "Anonymous". each row
-	// is in the DOM only while the flow says it applies (`update` below): the first while the note
-	// is open, the second while the first is ticked. the name is `orgLegalName`, the one name the
-	// config carries and the one every other sentence on the card names the organisation by.
-	//
-	// the hint sits inside the `<label>` so that pressing it ticks the box, and a wrapping label
-	// names its control by its whole subtree (HTML-AAM, https://w3c.github.io/html-aam/#other-form-elements-accessible-name-computation),
-	// so `aria-labelledby` names the box by its words alone and the hint is read once, as its
-	// description. the hint and that description stay while Anonymous is ticked, as they do unticked;
-	// only its words change, to the name the note will be signed with (`update` below).
-	const notePublicHintNamed = 'It shows with your first name and last initial, like “Maya R.”';
-	const notePublicHintAnonymous = `Your note shows on ${config.orgLegalName}’s page as Anonymous.`;
-	const notePublicHint = make(doc, 'small', { class: 'hint', id: 'note-public-hint' }, [
-		notePublicHintNamed
-	]);
-	const notePublicToggle = make(doc, 'input', {
-		part: part('checkbox'),
-		class: REGISTRY_CLASS.checkbox,
-		type: 'checkbox',
-		id: 'note-public',
-		'aria-labelledby': 'note-public-words',
-		'aria-describedby': 'note-public-hint'
+	const noteProblem = problem(noteField, () => {
+		const note = noteField.value.trim();
+		if (!note) return 'Enter a note';
+		return note.length > MAX_NOTE
+			? `Shorten your note to ${MAX_NOTE.toLocaleString('en-US')} characters or fewer`
+			: '';
 	});
-	const notePublicRow = make(doc, 'label', { class: 'check-row' }, [
-		notePublicToggle,
-		make(doc, 'span', {}, [
-			make(doc, 'span', { id: 'note-public-words' }, [
-				`Show my note on ${config.orgLegalName}’s page`
+	const shownNote = checkbox('note-public', [
+		'Show my note on ',
+		page.donationPage
+			? make(doc, 'a', { href: page.donationPage, rel: 'noopener', target: '_blank' }, [
+					'your page'
+				])
+			: 'your page'
+	]);
+	const anonymous = checkbox('note-anonymous', ['Show it as Anonymous']);
+	const signature = make(doc, 'p', { class: 'hint', id: 'note-signature' });
+	function consent() {
+		const shown = shownNote.input.checked;
+		if (!shown) anonymous.input.checked = false;
+		setHidden(anonymous.row, !shown);
+		setHidden(signature, !shown);
+		toggleAttribute(shownNote.input, 'aria-describedby', shown ? signature.id : null);
+		setText(
+			signature,
+			anonymous.input.checked
+				? `Your note shows on ${config.orgLegalName}’s page as Anonymous.`
+				: 'It shows with your first name and last initial, like “Maya R.”'
+		);
+	}
+	shownNote.input.addEventListener('change', consent);
+	anonymous.input.addEventListener('change', consent);
+	editor(
+		'note',
+		`Note to ${config.orgLegalName}`,
+		note.button,
+		[
+			make(doc, 'div', { class: 'ds-group-item' }, [
+				make(doc, 'label', { class: 'vh', for: 'note', part: part('label') }, ['Your note']),
+				noteField,
+				noteProblem.message
 			]),
-			notePublicHint
-		])
-	]);
-	const noteAnonymousToggle = make(doc, 'input', {
-		part: part('checkbox'),
-		class: REGISTRY_CLASS.checkbox,
-		type: 'checkbox',
-		id: 'note-anonymous'
-	});
-	const noteAnonymousRow = make(doc, 'label', { class: 'check-row sub' }, [
-		noteAnonymousToggle,
-		make(doc, 'span', {}, ['Show it as Anonymous'])
-	]);
-	// a group named by the first box's words, so "Show it as Anonymous" is announced as qualifying
-	// that box. a `role` on the div rather than a `<fieldset>`, whose own border, padding and
-	// `min-inline-size` ./styles/layout.css's `.consent` would have to undo.
-	const noteConsent = make(doc, 'div', {
-		class: 'consent',
-		role: 'group',
-		'aria-labelledby': 'note-public-words'
-	});
-	notePublicToggle.addEventListener('change', () => now().notePublicToggle.onClick());
-	noteAnonymousToggle.addEventListener('change', () => now().noteAnonymousToggle.onClick());
-
-	// the inner wrapper is what the disclosure's `0fr` row collapses over. it has no job of its own
-	// and no part name; ./styles/motion.css is where it earns its place.
-	const noteBody = make(doc, 'div', { class: 'disclosure-body', hidden: true }, [
-		make(doc, 'div', { class: 'disclosure-inner' }, [
-			make(doc, 'label', { part: part('label'), class: 'vh', for: 'note' }, ['Your note']),
-			noteField,
-			noteMessage,
-			noteConsent
-		])
-	]);
-	// the tick is the ask, and an ask a donor leaves empty unless they want it says it is optional
-	// without a mark beside it. ticking is the donor asking to write one, and from there the note is
-	// a decision like any other on this step (`AmountDraft` in ./value.ts).
-	const noteRow = make(doc, 'label', { class: 'check-row' }, [
-		noteToggle,
-		make(doc, 'span', {}, ['Add a note'])
-	]);
-	// the two as one thing on the step, which is what puts the step's own rhythm above the pair
-	// rather than between them: a field revealed a full step below the tick that revealed it reads
-	// as something else that appeared, not as the disclosure opening. ./styles/layout.css is where
-	// the gap it does keep is set.
-	//
-	// `.disclosure` is the construction and `.note` names which one this is. the tribute below is
-	// the second on this step and carries the same pair of classes, which is what makes "both
-	// disclosures sit the same" a fact about one rule rather than two rules that agree today.
-	const note = make(doc, 'div', { class: 'disclosure note' }, [noteRow, noteBody]);
-
-	// the ask goes to the flow and comes back through the patch, rather than being kept here: the
-	// disclosure is opened off `noteToggle.pressed` below, so what the donor asked for survives a
-	// trip to the later steps and back, and a refused press has something to name. focus follows the
-	// flow's answer rather than the box's own `checked` for the same reason.
-	noteToggle.addEventListener('change', () => {
-		now().noteToggle.onClick();
-		if (now().noteToggle.pressed === true) noteField.focus();
-	});
-	noteField.addEventListener('input', () => now().noteField.onChange(noteField.value));
+			make(doc, 'div', { class: 'gift-consent' }, [shownNote.row, signature, anonymous.row])
+		],
+		[noteProblem],
+		{
+			begin() {
+				const api = now();
+				noteField.value = api.noteField.value;
+				shownNote.input.checked = api.notePublicToggle.pressed === true;
+				anonymous.input.checked = api.noteAnonymousToggle.pressed === true;
+				consent();
+				return api.noteToggle.pressed === true;
+			},
+			commit() {
+				now().noteField.onChange(noteField.value);
+				if (shownNote.input.checked !== now().notePublicToggle.pressed)
+					now().notePublicToggle.onClick();
+				if (anonymous.input.checked !== now().noteAnonymousToggle.pressed)
+					now().noteAnonymousToggle.onClick();
+			},
+			remove: () => now().noteToggle.onClick(),
+			discard() {
+				noteField.value = '';
+				shownNote.input.checked = false;
+				consent();
+			}
+		}
+	);
 
 	// ── the program ────────────────────────────────────────────────────────────────────────────
 	//
@@ -2453,20 +2574,10 @@ export function createCard(
 	// three this is, is `config.program` (./v1.ts) and is read here once, exactly as `chooses` above
 	// reads the cadences — the projection carries the options either way (./connect.ts).
 	//
-	// it sits under the amount and over the two disclosures, which is where it belongs by what it
-	// is: a fact about the gift rather than about the donor, and one the card asks for rather than
-	// one the donor asks to give.
-	//
-	// a visible label, unlike the tribute's select below it. that control says `In honor of` on its
-	// face and this one rests on `Where it’s needed most`, which says where the gift goes and not
-	// what the box is for — so the words are on the card rather than only in the accessible name.
-	//
-	// the box carries `part('field')` and the keyboard, the list and its dismissal are zag's
-	// (./select.ts), the same as the tribute's.
-
 	/** whether the org left the cause to the donor, which is the one shape that draws a control. */
 	const choosesProgram = config.program?.mode === 'choice';
 
+	// the default “Where it’s needed most” names a destination without saying what can change.
 	const programSelect = createSelect(doc, 'program', 'Program');
 	const programField = make(doc, 'div', { class: 'field-row program' }, [
 		programSelect.label,
@@ -2474,300 +2585,194 @@ export function createCard(
 		programSelect.list
 	]);
 
-	// ── the tribute ────────────────────────────────────────────────────────────────────────────
-	//
-	// a gift given for somebody else, and the second disclosure on this step. it is here rather
-	// than on the details step because a tribute is a fact about the gift and not about the payer,
-	// and the note is its established neighbour — the same kind of thing, something the donor says
-	// about what they are giving.
-	//
-	// the construction is the note's exactly, down to the class names, and the whole of what is
-	// different is what is inside the body: five boxes rather than one, with pairings between
-	// them that `missingAmountDecisions` (./value.ts) holds and this file only reports.
-
-	const tributeToggle = make(doc, 'input', {
-		part: part('checkbox'),
-		class: REGISTRY_CLASS.checkbox,
-		type: 'checkbox'
-	});
-
-	/** one tribute box, with the sentence that says what is wrong with it directly under it. */
-	type TributeBox = {
-		readonly key: AmountDecision;
-		readonly field: HTMLInputElement;
-		readonly message: HTMLElement;
-		readonly problemId: string;
-		/** the sentence for a box that holds something wrong, where the empty box has its own. */
-		readonly malformed?: string | undefined;
-		readonly sentence: string;
-	};
-	const tributeBoxes: TributeBox[] = [];
-
-	/**
-	 * one tribute box, wired and registered, handed back as its three nodes rather than as a row.
-	 *
-	 * the pieces rather than a wrapper, because the two places they are laid out want different
-	 * shapes: the honoree shares a line with the select and its sentence has to span both columns,
-	 * where a wrapper would trap it in the narrow one and stack it six lines deep at 375px. the
-	 * notify pair takes the ordinary row.
-	 *
-	 * the label is hidden the way the amount entry's own is and for its reason: what the box is for
-	 * is written on the box, and a visible label over each of these turns a four-control block into
-	 * eight rows. so the words here are the whole of what a screen reader is given, and each names
-	 * its own person rather than saying "their name" twice about two different people.
-	 */
-	const tributeBox = (
-		key: AmountDecision,
-		field: HTMLInputElement,
-		labelText: string,
-		placeholder: string,
-		sentence: string,
-		read: (api: DomApi) => FieldProps,
-		malformed?: string
-	): readonly HTMLElement[] => {
-		field.setAttribute('placeholder', placeholder);
-		// off, on all three. these are somebody else's name and somebody else's address, so a
-		// browser offering the donor their own saved details would be offering the wrong person.
-		field.setAttribute('autocomplete', 'off');
-		field.addEventListener('input', () => read(now()).onChange(field.value));
-		const problemId = `${field.id}-problem`;
-		const message = make(doc, 'p', { class: 'message', id: problemId, hidden: true }, [sentence]);
-		tributeBoxes.push({ key, field, message, problemId, sentence, malformed });
-		return [
-			make(doc, 'label', { part: part('label'), class: 'vh', for: field.id }, [labelText]),
-			field,
-			message
-		];
-	};
-
-	/** the three nodes as the ordinary labelled row, which is what the notify pair takes. */
-	const tributeRowOf = (nodes: readonly HTMLElement[]): HTMLElement =>
-		make(doc, 'div', { class: 'field-row' }, nodes);
-
-	// the kind, a closed choice of two members and no unset reading — the flow is seeded with what
-	// this control shows (`OPENED_TRIBUTE` in ./value.ts) — so it is a control whose resting state is
-	// an answer rather than a blank.
-	//
-	// it carries `part('field')`: it is a box a donor operates and a host styling their fields has
-	// no reason to be told this one is a select. the keyboard, the list and its dismissal are zag's
-	// (./select.ts).
-	//
-	// the label is hidden: the box says `In honor of` on its face, so the accessible name says what
-	// the control is rather than repeating the option a donor is already read.
-	const tributeKindSelect = createSelect(doc, 'tribute-kind', 'How this gift is dedicated', true);
-
-	// the kind and the name on one line, which is what makes them read as the sentence they are:
-	// `In honor of` starts it and the name finishes it.
-	//
-	// flat rather than two wrapped rows, so the honoree's sentence is a grid item of its own and can
-	// span the pair (./styles/layout.css). the hidden labels are out of flow and take no cell.
-	const tributeDedication = make(doc, 'div', { class: 'dedication' }, [
-		tributeKindSelect.label,
-		tributeKindSelect.trigger,
-		tributeKindSelect.list,
-		...tributeBox(
-			'tribute-honoree',
-			make(doc, 'input', {
-				part: part('field'),
-				class: REGISTRY_CLASS.field,
-				id: 'tribute-honoree'
-			}),
-			'Who this gift is for',
-			'Their name',
-			'Enter their name',
-			(api) => api.tributeHonoreeField
-		)
-	]);
-
-	// no `maxlength`: a paste past `MAX_TRIBUTE_MESSAGE` stays intact so the live counter and
-	// error report the overage instead of truncating silently.
-	const tributeNotifyMessageField = make(doc, 'textarea', {
-		part: part('field'),
-		class: REGISTRY_CLASS.field,
-		id: 'tribute-notify-message',
-		rows: 3,
-		placeholder: 'Personal message (optional)',
-		autocomplete: 'off'
-	});
-	const tributeNotifyMessageProblem = make(doc, 'p', {
-		class: 'ds-field-err message',
-		id: 'tribute-notify-message-problem'
-	});
-	const tributeNotifyMessageCount = make(
+	const tribute = extra('add-tribute', 'heart', 'Dedicate this gift', 'Gift dedicated');
+	const kinds = TRIBUTE_KINDS.map((value) => ({
+		value,
+		radio: make(doc, 'input', { type: 'radio', name: 'tribute-kind', value })
+	}));
+	const chips = make(
 		doc,
-		'span',
-		{
-			class: 'ds-field-counter',
-			id: 'tribute-notify-message-count',
-			'aria-hidden': 'true'
-		},
-		[`0 of ${MAX_TRIBUTE_MESSAGE}`]
+		'div',
+		{ class: 'gift-kinds', role: 'radiogroup', 'aria-label': 'Dedication type' },
+		kinds.map(({ radio, value }) => make(doc, 'label', {}, [radio, TRIBUTE_KIND_LABELS[value]]))
 	);
-	const tributeNotifyMessageStatus = make(doc, 'p', {
-		class: 'ds-sr-only',
+	const notify = checkbox('notify-recipient', ['Notify recipient']);
+	function namedField(id: string, label: string, reason: (value: string) => string, type = 'text') {
+		const input = make(doc, 'input', {
+			id,
+			type,
+			part: part('field'),
+			class: 'ds-float-input',
+			placeholder: ' ',
+			// these are someone else's details, so avoid filling in the donor's own name and email.
+			autocomplete: 'off',
+			'data-manual-invalid': true,
+			autofocus: id === 'tribute-honoree',
+			maxlength: type === 'email' ? MAX_TRIBUTE_EMAIL : MAX_TRIBUTE_NAME
+		});
+		const entry = problem(input, () => reason(input.value.trim()));
+		const row = make(doc, 'div', { class: 'ds-group-item' }, [
+			make(doc, 'div', { class: 'ds-float-box' }, [
+				input,
+				make(doc, 'label', { part: part('label'), class: 'ds-float-label', for: id }, [label])
+			]),
+			entry.message
+		]);
+		return { input, entry, row };
+	}
+	const honoree = namedField('tribute-honoree', 'Honoree name', (value) =>
+		value ? '' : 'Enter their name'
+	);
+	// both names can need attention at once. “their name” refers to the honoree.
+	const recipient = namedField('tribute-notify-name', 'Recipient name', (value) =>
+		!notify.input.checked || value ? '' : 'Enter a name'
+	);
+	const address = namedField(
+		'tribute-notify-email',
+		'Recipient email',
+		(value) =>
+			!notify.input.checked || looksLikeAnAddress(value)
+				? ''
+				: value
+					? 'Enter an email address like name@example.org'
+					: 'Enter their email address',
+		'email'
+	);
+
+	// keep an overlong paste intact so the count and error explain what needs trimming.
+	const message = make(doc, 'textarea', {
+		id: 'tribute-notify-message',
+		class: REGISTRY_CLASS.field,
+		part: part('field'),
+		rows: 2
+	});
+	const count = make(doc, 'span', {
+		class: 'ds-field-counter',
+		id: 'tribute-notify-message-count'
+	});
+	const status = make(doc, 'p', {
+		class: 'vh',
 		role: 'status',
 		'aria-live': 'polite',
 		'aria-atomic': 'true'
 	});
-	tributeNotifyMessageField.addEventListener('input', () =>
-		now().tributeNotifyMessageField.onChange(tributeNotifyMessageField.value)
+	const limit = problem(
+		message,
+		() =>
+			normalizeLines(message.value).length > MAX_TRIBUTE_MESSAGE
+				? `Shorten your message to ${MAX_TRIBUTE_MESSAGE} characters or fewer`
+				: '',
+		count.id
 	);
-	const tributeNotifyMessageRow = make(doc, 'div', { class: 'field-row notify-message' }, [
-		make(doc, 'label', { part: part('label'), class: 'vh', for: 'tribute-notify-message' }, [
-			'Personal message for the person to tell'
-		]),
-		tributeNotifyMessageField,
-		make(doc, 'div', { class: 'ds-field-meta' }, [
-			tributeNotifyMessageProblem,
-			tributeNotifyMessageCount
-		]),
-		tributeNotifyMessageStatus
+	const top = make(doc, 'div', { class: 'message-label' }, [
+		make(doc, 'label', { part: part('label'), for: message.id }, ['Personal message (optional)']),
+		count
 	]);
-
-	const tributeNotifyRow = make(
-		doc,
-		'div',
-		{ class: 'names', id: 'tribute-notify', hidden: true },
+	const meta = make(doc, 'div', { class: 'ds-field-meta' }, [limit.message]);
+	const personal = make(doc, 'div', { class: 'notify-message' }, [
+		make(doc, 'div', { class: 'message-box' }, [top, message]),
+		meta,
+		status
+	]);
+	function updateCount() {
+		const used = normalizeLines(message.value).length;
+		const over = used - MAX_TRIBUTE_MESSAGE;
+		const band = messageBandOf(used);
+		setText(count, `${used.toLocaleString('en-US')} of ${MAX_TRIBUTE_MESSAGE}`);
+		toggleAttribute(count, 'data-state', band === 'ok' ? null : band);
+		if (!notify.input.checked) {
+			clearNotifyMessageTimer();
+			notifyMessageBand = 'ok';
+			notifyMessageLength = 0;
+			setText(status, '');
+		} else if (used !== notifyMessageLength) {
+			notifyMessageLength = used;
+			clearNotifyMessageTimer();
+			if (band !== notifyMessageBand) {
+				notifyMessageTimer = doc.defaultView?.setTimeout(() => {
+					notifyMessageTimer = undefined;
+					notifyMessageBand = band;
+					const left = MAX_TRIBUTE_MESSAGE - used;
+					setText(
+						status,
+						band === 'over'
+							? `${over} ${over === 1 ? 'character' : 'characters'} over the limit`
+							: band === 'near'
+								? left === 0
+									? 'Character limit reached'
+									: `${left} ${left === 1 ? 'character' : 'characters'} left`
+								: 'Within the limit'
+					);
+				}, 1000);
+			}
+		}
+	}
+	function placeCount() {
+		const home = limit.message.hidden ? top : meta;
+		if (count.parentNode !== home) home.append(count);
+		setHidden(meta, limit.message.hidden === true);
+	}
+	message.addEventListener('input', () => {
+		updateCount();
+		placeCount();
+	});
+	const notifyFields = make(doc, 'div', { class: 'names', id: 'tribute-notify' }, [
+		recipient.row,
+		address.row,
+		personal
+	]);
+	function updateNotify() {
+		setHidden(notifyFields, !notify.input.checked);
+		if (!notify.input.checked) {
+			// Save reads hidden fields too. blank values mean no recipient in `settledTribute`.
+			for (const entry of [recipient.entry, address.entry, limit]) {
+				entry.field.value = '';
+				entry.reset();
+			}
+		}
+		updateCount();
+		placeCount();
+	}
+	notify.input.addEventListener('change', updateNotify);
+	editor(
+		'tribute',
+		'Dedicate this gift',
+		tribute.button,
 		[
-			tributeRowOf(
-				tributeBox(
-					'tribute-notify-name',
-					make(doc, 'input', {
-						part: part('field'),
-						class: REGISTRY_CLASS.field,
-						id: 'tribute-notify-name'
-					}),
-					'Name of the person to tell',
-					'Name',
-					// short, because these two sit in half a card each once there is room for two columns.
-					// it says what to do and never how to back out. "a name", not the honoree's "their
-					// name": both can show at once, and "their" would mean two people.
-					'Enter a name',
-					(api) => api.tributeNotifyNameField
-				)
-			),
-			tributeRowOf(
-				tributeBox(
-					'tribute-notify-email',
-					// `type="email"` for the keyboard it opens and the shape the engine checks; never
-					// `required`, because the pair is optional and a donor who asked for nobody to be told
-					// is the case the pairing rule exists for. ./connect.ts declares the same and says why.
-					make(doc, 'input', {
-						part: part('field'),
-						class: REGISTRY_CLASS.field,
-						id: 'tribute-notify-email',
-						type: 'email'
-					}),
-					'Email address of the person to tell',
-					'Email',
-					// two rules, two sentences: an empty box is asked for an address, and one holding
-					// something that is not an address is shown the shape of one.
-					'Enter their email address',
-					(api) => api.tributeNotifyEmailField,
-					'Enter an email address like name@example.org'
-				)
-			),
-			tributeNotifyMessageRow
-		]
-	);
-
-	// the way in, the way back out, and the words over the pair while it is open — one control in
-	// all three, so what a donor pressed is what they are then looking at and taking it back is
-	// where they left it. the plus or minus before the words is drawn at their own size
-	// (`.notify-glyph` in ./styles/parts.css).
-	//
-	// leaving both boxes empty is what tells nobody — which is what the second press writes,
-	// so the flow holds blank for both and reads as a gift nobody is told about (`settle` in
-	// ./value.ts) rather than as a pair the donor abandoned half-filled.
-	//
-	// it is not a label for the boxes under it: each of those carries a hidden label naming its own
-	// person, and this names the pair. so what a screen reader is given is the press it is, with
-	// `aria-expanded` for which way it is set.
-	const tributeNotifyOpen = make(
-		doc,
-		'button',
+			make(doc, 'div', { class: 'gift-dedication' }, [chips, honoree.row]),
+			make(doc, 'div', { class: 'gift-notify' }, [notify.row, notifyFields])
+		],
+		[honoree.entry, recipient.entry, address.entry, limit],
 		{
-			part: part('action-quiet'),
-			type: 'button',
-			'aria-expanded': 'false',
-			'aria-controls': 'tribute-notify'
-		},
-		[glyph(doc, 'plus', 'notify-glyph'), NOTIFY]
+			begin() {
+				const api = now();
+				for (const { radio, value } of kinds) radio.checked = value === api.tributeKindSelect.value;
+				honoree.input.value = api.tributeHonoreeField.value;
+				recipient.input.value = api.tributeNotifyNameField.value;
+				address.input.value = api.tributeNotifyEmailField.value;
+				message.value = api.tributeNotifyMessageField.value;
+				notify.input.checked = recipient.input.value !== '';
+				updateNotify();
+				return api.tributeToggle.pressed === true;
+			},
+			commit() {
+				if (!now().tributeToggle.pressed) now().tributeToggle.onClick();
+				for (const { radio, value } of kinds)
+					if (radio.checked) now().tributeKindSelect.onChange(value);
+				now().tributeHonoreeField.onChange(honoree.input.value);
+				now().tributeNotifyNameField.onChange(recipient.input.value);
+				now().tributeNotifyEmailField.onChange(address.input.value);
+				now().tributeNotifyMessageField.onChange(message.value);
+			},
+			remove: () => now().tributeToggle.onClick(),
+			discard() {
+				honoree.input.value = '';
+				notify.input.checked = false;
+				updateNotify();
+			}
+		}
 	);
-	/**
-	 * the notify fields taken away and the gift emptied of a recipient, which is the whole of what
-	 * shutting them is.
-	 *
-	 * all three boxes emptied through the flow rather than here: blank on all three is what says
-	 * nobody is told, and a value left in the draft behind a hidden box is a recipient or message
-	 * the endpoint would still be handed. the marks on the fields go with the values on the patch.
-	 *
-	 * two controls shut this and they have to shut it identically — the press below, and the tick
-	 * that takes the block they stand inside away.
-	 *
-	 * the three `onChange`s are the press's own clearing. where the tick is what shut it, the
-	 * toggle's click has already run by the time this is reached and `SET_TRIBUTE` is ignored once
-	 * the tribute is off the draft (./checkout.machine.ts) — the draft is already empty there,
-	 * emptied by `TOGGLE_TRIBUTE` taking the whole block off it.
-	 */
-	const shutNotify = (): void => {
-		notifyAsked = false;
-		clearNotifyMessageTimer();
-		notifyMessageBand = 'ok';
-		notifyMessageLength = 0;
-		setText(tributeNotifyMessageStatus, '');
-		now().tributeNotifyNameField.onChange('');
-		now().tributeNotifyEmailField.onChange('');
-		now().tributeNotifyMessageField.onChange('');
-		update(now());
-	};
-
-	tributeNotifyOpen.addEventListener('click', () => {
-		// the drawn state rather than the flag, because a gift that arrived naming someone opens the
-		// row with the flag unset (`updateTribute` below) and this press is the one that shuts it.
-		if (!tributeNotifyRow.hidden) {
-			shutNotify();
-			return;
-		}
-		notifyAsked = true;
-		// repainted here rather than left to the flow, for the reason the other tile's press is: the
-		// press sends the flow nothing, and the row has to be on screen before the caret can land in
-		// it.
-		update(now());
-		tributeBoxes.find((entry) => entry.key === 'tribute-notify-name')?.field.focus();
-	});
-
-	const tributeNotify = make(doc, 'div', { class: 'field-row' }, [
-		tributeNotifyOpen,
-		tributeNotifyRow
-	]);
-
-	const tributeBody = make(doc, 'div', { class: 'disclosure-body', hidden: true }, [
-		make(doc, 'div', { class: 'disclosure-inner' }, [tributeDedication, tributeNotify])
-	]);
-
-	// `Dedicate this gift`, which is the fundraiser's own word for this and is what the tick asks
-	// for rather than what it produces — the two kinds are inside, on the control that carries them.
-	// unmarked for the note's reason: the tick is the ask.
-	const tributeRow = make(doc, 'label', { class: 'check-row' }, [
-		tributeToggle,
-		make(doc, 'span', {}, ['Dedicate this gift'])
-	]);
-	const tribute = make(doc, 'div', { class: 'disclosure tribute' }, [tributeRow, tributeBody]);
-
-	// the ask goes to the flow and comes back through the patch, exactly as the note's does, so
-	// what the donor opened survives a trip to the later steps and back. the caret lands on the
-	// name rather than on the select: the select already holds an answer, and the name is the box
-	// the block is refused for.
-	tributeToggle.addEventListener('change', () => {
-		now().tributeToggle.onClick();
-		if (now().tributeToggle.pressed === true) {
-			tributeBoxes[0]?.field.focus();
-			return;
-		}
-		// the ticking path returned above, so this is the untick.
-		shutNotify();
-	});
+	let openTribute = page.openTribute;
 
 	// ── the amount step ────────────────────────────────────────────────────────────────────────
 
@@ -2781,17 +2786,12 @@ export function createCard(
 		{ part: part('action'), class: REGISTRY_CLASS.action, type: 'button' },
 		[continueLabelNode, spinner(doc)]
 	);
-	const drawer = createMethodDrawer(doc, {
-		host: () => root,
-		onPick: (method) => now().pickMethod(method),
-		sheetId: 'method-sheet',
-		titleId: 'method-sheet-title'
-	});
-	const nextAction = make(doc, 'div', { class: 'next' }, [continueButton, drawer.trigger]);
+	const methods = createMethodDrawer(doc, drawer, (method) => now().pickMethod(method));
+	const nextAction = make(doc, 'div', { class: 'next' }, [continueButton, methods.trigger]);
 
 	function updateContinue(api: DomApi): void {
 		setText(continueLabelNode, api.gift.action);
-		drawer.update({ rows: api.gift.rows, trigger: api.gift.trigger });
+		methods.update({ rows: api.gift.rows, trigger: api.gift.trigger });
 	}
 	continueButton.addEventListener('click', () => {
 		const pressedOn = now().state.step;
@@ -2835,10 +2835,6 @@ export function createCard(
 	 */
 	function firstAmountProblem(missing: readonly AmountDecision[]): HTMLElement {
 		const first = missing[0];
-		if (first === 'note') return noteField;
-		if (first === 'tribute-notify-message') return tributeNotifyMessageField;
-		const box = tributeBoxes.find((entry) => entry.key === first);
-		if (box !== undefined) return box.field;
 		if (first === 'unit') return unitPillButton;
 		return figureControl();
 	}
@@ -2867,8 +2863,7 @@ export function createCard(
 		...(chooses ? [frequencyGroup] : []),
 		amountGroup,
 		...(choosesProgram ? [programField] : []),
-		note,
-		tribute,
+		make(doc, 'div', { class: 'gift-extras' }, [note.button, tribute.button]),
 		nextAction
 	]);
 
@@ -3191,23 +3186,45 @@ export function createCard(
 	// inside the total's own row: the ongoing obligation, and "nothing has been charged yet", are
 	// statements about the total, so a donor reading the figure reads them with it.
 	const receiptNote = make(doc, 'p', { class: 'receipt-note', hidden: true });
-	// where the gift goes, restated on the screen the donor authorizes it from — a pin they were
-	// never asked about, or the choice they made two steps ago and are being asked to confirm.
-	//
-	// it is in the receipt wherever the gift has a cause, chosen or pinned, because the question the
-	// block answers is what this gift is: the cause is as much a part of that as the cadence on the
-	// line above it. a donor who chose none gave to no program, and the line is hidden.
-	//
-	// the name rather than the id, and it is the only line here holding words. the pinned name is
-	// written once at build — nothing in the flow can move it — and the chosen one is patched
-	// (`updateSummary` below), which is the same division `giftLabel` is under.
-	const programName = make(doc, 'span', { class: 'program-name' }, [
-		config.program?.mode === 'pinned' ? config.program.name : ''
-	]);
-	const programLine = make(doc, 'div', { class: 'row program' }, [
-		make(doc, 'span', { class: 'row-label' }, ['Program']),
+	// keep note text, recipient details and the personal message private on Review.
+	const programName = make(doc, 'span', { class: 'program-name' });
+	const programLine = make(doc, 'div', { class: 'gift-detail program' }, [
+		glyph(doc, 'folder', ''),
+		make(doc, 'span', {}, ['Program']),
 		programName
 	]);
+	const noteLabel = make(doc, 'span');
+	const noteLine = make(doc, 'div', { class: 'gift-detail' }, [
+		glyph(doc, 'message-square-text', ''),
+		noteLabel
+	]);
+	const kindLabel = make(doc, 'span');
+	const dedicationName = make(doc, 'span');
+	const dedicationLine = make(doc, 'div', { class: 'gift-detail' }, [
+		glyph(doc, 'heart', ''),
+		kindLabel,
+		dedicationName
+	]);
+	const giftDetails = make(doc, 'div', { class: 'gift-details' }, [
+		...(config.program ? [programLine] : []),
+		noteLine,
+		dedicationLine
+	]);
+	function updateGiftDetails(
+		program: string | undefined,
+		hasNote: boolean,
+		dedication?: { kind: keyof typeof TRIBUTE_KIND_LABELS; honoree: string }
+	) {
+		setText(programName, program ?? '');
+		setHidden(programLine, program === undefined);
+		setHidden(noteLine, !hasNote);
+		setText(noteLabel, hasNote ? 'Note added' : '');
+		setText(kindLabel, dedication ? TRIBUTE_KIND_LABELS[dedication.kind] : '');
+		setText(dedicationName, dedication?.honoree ?? '');
+		setHidden(dedicationLine, !dedication);
+		setHidden(giftDetails, !program && !hasNote && !dedication);
+	}
+	updateGiftDetails(config.program?.mode === 'pinned' ? config.program.name : undefined, false);
 
 	const totalRow = make(doc, 'div', { class: 'row total' }, [totalLabel, totalFigure, receiptNote]);
 	/** a total past the most its rail takes, said under it in place of the box and Donate. */
@@ -3233,11 +3250,11 @@ export function createCard(
 		make(doc, 'div', { class: 'row' }, [giftLabel, giftFigure]),
 		// on the card only where the config asks a contribution, which is beside a sponsor alone.
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [sponsorRow]),
-		...(config.program === undefined ? [] : [programLine]),
 		...(config.sponsor === undefined || config.contribution === undefined ? [] : [contributionRow]),
 		feeRow,
 		totalRow,
-		totalMessage.node
+		totalMessage.node,
+		giftDetails
 	]);
 
 	// ── the details step ───────────────────────────────────────────────────────────────────────
@@ -3715,6 +3732,9 @@ export function createCard(
 	// pledged (`stockSummary` in ./connect.ts), in place of the receipt.
 	const stockSummary = createPledgeList(doc, 'pledge-summary', 'review-summary');
 	stockSummary.set(null);
+	const stockReceipt = make(doc, 'div', { class: 'stock-receipt', hidden: true }, [
+		stockSummary.node
+	]);
 	// built empty, because the sentence it carries is the rail's own decline, which `updatePayment`
 	// below writes.
 	const paymentMessage = make(doc, 'p', {
@@ -3821,7 +3841,7 @@ export function createCard(
 	const giveHead = stepHead();
 	const giveStep = make(doc, 'section', { class: 'step step-give', hidden: true }, [
 		giveHead.head,
-		stockSummary.node,
+		stockReceipt,
 		summary,
 		paymentGroup,
 		// next to its group, which is as far as the rule that seats it there reaches.
@@ -4508,10 +4528,6 @@ export function createCard(
 		const cents = missing.includes('cents');
 		const overLimit = missing.includes('limit') ? api.gift.limit : null;
 		const missingAmount = cents || overLimit !== null || missing.includes('amount');
-		// the note is one of them, and the same rule governs it: the mark appears on the press that
-		// was refused for it, clears on the keystroke that satisfies it, and clears again the moment
-		// the donor unticks — which is what takes the decision out of `state.missing` altogether.
-		const missingNote = missing.includes('note');
 		// a coin's refusal of the amount stands in the same place and weight as the bounds, and gives way
 		// to them where both stand: the bounds are the form's own and a figure outside them no coin takes.
 		// a coin the account no longer takes is said in the same place, and marks no amount.
@@ -4545,7 +4561,7 @@ export function createCard(
 		// a coin no longer taken and a price check that failed mark no box until Continue is pressed,
 		// so until then the words are red.
 		amountMessage.node.classList.toggle('unboxed', !amountRefused);
-		setHidden(noteMessage, !missingNote);
+
 		toggleAttribute(amountGroup, 'aria-describedby', amountWords === '' ? null : 'amount-problem');
 		// and the box holding the figure is described by it too, which is where a refusal sends the caret.
 		// the free entry is also described while a missing or out-of-range amount is marked, because
@@ -4584,12 +4600,6 @@ export function createCard(
 		// attribute nobody is read, and the amount group's own role is the one a fieldset already
 		// has.
 		toggleAttribute(entryInput, 'aria-invalid', tilesRefused ? 'true' : null);
-		// the note takes all three, the way a give-step field does: it is a single control with a
-		// role that supports the state and a sentence of its own to be described by.
-		toggleAttribute(noteField, 'part', partWhen('field', { invalid: missingNote }));
-		toggleAttribute(noteField, 'aria-invalid', missingNote ? 'true' : null);
-		toggleAttribute(noteField, 'aria-describedby', missingNote ? 'note-problem' : null);
-
 		// never invalid: a cadence is chosen from the first paint and cannot be taken back, so this
 		// group has no refused state to draw.
 		updateOptions(frequencyOptions, api.frequencyGroup, 'frequency-option', false);
@@ -4653,35 +4663,9 @@ export function createCard(
 			})
 		);
 
-		// the disclosure is the flow's, so the box and the row it opens are both patched from the
-		// projection. a donor who went on to a later step and came back finds the note they asked
-		// for still open, holding what they had written.
-		const noteAsked = api.noteToggle.pressed === true;
-		if (noteToggle.checked !== noteAsked) noteToggle.checked = noteAsked;
-		setHidden(noteBody, !noteAsked);
-		const noteShown = api.notePublicToggle.pressed === true;
-		const noteAnonymous = api.noteAnonymousToggle.pressed === true;
-		if (notePublicToggle.checked !== noteShown) notePublicToggle.checked = noteShown;
-		if (noteAnonymousToggle.checked !== noteAnonymous) noteAnonymousToggle.checked = noteAnonymous;
-		setText(notePublicHint, noteAnonymous ? notePublicHintAnonymous : notePublicHintNamed);
-		// each row inserted or removed on its own rather than the pair replaced: a node detached and
-		// reattached loses focus, and the box a donor just pressed has it.
-		presentIn(noteConsent, notePublicRow, noteAsked, 'prepend');
-		presentIn(noteConsent, noteAnonymousRow, noteShown, 'append');
+		note.update(api.noteToggle.pressed === true);
 
-		// the second disclosure on this step, patched from the projection exactly as the first is.
-		const tributeAsked = api.tributeToggle.pressed === true;
-		if (tributeToggle.checked !== tributeAsked) tributeToggle.checked = tributeAsked;
-		setHidden(tributeBody, !tributeAsked);
-		updateTribute(api, missing);
-
-		setValue(noteField, api.noteField.value);
-		// never invalid, for the tribute select's reason: it rests on an answer and a donor cannot
-		// empty it, so there is no state here for a mark to report.
-		//
-		// the causes come off the projection for the reason the kind's options below do: which causes
-		// a form offers is the configuration's answer, and a list read out of `config` here would be
-		// that answer derived a second time on a page nobody here can reach.
+		tribute.update(api.tributeToggle.pressed === true);
 		if (choosesProgram) {
 			programSelect.update(api.programSelect);
 			setHidden(programField, page.holdsProgram());
@@ -4713,9 +4697,6 @@ export function createCard(
 		// fields themselves and a field announces itself on arrival, so its sentence is said only
 		// for the press that moved no caret and had no other channel — `unmoved`, decided by the
 		// press rather than by this patch.
-		//
-		// the note is not among them: its sentence is on the control itself, and the caret lands
-		// there where it is the decision the press was refused for. a copy here would be twice.
 		//
 		// the details step's is among the `News` below rather than here: the amount step's is said by
 		// every patch while a decision is missing, and that one only by the press that moved no caret.
@@ -4869,139 +4850,6 @@ export function createCard(
 	 * press, because there the caret lands on a radio inside a `<fieldset>` and a group's
 	 * description is not reliably announced from a descendant.
 	 */
-	/**
-	 * the tribute's five boxes: what they hold, the rules they carry, and what the flow could not
-	 * accept about them.
-	 *
-	 * `missing` is the set the step is already reporting rather than a second reading of it, so the
-	 * gating this block inherits is the step's own: it is `[]` until a press has asked, which is
-	 * what keeps a donor who has just opened the disclosure from being scolded for not having typed
-	 * yet. the marks then clear on the keystroke that satisfies them, and clear again the moment the
-	 * disclosure is closed — closing takes every one of these decisions out of the set.
-	 *
-	 * the caps on the name and email boxes are set from the projection rather than typed in here,
-	 * the way `updateDetails` below sets `required` and `pattern`: ./connect.ts is where a box's
-	 * cap is declared and this is where it reaches the control. they are the endpoint's own numbers
-	 * (`MAX_TRIBUTE_NAME`/`MAX_TRIBUTE_EMAIL` in ./value.ts), so a paste is truncated where it
-	 * happens instead of refused after the donor has moved on. the fifth box,
-	 * `#tribute-notify-message`, omits `maxlength` so a paste past `MAX_TRIBUTE_MESSAGE` stays intact
-	 * and is reported by the counter and error instead of truncated silently.
-	 *
-	 * the sentences are not joined onto the live region, for the reason the note's is not: each is
-	 * on the control it is about and the caret lands there where it is what the press was refused
-	 * for, so a copy on the region would be the same refusal said twice.
-	 */
-	function updateTribute(api: DomApi, missing: readonly AmountDecision[]): void {
-		const props: readonly FieldProps[] = [
-			api.tributeHonoreeField,
-			api.tributeNotifyNameField,
-			api.tributeNotifyEmailField
-		];
-		tributeBoxes.forEach((entry, index) => {
-			const field = props[index];
-			if (field === undefined) return;
-			toggleAttribute(
-				entry.field,
-				'maxlength',
-				field.maxLength === undefined ? null : String(field.maxLength)
-			);
-			setValue(entry.field, field.value);
-
-			const wrong = missing.includes(entry.key);
-			if (wrong && entry.malformed !== undefined) {
-				setText(entry.message, field.value.trim() === '' ? entry.sentence : entry.malformed);
-			}
-			setHidden(entry.message, !wrong);
-			toggleAttribute(entry.field, 'part', partWhen('field', { invalid: wrong }));
-			toggleAttribute(entry.field, 'aria-invalid', wrong ? 'true' : null);
-			toggleAttribute(entry.field, 'aria-describedby', wrong ? entry.problemId : null);
-			toggleAttribute(entry.field, 'aria-errormessage', wrong ? entry.problemId : null);
-		});
-
-		// the select is never invalid: it holds one of two options at rest and a donor cannot empty
-		// it, so there is no state for a mark to report.
-		//
-		// the kind's options, off the projection like every other set of choices on this card. the
-		// vocabulary is fixed and this file could have spelled it out, which is exactly what the
-		// header refuses: a list typed here is the same answer derived twice, and the second copy is
-		// the one on a page nobody here can reach.
-		tributeKindSelect.update(api.tributeKindSelect);
-
-		const messageField = api.tributeNotifyMessageField;
-		setValue(tributeNotifyMessageField, messageField.value);
-		const used = normalizeLines(messageField.value).length;
-		const band = messageBandOf(used);
-		const over = used - MAX_TRIBUTE_MESSAGE;
-		const messageWrong = over > 0;
-		setText(
-			tributeNotifyMessageCount,
-			`${used.toLocaleString('en-US')} of ${MAX_TRIBUTE_MESSAGE.toLocaleString('en-US')}`
-		);
-		toggleAttribute(tributeNotifyMessageCount, 'data-state', band === 'ok' ? null : band);
-		setText(
-			tributeNotifyMessageProblem,
-			over > 0 ? `${over} ${over === 1 ? 'character' : 'characters'} over the limit` : ''
-		);
-		toggleAttribute(
-			tributeNotifyMessageField,
-			'part',
-			partWhen('field', { invalid: messageWrong })
-		);
-		toggleAttribute(tributeNotifyMessageField, 'aria-invalid', messageWrong ? 'true' : null);
-		toggleAttribute(
-			tributeNotifyMessageField,
-			'aria-describedby',
-			messageWrong ? 'tribute-notify-message-problem' : null
-		);
-		toggleAttribute(
-			tributeNotifyMessageField,
-			'aria-errormessage',
-			messageWrong ? 'tribute-notify-message-problem' : null
-		);
-
-		// the notify fields, open on the donor's press or on a gift that already carries any notify value.
-		const asked =
-			notifyAsked ||
-			api.tributeNotifyNameField.value.trim() !== '' ||
-			api.tributeNotifyEmailField.value.trim() !== '' ||
-			messageField.value.trim() !== '' ||
-			over > 0;
-		if (!asked) {
-			clearNotifyMessageTimer();
-			notifyMessageBand = 'ok';
-			notifyMessageLength = 0;
-			setText(tributeNotifyMessageStatus, '');
-		} else if (used !== notifyMessageLength) {
-			notifyMessageLength = used;
-			clearNotifyMessageTimer();
-			if (band !== notifyMessageBand) {
-				notifyMessageTimer = doc.defaultView?.setTimeout(() => {
-					notifyMessageTimer = undefined;
-					notifyMessageBand = band;
-					const left = MAX_TRIBUTE_MESSAGE - used;
-					setText(
-						tributeNotifyMessageStatus,
-						band === 'over'
-							? `${over} ${over === 1 ? 'character' : 'characters'} over the limit`
-							: band === 'near'
-								? left === 0
-									? 'Character limit reached'
-									: `${left} ${left === 1 ? 'character' : 'characters'} left`
-								: 'Within the limit'
-					);
-				}, 1000);
-			}
-		}
-		setHidden(tributeNotifyRow, !asked);
-		if (tributeNotifyOpen.getAttribute('aria-expanded') !== String(asked)) {
-			tributeNotifyOpen.replaceChildren(
-				glyph(doc, asked ? 'minus' : 'plus', 'notify-glyph'),
-				NOTIFY
-			);
-			tributeNotifyOpen.setAttribute('aria-expanded', String(asked));
-		}
-	}
-
 	function updateDetails(api: DomApi): string {
 		toggleAttribute(emailField, 'required', api.emailField.required === true ? '' : null);
 		toggleAttribute(firstNameField, 'required', api.firstNameField.required === true ? '' : null);
@@ -5081,7 +4929,11 @@ export function createCard(
 	/** a stock gift's list on the review step, standing in the receipt's place there and nowhere else. */
 	function updateStockSummary(state: State): void {
 		const rows = state.step === 'give' || state.step === 'working' ? state.stockSummary : undefined;
-		stockSummary.set(rows ?? null);
+		// `stockSummaryOf` also supplies Program to headless renderers. giftDetails shows it here.
+		stockSummary.set(rows?.slice(0, 1) ?? null);
+		setHidden(stockReceipt, rows === undefined);
+		const home = rows ? stockReceipt : summary;
+		if (giftDetails.parentElement !== home) home.append(giftDetails);
 		setHidden(summary, rows !== undefined);
 	}
 
@@ -5298,9 +5150,7 @@ export function createCard(
 		setText(feeNote, note);
 		setHidden(feeNote, note === '');
 		toggleAttribute(feeBox, 'aria-describedby', note === '' ? null : 'fee-note');
-		// the box is set from the flow's answer rather than left holding its own, which is the rule
-		// the note disclosure keeps: a donor who walked forward and came back finds the switch reading
-		// the decision the total beside it was computed from.
+		// when a donor comes back, the switch must agree with the total beside it.
 		const covering = api.feeToggle.pressed === true;
 		if (feeBox.checked !== covering) feeBox.checked = covering;
 	}
@@ -5463,13 +5313,11 @@ export function createCard(
 			}
 		} else setText(giftLabel, coin?.giftLabel ?? `${FREQUENCY_LABELS[fv.frequency]} gift`);
 		setText(giftFigure, coin?.gift ?? row(fv.amountMinor));
-		// the cause the donor chose, named. only a choice moves this line — a pinned name is the
-		// config's and was written at build — and a gift with none chosen has no program to name.
-		if (config.program?.mode === 'choice') {
-			const chosen = config.program.options.find((option) => option.id === fv.programId);
-			setHidden(programLine, chosen === undefined);
-			setText(programName, chosen?.name ?? '');
-		}
+		const program =
+			config.program?.mode === 'pinned'
+				? config.program.name
+				: config.program?.options.find((option) => option.id === fv.programId)?.name;
+		updateGiftDetails(program, fv.note !== undefined, fv.tribute);
 		setHidden(feeRow, pledging || (!feeShown && !changeable));
 		setHidden(totalRow, pledging);
 		// the column holds what the donor pays, which is what every figure in this receipt is: the
@@ -5550,20 +5398,25 @@ export function createCard(
 		update(api) {
 			if (current === null) build(api);
 			update(api);
+			if (openTribute && api.state.step === 'amount') {
+				openTribute = false;
+				tribute.button.click();
+			}
 		},
 		reattached() {
 			programSelect.reattached();
-			tributeKindSelect.reattached();
+
 			countryCombobox?.reattached();
 			// a move took an open panel out of the top layer, and the donor did not ask for it on the
 			// page the card now stands in.
 			shutUnitPanel();
 		},
 		stop() {
+			drawer.release();
 			clearNotifyMessageTimer();
 			depositBlock.stop();
 			programSelect.stop();
-			tributeKindSelect.stop();
+
 			countryCombobox?.stop();
 			unitPanel.stop();
 			view?.removeEventListener('resize', rewrapped);
@@ -5619,7 +5472,7 @@ function goalBlock(doc: Document, config: FormConfig): HTMLElement[] {
  *
  * what `build` above draws on the first step of the common form, top to bottom: the head, the
  * cadences, the amount tiles, the two optional asks and the button. the note and the tribute are on
- * every form whatever its configuration (`amountStep` above), so each takes a row here; the tiles
+ * every form whatever its configuration (`amountStep` above), so they share a row here; the tiles
  * are `DEFAULT_SHAPE`'s six, which is five presets and Other, and the free entry is not drawn
  * because it stays hidden until Other is chosen. so on a form of that shape the tiles the donor is
  * looking at while the request is in flight are the rows they end up with. the way to other methods
@@ -5677,8 +5530,6 @@ export function createSkeleton(doc: Document): HTMLElement {
 		head,
 		frequencies,
 		amounts,
-		// the note and the tribute, one row each.
-		make(doc, 'div', { class: 'skeleton-block skeleton-row' }),
 		make(doc, 'div', { class: 'skeleton-block skeleton-row' }),
 		make(doc, 'div', { class: 'skeleton-block skeleton-action' })
 	]);

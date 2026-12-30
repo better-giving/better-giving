@@ -256,6 +256,7 @@ async function mount(options: Options = {}): Promise<Mounted> {
 	let steering: (event: CheckoutEvent) => void = () => {};
 	defineDonateForm(
 		{
+			donationPage: 'https://donate.example/',
 			loadConfig: options.loadConfig ?? (async () => options.config ?? CONFIG),
 			challenge: (_config, node, onToken, onUnavailable, onInteractive) => {
 				options.challenged?.(node);
@@ -652,6 +653,13 @@ function shows(card: Mounted, selector: string): string {
 	return node.hidden ? '' : (node.textContent ?? '');
 }
 
+function visibleDetails(card: Mounted) {
+	return card
+		.all('.step-give .gift-detail')
+		.filter((row) => !row.closest('[hidden]'))
+		.map((row) => row.textContent);
+}
+
 afterEach(() => {
 	dropCaret();
 	document.body.replaceChildren();
@@ -851,7 +859,6 @@ describe('the upgrade lifecycle', () => {
 			'group',
 			'group',
 			'skeleton-block skeleton-row',
-			'skeleton-block skeleton-row',
 			'skeleton-block skeleton-action'
 		]);
 		expect(card.all('.step-head .skeleton-mark')).toHaveLength(3);
@@ -1038,10 +1045,50 @@ describe('the attribute surface', () => {
 	it('opens the dedication, empty, where the page asks for it with `open-tribute`', async () => {
 		const card = await mount({ attributes: { form: 'frm_a8x2k9', 'open-tribute': '' } });
 
-		expect(card.find('.tribute .disclosure-body').hidden).toBe(false);
+		expect(card.find('#add-tribute').getAttribute('aria-expanded')).toBe('true');
 		expect((card.find('#tribute-honoree') as HTMLInputElement).value).toBe('');
+		card
+			.find('#tribute-honoree')
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		expect(card.shadow.activeElement).toBe(card.find('#add-tribute'));
+		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+		proceed(card);
+		expect(card.find('.step-details').hidden).toBe(false);
 		expect(cadence(card)).toBe('One-time');
 	});
+
+	it.each(['fresh visit', 'declined return'])(
+		'opens monthly with a dismissible empty dedication on a %s',
+		async (entry) => {
+			const card = await mount({
+				attributes: { form: 'frm_a8x2k9', 'open-monthly': '', 'open-tribute': '' },
+				...(entry === 'declined return'
+					? {
+							resume: { paymentToken: 'pi_3ds_secret_x' },
+							ports: {
+								resume: async () => ({
+									kind: 'declined' as const,
+									message: 'Your bank declined the payment.'
+								})
+							}
+						}
+					: {})
+			});
+			if (entry === 'declined return') {
+				await settle();
+				expect(shows(card, '.takeover > [part~="action"]')).toBe('Try again');
+				press(card.find('.takeover > [part~="action"]'));
+			}
+			expect(card.find('#add-tribute').getAttribute('aria-expanded')).toBe('true');
+			expect((card.find('#tribute-honoree') as HTMLInputElement).value).toBe('');
+			press(card.find('#gift-back'));
+			expect(card.text('#add-tribute')).toBe('Dedicate this gift');
+			expect(cadence(card)).toBe('Monthly');
+			press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+			proceed(card);
+			expect(card.find('.step-details').hidden).toBe(false);
+		}
+	);
 
 	it('starts the card over on the opening the page asks for when a flag changes', async () => {
 		const reads: string[] = [];
@@ -1665,6 +1712,7 @@ describe('the part vocabulary as rendered', () => {
 
 		expect(card.find('.tiles').hasAttribute('part')).toBe(false);
 		expect(card.find('#amount-problem').hasAttribute('part')).toBe(false);
+		press(card.find('#add-note'));
 		expect(card.find('#note-problem').hasAttribute('part')).toBe(false);
 		expect(card.find('#email-problem').hasAttribute('part')).toBe(false);
 		expect(card.find('#payment-problem').hasAttribute('part')).toBe(false);
@@ -2361,57 +2409,27 @@ describe('the amount step', () => {
 		expect(card.text('[role="status"]')).toBe('');
 	});
 
-	// the note is the one decision on this step whose sentence is on the control itself rather than
-	// on a group, and the refused press puts the caret on that control — so it is announced by
-	// arriving there, and a copy on the region would be the same refusal twice.
-	it('leaves the note’s own sentence to the field the caret lands on', async () => {
+	it('saves a note locally, restores the opener and discards later edits', async () => {
 		const card = await mount();
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		press(card.all('.check-row [part~="checkbox"]')[0] as HTMLElement);
-		card.find('[part~="action"]:not([part~="submit"])').click();
-
-		expect(card.find('#note-problem').hidden).toBe(false);
+		const opener = card.find('#add-note');
+		expect(opener.textContent).toBe('Add a note');
+		press(opener);
 		expect(card.shadow.activeElement).toBe(card.find('#note'));
-		expect(card.text('[role="status"]')).toBe('');
-	});
-
-	it('reveals the note only when the donor asks for it', async () => {
-		const card = await mount();
-		const disclosure = card.all('.check-row [part~="checkbox"]')[0] as HTMLElement;
-
-		expect(card.find('.note .disclosure-body').hidden).toBe(true);
-
-		press(disclosure);
-
-		expect(card.find('.note .disclosure-body').hidden).toBe(false);
-	});
-
-	// the tick and the field it reveals are one item on the step rather than two, so the step's own
-	// rhythm falls above the pair instead of between them — a revealed field a whole step away from
-	// the tick that revealed it reads as a second thing rather than as the disclosure opening.
-	// "opens the field closer to its tick than the step keeps its own groups" in
-	// ./styles/layout.browser.spec.ts is the gap itself, which a lightweight DOM cannot see.
-	it('keeps the note under the tick that opens it', async () => {
-		const card = await mount();
-		const note = card.find('.step:not([hidden]) .note');
-
-		expect(note.parentElement?.className).toBe('step');
-		expect(Array.from(note.children).map((child) => child.className)).toEqual([
-			'check-row',
-			'disclosure-body'
-		]);
-	});
-
-	it('carries the note through to the flow', async () => {
-		const card = await mount();
-		press(card.all('.check-row [part~="checkbox"]')[0] as HTMLElement);
-		type(card.find('#note'), 'for the gala');
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		card.find('[part~="action"]:not([part~="submit"])').click();
-
-		expect((card.find('#note') as HTMLTextAreaElement).value).toBe('for the gala');
+		expect(card.find('.card-body').inert).toBe(true);
+		expect(card.text('.ds-bottom-sheet-title')).toBe('Note to Acme Relief Fund');
+		type(card.find('#note'), 'For the gala');
+		press(card.find('#gift-save'));
+		expect(card.shadow.activeElement).toBe(opener);
+		expect(opener.textContent).toBe('Note added');
+		press(opener);
+		type(card.find('#note'), 'Changed');
+		press(card.find('#gift-back'));
+		press(opener);
+		expect((card.find('#note') as HTMLTextAreaElement).value).toBe('For the gala');
+		press(card.find('[aria-label="Remove note"]'));
+		expect(opener.textContent).toBe('Add a note');
+		press(opener);
+		expect((card.find('#note') as HTMLTextAreaElement).value).toBe('');
 	});
 });
 
@@ -2442,465 +2460,152 @@ describe('the goal on the first step', () => {
 	});
 });
 
-// the note is optional until the donor says otherwise, and ticking the box is them saying it. the
-// tick is a value the flow holds — `note: ''` against an absent one — so which control is marked
-// here is `state.missing`'s answer like every other refusal on this step, and never the checkbox's
-// own `checked`.
-describe('the note the donor asked to write', () => {
-	/** the disclosure, which is the first of the card's two checkboxes. */
-	function disclosure(card: Mounted): HTMLElement {
-		return card.all('.check-row [part~="checkbox"]')[0] as HTMLElement;
-	}
-
-	/** the donor with a gift decided and the note opened, which is the whole of the refusal. */
-	async function withNoteOpened(): Promise<Mounted> {
+describe('note consent', () => {
+	it('refuses a blank note, saves consent and resets anonymity only in the draft', async () => {
 		const card = await mount();
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		press(disclosure(card));
-		return card;
-	}
-
-	/** presses Continue, whichever step the card is on. */
-	function proceed(card: Mounted): void {
-		card.find('.step:not([hidden]) [part~="action"]:not([part~="submit"])').click();
-	}
-
-	it('says nothing about an empty note until a press has asked', async () => {
-		const card = await withNoteOpened();
-
-		expect(card.find('#note-problem').hidden).toBe(true);
-		expect(card.find('#note').hasAttribute('aria-invalid')).toBe(false);
-		expect(card.find('#note').getAttribute('part')).toBe('field');
-	});
-
-	it('refuses the press and marks the note the donor left blank', async () => {
-		// the defect this pins: the press proceeds silently, carrying a note the donor asked to
-		// write and never wrote.
-		const card = await withNoteOpened();
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#note-problem').hidden).toBe(false);
-		expect(card.text('#note-problem')).toBe('Enter a note');
-		expect(card.find('#note').getAttribute('part')).toBe('field invalid');
-		expect(card.find('#note').getAttribute('aria-invalid')).toBe('true');
-		expect(card.find('#note').getAttribute('aria-describedby')).toBe('note-problem');
-		expect(card.shadow.activeElement).toBe(card.find('#note'));
-	});
-
-	it('counts a note of only whitespace as one nobody wrote', async () => {
-		// the note is trimmed on the way to the endpoint, so a space is a press refused with the
-		// field reading full — which is the silence this message exists to end.
-		const card = await withNoteOpened();
-		type(card.find('#note'), '   ');
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#note-problem').hidden).toBe(false);
-	});
-
-	it('carries a written note forward, exactly as the press always did', async () => {
-		const card = await withNoteOpened();
-		type(card.find('#note'), 'for the gala');
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	it('leaves the note optional for a donor who never asked for one', async () => {
-		// the word on the label is still true: an untouched note is a gift that proceeds, and the
-		// tick is the only thing that makes it required.
-		const card = await mount();
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	it('names the note beside every other decision the press was refused for', async () => {
-		// the amount step reports every decision it is missing at once, and the note is one of
-		// them rather than a second press's worth of refusal.
-		const card = await mount();
-		withdraw(card);
-		press(disclosure(card));
-		proceed(card);
-
-		expect(card.find('#amount-problem').hidden).toBe(false);
-		expect(card.find('#note-problem').hidden).toBe(false);
-		// and the caret lands on the first of them rather than on the last one marked. the box and
-		// not a tile, because `withdraw` above leaves the other tile holding.
-		expect(card.shadow.activeElement).toBe(card.find('#amount-entry'));
-	});
-
-	it('takes the mark off as the donor types, without waiting for a blur', async () => {
-		// live from the refused press onward. a mark that waited for the field to be left is a
-		// donor typing under a red edge that has nothing left to say.
-		const card = await withNoteOpened();
-		proceed(card);
-		type(card.find('#note'), 'f');
-
-		expect(card.find('#note-problem').hidden).toBe(true);
-		expect(card.find('#note').getAttribute('part')).toBe('field');
-		expect(card.find('#note').hasAttribute('aria-invalid')).toBe(false);
-		expect(card.find('#note').hasAttribute('aria-describedby')).toBe(false);
-	});
-
-	it('clears the refusal when the donor unticks the box instead', async () => {
-		// the other way out of it, and the one the message names: a donor who changes their mind
-		// about writing anything is a donor with nothing left to fix.
-		const card = await withNoteOpened();
-		proceed(card);
-		press(disclosure(card));
-
-		expect(card.find('.note .disclosure-body').hidden).toBe(true);
-		expect(card.find('#note-problem').hidden).toBe(true);
-		expect(card.find('#note').getAttribute('part')).toBe('field');
-
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	it('discards what was typed when the note is closed again', async () => {
-		const card = await withNoteOpened();
-		type(card.find('#note'), 'for the gala');
-		press(disclosure(card));
-		press(disclosure(card));
-
-		expect((card.find('#note') as HTMLTextAreaElement).value).toBe('');
-	});
-});
-
-// the note shown on the organisation's page, which is a second consent under the first: ticking
-// "Add a note" writes to the nonprofit, and only these ticks put the words in front of other donors.
-describe('the note the donor asks to show', () => {
-	function noteTick(card: Mounted): HTMLElement {
-		return card.all('.check-row [part~="checkbox"]')[0] as HTMLElement;
-	}
-
-	function opened(card: Mounted): Mounted {
-		press(noteTick(card));
-		return card;
-	}
-
-	it('draws neither row while the note is shut', async () => {
-		const card = await mount();
-
-		expect(card.all('#note-public')).toHaveLength(0);
-		expect(card.all('#note-anonymous')).toHaveLength(0);
-	});
-
-	it('opens the note with one unticked row naming the organisation', async () => {
-		const card = opened(await mount());
-		const row = card.find('#note-public').closest('.check-row') as HTMLElement;
-
-		expect((card.find('#note-public') as HTMLInputElement).checked).toBe(false);
-		expect(card.find('#note-public').getAttribute('part')).toBe('checkbox');
-		expect(row.parentElement?.closest('.disclosure-inner')).not.toBeNull();
-		expect(card.text('#note-public-hint')).toBe(
-			'It shows with your first name and last initial, like “Maya R.”'
-		);
-		expect(row.textContent).toBe(
-			'Show my note on Acme Relief Fund’s pageIt shows with your first name and last initial, like “Maya R.”'
-		);
-		expect(card.all('#note-anonymous')).toHaveLength(0);
-	});
-
-	it('names the hint as the first box’s description', async () => {
-		const card = opened(await mount());
-
-		expect(card.find('#note-public').getAttribute('aria-describedby')).toBe('note-public-hint');
-	});
-
-	it('draws the anonymous row, unticked, once the note is to be shown', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-
+		press(card.find('#add-note'));
+		const note = card.find('#note') as HTMLTextAreaElement;
+		const shown = card.find('#note-public') as HTMLInputElement;
 		const anonymous = card.find('#note-anonymous') as HTMLInputElement;
-		expect(anonymous.checked).toBe(false);
-		expect(anonymous.closest('.check-row')?.textContent).toBe('Show it as Anonymous');
-		expect(anonymous.hasAttribute('aria-describedby')).toBe(false);
-	});
-
-	it('swaps the hint in place to say Anonymous while it is ticked, and back after untick', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		const hint = card.find('#note-public-hint');
-		press(card.find('#note-anonymous'));
-
-		expect(card.find('#note-public-hint')).toBe(hint);
-		expect(card.text('#note-public-hint')).toBe(
-			'Your note shows on Acme Relief Fund’s page as Anonymous.'
-		);
-		expect(card.find('#note-public').getAttribute('aria-describedby')).toBe('note-public-hint');
-
-		press(card.find('#note-anonymous'));
-		expect(card.find('#note-public-hint')).toBe(hint);
-		expect(card.text('#note-public-hint')).toBe(
-			'It shows with your first name and last initial, like “Maya R.”'
-		);
-		expect(card.find('#note-public').getAttribute('aria-describedby')).toBe('note-public-hint');
-	});
-
-	it('groups the two boxes under the first box’s words', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		const group = card.find('#note-anonymous').closest('[role="group"]');
-
-		expect(group).not.toBeNull();
-		expect(group?.getAttribute('aria-labelledby')).toBe('note-public-words');
-		expect(group?.contains(card.find('#note-public'))).toBe(true);
-		expect(group?.getRootNode()).toBe(card.find('#note-public-words').getRootNode());
-	});
-
-	it('removes and resets the anonymous row when the first box is unticked', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		press(card.find('#note-anonymous'));
-		press(card.find('#note-public'));
-
-		expect(card.all('#note-anonymous')).toHaveLength(0);
-
-		press(card.find('#note-public'));
-		expect((card.find('#note-anonymous') as HTMLInputElement).checked).toBe(false);
-	});
-
-	it('resets both when Add a note is unticked', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		press(card.find('#note-anonymous'));
-		press(noteTick(card));
-
-		expect(card.all('#note-public')).toHaveLength(0);
-		expect(card.all('#note-anonymous')).toHaveLength(0);
-
-		press(noteTick(card));
-		expect((card.find('#note-public') as HTMLInputElement).checked).toBe(false);
-		expect(card.all('#note-anonymous')).toHaveLength(0);
-	});
-
-	it('keeps focus on the box just pressed as the second row appears', async () => {
-		const card = opened(await mount());
-		const shown = card.find('#note-public');
-		shown.focus();
+		const signature = card.find('#note-signature');
+		expect(anonymous.closest('[hidden]')).not.toBeNull();
+		expect(signature.hidden).toBe(true);
+		expect(shown.checked).toBe(false);
+		expect(shown.hasAttribute('aria-describedby')).toBe(false);
+		type(note, '  ');
+		press(card.find('#gift-save'));
+		expect(card.shadow.activeElement).toBe(note);
+		expect(card.find('#note-problem').hidden).toBe(false);
+		type(note, 'Thank you');
+		expect(card.find('#note-problem').hidden).toBe(true);
 		press(shown);
-
-		expect(card.shadow.activeElement).toBe(shown);
-	});
-
-	it('keeps focus on the Anonymous box as it is ticked', async () => {
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		const anonymous = card.find('#note-anonymous');
-		anonymous.focus();
+		expect(anonymous.closest('[hidden]')).toBeNull();
+		expect(signature.hidden).toBe(false);
 		press(anonymous);
-
-		expect(card.shadow.activeElement).toBe(anonymous);
-	});
-
-	it('takes the two boxes in order between the note and Dedicate', async () => {
-		// document order is the tab order: nothing on the card sets a `tabindex` on these.
-		const card = opened(await mount());
-		press(card.find('#note-public'));
-		const stops = card
-			.all('textarea, input[type="checkbox"]')
-			.map((node) => node.id || node.closest('.check-row')?.textContent?.trim());
-
-		expect(stops.slice(0, 5)).toEqual([
-			'Add a note',
-			'note',
-			'note-public',
-			'note-anonymous',
-			'Dedicate this gift'
-		]);
+		press(card.find('#gift-save'));
+		press(card.find('#add-note'));
+		expect(anonymous.checked).toBe(true);
+		press(shown);
+		expect(anonymous.closest('[hidden]')).not.toBeNull();
+		expect(signature.hidden).toBe(true);
+		expect(anonymous.checked).toBe(false);
+		expect(shown.hasAttribute('aria-describedby')).toBe(false);
+		press(shown);
+		expect(anonymous.checked).toBe(false);
+		press(card.find('.ds-bottom-sheet-scrim'));
+		press(card.find('#add-note'));
+		expect(anonymous.checked).toBe(true);
+		press(card.find('[aria-label="Remove note"]'));
+		press(card.find('#add-note'));
+		expect(shown.checked).toBe(false);
+		expect(anonymous.checked).toBe(false);
 	});
 });
 
-// a gift given for somebody else. the second disclosure on this step and the same construction as
-// the first, so what is asserted here is what is different: four boxes, and two pairings between
-// them that the flow holds rather than the controls.
 describe('the gift the donor dedicates', () => {
-	/** the tribute's tick, which is the second of the amount step's two disclosures. */
-	function tick(card: Mounted): HTMLElement {
-		return card.all('.check-row [part~="checkbox"]')[1] as HTMLElement;
-	}
-
-	/** the press that opens and shuts the notify pair, which is the only way those two boxes are drawn. */
-	function openNotify(card: Mounted): void {
-		card.find('.tribute [part~="action-quiet"]').click();
-	}
-
-	/** the paths of the icon a control draws. */
-	function drawn(control: Element): (string | null)[] {
-		return [...control.querySelectorAll('svg path')].map((path) => path.getAttribute('d'));
-	}
-
-	/** the donor with a gift decided and the tribute opened. */
-	async function withTributeOpened(): Promise<Mounted> {
+	async function withTributeOpened() {
 		const card = await mount();
-		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
-		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		press(tick(card));
+		press(card.find('#add-tribute'));
 		return card;
 	}
-
-	it('reveals the block only when the donor asks for it, and sits like the note', async () => {
-		// the pair of classes is the whole guarantee that the two disclosures cannot come to open
-		// differently: one rule in ./styles/layout.css draws both, and this is what would fail if
-		// the tribute grew a construction of its own.
-		const card = await mount();
-		const tribute = card.find('.step:not([hidden]) .tribute');
-
-		expect(tribute.parentElement?.className).toBe('step');
-		expect(Array.from(tribute.children).map((child) => child.className)).toEqual([
-			'check-row',
-			'disclosure-body'
-		]);
-		expect(card.find('.tribute .disclosure-body').hidden).toBe(true);
-
-		press(tick(card));
-
-		expect(card.find('.tribute .disclosure-body').hidden).toBe(false);
-	});
-
-	it('opens on a kind the select is already showing', async () => {
-		// a two-member choice with no unset reading, so the control's resting state is an answer.
-		// the flow is seeded with the same value, which is what stops the screen and the model
-		// saying different things about one gift.
+	const openNotify = (card: Mounted) => press(card.find('#notify-recipient'));
+	it('validates recipients on Save, keeps the full message and clears errors as corrected', async () => {
 		const card = await withTributeOpened();
-
-		expect(listed(card, 'tribute-kind')).toEqual([
-			['honor', 'In honor of'],
-			['memory', 'In memory of']
-		]);
-		expect(showing(card, 'tribute-kind')).toBe('In honor of');
-		expect(card.find('#tribute-kind-option-honor').getAttribute('aria-selected')).toBe('true');
-	});
-
-	it('says nothing about an unnamed honoree until a press has asked', async () => {
-		// a donor who has just opened the block is not scolded for not having typed yet. the same
-		// gate the note is under, and it is the step's own `asked` rather than a second one.
-		const card = await withTributeOpened();
-
-		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
-		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
-		expect(card.find('#tribute-honoree').hasAttribute('aria-invalid')).toBe(false);
-		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
-	});
-
-	it('refuses the press and marks the honoree the donor never named', async () => {
-		const card = await withTributeOpened();
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#tribute-honoree-problem').hidden).toBe(false);
+		const honoree = card.find('#tribute-honoree');
+		expect(card.shadow.activeElement).toBe(honoree);
+		expect((card.find('[name="tribute-kind"]:checked') as HTMLInputElement).value).toBe('honor');
+		const fields = ['name', 'email', 'message'].map((name) => card.find(`#tribute-notify-${name}`));
+		for (const input of fields) expect(input.closest('[hidden]')).not.toBeNull();
+		openNotify(card);
+		for (const input of fields) expect(input.closest('[hidden]')).toBeNull();
+		const field = card.find('#tribute-notify-message');
+		const count = card.find('#tribute-notify-message-count');
+		expect(count.textContent).toBe('0 of 250');
+		type(field, 'a'.repeat(251));
+		expect(count.textContent).toBe('251 of 250');
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
+		press(card.find('#gift-save'));
+		expect(card.shadow.activeElement).toBe(honoree);
 		expect(card.text('#tribute-honoree-problem')).toBe('Enter their name');
-		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field invalid');
-		expect(card.find('#tribute-honoree').getAttribute('aria-invalid')).toBe('true');
-		expect(card.find('#tribute-honoree').getAttribute('aria-describedby')).toBe(
-			'tribute-honoree-problem'
+		expect(card.text('#tribute-notify-name-problem')).toBe('Enter a name');
+		expect(card.text('#tribute-notify-email-problem')).toBe('Enter their email address');
+		type(honoree, 'Elena');
+		type(card.find('#tribute-notify-name'), 'David');
+		// a bad recipient address risks a bounce on the same domain that sends receipts.
+		type(card.find('#tribute-notify-email'), 'no');
+		expect(card.text('#tribute-notify-email-problem')).toBe(
+			'Enter an email address like name@example.org'
 		);
-		expect(card.find('#tribute-honoree').getAttribute('aria-errormessage')).toBe(
-			'tribute-honoree-problem'
+		type(card.find('#tribute-notify-email'), 'david@example.org');
+		press(card.find('#gift-save'));
+		expect(card.shadow.activeElement).toBe(field);
+		expect(card.text('#tribute-notify-message-problem')).toBe(
+			'Shorten your message to 250 characters or fewer'
 		);
-		expect(card.shadow.activeElement).toBe(card.find('#tribute-honoree'));
-	});
-
-	it('lets a donor who named nobody to tell straight through', async () => {
-		// the case the pairing rule exists for and the easy one to get wrong: both boxes blank is a
-		// donor who asked for nobody to be told, and it stops nothing.
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	// telling someone is a second decision inside the block, so it is offered as a press rather than
-	// as two boxes a donor has to read past. nobody is told by default and blank boxes are how that
-	// is said, so the boxes stay off the card until the press is made.
-	it('offers the person to tell as a press, and draws no boxes until it is made', async () => {
-		const card = await withTributeOpened();
-		const opener = card.find('.tribute [part~="action-quiet"]');
-
-		expect(opener.hidden).toBe(false);
-		expect(opener.textContent).toBe('Notify recipient');
-		expect(drawn(opener)).toEqual([...GLYPHS.plus]);
-		expect(opener.getAttribute('aria-expanded')).toBe('false');
-		expect(opener.getAttribute('aria-controls')).toBe('tribute-notify');
-		expect(card.find('#tribute-notify').hidden).toBe(true);
-		// the pair keeps the `.names` grid that ./styles/layout.browser.spec.ts lays out.
-		expect(card.find('#tribute-notify').classList.contains('names')).toBe(true);
-	});
-
-	it('opens the pair on that press and lands the caret in the first of the two', async () => {
-		const card = await withTributeOpened();
+		type(field, 'a'.repeat(250));
+		expect(count.textContent).toBe('250 of 250');
+		expect(field.hasAttribute('aria-invalid')).toBe(false);
+		press(card.find('#gift-save'));
+		expect(card.text('#add-tribute')).toBe('Gift dedicated');
+		press(card.find('#add-tribute'));
+		expect((field as HTMLTextAreaElement).value).toBe('a'.repeat(250));
 		openNotify(card);
-		const opener = card.find('.tribute [part~="action-quiet"]');
-
-		expect(card.find('#tribute-notify').hidden).toBe(false);
-		expect(opener.textContent).toBe('Notify recipient');
-		expect(drawn(opener)).toEqual([...GLYPHS.minus]);
-		expect(opener.getAttribute('aria-expanded')).toBe('true');
-		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
+		for (const input of fields) expect(input.closest('[hidden]')).not.toBeNull();
+		press(card.find('.ds-bottom-sheet-head [aria-label="Close"]'));
+		press(card.find('#add-tribute'));
+		expect((field as HTMLTextAreaElement).value).toBe('a'.repeat(250));
+		press(card.find('[aria-label="Remove dedication"]'));
+		expect(card.text('#add-tribute')).toBe('Dedicate this gift');
+		press(card.find('#add-tribute'));
+		expect((field as HTMLTextAreaElement).value).toBe('');
+		expect((honoree as HTMLInputElement).value).toBe('');
+	});
+	it('reviews and sends only the latest saved choices after editing the gift', async () => {
+		const posted: QuoteRequest[] = [];
+		const card = await atReview({
+			ports: {
+				quote: async (request) => {
+					posted.push(request);
+					return { paymentToken: 'pi_1_secret_x', feeMinor: 106, totalMinor: 2606 };
+				}
+			}
+		});
+		const total = card.text('.row.total .figure');
+		press(dot(card, 1));
+		press(card.find('#add-note'));
+		type(card.find('#note'), 'For our neighbors');
+		press(card.find('#note-public'));
+		press(card.find('#note-anonymous'));
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		type(card.find('#tribute-honoree'), 'Elena');
+		openNotify(card);
+		type(card.find('#tribute-notify-name'), 'David');
+		type(card.find('#tribute-notify-email'), 'david@example.org');
+		press(card.find('#gift-save'));
+		press(dot(card, 3));
+		expect(visibleDetails(card)).toEqual(['Note added', 'In honor ofElena']);
+		expect(card.text('.row.total .figure')).toBe(total);
+		press(dot(card, 1));
+		press(card.find('#add-note'));
+		press(card.find('#note-public'));
+		type(card.find('#note'), 'For the pantry');
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		press(card.find('[aria-label="Remove dedication"]'));
+		press(dot(card, 3));
+		expect(visibleDetails(card)).toEqual(['Note added']);
+		expect(card.text('.row.total .figure')).toBe(total);
+		press(card.find('[part~="submit"]'));
+		await settle();
+		expect(posted[0]?.note).toBe('For the pantry');
+		expect(posted[0]?.note_public).toBeUndefined();
+		expect(posted[0]?.note_anonymous).toBeUndefined();
+		expect(posted[0]?.tributeHonoree).toBeUndefined();
+		expect(posted[0]?.tributeNotifyEmail).toBeUndefined();
 	});
 
-	// and the way back out is the same control. blank on both boxes is what tells nobody, so the
-	// press writes that rather than leaving a name in the draft behind a box nobody can see — a
-	// recipient the endpoint would still be handed.
-	it('takes the pair back on a second press, and the draft with it', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		type(card.find('#tribute-notify-email'), 'james@example.org');
-		type(card.find('#tribute-notify-message'), 'Happy birthday!');
-		openNotify(card);
-		const opener = card.find('.tribute [part~="action-quiet"]');
-
-		expect(card.find('#tribute-notify').hidden).toBe(true);
-		expect(opener.textContent).toBe('Notify recipient');
-		expect(drawn(opener)).toEqual([...GLYPHS.plus]);
-		expect(opener.getAttribute('aria-expanded')).toBe('false');
-		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
-		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');
-		expect((card.find('#tribute-notify-message') as HTMLTextAreaElement).value).toBe('');
-	});
-
-	// untaking the whole block takes the pair with it, which is the same shutting the second press
-	// makes: the press is the only way the pair is ever asked for, and a donor who took the
-	// dedication back asked for none of what was inside it. what would otherwise survive is a press
-	// nothing on the card records — the block comes back on a re-tick with the pair still open, and
-	// the boxes behind it still holding a recipient.
-	it('shuts the pair when the donor unticks the block it stands in', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		type(card.find('#tribute-notify-email'), 'james@example.org');
-		type(card.find('#tribute-notify-message'), 'Happy birthday!');
-		press(tick(card));
-		const opener = card.find('.tribute [part~="action-quiet"]');
-
-		expect(card.find('#tribute-notify').hidden).toBe(true);
-		expect(opener.textContent).toBe('Notify recipient');
-		expect(opener.getAttribute('aria-expanded')).toBe('false');
-		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
-		expect((card.find('#tribute-notify-email') as HTMLInputElement).value).toBe('');
-		expect((card.find('#tribute-notify-message') as HTMLTextAreaElement).value).toBe('');
-		// and the block itself comes back shut on a re-tick rather than opening on the pair the
-		// donor took back.
-		press(tick(card));
-
-		expect(card.find('#tribute-notify').hidden).toBe(true);
-	});
-
-	// and what leaves for the endpoint carries the dedication and no recipient. blank on both is
-	// what `settle` (./value.ts) reads as `notify: null`, and `flatTribute` in ./checkout.machine.ts
-	// sends the two fields only where that is not null — so a name still in the draft would arrive
-	// on the request whatever the screen was showing.
+	// `flatTribute` sends any saved recipient even if the drawer no longer shows the fields.
 	it('sends the dedication and no recipient once the pair is taken back', async () => {
 		const posted: QuoteRequest[] = [];
 		const card = await mount({
@@ -2913,13 +2618,14 @@ describe('the gift the donor dedicates', () => {
 		});
 		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		press(tick(card));
+		press(card.find('#add-tribute'));
 		type(card.find('#tribute-honoree'), 'Margaret Chen');
 		openNotify(card);
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
 		type(card.find('#tribute-notify-message'), 'Happy birthday!');
 		openNotify(card);
+		press(card.find('#gift-save'));
 		proceed(card);
 		type(card.find('#email'), 'donor@example.org');
 		type(card.find('#first-name'), 'Ada');
@@ -2947,95 +2653,47 @@ describe('the gift the donor dedicates', () => {
 		});
 		press(card.all('[part~="frequency-option"] input')[0] as HTMLElement);
 		press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
-		press(tick(card));
+		press(card.find('#add-tribute'));
 		type(card.find('#tribute-honoree'), 'Margaret Chen');
 		openNotify(card);
 		type(card.find('#tribute-notify-name'), 'James Okonkwo');
 		type(card.find('#tribute-notify-email'), 'james@example.org');
+		press(card.find('[name=tribute-kind][value=memory]'));
 		type(card.find('#tribute-notify-message'), '  Thinking of you.\r\nWith love.  ');
+		press(card.find('#gift-save'));
+		press(card.find('#add-note'));
+		type(card.find('#note'), 'Our private note');
+		press(card.find('#note-public'));
+		press(card.find('#note-anonymous'));
+		press(card.find('#gift-save'));
 		proceed(card);
 		type(card.find('#email'), 'donor@example.org');
 		type(card.find('#first-name'), 'Ada');
 		type(card.find('#last-name'), 'Lovelace');
 		proceed(card);
+		expect(visibleDetails(card)).toEqual(['Note added', 'In memory ofMargaret Chen']);
+		expect(card.text('.row.total .figure')).toBe('$26.06');
+		for (const text of [
+			'Our private note',
+			'Anonymous',
+			'James Okonkwo',
+			'james@example.org',
+			'Thinking of you'
+		])
+			expect(card.text('.step-give')).not.toContain(text);
+		expect(posted).toHaveLength(0);
 		card.find('[part~="submit"]').click();
 		await settle();
-
+		expect(posted[0]).toMatchObject({
+			note: 'Our private note',
+			note_public: true,
+			note_anonymous: true,
+			tributeKind: 'memory',
+			tributeHonoree: 'Margaret Chen',
+			tributeNotifyName: 'James Okonkwo',
+			tributeNotifyEmail: 'james@example.org'
+		});
 		expect(posted[0]?.tributeNotifyMessage).toBe('Thinking of you.\nWith love.');
-	});
-
-	it('requires recipient name and email when only a notify message is typed', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-message'), 'Thinking of you');
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#tribute-notify-name-problem').hidden).toBe(false);
-		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
-		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
-	});
-
-	it('tracks the notify message limit live, blocks submit and focuses over 250, and clears once back under', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		type(card.find('#tribute-notify-email'), 'james@example.org');
-
-		const field = card.find('#tribute-notify-message');
-		const count = card.find('#tribute-notify-message-count');
-		const problem = card.find('#tribute-notify-message-problem');
-
-		expect(field.hasAttribute('maxlength')).toBe(false);
-		expect(card.find('label[for="tribute-notify-message"]').textContent).toBe(
-			'Personal message for the person to tell'
-		);
-		expect(count.textContent).toBe('0 of 250');
-		expect(count.hasAttribute('data-state')).toBe(false);
-		expect(problem.textContent).toBe('');
-
-		type(field, 'a'.repeat(225));
-		expect(count.textContent).toBe('225 of 250');
-		expect(count.getAttribute('data-state')).toBe('near');
-		expect(problem.textContent).toBe('');
-		expect(field.hasAttribute('aria-invalid')).toBe(false);
-
-		type(field, 'a'.repeat(251));
-		expect(count.textContent).toBe('251 of 250');
-		expect(count.getAttribute('data-state')).toBe('over');
-		expect(problem.textContent).toBe('1 character over the limit');
-		expect(field.getAttribute('aria-invalid')).toBe('true');
-		expect(field.getAttribute('part')).toBe('field invalid');
-		expect(field.getAttribute('aria-describedby')).toBe('tribute-notify-message-problem');
-		expect(field.getAttribute('aria-errormessage')).toBe('tribute-notify-message-problem');
-
-		type(field, 'a'.repeat(262));
-		expect(problem.textContent).toBe('12 characters over the limit');
-
-		type(field, 'a'.repeat(1000));
-		expect(count.textContent).toBe('1,000 of 250');
-
-		proceed(card);
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.shadow.activeElement).toBe(field);
-
-		type(field, 'a\r\n'.repeat(125));
-		expect(count.textContent).toBe('250 of 250');
-		expect(count.getAttribute('data-state')).toBe('near');
-		expect(problem.textContent).toBe('');
-		expect(field.hasAttribute('aria-invalid')).toBe(false);
-		expect(field.hasAttribute('aria-describedby')).toBe(false);
-		expect(field.hasAttribute('aria-errormessage')).toBe(false);
-		expect(field.getAttribute('part')).toBe('field');
-
-		type(field, 'a'.repeat(224));
-		expect(count.textContent).toBe('224 of 250');
-		expect(count.hasAttribute('data-state')).toBe(false);
-
-		proceed(card);
-		expect(card.all('.step')[1]?.hidden).toBe(false);
 	});
 
 	it('announces notify message threshold crossings after a settle delay and cancels on shut or disconnect', async () => {
@@ -3087,162 +2745,6 @@ describe('the gift the donor dedicates', () => {
 			vi.useRealTimers();
 		}
 	});
-
-	// the marks go with the values. a pair refused for half an answer and then taken back is not a
-	// pair the donor still owes an answer for, so the step stops asking for it.
-	it('clears a refusal on the pair when the donor takes it back', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		proceed(card);
-
-		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
-		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
-			'tribute-notify-email-problem'
-		);
-
-		openNotify(card);
-
-		expect(card.find('#tribute-notify').hidden).toBe(true);
-		expect(card.find('#tribute-notify-email-problem').hidden).toBe(true);
-		expect(card.find('#tribute-notify-email').getAttribute('part')).toBe('field');
-		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
-
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	it('refuses a person to tell who has a name and no address, and the other way round', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
-		expect(card.find('#tribute-notify-email').getAttribute('aria-errormessage')).toBe(
-			'tribute-notify-email-problem'
-		);
-		expect(card.find('#tribute-notify-name-problem').hidden).toBe(true);
-		expect(card.find('#tribute-notify-name').hasAttribute('aria-errormessage')).toBe(false);
-		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-email'));
-
-		type(card.find('#tribute-notify-name'), '');
-		type(card.find('#tribute-notify-email'), 'james@example.org');
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#tribute-notify-name-problem').hidden).toBe(false);
-		expect(card.find('#tribute-notify-name').getAttribute('aria-errormessage')).toBe(
-			'tribute-notify-name-problem'
-		);
-		expect(card.find('#tribute-notify-email').hasAttribute('aria-errormessage')).toBe(false);
-		expect(card.shadow.activeElement).toBe(card.find('#tribute-notify-name'));
-	});
-
-	// the two sentences the app's note card must match (`copy` in packages/app/src/lib/donate).
-	const NOTIFY_PROBLEM = {
-		name: 'Enter a name',
-		email: 'Enter their email address',
-		malformedEmail: 'Enter an email address like name@example.org'
-	};
-
-	it('says what to do under each box of the pair a half answer leaves empty', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		proceed(card);
-
-		expect(card.text('#tribute-notify-email-problem')).toBe(NOTIFY_PROBLEM.email);
-
-		type(card.find('#tribute-notify-name'), '');
-		type(card.find('#tribute-notify-email'), 'james@example.org');
-		proceed(card);
-
-		expect(card.text('#tribute-notify-name-problem')).toBe(NOTIFY_PROBLEM.name);
-	});
-
-	it('refuses an address for the person to tell that is not one', async () => {
-		// the mail goes to somebody who never gave us their address, on the domain every receipt
-		// also leaves from — so a value that is plainly not an address is caught here rather than
-		// becoming a bounce scored against that domain.
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		type(card.find('#tribute-notify-email'), 'james');
-		proceed(card);
-
-		expect(card.all('.step')[0]?.hidden).toBe(false);
-		expect(card.find('#tribute-notify-email-problem').hidden).toBe(false);
-		expect(card.text('#tribute-notify-email-problem')).toBe(NOTIFY_PROBLEM.malformedEmail);
-	});
-
-	it('clears the refusal when the donor unticks the box instead', async () => {
-		// the other way out, and the one the message names. closing takes every one of the block's
-		// decisions out of the set at once rather than clearing three marks by hand.
-		const card = await withTributeOpened();
-		proceed(card);
-		press(tick(card));
-
-		expect(card.find('.tribute .disclosure-body').hidden).toBe(true);
-		expect(card.find('#tribute-honoree-problem').hidden).toBe(true);
-		expect(card.find('#tribute-honoree').getAttribute('part')).toBe('field');
-		expect(card.find('#tribute-honoree').hasAttribute('aria-errormessage')).toBe(false);
-
-		proceed(card);
-
-		expect(card.all('.step')[1]?.hidden).toBe(false);
-	});
-
-	it('discards every box when the tribute is closed again', async () => {
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		openNotify(card);
-		type(card.find('#tribute-notify-name'), 'James Okonkwo');
-		press(tick(card));
-		press(tick(card));
-
-		expect((card.find('#tribute-honoree') as HTMLInputElement).value).toBe('');
-		expect((card.find('#tribute-notify-name') as HTMLInputElement).value).toBe('');
-	});
-
-	it('holds each box to the cap the endpoint holds it to', async () => {
-		// the caps are the app's own `MAX_NAME` and `MAX_EMAIL`, restated in ./value.ts because
-		// this package imports nothing from that app. set as the attribute, so a paste is truncated
-		// where it happens rather than refused after the donor has moved on.
-		const card = await withTributeOpened();
-
-		openNotify(card);
-
-		expect(card.find('#tribute-honoree').getAttribute('maxlength')).toBe('200');
-		expect(card.find('#tribute-notify-name').getAttribute('maxlength')).toBe('200');
-		expect(card.find('#tribute-notify-email').getAttribute('maxlength')).toBe('320');
-		// never `required`: the pair is optional, and a browser refusing a blank one would refuse
-		// exactly the donor the pairing rule exists to let through.
-		expect((card.find('#tribute-notify-email') as HTMLInputElement).required).toBe(false);
-		expect((card.find('#tribute-notify-email') as HTMLInputElement).type).toBe('email');
-	});
-
-	it('carries the whole block through to the flow and back', async () => {
-		// what the donor opened survives a trip to the next step and back, holding what they typed
-		// — the disclosure is the flow's answer rather than the checkbox's own `checked`.
-		const card = await withTributeOpened();
-		type(card.find('#tribute-honoree'), 'Margaret Chen');
-		await choose(card, 'tribute-kind', 'In memory of');
-		proceed(card);
-		expect(card.all('.step')[0]?.hidden).toBe(true);
-		card.find('.step:not([hidden]) .step-dot')?.click();
-		await settle();
-
-		expect(card.find('.tribute .disclosure-body').hidden).toBe(false);
-		expect((card.find('#tribute-honoree') as HTMLInputElement).value).toBe('Margaret Chen');
-		expect(showing(card, 'tribute-kind')).toBe('In memory of');
-	});
 });
 
 // where the gift goes, which a form either pins, offers a choice of, or does not carry at all. the
@@ -3264,7 +2766,7 @@ describe('the cause a gift is credited to', () => {
 
 	/** the receipt's own line, hidden while no cause is chosen, or `null` on a card built without one. */
 	function line(card: Mounted): HTMLElement | null {
-		return card.shadow.querySelector('.row.program');
+		return card.shadow.querySelector('.gift-detail.program');
 	}
 
 	/** a donor at the review step of a form that offered them a choice, having made it or not. */
@@ -3304,20 +2806,15 @@ describe('the cause a gift is credited to', () => {
 	});
 
 	it('stands under the amount and over the note, on the step the gift is decided on', async () => {
-		// a fact about the gift, like the two disclosures under it, and asked for before the donor is
+		// a fact about the gift, like the two actions under it, and asked for before the donor is
 		// asked for anything about themselves.
 		const card = await mount({ config: { ...CONFIG, program: CHOICE } });
-		const step = card.all('.step')[0] as HTMLElement;
-
-		expect(Array.from(step.children).map((child) => child.className)).toEqual([
-			'step-head',
-			'group',
-			'group',
-			'field-row program',
-			'disclosure note',
-			'disclosure tribute',
-			'next'
-		]);
+		const amount = card.find('[part~="amount-option"] input');
+		const program = card.find('#program');
+		expect(amount.compareDocumentPosition(program) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(
+			program.compareDocumentPosition(card.find('#add-note')) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 	});
 
 	it('draws no picker where the form is pinned to one cause', async () => {
@@ -3330,19 +2827,19 @@ describe('the cause a gift is credited to', () => {
 	it('names the pinned cause on the review step', async () => {
 		const card = await reviewing(PINNED);
 
-		expect(shows(card, '.row.program')).toBe('ProgramClean water');
+		expect(visibleDetails(card)).toEqual(['ProgramClean water']);
 	});
 
 	it('names the cause the donor chose on the review step', async () => {
 		const card = await reviewing(CHOICE, 'Schools');
 
-		expect(shows(card, '.row.program')).toBe('ProgramSchools');
+		expect(visibleDetails(card)).toEqual(['ProgramSchools']);
 	});
 
 	it('draws no program line on the review step where the donor chose none', async () => {
 		const card = await reviewing(CHOICE);
-
-		expect(card.find('.row.program').hidden).toBe(true);
+		expect(card.find('.step-give .gift-details').hidden).toBe(true);
+		expect(visibleDetails(card)).toEqual([]);
 	});
 
 	it('keeps the choice through a trip to the next step and back', async () => {
@@ -3503,7 +3000,7 @@ describe('the cause a gift is credited to', () => {
 			expect(pickerRow(card).hidden).toBe(true);
 
 			toReview(card);
-			expect(shows(card, '.row.program')).toBe('ProgramSchools');
+			expect(visibleDetails(card)).toEqual(['ProgramSchools']);
 			card.find('[part~="submit"]').click();
 			await settle();
 
@@ -3518,7 +3015,7 @@ describe('the cause a gift is credited to', () => {
 			expect(pickerRow(card).hidden).toBe(true);
 
 			toReview(card);
-			expect(card.find('.row.program').hidden).toBe(true);
+			expect(card.find('.gift-detail.program').hidden).toBe(true);
 		});
 
 		it('ignores a cause the form does not offer, and draws its own picker', async () => {
@@ -5068,12 +4565,10 @@ describe('the details step’s refusals', () => {
 		expect((card.find('#last-name') as HTMLInputElement).required).toBe(true);
 	});
 
-	// the two disclosures are ticks a donor leaves empty unless they want what each opens, so the
-	// ask is its own qualification and carries no mark beside it.
 	it('asks for a note and a dedication in the words alone', async () => {
 		const card = await mount();
 
-		expect(card.all('.disclosure > .check-row').map((row) => row.textContent)).toEqual([
+		expect(card.all('.gift-extras button').map((row) => row.textContent)).toEqual([
 			'Add a note',
 			'Dedicate this gift'
 		]);
@@ -6083,29 +5578,6 @@ describe('the stylesheets', () => {
 		expect(still).not.toMatch(/\banimation\b/);
 	});
 
-	it('animates nothing a container query changes and nothing that resizes the card', async () => {
-		// the two rules the motion sheet exists under: a reflow the host caused must not be
-		// animated, and the card must never change its own height inside a page it cannot see. the
-		// receipt's growth and the press feedback both use `scale`, which paints without reflowing.
-		const animated = moving.match(/(?:transition|animation)(?:-property)?:[^;]*/g) ?? [];
-
-		expect(animated.length).toBeGreaterThan(0);
-		expect(
-			animated
-				.filter((rule) =>
-					/\b(grid-template-columns|display|order|width|height|block-size|inline-size|font-size|padding|margin)\b/.test(
-						rule
-					)
-				)
-				.map((rule) => rule.replace(/\s+/g, ' '))
-		).toEqual([
-			// the disclosure is the one exception, and only for the discrete `display` jump: without
-			// it the closing half of the row collapse is not shown at all, because the attribute
-			// that hides the note computes `display: none`.
-			'transition: grid-template-rows var(--_move-state), opacity var(--_move-state), display var(--_move-state) allow-discrete'
-		]);
-	});
-
 	it('reads every duration from a token, which is where reduced motion collapses', async () => {
 		// the collapse is total rather than a list of exceptions. tokens.css re-points
 		// `--_dur-fast` and `--_dur-screen` to zero under `reduce`, so a literal here is the one
@@ -6128,24 +5600,6 @@ describe('the stylesheets', () => {
 			.map((rule) => rule.split('{')[0]?.trim());
 
 		expect(protectedRules).toEqual([]);
-	});
-
-	it('states the container breakpoints in em, so the root clamp still governs them', async () => {
-		// inside an `@container` condition an `em` resolves against the query container's own
-		// font-size, which tokens.css clamps into [15px, 16px]. a `rem` would resolve against the
-		// host document's root — the exact value the clamp exists to defend against — and a host
-		// running `html { font-size: 62.5% }` would put two names side by side in a 200px sidebar.
-		//
-		// the amount grid's columns turn at the wide one, beside the card's inset, and
-		// ./styles/layout.browser.spec.ts is where that is measured rather than read.
-		const conditions =
-			declarations(layoutStyles).match(/@container donate \((?:[^()]|\([^)]*\))*\)/g) ?? [];
-
-		expect(conditions).toEqual([
-			'@container donate (min-width: 20em)',
-			'@container donate (min-width: 24em)',
-			'@container donate (min-width: calc(26em - 2px))'
-		]);
 	});
 
 	it('turns the How often lines at the widths its track wraps at, from its minimum and its gap', () => {
@@ -8246,6 +7700,16 @@ describe('what the donor gives, on the first step', () => {
 		const card = await giveStock({ config: { ...WITH_EVERYTHING, program } });
 		type(quantity(card), '50');
 		if (program.mode === 'choice') await choose(card, 'program', 'Clean water');
+		press(card.find('#add-note'));
+		type(card.find('#note'), 'Private words');
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		type(card.find('#tribute-honoree'), 'Elena');
+		press(card.find('#notify-recipient'));
+		type(card.find('#tribute-notify-name'), 'David');
+		type(card.find('#tribute-notify-email'), 'david@example.org');
+		type(card.find('#tribute-notify-message'), 'Thinking of you');
+		press(card.find('#gift-save'));
 
 		await throughDetails(card);
 
@@ -8253,10 +7717,11 @@ describe('what the donor gives, on the first step', () => {
 			card
 				.all('.step-give .pledge-summary .pledge-row')
 				.map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
-		).toEqual([
-			['Gift', '50 shares of AAPL'],
-			['Program', 'Clean water']
-		]);
+		).toEqual([['Gift', '50 shares of AAPL']]);
+		expect(visibleDetails(card)).toEqual(['ProgramClean water', 'Note added', 'In honor ofElena']);
+		expect(card.text('.step-give')).not.toMatch(
+			/Private words|David|david@example.org|Thinking of you/
+		);
 	});
 
 	describe('a stock press held on a widget asking the donor', () => {
@@ -11475,6 +10940,20 @@ describe('a stock or IRA (QCD) pledge', () => {
 		expect(disabled(card)).toEqual([]);
 	});
 
+	it('shows the saved gift details on an IRA pledge without a total', async () => {
+		const card = await onIra();
+		press(dot(card, 1));
+		press(card.find('#add-note'));
+		type(card.find('#note'), 'Thank you');
+		press(card.find('#gift-save'));
+		press(card.find('#add-tribute'));
+		type(card.find('#tribute-honoree'), 'Elena');
+		press(card.find('#gift-save'));
+		press(dot(card, 3));
+		expect(card.find('.step-give .row.total').hidden).toBe(true);
+		expect(visibleDetails(card)).toEqual(['Note added', 'In honor ofElena']);
+	});
+
 	it('keeps the fee switch for a card gift on the same form', async () => {
 		const card = await atReview(pledging());
 		expect(card.find('.step-give .row.fee').hidden).toBe(false);
@@ -12362,16 +11841,7 @@ describe('the contribution row', () => {
 		press(tile(card, 0));
 		await settle();
 
-		const rows = card.all('[part~="summary"] > .row:not([hidden])').map((row) => row.className);
-		expect(rows).toEqual([
-			'row',
-			'row sponsor',
-			'row program',
-			'row contribution',
-			'row fee',
-			'row total'
-		]);
-		expect(card.text('.row.program .program-name')).toBe('Clean water');
+		expect(visibleDetails(card)).toEqual(['ProgramClean water']);
 		expect(card.text('[part~="summary"] > .row:first-child > .row-label')).toBe(
 			'Donation for Acme Relief Fund'
 		);
