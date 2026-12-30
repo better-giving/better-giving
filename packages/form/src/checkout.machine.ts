@@ -493,8 +493,8 @@ export type CheckoutContext = {
 	readonly estimateRead: ActorRefFrom<typeof readEstimate> | null;
 	/**
 	 * a `CONTINUE` pressed on the first step with nothing missing but the price `pricing` waits for
-	 * (`awaitsOnlyItsPrice`), made again when that answers. any amount typed or unit picked before then
-	 * forgets it.
+	 * (`awaitsOnlyItsPrice`), made again when that answers. typing another amount, picking a unit or
+	 * opening a gift editor cancels the press.
 	 */
 	readonly continueHeld: boolean;
 	/**
@@ -779,6 +779,7 @@ export type CheckoutEvent =
 	/** the donor asking to dedicate the gift, or taking the ask back. */
 	| { readonly type: 'TOGGLE_TRIBUTE' }
 	| { readonly type: 'CONTINUE' }
+	| { readonly type: 'CANCEL_HELD_CONTINUE' }
 	/**
 	 * the donor pressing one of the marks on the step head to go straight to that step.
 	 *
@@ -3263,6 +3264,7 @@ export const checkoutMachine = setup({
 					{ guard: 'amountIsDecided', target: 'details', actions: 'commitAmount' },
 					{ guard: 'awaitsOnlyItsPrice', actions: assign({ continueHeld: true }) }
 				],
+				CANCEL_HELD_CONTINUE: { actions: assign({ continueHeld: false }) },
 				/**
 				 * the marks, and from the first step every move they offer is forwards.
 				 *

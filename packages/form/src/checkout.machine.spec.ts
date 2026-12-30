@@ -2212,6 +2212,7 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	SET_TRIBUTE: { type: 'SET_TRIBUTE', honoree: 'Margaret Chen' },
 	TOGGLE_TRIBUTE: { type: 'TOGGLE_TRIBUTE' },
 	CONTINUE: { type: 'CONTINUE' },
+	CANCEL_HELD_CONTINUE: { type: 'CANCEL_HELD_CONTINUE' },
 	GO_TO_STEP: { type: 'GO_TO_STEP', step: 'amount' },
 	SET_METHOD: { type: 'SET_METHOD', method: 'card' },
 	SET_CUSTODIAN: { type: 'SET_CUSTODIAN', custodian: 'Fidelity Investments' },

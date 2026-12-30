@@ -2451,6 +2451,11 @@ export function createCard(
 			[glyph(doc, 'trash-2', '')]
 		);
 		function open() {
+			// the price can still update the estimate, but advancing would discard the draft.
+			if (heldForPrice) {
+				heldForPrice = false;
+				now().cancelHeldContinue();
+			}
 			drawer.open(trigger, title, [form], {
 				kind,
 				begin() {

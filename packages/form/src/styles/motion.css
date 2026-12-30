@@ -18,8 +18,7 @@
  *
  * nothing a container query changes is transitioned. `grid-template-columns`, `display` and
  * `order` move when a host resizes their own layout or collapses a sidebar, and animating two
- * columns into one produces a scramble that reads as a defect. ../element.dom.spec.ts scans this
- * file for those property names.
+ * columns into one produces a scramble that reads as a defect.
  *
  * ./tokens.css pairs each duration with its curve. the spinner's continuous loop is the
  * exception ("names every transition it makes rather than composing one at the rule" in

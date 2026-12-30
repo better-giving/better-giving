@@ -673,6 +673,7 @@ export type CheckoutApi<
 	readonly tributeNotifyEmailField: T['field'];
 	readonly tributeNotifyMessageField: T['field'];
 	readonly continueButton: T['button'];
+	readonly cancelHeldContinue: () => void;
 	readonly emailField: T['field'];
 	readonly firstNameField: T['field'];
 	readonly lastNameField: T['field'];
@@ -1536,6 +1537,7 @@ export function connect<
 		}),
 
 		continueButton: button({ onClick: () => send({ type: 'CONTINUE' }) }),
+		cancelHeldContinue: () => send({ type: 'CANCEL_HELD_CONTINUE' }),
 
 		// no rail control past the first step: the drawer's pick (`pickMethod` above) is the rail;
 		// returning to the first step picks another.

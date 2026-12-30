@@ -9048,6 +9048,40 @@ describe('a crypto gift', () => {
 		}
 	);
 
+	it.each([
+		['note', '#note', 'For the gala', 'Note added', 'Note added'],
+		['tribute', '#tribute-honoree', 'Elena', 'Gift dedicated', 'In honor ofElena']
+	])(
+		'keeps the %s draft when a price arrives after Continue',
+		async (kind, field, draft, saved, detail) => {
+			const price = Promise.withResolvers<number>();
+			const card = await mount({ config: CRYPTO, ports: { estimate: () => price.promise } });
+			await give(card, KEYS.USDT ?? '');
+			type(quantity(card), '25');
+			await priced();
+			proceed(card);
+			const button = card.find('.step [part~="action"]');
+			expect(button.getAttribute('aria-busy')).toBe('true');
+
+			const opener = card.find(`#add-${kind}`);
+			press(opener);
+			const input = card.find(field) as HTMLInputElement | HTMLTextAreaElement;
+			type(input, draft);
+			price.resolve(2500);
+			await settle();
+
+			expect(drawn(input)).toBe(true);
+			expect(card.shadow.activeElement).toBe(input);
+			expect(input.value).toBe(draft);
+			press(card.find('#gift-save'));
+			expect(opener.textContent).toBe(saved);
+			expect(shows(card, '.ds-field-suffix')).toBe('~$25.00');
+
+			await throughDetails(card);
+			expect(visibleDetails(card)).toEqual([detail]);
+		}
+	);
+
 	it('drops a held Continue when another coin is picked, and marks nothing in its empty box', async () => {
 		const card = await mount({
 			config: CRYPTO,
