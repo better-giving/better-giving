@@ -164,6 +164,9 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	const reviewAction = useReviewAction();
 	const filtering = useTableFilters(supporters?.filters ?? []);
 	const under = filterSearch(filtering.search, supporters?.filters ?? []).toString();
+	// the editor's Delete lands here, its own screen gone with the press that held focus. keyed to
+	// the flash's own object, which is new on the load it redirected to and null on every load after:
+	// a revalidation or a pasted address moves nobody.
 	useEffect(() => {
 		if (landed !== null) document.querySelector<HTMLElement>('h1')?.focus();
 	}, [landed]);

@@ -1,7 +1,8 @@
 import { parseWithZod } from '@conform-to/zod/v4';
 import { act } from 'react';
-import { useActionData } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRoot } from 'react-dom/client';
+import { createRoutesStub, data, Form, useActionData } from 'react-router';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storyBox, writeStory } from '../area/story.testing';
 import { END_DATE_PAST } from '$lib/supporters/end-date';
 import { SUPPORTER_EDIT_INPUT } from '$lib/supporters/input';
@@ -19,6 +20,7 @@ import {
 } from '../area/area.testing';
 import { PHOTO_NOT_STORED } from '../area/copy';
 import { EDIT_FORM, PHOTO_FILE_FIELD } from '../area/forms';
+import { shouldRevalidate } from '../../../routes/_supporter.fundraise.pages.$id._index';
 import { EditCampaign, type EditCampaignProps, type EditedCampaign } from './edit-campaign';
 
 /** how wide the resize left the photo it sends. */
@@ -74,6 +76,7 @@ const BASE: EditCampaignProps = {
 		endDate: '',
 
 		opens: true,
+		hidden: false,
 		address: '/f/keep-the-pantry-trucks-7k2p',
 		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
 	},
@@ -408,6 +411,37 @@ describe('editing a page', () => {
 		expect(boxLabelled(root, 'Campaign name').value).toBe('Keep both trucks running');
 	});
 
+	it('says a send was refused once the campaign is held, beside why', () => {
+		const held = 'Harbor Light is reviewing other supporter campaigns right now.';
+		const { root } = edit({ held, refused: 'submit-review' });
+		expect(one(root, '.adm-ownsave [role="alert"]').textContent).toBe('This version wasn’t sent.');
+		expect(one(root, '.adm-ownsave').textContent).toContain(held);
+	});
+
+	it('reads the campaign again after a send refused because it moved on', async () => {
+		const reads = vi.fn(() => null);
+		const Stub = createRoutesStub([
+			{
+				id: 'edit',
+				path: '/',
+				shouldRevalidate,
+				loader: reads,
+				action: () => data({ refused: 'submit-review' }, { status: 409 }),
+				Component: () => <Form method="post" />
+			}
+		]);
+		const root = document.createElement('div');
+		document.body.append(root);
+		const mounted = createRoot(root);
+		onTestFinished(() => {
+			act(() => mounted.unmount());
+			root.remove();
+		});
+		act(() => mounted.render(<Stub hydrationData={{ loaderData: { edit: null } }} />));
+		await act(async () => one<HTMLFormElement>(root, 'form').requestSubmit());
+		await vi.waitFor(() => expect(reads).toHaveBeenCalledOnce());
+	});
+
 	it('marks Send for approval busy while the submission is in flight', () => {
 		const { root } = edit({ sending: 'submit-review' });
 		expect(button(root, 'Send for approval').getAttribute('aria-busy')).toBe('true');
@@ -439,6 +473,15 @@ describe('a live page', () => {
 		]);
 
 		expect(root.querySelector('.ds-page-actions a')).toBeNull();
+	});
+
+	it('says who took it off public view while it is hidden', () => {
+		const { root } = edit({}, { opens: false, hidden: true });
+		const notice = one(root, '.ds-notice-card').textContent;
+		expect(notice).toContain('Harbor Light took it off public view.');
+		expect(notice).not.toContain('take gifts online');
+		act(() => button(root, 'End campaign').click());
+		expect(one(root, 'dialog').textContent).not.toContain('Anyone with the link');
 	});
 });
 
@@ -544,7 +587,7 @@ describe('approval requests', () => {
 			{ opens: false }
 		);
 		expect(one(root, '.adm-ownsave').textContent).toContain(
-			'We’ll delete this draft on Nov 18, 2026 if you don’t send it.'
+			'We’ll delete this draft after Nov 18, 2026 if you don’t send it.'
 		);
 	});
 	it('holds an ineligible submission even on Enter', async () => {

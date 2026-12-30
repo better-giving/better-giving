@@ -41,6 +41,8 @@ export type EditedCampaign = ReviewFields & {
 	readonly gifts: number;
 	readonly currency: string;
 	readonly opens: boolean;
+	/** staff took it off public view. */
+	readonly hidden: boolean;
 	readonly address: string;
 	readonly url: string;
 };
@@ -62,7 +64,7 @@ export type EditCampaignProps = {
 	/** whether the organization takes campaigns and changes now. */
 	readonly accepting: boolean;
 	readonly held: string | null;
-	/** when a draft never sent is deleted, ISO 8601; null for any other. */
+	/** the last day a draft never sent is kept, ISO 8601; null for any other. */
 	readonly deletedAt: string | null;
 	readonly listHref: string;
 	/** this screen's own address, the trail's last. */
@@ -132,7 +134,9 @@ export function EditCampaign(props: EditCampaignProps) {
 			)}
 			{live && !page.opens && (
 				<NoticeCard tone="warning" title="Visitors can’t open your page right now">
-					It opens once {orgName} can take gifts online.
+					{page.hidden
+						? `${orgName} took it off public view.`
+						: `It opens once ${orgName} can take gifts online.`}
 				</NoticeCard>
 			)}
 			{declined && (review.message || live) && (
@@ -140,7 +144,7 @@ export function EditCampaign(props: EditCampaignProps) {
 					tone="destructive"
 					title={live ? 'Your changes were declined' : `Message from ${orgName}`}
 				>
-					{live && <p>Donors still see your live page.</p>}
+					{live && <p>Your live page hasn’t changed.</p>}
 					{review.message && <p className="adm-review-message">{review.message}</p>}
 				</NoticeCard>
 			)}
@@ -171,6 +175,7 @@ export function EditCampaign(props: EditCampaignProps) {
 							title={live.title}
 							raised={`${money(page.raisedMinor, page.currency)} from ${giftCount(page.gifts)}`}
 							waiting={waiting}
+							hidden={page.hidden}
 							refused={refused === INTENTS.end}
 							sending={sending === INTENTS.end}
 							onCancel={() => setEnding(false)}
@@ -240,7 +245,7 @@ function Submitted({
 				}
 			>
 				{live
-					? 'Donors keep seeing your live page until these changes are approved.'
+					? 'Your live page stays the same until these changes are approved.'
 					: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
@@ -331,7 +336,7 @@ function Editor({
 	const busy = sending === INTENTS.submitReview || post.waiting !== null;
 	const version = review?.version ?? 0;
 	const why = useId();
-	const failed = refused === INTENTS.submitReview && !busy && !held;
+	const failed = refused === INTENTS.submitReview && !busy;
 	const formProps = getFormProps(form);
 	return (
 		<Form
@@ -373,11 +378,14 @@ function Editor({
 				<p className="adm-ownsave__note" id={why}>
 					{held ??
 						`${version} of ${SEND_LIMIT} sends used. ${live ? 'Your live page stays the same until these changes are approved.' : `Your page stays hidden until ${orgName} approves it.`}`}
-					{deletedAt && ` We’ll delete this draft on ${longDay(deletedAt)} if you don’t send it.`}
+					{deletedAt &&
+						` We’ll delete this draft after ${longDay(deletedAt)} if you don’t send it.`}
 				</p>
 				{failed && (
 					<p role="alert" id={`${why}-error`} className="ds-block-note ds-block-note-error">
-						Couldn’t send this version. Check the latest campaign status before trying again.
+						{held
+							? 'This version wasn’t sent.'
+							: 'Couldn’t send this version. Check the latest campaign status before trying again.'}
 					</p>
 				)}
 				<div className="ds-form-section-actions">

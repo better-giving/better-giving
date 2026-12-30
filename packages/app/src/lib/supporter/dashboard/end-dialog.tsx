@@ -9,7 +9,7 @@ import { usePressOnce } from '../area/use-press-once';
 // press reads busy and takes no second press.
 
 export const WITHDRAW_FAILED =
-	'Couldn’t withdraw this request. Refresh the page to see its latest status.';
+	'Couldn’t withdraw this request. This page now shows its latest status.';
 
 type CampaignDialogProps = {
 	readonly title: string;
@@ -19,13 +19,16 @@ type CampaignDialogProps = {
 	readonly onCancel: () => void;
 	/** where focus goes when the card comes down and no control opened it. */
 	readonly fallbackFocus: RefObject<HTMLElement | null>;
-} & ({ raised: string; waiting: boolean } | { reviewId: string; live: boolean; warning: string });
+} & (
+	| { raised: string; waiting: boolean; hidden: boolean }
+	| { reviewId: string; live: boolean; warning: string }
+);
 
 export function CampaignDialog(props: CampaignDialogProps) {
 	const withdraw = 'reviewId' in props;
 	const consequence = withdraw
 		? `${props.warning} ${props.live ? 'Your live page stays the same.' : 'Your page will stay hidden.'}`
-		: `It stops taking gifts and can’t be reopened. Anyone with the link can still see it.${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
+		: `It stops taking new gifts and can’t be reopened. Monthly gifts started on it keep charging until they’re stopped.${props.hidden ? '' : ' Anyone with the link can still see it.'}${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
 	const { title, refused, sending, onCancel, fallbackFocus } = props;
 	const id = useId();
 	const cancel = useRef<HTMLButtonElement>(null);

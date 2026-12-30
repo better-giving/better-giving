@@ -1,5 +1,6 @@
 import { supporterReview } from '$lib/server/db/schema';
 import * as review from './_app.admin.supporter-pages.$id.review';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
@@ -144,6 +145,9 @@ describe('starting a fundraiser and opening its confirm link', () => {
 		if (!pending) throw new Error('missing pending campaign');
 		expect(await takesGifts(pending.formId)).toBe(false);
 		expect((await visitFundraiser(pending.slug)).status).toBe(404);
+		expect((await ownPagesList(browser)).pages).toMatchObject([
+			{ id: pageId, reviewStatus: 'waiting' }
+		]);
 		const staff = await signInAsMember(db);
 		const queue = await adminScreen.get('/admin/campaigns?tab=supporters', staff);
 		expect(await queue.json()).toMatchObject({
@@ -200,6 +204,7 @@ describe('a confirm link opened after its hour', () => {
 		});
 		expect(shown.data).toMatchObject({
 			held: null,
+			deletedAt: '2026-11-18T12:00:00.000Z',
 			review: null
 		});
 		const published = await call(
@@ -218,6 +223,7 @@ describe('a confirm link opened after its hour', () => {
 			id: waiting.id
 		});
 		expect(landed.data).toMatchObject({
+			deletedAt: null,
 			review: { version: 1, status: 'waiting' },
 			page: { status: 'pending', opens: false }
 		});
@@ -255,11 +261,12 @@ describe('Send it again on Check your email', () => {
 		expect(opened.location).toMatch(/^\/fundraise\/pages\//);
 		const visited = await visitFundraiser('run-for-the-shelter');
 		expect(visited.status).toBe(404);
+		expect(await db.$count(supporterReview)).toBe(1);
 		expect((await openLink(first)).location).toMatch(/^\/fundraise\/pages\//);
 		expect((await openLink(first)).location).toBe('/fundraise/sign-in');
 	});
 
-	it('after a sign-in request that follows a start, mails a sign-in link and publishes nothing', async () => {
+	it('after a sign-in request that follows a start, mails a sign-in link and sends nothing for approval', async () => {
 		const browser = cookieJar();
 		await postStart(browser);
 		browser.take(await call(sent.loader, request('/fundraise/sent', { cookie: browser.header() })));
@@ -277,7 +284,7 @@ describe('Send it again on Check your email', () => {
 		expect(mailed).toHaveLength(3);
 		const opened = await openLink(tokenIn(mailed[2]?.text ?? ''));
 		expect(opened.location).toBe('/fundraise/pages');
-		expect((await visitFundraiser('run-for-the-shelter')).data).not.toMatchObject({ kind: 'live' });
+		expect(await db.$count(supporterReview)).toBe(0);
 	});
 
 	it('after a start, answers another address as it answers the started one, and mails nobody', async () => {
@@ -412,6 +419,11 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await takesGifts(formId)).toBe(true);
 		await gift(db, formId, 10_000);
 		expect(await edited(browser, pageId)).toMatchObject({ raisedMinor: 10_000, gifts: 1 });
+		const staffView = await adminEndpoint(
+			request(`/admin/supporter-pages/${pageId}/review`, { cookie: staff }),
+			{ env: supporterEnv() }
+		);
+		expect(await staffView.json()).toMatchObject({ raisedMinor: 10_000, targetMinor: 75_000 });
 		expect((await visitFundraiser(slug)).data).toMatchObject({
 			kind: 'live',
 			fundraiser: { title: 'Run for the new shelter', name: 'Maya R.', raisedMinor: 10_000 }
@@ -518,6 +530,33 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await repeated.json()).toMatchObject(ALREADY_ENDED);
 		expect(mailed).toHaveLength(1);
 		expect((await visitFundraiser(slug)).data).toMatchObject({ kind: 'ended' });
+	});
+
+	it('tells the supporter their page was hidden, and leaves its link out of the end email', async () => {
+		const { browser, pageId, slug } = await liveFundraiser(db, mailed);
+		mailed.length = 0;
+		await db
+			.update(supporterPage)
+			.set({ hiddenAt: new Date() })
+			.where(eq(supporterPage.id, pageId));
+		const shown = await call(
+			edit.loader,
+			request(`/fundraise/pages/${pageId}`, { cookie: browser.header() }),
+			{ id: pageId }
+		);
+		expect(shown.data).toMatchObject({
+			held: expect.stringContaining('took this page off public view'),
+			page: { hidden: true, opens: false }
+		});
+
+		const ended = await pressWithMail(await signInAsMember(db), {
+			[WHICH_FORM]: 'supporter-page-end',
+			page_id: pageId,
+			message: ''
+		});
+		expect(ended.status).toBe(200);
+		expect(mailed).toHaveLength(1);
+		expect(mailed[0]?.text).not.toContain(`/f/${slug}`);
 	});
 
 	it('sends one email with one of the two messages when staff end the same campaign together', async () => {

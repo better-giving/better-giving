@@ -37,6 +37,7 @@ const LOADED = {
 		gifts: 0,
 		currency: 'USD',
 		opens: false,
+		hidden: false,
 		address: '/f/keep-the-pantry-trucks-7k2p',
 		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
 	},

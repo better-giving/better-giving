@@ -24,9 +24,9 @@ Staff write everything else, such as the organisation's own campaigns.
 
 ## Review or end a supporter campaign
 
-A supporter campaign is not public until staff approve it. Open the Supporter campaigns tab of Campaigns in `/admin`, open the campaign, then approve or decline it (`packages/app/src/lib/admin/supporter-pages/staff-campaign.tsx`). A message you add when you decline is emailed to the supporter. To stop gifts to a live campaign, open it and press End campaign. An ended page stays readable at its address.
+A supporter campaign is not public until staff approve it. Open the Supporter campaigns tab of Campaigns in `/admin`, open the campaign, then approve or decline it (`packages/app/src/lib/admin/supporter-pages/staff-campaign.tsx`). A message you add when you decline is emailed to the supporter. To stop new gifts to a live campaign, open it and press End campaign. Monthly gifts started on it keep charging until they’re stopped. An ended page stays readable at its address.
 
-No screen takes an approved page off public view. To do that, set `hidden_at` on its row in the database: `UPDATE supporter_page SET hidden_at = unixepoch() * 1000 WHERE slug = 'PAGE_SLUG';`
+No screen takes an approved page off public view. To do that, set `hidden_at` on its row in the database: `UPDATE supporter_page SET hidden_at = unixepoch() * 1000 WHERE slug = 'PAGE_SLUG';` This takes down the page and stops new gifts. The photo’s own `/image/…` address still answers.
 
 To take a gift note off every page that shows it, open Public messages under Donations in `/admin` and press Hide message (`packages/app/src/routes/_app.admin.donations.messages.tsx`). The gift itself is untouched.
 

@@ -2,9 +2,10 @@ import { Button } from '@better-giving/operator/components/controls/Button';
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import { Stack } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { href, Link } from 'react-router';
 import { useLoadMore } from '$lib/admin/load-more';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { Refusal } from '$lib/admin/refusal';
 import type { Filtering } from '$lib/admin/table-filters';
 import { LocalTime } from '$lib/admin/viewer-time.react';
@@ -56,9 +57,13 @@ export function SupporterTab(props: TabProps) {
 	const [pressed, setPressed] = useState<string | null>(null);
 	const count = tab.waitingIds.length;
 	const landed = pending ? null : answer?.landed;
+	// an unblocked address takes its row, and the press that held focus, off the screen.
+	useEffect(() => {
+		if (landed === 'unblocked') SCREEN_HEADING.current?.focus({ focusVisible: false });
+	}, [landed]);
 	return (
 		<Stack tight>
-			{count >= tab.queueLimit && (
+			{tab.enabled && count >= tab.queueLimit && (
 				<Banner tone="attention" word={`${count} requests waiting`}>
 					New supporter campaigns and changes are paused until you approve or decline some requests.
 				</Banner>
@@ -116,6 +121,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 	});
 	const [selected, setSelected] = useState<readonly string[]>([]);
 	const [confirming, setConfirming] = useState(false);
+	const selectAll = useRef<HTMLInputElement | null>(null);
 	const ids = rows.flatMap((row) => (row.reviewId ? [row.reviewId] : []));
 	const all = ids.length > 0 && ids.length === selected.length;
 	const select = (
@@ -127,6 +133,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 					className="ds-checkbox"
 					checked={all}
 					ref={(box) => {
+						selectAll.current = box;
 						if (box) box.indeterminate = !all && selected.length > 0;
 					}}
 					onChange={(event) => setSelected(event.currentTarget.checked ? ids : [])}
@@ -150,7 +157,15 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 						>
 							Decline selected
 						</Button>
-						<Button type="button" variant="quiet" size="sm" onClick={() => setSelected([])}>
+						<Button
+							type="button"
+							variant="quiet"
+							size="sm"
+							onClick={() => {
+								setSelected([]);
+								selectAll.current?.focus();
+							}}
+						>
 							Clear
 						</Button>
 					</div>

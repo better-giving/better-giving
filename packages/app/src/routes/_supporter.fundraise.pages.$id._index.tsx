@@ -52,7 +52,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const held =
 		latest?.status === 'waiting'
 			? null
-			: await sendHeld(db, now, signedIn.supporterId, latest?.version ?? 0);
+			: page.hidden
+				? `${org.name} took this page off public view, so you can’t send changes.`
+				: await sendHeld(db, now, signedIn.supporterId, latest?.version ?? 0);
 	return data({
 		orgName: org.name,
 		accepting,
@@ -79,6 +81,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			gifts: page.gifts,
 			currency: page.currency,
 			opens,
+			hidden: page.hidden,
 			address,
 			url: supporterShareUrl(env, request, address)
 		}

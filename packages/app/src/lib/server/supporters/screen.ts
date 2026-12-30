@@ -63,8 +63,8 @@ const PRESS_FAILED = {
 } as const;
 
 /**
- * the tab's read: whether supporters may start one, and the first batch of every supporter's page, narrowed by the
- * column filters `search` names.
+ * the tab's read: whether supporters may start one, and the first batch of supporter campaigns
+ * sent for approval or published, narrowed by the column filters `search` names.
  */
 export async function readSupporterTab(db: Db, staffId: string, search: URLSearchParams) {
 	try {

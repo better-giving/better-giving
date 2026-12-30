@@ -22,7 +22,7 @@ import {
 import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.sent';
 
-// Check your email: where a start and a sign-in request land, saying the address the link went to.
+// Check your email: where a start and a sign-in request land, saying the address the link was asked for.
 // the address, which of the two sent it, and a start's page arrive in the flash the post set
 // ($lib/server/flash.ts), so this screen is drawn once per send: a reload, a bookmark or a link
 // here carries no flash, and goes on to the start form.

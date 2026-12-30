@@ -84,7 +84,7 @@ export function MyCampaigns({ pages, startHref, held }: MyCampaignsProps) {
 	);
 }
 
-/** what waits on the supporter, then live, then ended, each in the order given. */
+/** pages not live or hidden, then live, then ended, each in the order given. */
 function inOrder(pages: readonly CampaignSummary[]): CampaignSummary[] {
 	const rank = { pending: 0, hidden: 0, live: 1, ended: 2 };
 	const of = (page: CampaignSummary) => rank[pageState(page.status, page.hidden)];

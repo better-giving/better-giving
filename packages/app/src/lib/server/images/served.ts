@@ -39,8 +39,9 @@ export interface ImageAddress {
 export interface ServeOptions {
 	/**
 	 * asked on a miss only, once, before the bytes are read: a `Response` is the answer, with nothing
-	 * read and nothing kept, and `null` lets the read go ahead, and `'private'` lets it go ahead
-	 * answered `private, no-store` and never kept. the place to charge a meter that protects D1, since a hit never reaches D1 and never reaches this.
+	 * read and nothing kept, `null` lets the read go ahead, and `'private'` lets it go ahead answered
+	 * `private, no-store` and never kept. the place to charge a meter that protects D1, since a hit
+	 * never reaches D1 and never reaches this.
 	 */
 	readonly beforeRead?: () => Promise<Response | 'private' | null>;
 }

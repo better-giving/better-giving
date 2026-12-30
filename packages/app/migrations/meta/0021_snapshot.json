@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "94b1baaa-fd50-4303-8ede-ceb365e01cd4",
+  "id": "f18debfa-4693-41f5-92f4-f1bcb153f899",
   "prevId": "1f65ed84-0f02-40c4-8082-84d2eae85179",
   "tables": {
     "account": {
@@ -5070,11 +5070,11 @@
           ],
           "isUnique": false
         },
-        "supporter_review_notification_idx": {
-          "name": "supporter_review_notification_idx",
+        "supporter_review_supporter_idx": {
+          "name": "supporter_review_supporter_idx",
           "columns": [
-            "notification",
-            "submitted_at"
+            "supporter_id",
+            "version"
           ],
           "isUnique": false
         }

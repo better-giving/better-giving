@@ -4,8 +4,9 @@ import { Divider, Heading, Layout, Paragraph, SmallPrint } from '../components/l
 import { Literal } from '../components/literal';
 import type { EmailTemplate } from '../template';
 
-// the mail that carries a supporter's sign-in link: after each start the link confirms the address
-// and submits that page, and otherwise it signs a returning supporter in to manage theirs.
+// the mail that carries a supporter's sign-in link: after each start the link opens the screen
+// where confirming sends that page for approval, and otherwise it signs a returning supporter in
+// to manage theirs.
 //
 // pure, the same as ./password-reset.tsx: a model in, a subject and a body out, no database, no
 // clock and no I/O. it is handed the link and the sign-in page's address rather than an origin and a
@@ -17,8 +18,8 @@ import type { EmailTemplate } from '../template';
 // into the address.
 
 /**
- * which mail this is: the first, which submits a page, or a returning supporter's sign-in. the
- * first carries no field a supporter typed: anyone who can type an address can cause it.
+ * which mail this is: the first, whose link leads to sending a page for approval, or a returning
+ * supporter's sign-in. the first carries no field a supporter typed: anyone who can type an address can cause it.
  */
 export type SupporterSignInArm = { readonly kind: 'first' } | { readonly kind: 'returning' };
 

@@ -282,6 +282,11 @@ function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
 	);
 }
 
+/**
+ * what a link is for while it still opens, and for a `confirm` link the page confirming it sends:
+ * null where that page was already sent, hidden or ended, which the opening signs in to and leaves
+ * as it is.
+ */
 export type OpeningLink = {
 	readonly purpose: SupporterLinkPurpose;
 	readonly page: {

@@ -191,7 +191,7 @@ function decisionWords({ state, content, supporterName, version, live, accepting
 	if (state === 'expired')
 		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaign requests are paused.'}`;
 	if (live)
-		return 'Donors keep seeing the live version until you approve. Declining leaves it as it is.';
+		return 'The live version stays the same unless you approve. Declining leaves it as it is.';
 	return 'Approving makes this page public at its own link. You can end it any time.';
 }
 
@@ -375,7 +375,7 @@ export function StaffCampaign({
 						This campaign won’t accept any more gifts and can’t be reopened. Monthly gifts started
 						on it keep charging until they’re stopped.
 					</p>
-					<p className="adm-prose">We’ll email {supporterName}.</p>
+					{!ended && <p className="adm-prose">We’ll email {supporterName}.</p>}
 				</Decision>
 			)}
 		</Column>

@@ -39,7 +39,7 @@ export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 export const PENDING_PAGE_KEEP_MS = 7 * 24 * 60 * 60_000;
 
 /**
- * a time on the day a page started at `startedAt` is kept through, if still pending: the first
+ * a time on the day a page started at `startedAt` is kept through, if never sent: the first
  * sweep once that day is over in UTC, as the screens print it, deletes the page.
  */
 export const pendingPageDeletedAt = (startedAt: Date): Date =>
@@ -52,7 +52,7 @@ export const pendingPageDeletedAt = (startedAt: Date): Date =>
  * other row names either. and every image `UNHELD_PHOTO_KEEP_MS` old that nothing names: a crop no
  * edit saved. a null `supporter_owner_id` does not say which upload made an image (a start's photo
  * has none either), so a dashboard upload (src/routes/_app.admin.images.ts) a day old and never saved goes too; every write naming an image
- * refuses one no longer stored. and every fundraiser still pending once the day
+ * refuses one no longer stored. and every fundraiser never sent for approval once the day
  * `pendingPageDeletedAt` names is over, with its links, its settings row and its photo
  * (`unconfirmedPageStatements`). last, every supporter none of that leaves anything of
  * (`abandonedSupporter`). one batch; a throw is the background run's to log.

@@ -56,7 +56,7 @@ describe('check your email', () => {
 		expect(root.textContent).toContain(
 			'If maya@example.org has given or started a campaign here, a link is on its way.'
 		);
-		expect(root.textContent).not.toMatch(/publish/);
+		expect(root.textContent).not.toMatch(/approval/);
 	});
 
 	it('posts a resend with the address', async () => {

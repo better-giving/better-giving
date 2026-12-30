@@ -3804,6 +3804,7 @@
 		inset: min(0px, calc((100% - var(--ds-hit-target)) / 2));
 	}
 
+	/* set to the end as one piece: words that wrap still start beside their mark. */
 	.adm-video__refusal > .adm-momentary {
 		text-align: start;
 	}

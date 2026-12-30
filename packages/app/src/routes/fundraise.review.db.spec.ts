@@ -3,6 +3,8 @@ import { WHICH_FORM } from '$lib/forms/definition';
 import { createDb } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
+import { fromCaller, pendingPage } from '$lib/server/supporters/fundraiser.testing';
+import { signInWithLink } from '$lib/server/supporters/links';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import {
 	call,
@@ -24,6 +26,7 @@ import * as layout from './_app';
 import * as campaigns from './_app.admin.campaigns._index';
 import * as preview from './_app.admin.supporter-pages.$id.review';
 import * as edit from './_supporter.fundraise.pages.$id._index';
+import * as startForm from './fundraise._index';
 
 type Letter = { to: string; subject: string; html: string; text: string };
 const mailed = vi.hoisted(() => [] as Letter[]);
@@ -293,6 +296,30 @@ it('declines only selected requests, including changes, and refuses staff attemp
 	expect(await kept.read()).toMatchObject({ review: { status: 'waiting' } });
 });
 
+it('closes the start form at 25 waiting requests, and takes a withdrawn first request away from staff', async () => {
+	const staff = await signInAsMember(db);
+	const campaign = await start();
+	const now = new Date();
+	const wait = async (runner: number) => {
+		const { token } = await pendingPage(db, { email: `runner${runner}@example.org` }, now);
+		expect(await signInWithLink(db, fromCaller(), token, now)).toMatchObject({ ok: true });
+	};
+	const startPage = async () => (await call(startForm.loader, request('/fundraise'))).data;
+	for (let runner = 1; runner < 24; runner += 1) await wait(runner);
+	expect(await startPage()).toMatchObject({ open: true, held: null });
+	await wait(24);
+	expect(await startPage()).toMatchObject({
+		open: false,
+		held: 'Riverbank Trust is reviewing other supporter campaigns right now.'
+	});
+
+	expect(await campaign.withdraw(await campaign.current())).toBe(303);
+	expect(await startPage()).toMatchObject({ open: true });
+	expect((await campaign.inspect(staff)).status).toBe(404);
+	const listed = await staffRequest(listRoute, queue, staff);
+	expect(await listed.json()).toMatchObject({ supporters: { total: 24 } });
+});
+
 it('restricts the switch to the deployer and only emails when the deployer chooses to decline the whole queue', async () => {
 	const staff = await signInAsMember(db);
 	const deployer = await signInAsDeployer(db);
@@ -309,6 +336,7 @@ it('restricts the switch to the deployer and only emails when the deployer choos
 	const before = mailed.length;
 	expect((await change(staff, {})).status).toBe(404);
 	expect((await change(deployer, {})).status).toBe(200);
+	expect(await first.read()).toMatchObject({ accepting: false });
 	expect(await (await staffRequest(listRoute, queue, staff)).json()).toMatchObject({
 		supporters: { enabled: false, waitingIds: expect.arrayContaining(ids) }
 	});

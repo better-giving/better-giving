@@ -1169,9 +1169,9 @@ describe('the address the deployment doctor probes', () => {
 	});
 });
 
-/** the three ways a route would resolve a session of its own instead of taking the gate's. */
+/** the four ways a route would resolve a session of its own instead of taking the gate's. */
 function resolvesItsOwnSession(source: string): boolean {
-	return /\b(?:createAuth|resolveAuthSecret|getSession)\b/.test(source);
+	return /\b(?:createAuth|resolveAuthSecret|getSession|staffSession)\b/.test(source);
 }
 
 describe('the session the gate resolved', () => {

@@ -54,7 +54,8 @@ function unreferenced(id: string | SQLWrapper, besides?: PhotoHolder): SQL {
  * nothing but `holder` names image `id`, by the same holders a free asks after: the guard a
  * supporter's edit writes a posted photo id under (../supporters/review.ts, ../supporters/profile.ts),
  * so a page or a profile takes only an image nothing else holds — its own, or one stored through
- * /fundraise/photo and not yet saved, whose id only the browser that stored it was told.
+ * /fundraise/photo and not yet saved, whose id only the browser that stored it was told, and never
+ * one another supporter uploaded (`supporterOwnerId`).
  */
 export function unheldBeyond(id: string, holder: PhotoHolder): SQL {
 	const owner =

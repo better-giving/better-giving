@@ -29,7 +29,7 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 ## What goes to other services
 
 - **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). No name a donor typed is sent to the processor. The processor collects what the donor enters on its own fields, under its own privacy policy.
-- **Your mail provider.** The app sends mail over SMTP. Receipts, thank-you notes, dedication notices, matching-gift packs and supporter sign-in links go through your provider, so it sees the recipient's address and the message.
+- **Your mail provider.** The app sends mail over SMTP. Receipts, thank-you notes, dedication notices, matching-gift packs, supporter sign-in links and campaign review emails go through your provider, so it sees the recipient's address and the message.
 - **The SEC.** Once a day while the Stocks rail is on, and again when Stocks is saved while no list is held or the held list has not changed in a day, the deployment fetches the SEC's public ticker files and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list ([Stock tickers](configuration.md#stock-tickers)).
 - **Zapier and webhooks.** If you connect them, gift events carry the donor's name and email address to the hook address you set.
 
@@ -70,7 +70,7 @@ There is no screen for either. You do them in the database file.
    ```
 
 5. Clear the employer on their `gift_match` rows.
-6. If they ran a supporter campaign, set `hidden_at` on their `supporter_page` rows, replace the title and story and clear the photo and message on their `supporter_review` rows, delete their `supporter_block` row, and delete their `supporter_link` and `supporter_session` rows, and replace the `supporter` name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
+6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. Replace the title and story and clear the photo and message on their `supporter_review` rows. Delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On their `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
 7. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
 8. Remember the older backups. They still hold the erased data until they are replaced.
 

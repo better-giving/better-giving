@@ -55,7 +55,10 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 		{
 			path: '/',
 			Component: () => {
-				const [now, setNow] = useState({ pending: false, answer });
+				const [now, setNow] = useState<Pick<ReviewAction, 'pending' | 'answer'>>({
+					pending: false,
+					answer
+				});
 				show = setNow;
 				return render({ ...now, submit: (body) => sent.push(body) });
 			}
@@ -223,6 +226,7 @@ it('keeps the end dialog and its text up over a campaign that turns out to have 
 	answered({ pending: false, answer: { form: { id: 'supporter-page-end', result } } });
 	click('End campaign', dialog());
 	expect(sent).toHaveLength(0);
+	expect(dialog().textContent).not.toContain('We’ll email');
 	expect(host.textContent).toContain('This campaign no longer takes gifts');
 	expect(host.querySelector('dialog textarea')).toBe(box);
 	expect(box.value).toBe('Thanks for running this drive.');
@@ -238,34 +242,40 @@ it('moves focus to the heading once an approval takes its own press away', () =>
 	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
-it('unblocks the address on the pressed row', () => {
-	const { click, sent } = mount((reviewAction) => (
-		<SupporterTab
-			reviewAction={reviewAction}
-			filtering={tableFiltering([], new URLSearchParams(), () => {})}
-			onLoadMore={async () => null}
-			listedUnder=""
-			tab={{
-				enabled: true,
-				mayManage: true,
-				pages: [],
-				total: 0,
-				next: null,
-				filters: [],
-				filtered: false,
-				queueLimit: 25,
-				waitingIds: [],
-				blocked: [
-					{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' },
-					{ email: 'jo@example.org', blockedAt: '2026-04-02T12:00:00Z' }
-				]
-			}}
-		/>
+it('unblocks the address on the pressed row, then moves focus to the heading', () => {
+	const { click, sent, host, answered } = mount((reviewAction) => (
+		<>
+			<h1 tabIndex={-1}>Campaigns</h1>
+			<SupporterTab
+				reviewAction={reviewAction}
+				filtering={tableFiltering([], new URLSearchParams(), () => {})}
+				onLoadMore={async () => null}
+				listedUnder=""
+				tab={{
+					enabled: true,
+					mayManage: true,
+					pages: [],
+					total: 0,
+					next: null,
+					filters: [],
+					filtered: false,
+					queueLimit: 25,
+					waitingIds: [],
+					blocked: [
+						{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' },
+						{ email: 'jo@example.org', blockedAt: '2026-04-02T12:00:00Z' }
+					]
+				}}
+			/>
+		</>
 	));
 	click('Unblock jo@example.org');
 	expect(sent.map((body) => Object.fromEntries(body))).toEqual([
 		{ [WHICH_FORM]: 'supporter-page-unblock', email: 'jo@example.org' }
 	]);
+	answered({ pending: true, answer: null });
+	answered({ pending: false, answer: { landed: 'unblocked' } });
+	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
 it('selects only requests awaiting decisions and sends the confirmed set', () => {
@@ -293,17 +303,21 @@ it('selects only requests awaiting decisions and sends the confirmed set', () =>
 				next: null,
 				filters: [],
 				filtered: false,
-				queueLimit: 25,
+				queueLimit: 2,
 				waitingIds: ['first', 'second'],
 				blocked: []
 			}}
 		/>
 	));
 	expect(host.querySelector('a[href="/admin/supporter-pages/winter/review"]')).not.toBeNull();
+	expect(host.textContent).toContain('paused until you approve or decline');
 	click('Select all waiting requests shown');
 	expect(host.textContent).toContain('2 selected');
 	click('Clear');
 	expect(host.textContent).not.toContain('Decline selected');
+	expect(document.activeElement).toBe(
+		host.querySelector('[aria-label="Select all waiting requests shown"]')
+	);
 	click('Select Fall by Sam');
 	click('Decline selected');
 	expect(dialog().textContent).toContain('Decline 1 request?');

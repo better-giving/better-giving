@@ -39,13 +39,13 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  *
  * it resolves the session once and hands it down with `context.set(staff, …)`, so no loader
  * beneath resolves one of its own. `src/routes.spec.ts` refuses a route under the layout that
- * reaches for `createAuth`, `resolveAuthSecret` or `getSession`.
+ * reaches for `createAuth`, `resolveAuthSecret`, `getSession` or `staffSession`.
  *
  * **this is where the signing key read now falls.** the key is normally a row rather than a
  * secret (./signing-key.ts), so resolving it is one D1 read — and mounting the gate on the layout
- * is what keeps every surface outside it from paying for one: the public api, the processor's
- * callback, the console surface and every 404 resolve no session and read no key. the login pays
- * it because it signs one in.
+ * keeps the public api, the processor's callback, the console surface and an address no route
+ * answers from paying for one. the login pays it because it signs one in, and
+ * `src/routes/image.$id.ts` because a photo sent for review opens to staff.
  */
 export async function staffGate(
 	{ context, request, url }: GateArgs,

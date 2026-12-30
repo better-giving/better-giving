@@ -3841,7 +3841,8 @@ export const supporterReview = sqliteTable(
 			.on(t.supporterId)
 			.where(sql`${t.status} = 'waiting'`),
 		index('supporter_review_photo_id_idx').on(t.photoId),
-		index('supporter_review_notification_idx').on(t.notification, t.submittedAt),
+		// one supporter's latest reviews, read by My campaigns and the edit screen.
+		index('supporter_review_supporter_idx').on(t.supporterId, t.version),
 		check('supporter_review_version_check', sql`${t.version} between 1 and 3`),
 		check('supporter_review_status_check', enumCheck(t.status, SUPPORTER_REVIEW_STATUSES)),
 		check('supporter_review_notification_check', enumCheck(t.notification, REVIEW_NOTIFICATIONS)),

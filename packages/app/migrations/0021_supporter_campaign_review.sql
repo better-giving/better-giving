@@ -6,7 +6,6 @@ CREATE TABLE `supporter_block` (
 	CONSTRAINT "supporter_block_email_not_blank_check" CHECK(trim("supporter_block"."email", char(32, 9, 10, 11, 12, 13, 160)) <> '')
 ) STRICT;
 --> statement-breakpoint
-CREATE UNIQUE INDEX `supporter_page_owner_idx` ON `supporter_page` (`id`,`supporter_id`);--> statement-breakpoint
 CREATE TABLE `supporter_review` (
 	`id` text PRIMARY KEY NOT NULL,
 	`page_id` text NOT NULL,
@@ -47,6 +46,7 @@ CREATE TABLE `supporter_review` (
 CREATE UNIQUE INDEX `supporter_review_version_idx` ON `supporter_review` (`page_id`,`version`);--> statement-breakpoint
 CREATE UNIQUE INDEX `supporter_review_waiting_idx` ON `supporter_review` (`supporter_id`) WHERE "supporter_review"."status" = 'waiting';--> statement-breakpoint
 CREATE INDEX `supporter_review_photo_id_idx` ON `supporter_review` (`photo_id`);--> statement-breakpoint
-CREATE INDEX `supporter_review_notification_idx` ON `supporter_review` (`notification`,`submitted_at`);--> statement-breakpoint
+CREATE INDEX `supporter_review_supporter_idx` ON `supporter_review` (`supporter_id`,`version`);--> statement-breakpoint
 ALTER TABLE `image` ADD `supporter_owner_id` text REFERENCES supporter(id);--> statement-breakpoint
-CREATE INDEX `image_supporter_owner_id_idx` ON `image` (`supporter_owner_id`);
+CREATE INDEX `image_supporter_owner_id_idx` ON `image` (`supporter_owner_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `supporter_page_owner_idx` ON `supporter_page` (`id`,`supporter_id`);

@@ -213,8 +213,8 @@ const FULL_DAY = new Intl.DateTimeFormat('en-US', {
 });
 
 /**
- * `Jan 6, 2026`: the day a page ended and the day one left unpublished is deleted, in UTC so the
- * server's render and the browser's agree.
+ * `Jan 6, 2026`: the day a page was sent for approval and the last day a draft never sent is kept,
+ * in UTC so the server's render and the browser's agree.
  */
 export const longDay = (iso: string): string => DAY.format(new Date(iso));
 

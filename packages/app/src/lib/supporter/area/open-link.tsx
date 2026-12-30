@@ -77,7 +77,7 @@ export function PublishClosed({
 	donateHref
 }: {
 	readonly org: SupporterOrg;
-	/** ISO 8601: a time on the day the page is kept through while unpublished. */
+	/** ISO 8601: a time on the day the page is kept through while unsent. */
 	readonly deletedAt: string;
 	readonly held: string;
 	/** the way back to it by then, since the link itself runs out sooner. */

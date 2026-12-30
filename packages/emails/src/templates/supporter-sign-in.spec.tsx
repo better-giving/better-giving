@@ -118,7 +118,7 @@ describe('supporterSignIn.template, returning', () => {
 			expect(arm).toContain(
 				'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
 			);
-			expect(arm).not.toContain('publish');
+			expect(arm).not.toContain('approval');
 		}
 	});
 
