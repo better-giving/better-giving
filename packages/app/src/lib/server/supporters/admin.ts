@@ -142,21 +142,17 @@ export async function listAllFundraisers(
 }
 
 /**
- * a fundraiser as staff's list is handed it, by the screen's loader and by Load more alike. View goes
- * to the public address, or to the staff preview for a page the public cannot see: hidden, or never
- * published.
+ * both staff batches keep a published page's address while hidden. Show again can then restore
+ * View on a row from Load more without fetching that batch again.
  */
 export function listedRow(page: FundraiserListing) {
-	const unseen = page.hidden || !page.published;
 	return {
 		id: page.id,
 		supporterName: page.supporterName,
 		supporterEmail: page.supporterEmail,
 		title: page.title,
 		photo: page.photoId === null ? null : imageSrc(page.photoId),
-		viewHref: unseen
-			? href('/admin/supporter-pages/:id/preview', { id: page.id })
-			: href('/f/:slug', { slug: page.slug }),
+		publicHref: page.published ? href('/f/:slug', { slug: page.slug }) : null,
 		goalMinor: page.goalMinor,
 		raisedMinor: page.raisedMinor,
 		currency: page.currency,

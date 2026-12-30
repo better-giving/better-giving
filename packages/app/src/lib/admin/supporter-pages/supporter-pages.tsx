@@ -62,8 +62,8 @@ export type SupporterPageRow = {
 	readonly title: string;
 	/** the address of its photo; null for none. */
 	readonly photo: string | null;
-	/** where View goes: the public page, or the staff preview for a page the public cannot see. */
-	readonly viewHref: string;
+	/** the public address survives hiding the campaign. null if it was never published. */
+	readonly publicHref: string | null;
 	readonly goalMinor: number | null;
 	readonly raisedMinor: number;
 	readonly currency: string;
@@ -131,18 +131,11 @@ type Landed = keyof typeof LANDED_WORDS;
 
 const AT_REST: RowPress = { pending: false, outcome: null };
 
-/**
- * ending a campaign leaves its visibility alone. showing it again can keep the preview link
- * because ../../../routes/admin.supporter-pages.$id.preview.tsx accepts any campaign status.
- */
+/** ending a campaign leaves its visibility alone. */
 function withLanding(page: SupporterPageRow, outcome: RowLanding): SupporterPageRow {
 	switch (outcome.landed) {
 		case 'hidden':
-			return {
-				...page,
-				hidden: true,
-				viewHref: href('/admin/supporter-pages/:id/preview', { id: page.id })
-			};
+			return { ...page, hidden: true };
 		case 'shown':
 			return { ...page, hidden: false };
 		case 'ended':
@@ -466,6 +459,10 @@ function SupporterCampaign({
 		return () => clearTimeout(over);
 	}, [moment]);
 	const held = busy || moment !== null;
+	const viewHref =
+		page.hidden || page.publicHref === null
+			? href('/admin/supporter-pages/:id/preview', { id: page.id })
+			: page.publicHref;
 	const face =
 		moment !== null ? (
 			<StatusWord register="momentary">{LANDED_WORDS[moment]}</StatusWord>
@@ -518,7 +515,7 @@ function SupporterCampaign({
 			}
 			actions={
 				<>
-					<ViewCampaign name={page.title} href={page.viewHref} />
+					<ViewCampaign name={page.title} href={viewHref} />
 					{page.hidden ? (
 						<form
 							method="post"

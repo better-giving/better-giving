@@ -51,7 +51,7 @@ async function pagesStarted(count: number) {
 	}
 }
 
-type Row = { id: string; title: string; viewHref: string };
+type Row = { id: string; title: string; hidden: boolean; publicHref: string | null };
 type Listed = { pages: Row[]; total: number; next: string | null };
 type Batch = { kind: string; rows: Row[]; total: number; next: string | null };
 
@@ -66,6 +66,14 @@ const morePath = (after: string) => `${MORE}?${new URLSearchParams({ after })}`;
 describe('GET /admin/campaigns/supporter-pages/more', () => {
 	it('answers the batch after the screen’s first, mapped as the screen maps its rows', async () => {
 		await pagesStarted(SUPPORTER_PAGE_LIST_LIMIT + 2);
+		await db
+			.update(supporterPage)
+			.set({
+				status: 'live',
+				publishedAt: STARTED_AT,
+				hiddenAt: new Date(STARTED_AT.getTime() + 60_000)
+			})
+			.where(eq(supporterPage.slug, 'run-number-0'));
 		const first = await firstBatch(staff);
 		expect(first.pages).toHaveLength(SUPPORTER_PAGE_LIST_LIMIT);
 		expect(first.total).toBe(SUPPORTER_PAGE_LIST_LIMIT + 2);
@@ -79,12 +87,11 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			total: SUPPORTER_PAGE_LIST_LIMIT + 2,
 			next: null
 		});
-		expect(batch.rows.map((row) => row.title)).toEqual(['Run number 1', 'Run number 0']);
+		expect(batch.rows).toMatchObject([
+			{ title: 'Run number 1', hidden: false, publicHref: null },
+			{ title: 'Run number 0', hidden: true, publicHref: '/f/run-number-0' }
+		]);
 		const [, oldest] = batch.rows;
-		// never published, so View is the staff preview.
-		expect(oldest).toMatchObject({
-			viewHref: `/admin/supporter-pages/${oldest?.id}/preview`
-		});
 		expect(Object.keys(oldest ?? {}).toSorted()).toEqual(
 			Object.keys(first.pages[0] ?? {}).toSorted()
 		);

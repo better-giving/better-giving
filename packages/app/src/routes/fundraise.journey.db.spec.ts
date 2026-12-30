@@ -444,7 +444,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		});
 	});
 
-	it('lets a member hide and show, and gives them no way to the setting', async () => {
+	it('keeps the public address when a member hides a campaign and denies access to the setting', async () => {
 		const { pageId } = await liveFundraiser(db, mailed);
 		const member = await signInAsMember(db);
 		const listed = await adminScreen.get('/admin/campaigns?tab=supporters', member);
@@ -452,7 +452,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			supporters: {
 				enabled: true,
 				mayManage: false,
-				pages: [{ id: pageId, viewHref: '/f/run-for-the-shelter' }]
+				pages: [{ id: pageId, hidden: false, publicHref: '/f/run-for-the-shelter' }]
 			}
 		});
 		expect(
@@ -463,7 +463,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		const relisted = await adminScreen.get('/admin/campaigns?tab=supporters', member);
 		expect(await relisted.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: pageId, viewHref: `/admin/supporter-pages/${pageId}/preview` }]
+				pages: [{ id: pageId, hidden: true, publicHref: '/f/run-for-the-shelter' }]
 			}
 		});
 		expect((await saveSetting(member, {})).status).toBe(404);
@@ -629,7 +629,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		});
 	});
 
-	it('opens a page ended before its confirm link through the preview, as the public cannot see it', async () => {
+	it('lists a campaign ended before publication without a public address', async () => {
 		await postStart(cookieJar());
 		const [started] = await db
 			.select({ id: supporterPage.id, supporterId: supporterPage.supporterId })
@@ -642,7 +642,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		);
 		expect(await listed.json()).toMatchObject({
 			supporters: {
-				pages: [{ id: started.id, viewHref: `/admin/supporter-pages/${started.id}/preview` }]
+				pages: [{ id: started.id, status: 'ended', publicHref: null }]
 			}
 		});
 	});

@@ -22,7 +22,7 @@ const page = (
 	supporterEmail: 'maya@example.org',
 	title: 'Keep the pantry trucks running this winter',
 	photo: '/media/photo-truck',
-	viewHref: '/f/keep-the-pantry-trucks-7k2p',
+	publicHref: '/f/keep-the-pantry-trucks-7k2p',
 	goalMinor: 500_000,
 	raisedMinor: 324_000,
 	currency: 'USD',
@@ -44,7 +44,7 @@ const JO = page({
 	supporterEmail: 'jo@example.org',
 	title: 'Birthday pantry drive',
 	photo: null,
-	viewHref: '/admin/supporter-pages/page-jo/preview',
+	publicHref: '/f/birthday-pantry-drive-3m9c',
 	goalMinor: 100_000,
 	raisedMinor: 31_000,
 	hidden: true
@@ -53,6 +53,7 @@ const DANA = page({
 	id: 'page-dana',
 	supporterName: 'Dana Whitfield',
 	title: 'Holiday meals for 40 families',
+	publicHref: '/f/holiday-meals-for-40-families-9k2p',
 	status: 'ended',
 	endedAt: '2026-11-03T12:00:00.000Z'
 });
@@ -60,7 +61,14 @@ const SAM = page({
 	id: 'page-sam',
 	supporterName: 'Sam Lee',
 	title: 'Coat drive',
+	publicHref: null,
 	status: 'pending'
+});
+const PRIYA = page({
+	id: 'page-priya',
+	supporterName: 'Priya Shah',
+	title: 'Run for rent relief',
+	publicHref: '/f/run-for-rent-relief-1a2b'
 });
 
 /** the list's one filter, as the Campaigns loader hands it over. */
@@ -282,6 +290,13 @@ describe('the list', () => {
 		expect(show?.textContent).toBe('Show again');
 		expect(nameOf(show)).toBe('Show again Birthday pantry drive');
 		expect(show?.hasAttribute('aria-haspopup')).toBe(false);
+	});
+
+	it('keeps View on the staff preview when a campaign ended before publication', () => {
+		const { host } = mount({ pages: [{ ...DANA, publicHref: null }], total: 1 });
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-dana/preview'
+		);
 	});
 
 	it('draws an ended row as Ended and a pending one as Pending', () => {
@@ -648,13 +663,7 @@ describe('End', () => {
 			total: 3,
 			next: 'after-jo',
 			onEnd,
-			onLoadMore: async () => ({
-				rows: [
-					page({ id: 'page-priya', supporterName: 'Priya Shah', title: 'Run for rent relief' })
-				],
-				total: 3,
-				next: null
-			})
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
 		});
 		await loadMore(host);
 		act(() => endPress(host, 'Priya Shah')?.click());
@@ -668,6 +677,9 @@ describe('End', () => {
 		expect(endPress(host, 'Priya Shah')).toBeNull();
 		expect(row(host, 'Priya Shah')?.querySelector('.ds-badge')?.textContent).toBe('Ended');
 		expect(row(host, 'Priya Shah')?.textContent).toContain('Ended Nov 3, 2026');
+		expect(row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/f/run-for-rent-relief-1a2b'
+		);
 		expect(statusLine(host)).toBe('Campaign ended');
 	});
 
@@ -680,18 +692,7 @@ describe('End', () => {
 			next: 'after-jo',
 			onHide,
 			onEnd,
-			onLoadMore: async () => ({
-				rows: [
-					page({
-						id: 'page-priya',
-						supporterName: 'Priya Shah',
-						title: 'Run for rent relief',
-						viewHref: '/f/run-for-rent-relief-1a2b'
-					})
-				],
-				total: 3,
-				next: null
-			})
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
 		});
 		vi.useFakeTimers();
 		await loadMore(host);
@@ -887,11 +888,6 @@ describe('the Status filter', () => {
 });
 
 describe('Load more', () => {
-	const PRIYA = page({
-		id: 'page-priya',
-		supporterName: 'Priya Shah',
-		title: 'Run for rent relief'
-	});
 	const NEW = page({ id: 'page-new', supporterName: 'Lee Park', title: 'Fresh start' });
 	const paged = (over: Partial<SupporterPagesProps> = {}) =>
 		mount({ pages: [MAYA, JO], total: 5, next: 'after-jo', ...over });
@@ -986,7 +982,7 @@ describe('Load more', () => {
 	});
 
 	it('keeps a first-batch row hidden once a later re-read pushes it past the first batch', async () => {
-		const shownJo = { ...JO, hidden: false, viewHref: '/f/birthday-pantry-drive-3m9c' };
+		const shownJo = { ...JO, hidden: false };
 		const { host, rerender } = paged({
 			pages: [MAYA, shownJo],
 			onLoadMore: async () => ({ rows: [DANA, SAM], total: 5, next: 'after-sam' })
@@ -1017,18 +1013,45 @@ describe('Load more', () => {
 		);
 	});
 
-	it('takes Show again on a row it brought, and draws the row shown once that lands', async () => {
+	it('restores the public View link after hiding and showing a live campaign it loaded', async () => {
+		const onHide = vi.fn();
 		const onShow = vi.fn();
-		const hiddenDana = {
-			...DANA,
-			hidden: true,
-			viewHref: '/admin/supporter-pages/page-dana/preview'
-		};
+		const { host, rerender } = paged({
+			onHide,
+			onShow,
+			onLoadMore: async () => ({ rows: [PRIYA], total: 3, next: null })
+		});
+		const view = () => row(host, 'Priya Shah')?.querySelector('a')?.getAttribute('href');
+		vi.useFakeTimers();
+		await loadMore(host);
+		expect(view()).toBe('/f/run-for-rent-relief-1a2b');
+		act(() => press(host, 'Priya Shah')?.click());
+		act(() => dialogButton('Hide campaign')?.click());
+		expect(onHide.mock.calls[0]?.[0]).toBe('page-priya');
+		rerender({
+			presses: { 'page-priya': { pending: false, outcome: { landed: 'hidden' } } }
+		});
+		expect(view()).toBe('/admin/supporter-pages/page-priya/preview');
+		act(() => vi.advanceTimersByTime(CONFIRMATION_MS));
+		act(() => press(host, 'Priya Shah')?.click());
+		expect(onShow.mock.calls[0]?.[0]).toBe('page-priya');
+		rerender({
+			presses: { 'page-priya': { pending: false, outcome: { landed: 'shown' } } }
+		});
+		expect(view()).toBe('/f/run-for-rent-relief-1a2b');
+	});
+
+	it('restores the public link on Show again for a published campaign loaded hidden', async () => {
+		const onShow = vi.fn();
+		const hiddenDana = { ...DANA, hidden: true };
 		const { host, rerender } = paged({
 			onShow,
 			onLoadMore: async () => ({ rows: [hiddenDana], total: 3, next: null })
 		});
 		await loadMore(host);
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/admin/supporter-pages/page-dana/preview'
+		);
 		act(() => press(host, 'Dana Whitfield')?.click());
 		expect(onShow.mock.calls[0]?.[0]).toBe('page-dana');
 		expect(bodyOf(onShow.mock.calls[0]?.[1])).toMatchObject({ page_id: 'page-dana' });
@@ -1041,6 +1064,9 @@ describe('Load more', () => {
 		expect(press(host, 'Dana Whitfield')?.textContent).toBe('Showing again');
 		expect(statusLine(host)).toBe('Showing again');
 		expect(row(host, 'Dana Whitfield')?.textContent).not.toContain('Hidden');
+		expect(row(host, 'Dana Whitfield')?.querySelector('a')?.getAttribute('href')).toBe(
+			'/f/holiday-meals-for-40-families-9k2p'
+		);
 	});
 
 	it('takes Hide on a row it brought through its confirm, which comes down once that lands', async () => {
