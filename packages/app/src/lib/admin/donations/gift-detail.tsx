@@ -73,8 +73,8 @@ export type GiftDetailProps = {
 		readonly currency: string;
 		/** what the donor got back for the gift, or `null` where they got nothing. */
 		readonly benefit: Benefit | null;
-		/** the rail's word, or `null` on a gift with nothing attempted. */
-		readonly paidWith: string | null;
+		/** the rail's word, or `null` on a gift that names none. */
+		readonly method: string | null;
 		readonly status: DonationStatus;
 		/** when the receipt went, as an ISO string, or `null` where none has. */
 		readonly receiptSentAt: string | null;
@@ -214,7 +214,7 @@ export function GiftDetail({
 							</Row>
 						)}
 						<Row label="Date">{received}</Row>
-						<Row label="Paid with">{gift.paidWith ?? 'None'}</Row>
+						<Row label="Method">{gift.method ?? 'None'}</Row>
 						<Row label="Receipt">
 							{gift.receiptSentAt === null ? (
 								'Not sent'

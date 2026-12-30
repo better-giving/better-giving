@@ -294,12 +294,12 @@ describe('the raw body the signature is computed over', () => {
 });
 
 /**
- * a capture refund reaching the books through this route, with PayPal answering a stubbed `fetch`
+ * a one-off gift reaching the books through this route, with PayPal answering a stubbed `fetch`
  * by path the way $lib/server/payments/paypal-refunds.db.spec.ts answers the adapter — vouching
  * for every delivery, and 404 for an id it does not hold — so the status asserted is the one PayPal
  * reads for a delivery the writer acted on.
  */
-describe('POST /api/paypal/webhook — a capture refund', () => {
+describe('POST /api/paypal/webhook — a one-off gift', () => {
 	const FORM_ID = 'frm_paypalroute00001';
 	const ORDER_ID = '5O190127TN364715T';
 	const CAPTURE_ID = '3C679366HH908993F';
@@ -501,6 +501,91 @@ describe('POST /api/paypal/webhook — a capture refund', () => {
 
 		expect(again.response.status).toBe(200);
 		expect(await refundRows()).toEqual([{ provider_txn_id: REFUND_ID, amount_minor: 10_000 }]);
+	});
+
+	/**
+	 * PayPal holding an approved order whose first capture it refuses and whose second it would take,
+	 * which is what its sandbox did on 2026-12-31: a refused order stays `APPROVED` and lists no
+	 * capture, and a repeat under the same `PayPal-Request-Id` is a new attempt. answers how many
+	 * captures it was asked for.
+	 */
+	function paypalRefusesOnce(donationId: string): () => number {
+		paypalHolds(donationId, 'COMPLETED');
+		const collected = fetch;
+		let asked = 0;
+		vi.stubGlobal('fetch', async (input: Request | string | URL, init?: RequestInit) => {
+			const request = input instanceof Request ? input : new Request(String(input), init);
+			const { origin, pathname } = new URL(request.url);
+			const order = `/v2/checkout/orders/${ORDER_ID}`;
+			if (pathname === `${order}/capture`) {
+				asked += 1;
+				return asked === 1
+					? Response.json(
+							{ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] },
+							{ status: 422 }
+						)
+					: collected(`${origin}${order}`);
+			}
+			if (pathname === order && asked < 2) {
+				return Response.json({
+					id: ORDER_ID,
+					status: 'APPROVED',
+					create_time: SETTLED,
+					payment_source: { paypal: { email_address: 'payer@example.org' } },
+					purchase_units: [
+						{
+							custom_id: JSON.stringify({ donation_id: donationId }),
+							amount: { currency_code: 'USD', value: '100.00' }
+						}
+					]
+				});
+			}
+			return collected(request);
+		});
+		return () => asked;
+	}
+
+	/** the donor's confirmation in PayPal's window, under the event id a redelivery repeats. */
+	const confirmed = () =>
+		deliver(
+			JSON.stringify({
+				id: 'WH-CONFIRMED',
+				event_version: '1.0',
+				event_type: 'CHECKOUT.ORDER.APPROVED',
+				resource_type: 'checkout-order',
+				create_time: SETTLED,
+				resource: { id: ORDER_ID, status: 'APPROVED' }
+			})
+		);
+
+	const giftStatus = () =>
+		first<{ status: string }>(stmt(`select status from payment where direction = 'inbound'`));
+
+	/**
+	 * the form offers a second payment once the gift is `failed`, so a repeat of the delivery that
+	 * captured again would charge a donor who has since paid another way.
+	 */
+	it('never asks for the money again once PayPal has refused it', async () => {
+		const captures = paypalRefusesOnce(await quotedGift());
+
+		await confirmed();
+		expect(await giftStatus()).toEqual({ status: 'failed' });
+		const { response } = await confirmed();
+
+		expect(response.status).toBe(200);
+		expect(captures()).toBe(1);
+		expect(await giftStatus()).toEqual({ status: 'failed' });
+	});
+
+	it('still posts a refused gift whose order PayPal reports collected', async () => {
+		const donationId = await quotedGift();
+		paypalRefusesOnce(donationId);
+		await confirmed();
+
+		const { response } = await settlement(donationId);
+
+		expect(await response.json()).toMatchObject({ outcome: 'posted' });
+		expect(await giftStatus()).toEqual({ status: 'succeeded' });
 	});
 });
 

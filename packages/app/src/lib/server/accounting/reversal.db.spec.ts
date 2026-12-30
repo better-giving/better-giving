@@ -308,6 +308,8 @@ describe('a refund of a monthly collection', () => {
 			note: undefined,
 			tribute: null,
 			programId: null,
+			interval: 'monthly',
+			method: 'card',
 			occurredAt: new Date('2026-08-01T09:00:00.000Z')
 		});
 		if (!authorized.ok)

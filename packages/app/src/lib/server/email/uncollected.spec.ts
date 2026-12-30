@@ -33,6 +33,7 @@ function input(overrides: Partial<UncollectedInput> = {}): UncollectedInput {
 	return {
 		org: ORG,
 		donorName: 'Ada Lovelace',
+		method: 'ach',
 		amountMinor: 10_000,
 		currency: 'USD',
 		...overrides

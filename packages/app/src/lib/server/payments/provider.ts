@@ -695,8 +695,15 @@ export type PayableCoin = {
 /**
  * whether the payer approved a payment in the processor's own window. `approved` says nothing about
  * the money, and stays the answer once it is collected.
+ *
+ * `declined` is an approval whose capture the processor then refused:
+ * nothing was taken on that order when it was read. it and `unapproved` are the two answers the
+ * form offers a second payment on, each for its own reason — nothing approved, or approved and
+ * refused at capture — and no other answer here may be read as either. it is not sticky: an
+ * order that later collects answers `approved` again, so the word licenses a fresh attempt
+ * only while no capture on that order has taken money.
  */
-export type PayerApproval = 'unapproved' | 'approved';
+export type PayerApproval = 'unapproved' | 'approved' | 'declined';
 
 /** an amount of a coin to price, as `estimateCoinValue` takes it. */
 export type CoinValueRequest = {
@@ -1950,6 +1957,10 @@ export interface PaymentProvider {
 	 * handed a PayPal id would move the donor's money. which modules may call it is held by
 	 * ./sole-settlement-reader.spec.ts.
 	 *
+	 * `refused` says the payment already stands `failed` here, so nothing is collected on this read:
+	 * the donor has been offered another payment, and taking this one as well would charge them
+	 * twice. money the processor took anyway still reads as taken.
+	 *
 	 * it can take seconds rather than one round trip, and that is the arm's contract rather than an
 	 * implementation detail a caller may ignore: a charge whose fee the processor has not computed yet
 	 * is asked for again before this answers, and refused as `fee_not_ready` if the figure has still
@@ -1957,7 +1968,10 @@ export interface PaymentProvider {
 	 * have its fee added, because the grain that refuses a duplicate posting refuses the second write
 	 * too (`entry_group_source_idx` in ../db/schema.ts).
 	 */
-	readSettlement(providerTxnId: string): Promise<PaymentResult<Settlement>>;
+	readSettlement(
+		providerTxnId: string,
+		standing?: { readonly refused: boolean }
+	): Promise<PaymentResult<Settlement>>;
 
 	/**
 	 * whether the payer approved what `paymentToken` (`Intent.paymentToken` or a repeating gift's)
@@ -2204,7 +2218,8 @@ export function sealed(provider: PaymentProvider): PaymentProvider {
 		cancelRecurringGift: (id) => guard(() => provider.cancelRecurringGift(id)),
 		createIntent: (request) => guard(() => provider.createIntent(request)),
 		verifyEvent: (delivery) => guard(() => provider.verifyEvent(delivery)),
-		readSettlement: (providerTxnId) => guard(() => provider.readSettlement(providerTxnId)),
+		readSettlement: (providerTxnId, standing) =>
+			guard(() => provider.readSettlement(providerTxnId, standing)),
 		readApproval: (paymentToken) => guard(() => provider.readApproval(paymentToken)),
 		readRecurringGift: (event) => guard(() => provider.readRecurringGift(event)),
 		readReversal: (event) => guard(() => provider.readReversal(event)),

@@ -594,6 +594,8 @@ describe('recordAuthorizedGift() — the gift a repeating commitment was authori
 			note: undefined,
 			tribute: null,
 			programId: null,
+			interval: 'monthly',
+			method: 'card',
 			occurredAt: new Date('2026-08-03T12:00:00.000Z'),
 			...over
 		};

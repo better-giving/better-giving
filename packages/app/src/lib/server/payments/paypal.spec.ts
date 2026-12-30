@@ -2231,6 +2231,188 @@ describe('readSettlement', () => {
 	});
 
 	/**
+	 * a capture PayPal refused is a failed settlement, never an unreadable payment.
+	 *
+	 * the donor approved and PayPal then said no to the instrument, which it answers as a 422
+	 * rather than as a capture. read as a call this app built wrong it would be terminal, the
+	 * gift's row would stand `pending` as if the money were still coming, and the donor
+	 * would never be told. nothing was taken, and `failed` is the settlement that says so.
+	 */
+	it('reads a refused capture the order then carries as a failed settlement', async () => {
+		recording([
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'APPROVED',
+					purchase_units: [{ amount: { currency_code: 'USD', value: '97.00' } }]
+				}
+			},
+			{
+				status: 422,
+				json: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] }
+			},
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'APPROVED',
+					purchase_units: [
+						{
+							custom_id: CAPTURE.custom_id,
+							amount: { currency_code: 'USD', value: '97.00' },
+							payments: { captures: [{ id: CAPTURE.id, status: 'DECLINED' }] }
+						}
+					]
+				}
+			},
+			{ status: 200, json: { ...CAPTURE, status: 'DECLINED' } }
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+		expect(result.ok && result.value.status).toBe('failed');
+		expect(result.ok && result.value.amountMinor).toBe(9700);
+	});
+
+	// PayPal can also answer the capture itself, 2xx, with the capture it declined.
+	it('reads a capture PayPal answered as declined as a failed settlement', async () => {
+		recording([
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'APPROVED',
+					purchase_units: [{ amount: { currency_code: 'USD', value: '97.00' } }]
+				}
+			},
+			{
+				status: 201,
+				json: {
+					...captured(),
+					purchase_units: [
+						{
+							custom_id: CAPTURE.custom_id,
+							amount: { currency_code: 'USD', value: '97.00' },
+							payments: { captures: [{ id: CAPTURE.id, status: 'DECLINED' }] }
+						}
+					]
+				}
+			},
+			{ status: 200, json: { ...CAPTURE, status: 'DECLINED' } }
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+		expect(result.ok && result.value.status).toBe('failed');
+	});
+
+	// the same refusal where PayPal made no capture a reader can see: only the word it answered
+	// the capture with separates this from an order still awaiting its money.
+	it.each([
+		'INSTRUMENT_DECLINED',
+		'PAYER_ACTION_REQUIRED',
+		'REDIRECT_PAYER_FOR_ALTERNATE_FUNDING',
+		'TRANSACTION_REFUSED',
+		'PAYMENT_DENIED',
+		'PAYER_CANNOT_PAY',
+		'PAYER_ACCOUNT_LOCKED_OR_CLOSED',
+		'PAYER_ACCOUNT_RESTRICTED',
+		'COMPLIANCE_VIOLATION',
+		'TRANSACTION_LIMIT_EXCEEDED',
+		'MAX_NUMBER_OF_PAYMENT_ATTEMPTS_EXCEEDED',
+		'PAYEE_BLOCKED_TRANSACTION',
+		'TRANSACTION_BLOCKED_BY_PAYEE'
+	])(
+		'reads a capture refused with %s, and none on the order, as a failed settlement',
+		async (issue) => {
+			recording([
+				{
+					status: 200,
+					json: {
+						...captured(),
+						status: 'APPROVED',
+						purchase_units: [{ amount: { currency_code: 'USD', value: '97.00' } }]
+					}
+				},
+				{
+					status: 422,
+					json: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue }] }
+				},
+				{
+					status: 200,
+					json: {
+						...captured(),
+						status: 'APPROVED',
+						purchase_units: [{ amount: { currency_code: 'USD', value: '97.00' } }]
+					}
+				}
+			]);
+
+			const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+			expect(result.ok && result.value.status).toBe('failed');
+			expect(result.ok && result.value.amountMinor).toBe(9700);
+		}
+	);
+
+	// an issue about the call rather than the payment stays a refusal of the call: admitted by
+	// mistake, it would end gifts this app built wrong as if donors had been refused.
+	it('keeps a capture answered 422 with any other issue a refusal of the call', async () => {
+		recording([
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'APPROVED',
+					purchase_units: [{ amount: { currency_code: 'USD', value: '97.00' } }]
+				}
+			},
+			{
+				status: 422,
+				json: {
+					name: 'UNPROCESSABLE_ENTITY',
+					details: [{ issue: 'ACTION_DOES_NOT_MATCH_INTENT' }]
+				}
+			}
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+		expect(result.ok).toBe(false);
+		expect(result.ok === false && result.reason).toBe('invalid_request');
+	});
+
+	// a delivery read again after the refusal landed reads the capture it carries instead of
+	// presenting the declined instrument a second time.
+	it('reads an order already carrying its declined capture without capturing again', async () => {
+		const { calls } = recording([
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'APPROVED',
+					purchase_units: [
+						{
+							custom_id: CAPTURE.custom_id,
+							amount: { currency_code: 'USD', value: '97.00' },
+							payments: { captures: [{ id: CAPTURE.id, status: 'DECLINED' }] }
+						}
+					]
+				}
+			},
+			{ status: 200, json: { ...CAPTURE, status: 'DECLINED' } }
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+		expect(result.ok && result.value.status).toBe('failed');
+		expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/capture'))).toBe(
+			false
+		);
+	});
+
+	/**
 	 * an order nobody has approved is money that has not moved, and that is a settlement.
 	 *
 	 * the payer who opened PayPal's window and closed it is the ordinary case rather than an edge, and
@@ -3516,6 +3698,55 @@ describe('readApproval', () => {
 		expect(await read).toEqual({ ok: true, value: state });
 		expect(path(apiCall(calls, 1))).toBe('/v1/billing/subscriptions/5O190127TN364715T');
 	});
+
+	// money taken on the same order outranks a refusal beside it: `declined` is the word a
+	// second payment is offered on, so it may never answer for an order that collected.
+	it('reads an order that collected after a refused capture as approved, not declined', async () => {
+		const { read } = approvalOf({
+			status: 200,
+			json: {
+				...captured(),
+				status: 'COMPLETED',
+				purchase_units: [
+					{
+						custom_id: CAPTURE.custom_id,
+						amount: { currency_code: 'USD', value: '97.00' },
+						payments: {
+							captures: [
+								{ id: '3C679366HH908993F', status: 'DECLINED' },
+								{ id: CAPTURE.id, status: 'COMPLETED' }
+							]
+						}
+					}
+				]
+			}
+		});
+
+		expect(await read).toEqual({ ok: true, value: 'approved' });
+	});
+
+	it.each(['DECLINED', 'FAILED'])(
+		'reads an order whose capture is %s as declined, and captures nothing',
+		async (captureStatus) => {
+			const { calls, read } = approvalOf({
+				status: 200,
+				json: {
+					...captured(),
+					status: 'COMPLETED',
+					purchase_units: [
+						{
+							custom_id: CAPTURE.custom_id,
+							amount: { currency_code: 'USD', value: '97.00' },
+							payments: { captures: [{ id: CAPTURE.id, status: captureStatus }] }
+						}
+					]
+				}
+			});
+
+			expect(await read).toEqual({ ok: true, value: 'declined' });
+			expect(apiCall(calls, 1)).toBeUndefined();
+		}
+	);
 
 	// the form offers a second payment on `unapproved`, so a read PayPal refused must not answer it.
 	it('answers a failure, and no state, where PayPal refuses the read', async () => {

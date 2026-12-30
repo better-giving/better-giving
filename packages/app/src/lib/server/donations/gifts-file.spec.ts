@@ -122,10 +122,6 @@ describe('giftsFile()', () => {
 		);
 	});
 
-	it('leaves the frequency blank where nothing has been attempted', () => {
-		expect(under({ rail: null })).toMatchObject({ frequency: '', 'payment method': '' });
-	});
-
 	it.each([
 		['program', { programName: '=1+1' }],
 		['donation origin', { origin: null, source: '=1+1' }],

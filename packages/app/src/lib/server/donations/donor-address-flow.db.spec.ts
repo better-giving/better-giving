@@ -339,6 +339,8 @@ describe('donor postal address end-to-end flows', () => {
 					note: undefined,
 					tribute: null,
 					programId: null,
+					interval: 'monthly',
+					method: 'card',
 					occurredAt: T0
 				})
 			).ok

@@ -152,8 +152,15 @@
     {
       "idx": 21,
       "version": "6",
-      "when": 1798642397256,
-      "tag": "0021_supporter_campaign_review",
+      "when": 1798662532041,
+      "tag": "0021_chosen_frequency",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1798673817495,
+      "tag": "0022_supporter_campaign_review",
       "breakpoints": true
     }
   ]

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f18debfa-4693-41f5-92f4-f1bcb153f899",
+  "id": "14f970ba-a7e1-4bcd-b9b3-1c9b83de9401",
   "prevId": "1f65ed84-0f02-40c4-8082-84d2eae85179",
   "tables": {
     "account": {
@@ -968,6 +968,20 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "chosen_interval": {
+          "name": "chosen_interval",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "chosen_method": {
+          "name": "chosen_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1873,39 +1887,10 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "supporter_owner_id": {
-          "name": "supporter_owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
-      "indexes": {
-        "image_supporter_owner_id_idx": {
-          "name": "image_supporter_owner_id_idx",
-          "columns": [
-            "supporter_owner_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "image_supporter_owner_id_supporter_id_fk": {
-          "name": "image_supporter_owner_id_supporter_id_fk",
-          "tableFrom": "image",
-          "tableTo": "supporter",
-          "columnsFrom": [
-            "supporter_owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
@@ -4440,46 +4425,6 @@
         }
       }
     },
-    "supporter_block": {
-      "name": "supporter_block",
-      "columns": {
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "blocked_at": {
-          "name": "blocked_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "blocked_by": {
-          "name": "blocked_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "supporter_block_email_lowercase_check": {
-          "name": "supporter_block_email_lowercase_check",
-          "value": "\"supporter_block\".\"email\" = lower(\"supporter_block\".\"email\")"
-        },
-        "supporter_block_email_not_blank_check": {
-          "name": "supporter_block_email_not_blank_check",
-          "value": "trim(\"supporter_block\".\"email\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        }
-      }
-    },
     "supporter_campaign_settings": {
       "name": "supporter_campaign_settings",
       "columns": {
@@ -4780,14 +4725,6 @@
           ],
           "isUnique": true
         },
-        "supporter_page_owner_idx": {
-          "name": "supporter_page_owner_idx",
-          "columns": [
-            "id",
-            "supporter_id"
-          ],
-          "isUnique": true
-        },
         "supporter_page_supporter_created_idx": {
           "name": "supporter_page_supporter_created_idx",
           "columns": [
@@ -4912,249 +4849,6 @@
         "supporter_page_ends_zone_not_blank_check": {
           "name": "supporter_page_ends_zone_not_blank_check",
           "value": "\"supporter_page\".\"ends_zone\" is null or trim(\"supporter_page\".\"ends_zone\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        }
-      }
-    },
-    "supporter_review": {
-      "name": "supporter_review",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "page_id": {
-          "name": "page_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "supporter_id": {
-          "name": "supporter_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "story": {
-          "name": "story",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "photo_id": {
-          "name": "photo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_minor": {
-          "name": "goal_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "goal_smart": {
-          "name": "goal_smart",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "ends_zone": {
-          "name": "ends_zone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "submitted_at": {
-          "name": "submitted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "decision_id": {
-          "name": "decision_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "message": {
-          "name": "message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "notification": {
-          "name": "notification",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "supporter_review_version_idx": {
-          "name": "supporter_review_version_idx",
-          "columns": [
-            "page_id",
-            "version"
-          ],
-          "isUnique": true
-        },
-        "supporter_review_waiting_idx": {
-          "name": "supporter_review_waiting_idx",
-          "columns": [
-            "supporter_id"
-          ],
-          "isUnique": true,
-          "where": "\"supporter_review\".\"status\" = 'waiting'"
-        },
-        "supporter_review_photo_id_idx": {
-          "name": "supporter_review_photo_id_idx",
-          "columns": [
-            "photo_id"
-          ],
-          "isUnique": false
-        },
-        "supporter_review_supporter_idx": {
-          "name": "supporter_review_supporter_idx",
-          "columns": [
-            "supporter_id",
-            "version"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "supporter_review_photo_id_image_id_fk": {
-          "name": "supporter_review_photo_id_image_id_fk",
-          "tableFrom": "supporter_review",
-          "tableTo": "image",
-          "columnsFrom": [
-            "photo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "supporter_review_page_id_supporter_id_supporter_page_id_supporter_id_fk": {
-          "name": "supporter_review_page_id_supporter_id_supporter_page_id_supporter_id_fk",
-          "tableFrom": "supporter_review",
-          "tableTo": "supporter_page",
-          "columnsFrom": [
-            "page_id",
-            "supporter_id"
-          ],
-          "columnsTo": [
-            "id",
-            "supporter_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "supporter_review_version_check": {
-          "name": "supporter_review_version_check",
-          "value": "\"supporter_review\".\"version\" between 1 and 3"
-        },
-        "supporter_review_status_check": {
-          "name": "supporter_review_status_check",
-          "value": "\"supporter_review\".\"status\" in ('waiting', 'approved', 'declined', 'withdrawn')"
-        },
-        "supporter_review_notification_check": {
-          "name": "supporter_review_notification_check",
-          "value": "\"supporter_review\".\"notification\" in ('first', 'summary')"
-        },
-        "supporter_review_title_not_blank_check": {
-          "name": "supporter_review_title_not_blank_check",
-          "value": "trim(\"supporter_review\".\"title\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        },
-        "supporter_review_story_not_blank_check": {
-          "name": "supporter_review_story_not_blank_check",
-          "value": "trim(\"supporter_review\".\"story\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        },
-        "supporter_review_goal_smart_bool_check": {
-          "name": "supporter_review_goal_smart_bool_check",
-          "value": "\"supporter_review\".\"goal_smart\" in (0, 1)"
-        },
-        "supporter_review_goal_check": {
-          "name": "supporter_review_goal_check",
-          "value": "\"supporter_review\".\"goal_minor\" is null or (\"supporter_review\".\"goal_minor\" > 0 and \"supporter_review\".\"goal_smart\" = 0)"
-        },
-        "supporter_review_ends_pair_check": {
-          "name": "supporter_review_ends_pair_check",
-          "value": "(\"supporter_review\".\"ends_at\" is null) = (\"supporter_review\".\"ends_zone\" is null)"
-        },
-        "supporter_review_ends_at_positive_check": {
-          "name": "supporter_review_ends_at_positive_check",
-          "value": "\"supporter_review\".\"ends_at\" is null or \"supporter_review\".\"ends_at\" > 0"
-        },
-        "supporter_review_ends_zone_not_blank_check": {
-          "name": "supporter_review_ends_zone_not_blank_check",
-          "value": "\"supporter_review\".\"ends_zone\" is null or trim(\"supporter_review\".\"ends_zone\", char(32, 9, 10, 11, 12, 13, 160)) <> ''"
-        },
-        "supporter_review_decision_check": {
-          "name": "supporter_review_decision_check",
-          "value": "(\"supporter_review\".\"status\" = 'waiting' and \"supporter_review\".\"decided_at\" is null and \"supporter_review\".\"decided_by\" is null and \"supporter_review\".\"decision_id\" is null)\n\t\t\t\tor \"supporter_review\".\"status\" = 'withdrawn'\n\t\t\t\tor (\"supporter_review\".\"status\" in ('approved', 'declined') and \"supporter_review\".\"decided_at\" is not null\n\t\t\t\t\tand \"supporter_review\".\"decided_by\" is not null and \"supporter_review\".\"decision_id\" is not null)"
         }
       }
     },

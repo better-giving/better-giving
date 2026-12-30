@@ -446,6 +446,8 @@ export async function repeatingSeries(
 		note: undefined,
 		tribute: null,
 		programId,
+		interval: 'monthly',
+		method: 'card',
 		occurredAt: new Date('2026-08-01T09:00:00.000Z')
 	});
 	if (!written.ok) throw new Error(`the authorized gift was not written: ${written.detail}`);

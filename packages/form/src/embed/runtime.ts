@@ -301,6 +301,7 @@ export function createFormRuntime(
 						confirm: surface.confirm,
 						resume: surface.resume,
 						status,
+						approval: async (input) => ({ state: await approval(input) }),
 						estimate,
 						now: () => Date.now(),
 						employer,

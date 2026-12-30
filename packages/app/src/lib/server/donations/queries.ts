@@ -270,7 +270,7 @@ export function earlierSettledGiftOfDonor(db: Db) {
 }
 
 /**
- * how a gift arrived and who moved the money, off its settlement attempts alone.
+ * how a gift arrived and who moved the money, or the rail chosen where nothing was attempted.
  *
  * the two columns and not one. Venmo is a rail PayPal settles, so a Venmo gift is
  * `provider = 'paypal'` with `method = 'venmo'` (../db/schema.ts) — collapsing them names a
@@ -278,12 +278,17 @@ export function earlierSettledGiftOfDonor(db: Db) {
  */
 export type GiftRail = {
 	readonly method: Payment['method'];
-	/** null where no processor stands behind the gift: a staff entry, or a rail recorded before it. */
+	/**
+	 * null where no processor stands behind the gift: a staff entry, a rail recorded before it, or a
+	 * repeating gift nothing has been attempted on.
+	 */
 	readonly provider: Payment['provider'];
 };
 
 /**
- * which rail a gift arrived on, or `null` where nothing has been attempted.
+ * which rail a gift arrived on. where nothing has been attempted it is `chosen`, the rail the donor
+ * picked for a repeating gift (`donation.chosen_method`), and `null` where that is null too. no
+ * processor is named beside a chosen rail: a processor is read off an attempt, and there is none.
  *
  * the deciding attempt is the one `projectStatus` above decides on, and it has to be: a gift whose
  * money moved is the attempt that moved it, and a gift whose money has not is the latest one tried.
@@ -297,10 +302,20 @@ export type GiftRail = {
  * overwritten by what the settlement reports (../donations/record.ts). so on a gift with nothing
  * settled this is what was tried, which is the whole of what anybody knows.
  */
-export function projectRail(attempts: readonly SettlementAttempt[]): GiftRail | null {
+export function projectRail(
+	attempts: readonly SettlementAttempt[],
+	chosen: Payment['method'] | null
+): GiftRail | null {
 	const deciding = decidingAttempt(attempts);
-	return deciding ? { method: deciding.method, provider: deciding.provider } : null;
+	if (deciding) return { method: deciding.method, provider: deciding.provider };
+	return chosen === null ? null : { method: chosen, provider: null };
 }
+
+/**
+ * how often a gift is given: its plan's interval, or what the donor chose while no charge has
+ * settled and there is no plan. null on a one-time gift. the read left-joins `recurring_plan`.
+ */
+export const GIFT_INTERVAL = sql<RecurringInterval | null>`coalesce(${recurringPlan.interval}, ${donation.chosenInterval})`;
 
 /** how much of which coin a crypto gift received, as the `payment` row stores both. */
 export type CoinReceived = {
@@ -374,11 +389,13 @@ type DonationRow = Pick<
 	| 'donorState'
 	| 'donorPostalCode'
 	| 'donorCountry'
+	| 'chosenMethod'
 >;
 
 /**
- * the row plus the columns that are not on it, each off a left join and `null` where the gift has
- * no such row: what its cause is called, what it was made through, and how often its plan charges.
+ * the row plus what is read through a left join, `null` where the gift has no such row: what its
+ * cause is called and what it was made through. how often it is given (`GIFT_INTERVAL`) falls back
+ * to the row's own `chosen_interval`, and is null on a one-time gift.
  *
  * kept apart from `DonationRow` above because that type is derived from `Donation`, and a key no
  * column of that table carries would have to be written out and so could not be checked against
@@ -435,8 +452,9 @@ const DONATION_COLUMNS = {
 	pageType: page.type,
 	pageName: page.name,
 	supporterPageTitle: supporterPage.title,
-	interval: recurringPlan.interval
-} satisfies Record<keyof DonationSelection, SQLiteColumn>;
+	chosenMethod: donation.chosenMethod,
+	interval: GIFT_INTERVAL
+} satisfies Record<keyof DonationSelection, SQLiteColumn | SQL>;
 
 /**
  * the stamps the list's match word is read off, and the row's id, which is what tells a gift with
@@ -533,6 +551,7 @@ export type DonationListRow = Omit<
 	| 'pageType'
 	| 'pageName'
 	| 'supporterPageTitle'
+	| 'chosenMethod'
 > & {
 	/** `donation.donor_name` when present, falling back to `contact.display_name`. */
 	donorName: string;
@@ -543,7 +562,8 @@ export type DonationListRow = Omit<
 	/** derived, never stored. see `projectStatus`. */
 	status: DonationStatus;
 	/**
-	 * how the gift arrived and who moved it, or `null` where nothing has been attempted.
+	 * how the gift arrived and who moved it, or the rail chosen for a repeating gift nothing has
+	 * been attempted on.
 	 *
 	 * derived, never stored — see `projectRail`. both halves cross this boundary because this type
 	 * is the read's answer rather than a browser payload; which of them a screen may name is the
@@ -587,7 +607,7 @@ export type DonationListFilter = {
 	readonly matches?: readonly MatchFilter[];
 	/** the states kept, as `projectStatus` reads them. */
 	readonly statuses?: readonly DonationStatus[];
-	/** the rails kept, as `projectRail` reads them; a gift nothing was attempted on has none. */
+	/** the rails kept, as `projectRail` reads them. */
 	readonly methods?: readonly Payment['method'][];
 };
 
@@ -724,6 +744,7 @@ async function projectDonations(
 			pageType: _pageType,
 			pageName: _pageName,
 			supporterPageTitle: _supporterPageTitle,
+			chosenMethod,
 			match,
 			...row
 		} = selected;
@@ -747,7 +768,7 @@ async function projectDonations(
 			}),
 			origin: projectOrigin(selected),
 			status: projectStatus(attempts),
-			rail: projectRail(attempts),
+			rail: projectRail(attempts, chosenMethod),
 			providerTxnId: deciding?.providerTxnId ?? null,
 			providerReference: deciding?.providerReference ?? null,
 			coinReceived: projectCoinReceived(attempts),
@@ -829,17 +850,17 @@ export function giftStatus(db: Db): SQL<DonationStatus> {
 
 /**
  * the outer `donation` row's rail as `projectRail` above reads it, said in SQL: the method of the
- * latest succeeded inbound attempt, or of the latest inbound one where none succeeded, and null
- * where nothing was attempted. `listDonations() — the Method filter` in ./queries.db.spec.ts
+ * latest succeeded inbound attempt, or of the latest inbound one where none succeeded, and the rail
+ * the donor chose where nothing was attempted. `listDonations() — the Method filter` in ./queries.db.spec.ts
  * holds the two together.
  */
 function giftRail(db: Db): SQL<Payment['method'] | null> {
-	return sql`(${db
+	return sql`coalesce((${db
 		.select({ method: payment.method })
 		.from(payment)
 		.where(and(eq(payment.donationId, donation.id), eq(payment.direction, 'inbound')))
 		.orderBy(desc(eq(payment.status, 'succeeded')), desc(payment.occurredAt), desc(payment.id))
-		.limit(1)})`;
+		.limit(1)}), ${donation.chosenMethod})`;
 }
 
 /**
@@ -1012,7 +1033,7 @@ export type MatchGift = Pick<
 	readonly donorAddress: PostalAddress | null;
 	/** derived, never stored. see `projectStatus`. */
 	readonly status: DonationStatus;
-	/** how the gift arrived, or `null` where nothing has been attempted. see `projectRail`. */
+	/** how the gift arrived, or the rail chosen for it. see `projectRail`. */
 	readonly method: Payment['method'] | null;
 	/** what the donor got back for the gift, or `null` where they got nothing. */
 	readonly benefit: Benefit | null;
@@ -1051,7 +1072,8 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			donorCity: donation.donorCity,
 			donorState: donation.donorState,
 			donorPostalCode: donation.donorPostalCode,
-			donorCountry: donation.donorCountry
+			donorCountry: donation.donorCountry,
+			chosenMethod: donation.chosenMethod
 		})
 		.from(donation)
 		.where(eq(donation.id, id))
@@ -1091,6 +1113,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 		donorState,
 		donorPostalCode,
 		donorCountry,
+		chosenMethod,
 		...gift
 	} = row;
 	const summary = summaries.get(contactId);
@@ -1111,7 +1134,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 			donorCountry
 		}),
 		status: projectStatus(attempts),
-		method: projectRail(attempts)?.method ?? null,
+		method: projectRail(attempts, chosenMethod)?.method ?? null,
 		inBooks: settled.length > 0,
 		remainingMinor: Math.max(0, collected - (taken?.standingMinor ?? 0)),
 		refundedAt: refundedWhole ? (taken?.lastRefundedAt ?? null) : null

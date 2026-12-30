@@ -536,6 +536,8 @@ async function authorizedMonthlyGift(): Promise<string> {
 		note: undefined,
 		tribute: null,
 		programId: null,
+		interval: 'monthly',
+		method: 'paypal',
 		occurredAt: new Date(SETTLED)
 	});
 	if (!written.ok) throw new Error(`the authorized gift was not written: ${written.detail}`);

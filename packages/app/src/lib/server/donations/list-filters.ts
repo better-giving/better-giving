@@ -26,7 +26,7 @@ const MATCH = {
 	defaultSel: []
 } as const satisfies FilterDef;
 
-/** a gift nothing was attempted on has no rail, so any selection here leaves it out. */
+/** a gift with neither an attempt nor a chosen rail has none, so any selection here leaves it out. */
 const METHOD = {
 	param: 'method',
 	column: 'method',

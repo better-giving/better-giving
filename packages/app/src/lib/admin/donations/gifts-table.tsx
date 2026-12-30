@@ -68,18 +68,17 @@ export type GiftRow = Received & {
 	readonly donorEmail: string | null;
 	/**
 	 * formatted in the loader, which holds the currency that decides where the point goes: its code,
-	 * the figure without a mark, a crypto gift's dollar value, and how often it is given, `null`
-	 * on a repeating gift whose first charge has not settled.
+	 * the figure without a mark, a crypto gift's dollar value, and how often it is given.
 	 */
 	readonly amount: {
 		readonly currency: string;
 		readonly figure: string;
 		readonly quoted: string | null;
-		readonly frequency: string | null;
+		readonly frequency: string;
 	};
 	/** the kind of form or page it was made on and that one's name, or what staff typed for it. */
 	readonly origin: { readonly label: string; readonly name: string | null } | null;
-	/** the rail's word, or `null` on a gift with nothing attempted. */
+	/** the rail's word, or `null` on a gift that names none. */
 	readonly method: string | null;
 	readonly note: string | null;
 	readonly noteStanding: NoteStanding;
@@ -241,7 +240,7 @@ function GiftAmount({ currency, figure, quoted, frequency }: GiftRow['amount']) 
 				{figure}
 				{quoted === null ? null : <span className="adm-caption">{quoted}</span>}
 			</span>
-			{frequency === null ? null : <span className="adm-cell__under adm-caption">{frequency}</span>}
+			<span className="adm-cell__under adm-caption">{frequency}</span>
 		</>
 	);
 }

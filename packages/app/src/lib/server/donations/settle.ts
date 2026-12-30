@@ -22,7 +22,7 @@ import {
 	TEST_THE_SMTP_SETTINGS
 } from '../email/alert';
 import type { CryptoReceived } from '../email/receipt';
-import { renderUncollectedNotice } from '../email/uncollected';
+import { renderUncollectedNotice, type UncollectedInput } from '../email/uncollected';
 import { findEntryGroup } from '../ledger/queries';
 import { readOrgProfile } from '../org/queries';
 import {
@@ -136,6 +136,10 @@ import { supporterPageCountingOf } from '../supporters/gifts';
 // row means: a Stripe intent naming a gift this deployment lost is an operator's to record
 // (`unmatched` below), and money sent again to a crypto address is named as a repeat by its read
 // alone (`recordRepeatDeposit`).
+//
+// a payment already `failed` here is read without being captured (`refused` on `readSettlement`).
+// its donor has been told and offered another payment, and PayPal takes a refused order's money on
+// a later capture if the funding source has recovered.
 //
 // ---------------------------------------------------------------------------
 // the fund a gift lands in is the one its own lines name, and no other.
@@ -391,7 +395,9 @@ export async function settleTransaction(
 	// the transaction re-read rather than reconstructed from what arrived. deliveries carry no
 	// ordering guarantee, so a handler that rebuilt state from the sequence it happened to receive
 	// would be wrong for any donor whose bank was slow.
-	const read = await deps.provider.readSettlement(transaction.providerTxnId);
+	const read = await deps.provider.readSettlement(transaction.providerTxnId, {
+		refused: target?.payment.status === 'failed'
+	});
 	let settlement: Settlement;
 	if (read.ok) {
 		settlement = read.value;
@@ -1142,12 +1148,12 @@ async function somethingWasCollected(db: Db, donationId: string): Promise<boolea
  *   card   — the decline happens while the donor is watching, and the form shows it. a message
  *            arriving afterwards contradicts the retry that succeeded, and tells somebody who
  *            already gave that they did not.
- *   paypal — refused in the processor's window while the donor watches, and refused days later
- *            when a delayed funding source is declined. one rail fails at both times and the row
- *            cannot say which, so it is written as ach is: a message to somebody who already saw
- *            the failure is the cheaper mistake than silence on a gift they believe they made.
- *   venmo  — the balance transfer is instant and the donor is still in that window when it is
- *            refused, so it fails the way card does.
+ *   paypal,
+ *   venmo  — this app captures after the processor's window has closed, so a refusal can land on a
+ *            donor who has left, and on paypal a delayed funding source can be declined days later.
+ *            the form shows it to a donor still on the settling screen, and the row cannot say
+ *            which donor this is, so both are written as ach is: a message to somebody who already
+ *            saw the failure is the cheaper mistake than silence on a gift they believe they made.
  *   daf    — a grant the fund cancels reads cancelled on the gift and sends the donor nothing:
  *            they were already told the grant request was sent and that it comes from their fund.
  *   crypto — an address nothing reached before it expired is a gift not given, and nobody is
@@ -1163,13 +1169,13 @@ async function somethingWasCollected(db: Db, donationId: string): Promise<boolea
  * and stops the type check, which is the point of writing it as one: whether a new rail's failure
  * reaches the donor on screen is a decision, not something to inherit by falling through.
  */
-export function failureIsNewsToTheDonor(rail: PaymentMethod): boolean {
+export function failureIsNewsToTheDonor(rail: PaymentMethod): rail is UncollectedInput['method'] {
 	switch (rail) {
 		case 'ach':
 		case 'paypal':
+		case 'venmo':
 			return true;
 		case 'card':
-		case 'venmo':
 		case 'daf':
 		case 'crypto':
 		case 'cash':
@@ -1198,7 +1204,8 @@ async function tellDonorNothingWasCollected(
 	// being processed — and a donor told a gift failed while their bank is still working on it has
 	// been told something untrue.
 	if (settlement.status !== 'failed' && settlement.status !== 'cancelled') return;
-	if (!failureIsNewsToTheDonor(settlement.method ?? target.payment.method)) return;
+	const method = settlement.method ?? target.payment.method;
+	if (!failureIsNewsToTheDonor(method)) return;
 	// whether this delivery is the one that ended the attempt, read off the row as it stood before
 	// the correction above. deliveries repeat for three days and nothing is posted on this path, so
 	// the unique index that makes a second receipt impossible has nothing to refuse here — a row
@@ -1214,6 +1221,7 @@ async function tellDonorNothingWasCollected(
 	const rendered = await renderUncollectedNotice({
 		org: await readOrgProfile(deps.db),
 		donorName: target.donorName,
+		method,
 		// the attempt's own amount, not the gift's total: it is the payment that failed, and it is
 		// the figure the donor agreed to and was not charged.
 		amountMinor: target.payment.amountMinor,

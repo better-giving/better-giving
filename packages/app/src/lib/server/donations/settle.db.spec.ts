@@ -130,7 +130,7 @@ function donor(
 /** the pending gift a quote leaves behind, written by the module that writes it in production. */
 async function pendingGift(
 	over: {
-		method?: 'card' | 'apple_pay' | 'ach' | 'paypal' | 'daf' | 'crypto';
+		method?: 'card' | 'apple_pay' | 'ach' | 'paypal' | 'venmo' | 'daf' | 'crypto';
 		/** the address facts a crypto gift is recorded with, and only a crypto gift. */
 		deposit?: Parameters<typeof recordDonation>[1]['deposit'];
 		/**
@@ -986,6 +986,32 @@ describe('settleDelivery() — a gift that could not be collected', () => {
 		expect(mail.sent[0]?.subject).toContain('did not go through');
 	});
 
+	it.each([
+		{ method: 'paypal', named: 'PayPal payment' },
+		{ method: 'venmo', named: 'Venmo payment' }
+	] as const)(
+		'tells the donor when a $method capture is refused, naming it',
+		async ({ method, named }) => {
+			await pendingGift({ processor: 'paypal', method });
+			const mail = mailer();
+
+			await settleDelivery(
+				deps({
+					email: mail.port,
+					provider: provider(
+						undefined,
+						{ ok: true, value: settlement({ status: 'failed', method }) },
+						'paypal'
+					)
+				}),
+				DELIVERY
+			);
+
+			expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);
+			expect(mail.sent[0]?.text).toContain(named);
+		}
+	);
+
 	it('greets the gift’s typed donor name on an uncollected ACH notice when sharing an email', async () => {
 		await run(
 			stmt(
@@ -1167,7 +1193,22 @@ describe('failureIsNewsToTheDonor()', () => {
 	// is where they will be made to make it.
 	it.each([
 		{ rail: 'ach', news: true, why: 'it fails days later, with the donor long gone' },
+		{
+			rail: 'paypal',
+			news: true,
+			why: 'its capture is this app’s, after the window closed, so a refused capture is news'
+		},
 		{ rail: 'card', news: false, why: 'the decline was on screen in the donor’s browser' },
+		{
+			rail: 'venmo',
+			news: true,
+			why: 'its capture is this app’s, after the window closed, so a refused capture is news'
+		},
+		{
+			rail: 'crypto',
+			news: false,
+			why: 'an address that expires unfilled was a deposit the donor chose not to send'
+		},
 		{ rail: 'daf', news: false, why: 'the donor was told the grant request went to their fund' },
 		{ rail: 'cash', news: false, why: 'staff entered it and no donor session existed' },
 		{ rail: 'check', news: false, why: 'staff entered it and no donor session existed' },
@@ -2067,7 +2108,7 @@ describe('settleDelivery() — a gift settled on PayPal', () => {
 		);
 
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
-		expect(reads).toHaveBeenCalledWith('5O190127TN364715T');
+		expect(reads).toHaveBeenCalledWith('5O190127TN364715T', { refused: false });
 	});
 });
 
