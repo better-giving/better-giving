@@ -117,7 +117,9 @@ import type { PostableAccountId } from './postable';
 //             `TRIBUTE_KINDS` is the donation form's
 //             own — `@better-giving/form/v1` — and is not imported here: the parse
 //             boundaries are the whole of the constraint, and the column says so at its
-//             own site.
+//             own site. `donation.chosen_interval` and `donation.chosen_method` carry no
+//             check for the same `ADD COLUMN` reason, though `recurring_plan.interval`
+//             and `payment.method` check the same two vocabularies.
 //   rates  -> integer scaled by 1e8 (`_e8`), never float. rates are not money.
 //   extend -> a JSON column plus a typed registry, never a new column. D1 caps a
 //             table at 100 columns and no org action may consume one: no mechanism may
@@ -1460,7 +1462,22 @@ export const donation = sqliteTable(
 		donorCity: text('donor_city'),
 		donorState: text('donor_state'),
 		donorPostalCode: text('donor_postal_code'),
-		donorCountry: text('donor_country')
+		donorCountry: text('donor_country'),
+
+		/**
+		 * how often the donor chose to give, and the rail they chose, on a gift a repeating commitment
+		 * was authorized for. both null on every other gift: a one-time gift opens its `payment` row
+		 * when it is recorded, and a later charge in a series arrives with a plan and a payment.
+		 *
+		 * they are shown only until the first charge settles. from then on `recurring_plan.interval` and
+		 * `payment.method` win (`GIFT_INTERVAL` and `projectRail` in ../donations/queries.ts), and where
+		 * the processor names no rail, `payment.method` is filled from `chosen_method`
+		 * (../donations/collect.ts). no checks (rule 2 above); `recordAuthorizedGift` in
+		 * ../donations/record.ts is the one writer. it maps the form's rail through
+		 * `QUOTED_RAIL_METHODS`, so apple pay and google pay are stored as `card`.
+		 */
+		chosenInterval: text('chosen_interval').$type<RecurringInterval>(),
+		chosenMethod: text('chosen_method').$type<PaymentMethod>()
 	},
 	(t) => [
 		check('donation_currency_check', currencyCheck(t.currency)),

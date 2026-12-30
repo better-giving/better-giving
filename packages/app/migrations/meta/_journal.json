@@ -148,6 +148,13 @@
       "when": 1798557556458,
       "tag": "0020_supporter_goal_modes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798662532041,
+      "tag": "0021_chosen_frequency",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ import {
 	type NewLineItem,
 	type NewPayment,
 	type NewRecurringPlan,
+	type PaymentMethod,
 	type RecurringInterval,
 	type RecurringPlan
 } from '../db/schema';
@@ -1296,6 +1297,7 @@ type OpeningGift = {
 	readonly dedication: Dedication | null;
 	readonly program: { readonly id: string; readonly name: string } | null;
 	readonly donorAddress: PostalAddress | null;
+	readonly chosenMethod: PaymentMethod | null;
 };
 
 /**
@@ -1303,8 +1305,9 @@ type OpeningGift = {
  *
  * every charge in a series but the one that opened it takes this path — the opening charge has a row
  * waiting and `claimWrites` below is what corrects it. `opening` is what the series was authorized
- * with — the donor's typed name, the dedication, and the cause, which the opening charge kept and
- * every later one copies (`openingGift` below) — and each is null where the series carries none.
+ * with — the donor's typed name, the dedication, the cause and the rail they chose, which the
+ * opening charge kept and every later one reads (`openingGift` below) — and each is null where the
+ * series carries none.
  */
 function chargeWrites(
 	db: Db,
@@ -1372,11 +1375,10 @@ function chargeWrites(
 		amountMinor: settlement.amountMinor,
 		currency: settlement.currency,
 		direction: 'inbound',
-		// the rail the processor says settled it. `payment.method` is NOT NULL and no quote stands
-		// behind this row to fall back on, so a rail this schema does not model records as `card` —
-		// which is what a commitment is charged on, since choosing monthly or yearly narrows the
-		// donor's choice to it (../db/schema.ts).
-		method: settlement.method ?? 'card',
+		// the rail the processor says settled it. `payment.method` is NOT NULL, so where the processor
+		// names none, which is every PayPal subscription charge, it is the one the donor chose for the
+		// series, and `card` where the series stored no choice.
+		method: settlement.method ?? opening.chosenMethod ?? 'card',
 		// written settled rather than corrected into it: this row is minted by the settlement that
 		// produced it, so `pending` never describes it.
 		status: 'succeeded',
@@ -1492,9 +1494,9 @@ function claimWrites(
 		amountMinor: settlement.amountMinor,
 		currency: settlement.currency,
 		direction: 'inbound',
-		// the rail the processor says settled it, for the reason `chargeWrites` states: no `pending`
-		// row stands behind this one to fall back on.
-		method: settlement.method ?? 'card',
+		// the rail the processor says settled it, or the one the donor chose, for the reason
+		// `chargeWrites` states.
+		method: settlement.method ?? gift.chosenMethod ?? 'card',
 		status: 'succeeded',
 		provider: processor,
 		providerTxnId: settlement.providerTxnId,
@@ -1758,7 +1760,8 @@ async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 			donorCity: donation.donorCity,
 			donorState: donation.donorState,
 			donorPostalCode: donation.donorPostalCode,
-			donorCountry: donation.donorCountry
+			donorCountry: donation.donorCountry,
+			chosenMethod: donation.chosenMethod
 		})
 		.from(donation)
 		.leftJoin(program, eq(donation.programId, program.id))
@@ -1766,7 +1769,13 @@ async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 		.orderBy(donation.receivedAt, donation.id)
 		.limit(1);
 	if (row === undefined) {
-		return { donorName: null, dedication: null, program: null, donorAddress: null };
+		return {
+			donorName: null,
+			dedication: null,
+			program: null,
+			donorAddress: null,
+			chosenMethod: null
+		};
 	}
 	return {
 		donorName: row.donorName,
@@ -1775,6 +1784,7 @@ async function openingGift(db: Db, planId: string): Promise<OpeningGift> {
 			row.programId === null || row.programName === null
 				? null
 				: { id: row.programId, name: row.programName },
-		donorAddress: donorAddressOf(row)
+		donorAddress: donorAddressOf(row),
+		chosenMethod: row.chosenMethod
 	};
 }

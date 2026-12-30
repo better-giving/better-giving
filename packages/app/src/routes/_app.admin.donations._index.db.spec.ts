@@ -296,7 +296,7 @@ async function runLoad(configEnv?: Env, search = '') {
 			id: string;
 			donorName: string;
 			donorEmail: string | null;
-			amount: { currency: string; figure: string; quoted: string | null; frequency: string | null };
+			amount: { currency: string; figure: string; quoted: string | null; frequency: string };
 			receivedOn?: string;
 			receivedAt?: string;
 			origin: { label: string; name: string | null } | null;
@@ -542,10 +542,21 @@ describe('/admin/donations load', () => {
 		expect(row?.origin).toEqual({ label: 'Annual appeal', name: null });
 	});
 
-	it('says no frequency on a repeating gift until its first charge settles', async () => {
+	it('says the frequency and method chosen for a repeating gift nobody finished', async () => {
 		// `recordAuthorizedGift` writes one with no plan and no payment, which is this row.
-		await gift();
-		expect((await runLoad()).donations[0]?.amount.frequency).toBe(null);
+		const id = await gift();
+		await run(
+			stmt(
+				`update donation set chosen_interval = 'monthly', chosen_method = 'paypal' where id = ?`,
+				id
+			)
+		);
+		const [row] = (await runLoad()).donations;
+		expect(row).toMatchObject({
+			status: 'pending',
+			amount: { frequency: 'Monthly' },
+			method: 'PayPal'
+		});
 	});
 
 	it('states a gift without the fee the donor covered, given once or every month', async () => {
@@ -708,9 +719,9 @@ describe('/admin/donations load', () => {
 		expect(JSON.stringify(donations)).not.toContain(firstPayment);
 	});
 
-	it('leaves a gift nothing has been attempted on with no rail', async () => {
-		// the quote is written with its own attempt, so this is a shape the app does not produce —
-		// and the page draws the absence rather than a rail nobody used, the same as a cause.
+	it('leaves a gift with no attempt and no chosen rail with no rail', async () => {
+		// a gift is written with its own attempt or with the rail chosen for it, so this is a shape the
+		// app does not produce, and the page draws the absence rather than a rail nobody used.
 		await gift();
 		expect((await runLoad()).donations[0]?.method).toBeNull();
 	});

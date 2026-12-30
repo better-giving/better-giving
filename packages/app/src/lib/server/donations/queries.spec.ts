@@ -153,10 +153,18 @@ describe('the gift rail projection', () => {
 		// the same reading `projectStatus` takes of the same rows: an attempt that succeeded is what
 		// the gift is, and an earlier refusal is not. the two attempts differ in rail because that
 		// is the only way a case can tell which one was read.
-		const rail = projectRail([
-			attempt({ status: 'failed', method: 'card', provider: 'stripe', occurredAt: new Date(1000) }),
-			attempt({ method: 'venmo', provider: 'paypal', occurredAt: new Date(2000) })
-		]);
+		const rail = projectRail(
+			[
+				attempt({
+					status: 'failed',
+					method: 'card',
+					provider: 'stripe',
+					occurredAt: new Date(1000)
+				}),
+				attempt({ method: 'venmo', provider: 'paypal', occurredAt: new Date(2000) })
+			],
+			null
+		);
 		expect(rail).toEqual({ method: 'venmo', provider: 'paypal' });
 	});
 
@@ -164,7 +172,10 @@ describe('the gift rail projection', () => {
 		// `payment.method` is written at quote time from what the donor picked and overwritten by
 		// what settled, so on a gift with nothing settled it is the attempt — which is the whole of
 		// what anybody knows, and a blank cell would say less than that.
-		const rail = projectRail([attempt({ status: 'pending', method: 'ach', provider: 'stripe' })]);
+		const rail = projectRail(
+			[attempt({ status: 'pending', method: 'ach', provider: 'stripe' })],
+			null
+		);
 		expect(rail).toEqual({ method: 'ach', provider: 'stripe' });
 	});
 
@@ -172,7 +183,7 @@ describe('the gift rail projection', () => {
 		// the pair the schema's two columns exist to keep apart: Venmo is a rail PayPal settles, so
 		// a projection reading one column for both answers `paypal` to a gift the donor gave on
 		// Venmo — and the screen then names a rail nobody used.
-		expect(projectRail([attempt({ method: 'venmo', provider: 'paypal' })])).toEqual({
+		expect(projectRail([attempt({ method: 'venmo', provider: 'paypal' })], null)).toEqual({
 			method: 'venmo',
 			provider: 'paypal'
 		});
@@ -181,16 +192,22 @@ describe('the gift rail projection', () => {
 	it('carries no processor on a gift no processor stands behind', () => {
 		// a staff-entered cheque. `payment.provider` is nullable, and inventing a processor for a
 		// gift none moved is worse than naming none.
-		expect(projectRail([attempt({ method: 'check', provider: null })])).toEqual({
+		expect(projectRail([attempt({ method: 'check', provider: null })], null)).toEqual({
 			method: 'check',
 			provider: null
 		});
 	});
 
-	it('reads a gift with no settlement attempt at all as no rail', () => {
-		// the shape `projectStatus` answers `pending` to. there is nothing to name, and the screen
-		// draws the absence rather than a rail nobody used.
-		expect(projectRail([])).toBeNull();
+	it('names the rail chosen for a repeating gift until something is attempted, then that', () => {
+		expect(projectRail([], 'paypal')).toEqual({ method: 'paypal', provider: null });
+		expect(projectRail([attempt({ method: 'ach', provider: 'stripe' })], 'card')).toEqual({
+			method: 'ach',
+			provider: 'stripe'
+		});
+	});
+
+	it('names no rail where nothing was attempted and none was chosen', () => {
+		expect(projectRail([], null)).toBeNull();
 	});
 });
 

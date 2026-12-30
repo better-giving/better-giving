@@ -14,7 +14,8 @@ import {
 	type NewDonation,
 	type NewLineItem,
 	type NewPayment,
-	type PaymentMethod as SettledRail
+	type PaymentMethod as SettledRail,
+	type RecurringInterval
 } from '../db/schema';
 import { type NameParts, shownName } from '../pages/shown-name';
 import type { DepositInstructions, ProcessorName } from '../payments/provider';
@@ -328,7 +329,8 @@ export type RecordResult = { readonly ok: true; readonly value: RecordedDonation
  * so by the time this runs the row exists and re-resolving it would be a second answer to a question
  * already settled. see `mintCommitment` in ./quote.ts, the only caller.
  *
- * no `method` and no `providerTxnId`: both are facts about an attempt, and there is none.
+ * no `providerTxnId`, which is a fact about an attempt, and there is none. `method` and `interval`
+ * are what the donor chose, stored so an unfinished gift can still say both.
  */
 export type AuthorizedGiftInput = {
 	/** the gift's id, minted before the commitment was created and carried on it. */
@@ -379,6 +381,10 @@ export type AuthorizedGiftInput = {
 	 * passing it credits the whole series to nothing rather than one gift.
 	 */
 	readonly programId: string | null;
+	/** how often the donor chose to give. */
+	readonly interval: RecurringInterval;
+	/** the rail the donor was quoted on, in the form's vocabulary. */
+	readonly method: QuotedRail;
 	/** business time: when the donor authorized the commitment. */
 	readonly occurredAt: Date;
 };
@@ -403,6 +409,8 @@ export type AuthorizedGiftResult = { readonly ok: true } | RecordFailure;
  * beforehand — which is exactly what the settlement half does to this column: it overwrites it
  * with what the charge reports. until then the row says what was quoted, which is the only thing
  * anybody knows.
+ *
+ * it also fills `donation.chosen_method`, which settlement leaves as the donor chose it.
  */
 const QUOTED_RAIL_METHODS: Readonly<Record<QuotedRail, SettledRail>> = Object.freeze({
 	card: 'card',
@@ -482,7 +490,9 @@ export async function recordAuthorizedGift(
 		...noteOnPageColumns(input.noteOnPage?.shown, input.noteOnPage?.typedName),
 		programId: input.programId,
 		...tributeColumns(input.tribute),
-		...donorAddressColumns(input.donorAddress)
+		...donorAddressColumns(input.donorAddress),
+		chosenInterval: input.interval,
+		chosenMethod: QUOTED_RAIL_METHODS[input.method]
 	};
 
 	const writes: Writes = [

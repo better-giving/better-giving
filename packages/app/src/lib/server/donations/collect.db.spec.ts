@@ -787,6 +787,8 @@ async function authorizeGift(over: Partial<AuthorizedGiftInput> = {}): Promise<s
 		note: undefined,
 		tribute: null,
 		programId: null,
+		interval: 'monthly',
+		method: 'card',
 		occurredAt: new Date('2026-08-01T09:00:00.000Z'),
 		...over
 	});
@@ -858,6 +860,36 @@ describe('settleDelivery() — a first collection claiming the gift the donor au
 			stmt('select display_name from contact where id = ?', CONTACT_ID)
 		);
 		expect(person?.display_name).toBe('Alice Smith');
+	});
+
+	it('records every charge on the rail the donor chose where the processor names none', async () => {
+		await authorizeGift({ method: 'paypal' });
+		const opened = await settleDelivery(
+			deps({
+				provider: provider({ settled: { ok: true, value: settlement({ method: null }) } })
+			}),
+			DELIVERY
+		);
+		const renewed = await settleDelivery(
+			deps({
+				provider: provider({
+					verify: { ok: true, value: secondCollection.event },
+					gift: { ok: true, value: secondCollection.notice },
+					settled: { ok: true, value: { ...secondCollection.settlement, method: null } }
+				})
+			}),
+			DELIVERY
+		);
+		expect([opened, renewed]).toMatchObject([{ outcome: 'posted' }, { outcome: 'posted' }]);
+
+		const paid = await db
+			.select({ txn: payment.providerTxnId, method: payment.method })
+			.from(payment)
+			.orderBy(payment.occurredAt);
+		expect(paid).toEqual([
+			{ txn: 'pi_collect_1', method: 'paypal' },
+			{ txn: 'pi_collect_2', method: 'paypal' }
+		]);
 	});
 
 	it('claims that row rather than opening a second gift for the same money', async () => {

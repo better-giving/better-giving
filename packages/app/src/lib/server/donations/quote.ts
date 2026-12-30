@@ -1017,6 +1017,8 @@ async function mintCommitment(
 				: { shown: submission.noteOnPage, typedName: submission.donor },
 		tribute: submission.tribute,
 		programId: creditedProgram(form, submission),
+		interval,
+		method: submission.method,
 		occurredAt: new Date()
 	});
 	if (!written.ok) {
