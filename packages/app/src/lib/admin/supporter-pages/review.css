@@ -78,7 +78,6 @@
 	.adm-review-campaign,
 	.adm-review-check {
 		align-items: start;
-		gap: var(--admin-space-5);
 	}
 	.adm-review-details > div {
 		align-items: baseline;
