@@ -99,25 +99,16 @@ export function request(data: Request) {
 export function summary(data: Letter & { total: number; changes: number }) {
 	const { total, changes, orgName } = data;
 	const fresh = total - changes;
+	const parts = [
+		fresh === 0 ? null : fresh === 1 ? '1 new campaign' : `${fresh} new campaigns`,
+		changes === 0 ? null : changes === 1 ? '1 set of changes' : `${changes} sets of changes`
+	].filter((part) => part !== null);
 	const subject = `${total} supporter campaign${total === 1 ? '' : 's'} waiting for review`;
 	return letter(
 		data,
 		subject,
 		subject,
-		orgName +
-			' has ' +
-			total +
-			' supporter campaign request' +
-			(total === 1 ? '' : 's') +
-			' waiting for approval, including ' +
-			fresh +
-			' new campaign' +
-			(fresh === 1 ? '' : 's') +
-			' and ' +
-			changes +
-			' set' +
-			(changes === 1 ? '' : 's') +
-			' of changes.',
+		`${orgName} has ${parts.join(' and ')} to review.`,
 		[
 			'New campaigns stay hidden until approved. Approved campaigns stay the same unless you approve their changes.'
 		],

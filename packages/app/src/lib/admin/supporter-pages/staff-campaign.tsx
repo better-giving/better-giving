@@ -355,7 +355,7 @@ export function StaffCampaign({
 					)}
 					{ended && (
 						<p className="adm-review-note">
-							This campaign no longer takes gifts and can’t be reopened.
+							This campaign no longer takes new gifts and can’t be reopened.
 						</p>
 					)}
 				</aside>
@@ -430,8 +430,8 @@ export function StaffCampaign({
 						<strong>{title}</strong>
 					</p>
 					<p className="adm-prose">
-						This campaign won’t accept any more gifts and can’t be reopened. Monthly gifts started
-						on it keep charging until they’re stopped.
+						This campaign won’t take new gifts and can’t be reopened. Recurring gifts started on it
+						keep charging until they’re stopped.
 					</p>
 					{!ended && reviewId && (
 						<p className="adm-prose">The changes waiting for approval will be withdrawn.</p>

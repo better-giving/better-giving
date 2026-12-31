@@ -25,7 +25,7 @@
  * silence is what that sweep refuses.
  *
  * `100%`, `50%` and `1lh` elsewhere are relative constructions rather than values, and
- * are not what this paragraph is counting.
+ * are not on this list.
  *
  * the selectors are `[part~='name']`, not classes, because the part attribute is what a host
  * targets and a second selector for the same surface is a second thing to keep in step. a class
@@ -386,11 +386,22 @@ textarea[part~='field'] {
 /*
  * forced colours flatten every ground to `Canvas`, which takes the highlighted row back to the rows
  * around it. `Highlight` is the mode's own word for it, for the reason the checkbox block below
- * gives for the ticked box.
+ * gives for the ticked box. the row opts out of the mode's adjusting, which paints a plate of
+ * `Canvas` behind text and would cover the fill under the name. the mode leaves the colour of an svg
+ * alone, so every tick is given the ink of the name beside it.
  */
 @media (forced-colors: active) {
+	[part~='select-option'] .tick {
+		color: CanvasText;
+	}
+
 	[part~='select-option'][data-highlighted] {
+		forced-color-adjust: none;
 		background: Highlight;
+		color: HighlightText;
+	}
+
+	[part~='select-option'][data-highlighted] .tick {
 		color: HighlightText;
 	}
 }
@@ -625,8 +636,8 @@ button.step-dot[aria-disabled='true'] {
  * accessibility tree says it in the same words: `aria-current` and `aria-disabled` are what the
  * rules below select on, and a press on an unreachable mark is refused by the flow.
  *
- * the current mark's edge is transparent and carried anyway, so forced-colors, which replaces every
- * fill, has a boundary to paint in the user's own colour (the block below). a ring outside it is
+ * the current mark's edge is transparent, so the fill under it runs to the rim, and the
+ * forced-colors block below colours it to match that mode's fill. a ring outside it is
  * drawn in `--_on-p`, the ink the fill takes: on a seed dark enough to carry white it is a
  * near-white on the card's near-white and reads as nothing, and on a pale seed it is the generator's
  * dark tint of the seed, the rim that keeps a pale disc apart from the card it stands on.
@@ -677,7 +688,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * separating the current mark from the others. `CanvasText` fills the current one with its number
  * in `Canvas`, a passed mark keeps its edge and its number in `CanvasText`, and `GrayText` — the
  * mode's own word for a control that is not available — draws an unreachable one, its edge still
- * dashed.
+ * dashed. the current mark opts out of the mode's adjusting, which paints a plate of `Canvas` behind
+ * the number and would hide it, so its edge is stated and its rim taken off here.
  */
 @media (forced-colors: active) {
 	.step-mark {
@@ -686,8 +698,11 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	}
 
 	.step-dot.current .step-mark {
+		forced-color-adjust: none;
 		background: CanvasText;
 		color: Canvas;
+		border-color: CanvasText;
+		box-shadow: none;
 	}
 
 	button.step-dot[aria-disabled='true'] .step-mark {
@@ -1318,8 +1333,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * it is that control: it carries the edge, and the boxes standing on it are cells of one choice
  * rather than a dozen boxes each answering for the whole of it. the free entry is one or the other
  * by where it stands: on a tray the tray answers for it, on a bare tray it is the outermost box
- * itself and takes the field's mark. a shadow is painted rather than laid out, so nothing here
- * reflows.
+ * itself and takes the same edge and inset line. a shadow is painted rather than laid out, so
+ * nothing here reflows.
  *
  * the tiles and the entry on a tray keep carrying the token and no rule here paints from it on
  * them. `invalid` on `amount-option` and on `amount-input` is a stated part of this element
@@ -2104,6 +2119,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background-color: var(--accent-3);
 	border-color: var(--_a7);
 	font-weight: var(--_w-bold);
+}
+@media (forced-colors: active) {
+	.gift-kinds label:has(:checked) {
+		/* the mode paints its own plate behind text it adjusts, which would cover the fill. what it
+		   no longer adjusts here includes the focus ring below, so that takes the user's own ink. */
+		forced-color-adjust: none;
+		--ring: CanvasText;
+		background-color: Highlight;
+		border-color: Highlight;
+		color: HighlightText;
+	}
 }
 .gift-kinds label:has(:focus-visible),
 .message-box:has(:focus-visible) {
@@ -3246,8 +3272,10 @@ button.step-dot:focus-visible .step-mark {
  * forced colours repaint the chosen tile's face as the canvas and drop its lift, which is every way
  * it is drawn chosen, so under the caret it would ring exactly as an unchosen tile does. it takes
  * `Highlight`, the mode's own word for a thing the user picked, as its fill and `HighlightText` as
- * its ink, the way the ticked box near the end of this sheet does, resting and focused alike; the
- * ring stays the user's own colour outside that fill.
+ * its ink, the way the ticked box near the end of this sheet does, resting and focused alike. its
+ * words opt out of the mode's adjusting, which paints a plate of `Canvas` behind them and would hide
+ * them. the ring is `CanvasText`, because the mode draws it in the tile's own ink, which is made for
+ * the fill and not for the canvas around it, and it stands a border's width off the fill.
  */
 @media (forced-colors: active) {
 	.tiles > [part~='amount-option'][part~='selected'] {
@@ -3257,6 +3285,15 @@ button.step-dot:focus-visible .step-mark {
 
 	.tiles > [part~='amount-option'][part~='selected'] .amount-label {
 		color: HighlightText;
+	}
+
+	.tiles > [part~='amount-option'][part~='selected'] > span {
+		forced-color-adjust: none;
+	}
+
+	.tiles > [part~='amount-option'][part~='selected']:has(:focus-visible) {
+		outline-color: CanvasText;
+		outline-offset: var(--_border);
 	}
 }
 

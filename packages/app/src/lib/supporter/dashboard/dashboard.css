@@ -39,10 +39,10 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* an amount, an end date and a photo take what they need of it. */
+	/* an end date and a photo take what they need of the width. */
 	.adm-ownedit .ds-field:has(> .ds-field-input-container),
 	.adm-ownedit .ds-field > input[type='date'] {
-		max-inline-size: 16rem; /* raw-length-ok: room for the largest goal. */
+		max-inline-size: 16rem; /* raw-length-ok: room for a date. */
 	}
 
 	.adm-ownedit .ds-field:has(> :is(.ds-dropzone, .ds-dropzone-preview)) {
@@ -204,6 +204,9 @@
 		border-radius: 0;
 		background: transparent;
 		--ds-table-pin-fill: transparent;
+	}
+	.adm-ownlist--campaigns .ds-table thead th {
+		background-color: transparent;
 	}
 	.adm-ownlist--campaigns .ds-table {
 		inline-size: 100%;

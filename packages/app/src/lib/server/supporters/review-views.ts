@@ -51,7 +51,8 @@ export async function startHeld(db: Db, now: Date, supporterId?: string, creatin
 		)
 	]);
 	if (blocked.length) return 'This email address can’t send campaign requests.';
-	if (waiting) return 'You can send one request at a time.';
+	if (waiting)
+		return 'You already have a request waiting for approval. You can send another once it’s answered.';
 	if (creating && draft) return 'Finish your draft before starting another campaign.';
 	return null;
 }

@@ -911,10 +911,20 @@ form.gift-end {
 	container: gift-form / inline-size;
 }
 
-/* where Donate in the site nav lands (`GiftFormLanding` in ./donate-form.tsx): a gap clear of the
-   sticky nav. it is hidden, so while it holds a keyboard's focus the form it stands over is ringed. */
+/* the site nav is sticky over the window's top edge, so on a page with the gift form whatever is
+   scrolled or focused into view stops under it, such as the heading of a screen the form changes to,
+   which takes the focus. the gap is twice the form's inset on a phone, so the card's top edge shows
+   over that heading. */
+:root:has(.ds-site-nav):has([data-gift-form]) {
+	scroll-padding-block-start: calc(var(--ds-bar-h) + 2.5rem); /* raw-length-ok: two insets. */
+}
+
+/* where Donate in the site nav lands (`GiftFormLanding` in ./donate-form.tsx). the root's scroll
+   padding above is more than a form needs over it and would show the end of the section before it,
+   so the margin takes that back to one item's gap under the nav. it is hidden, so while it holds a
+   keyboard's focus the form it stands over is ringed. */
 .page-gift-landing {
-	scroll-margin-block-start: calc(var(--ds-bar-h) + var(--page-gap-item));
+	scroll-margin-block-start: calc(var(--page-gap-item) - 2.5rem); /* raw-length-ok: root's gap. */
 }
 
 .page-box:has(> .page-gift-landing:focus-visible) [data-gift-form] {

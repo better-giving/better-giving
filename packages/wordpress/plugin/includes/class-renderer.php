@@ -224,7 +224,10 @@ class Better_Giving_Renderer {
 		}
 		$this->style_enqueued = true;
 
-		$reservation_css = "bg-donate-form:not(:defined) {\n\tdisplay: block;\n\tmin-height: var(--donate-reserve, 480px);\n}\n.better-giving-donation-form {\n\tdisplay: block;\n\twidth: 100%;\n}";
+		// a full width block keeps `width: auto`, so WordPress's negative margins can carry it past the
+		// page's padding. in a Row or Stack (`is-layout-flex`) auto would shrink it to nothing: the form
+		// reports no width of its own.
+		$reservation_css = "bg-donate-form:not(:defined) {\n\tdisplay: block;\n\tmin-height: var(--donate-reserve, 480px);\n}\n.better-giving-donation-form {\n\tdisplay: block;\n}\n.better-giving-donation-form:where(:not(.alignfull)),\n:where(.is-layout-flex) > .better-giving-donation-form {\n\twidth: 100%;\n}";
 		wp_register_style( self::STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
 		wp_enqueue_style( self::STYLE_HANDLE );
 		wp_add_inline_style( self::STYLE_HANDLE, $reservation_css );

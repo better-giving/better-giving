@@ -23,8 +23,9 @@ export interface AuthEnv {
 	 * supporter link is mailed without it (below).
 	 *
 	 * outside auth it settles the address in every donation form's snippet, which is also its default
-	 * site, and the hostname registered for wallet buttons (`publishedOrigin` below); the address a
-	 * QuickBooks connection is registered at and exchanged against, which Intuit compares byte for byte
+	 * site, the hostname registered for wallet buttons, and the address Payments looks for Stripe's,
+	 * PayPal's and Chariot's notices at (`publishedOrigin` below); the address a QuickBooks
+	 * connection is registered at and exchanged against, which Intuit compares byte for byte
 	 * (../accounting/connect-link.ts), and the dashboard link in the mail a paused webhook
 	 * destination sends from a background run, which has no request to derive one from
 	 * (../webhooks/paused-mail.ts), both through `pinnedOrigin` below; and the sign-in link

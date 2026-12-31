@@ -13,8 +13,9 @@ import type { ProcessorName } from './provider';
 // any of them, an endpoint that is registered reads as absent and a gift that settles reaches
 // nothing. each path is spelled in packages/operator, where that binary's copy is gated against it.
 //
-// no hostname is committed to this repository (CLAUDE.md), so every caller hands over the origin it
-// learned from the request that reached it. a default would be a wrong answer wearing a right one.
+// no hostname is committed to this repository (CLAUDE.md), so every caller hands over an origin:
+// the one `BETTER_AUTH_URL` names, or the request's own. a default would be a wrong answer wearing a
+// right one.
 
 /**
  * how each processor's address is built, total over `ProcessorName` — so a processor added without

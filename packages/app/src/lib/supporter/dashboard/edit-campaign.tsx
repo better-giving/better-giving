@@ -92,7 +92,7 @@ export function EditCampaign(props: EditCampaignProps) {
 	return (
 		<div className="adm-ownedit">
 			<PageHeading
-				title={submitted ? page.title : EDIT_CAMPAIGN_TITLE}
+				title={waiting ? title : EDIT_CAMPAIGN_TITLE}
 				crumbs={[
 					{ href: listHref, label: CAMPAIGNS_TITLE },
 					{ href: here, label: submitted ? 'Submitted page' : title }

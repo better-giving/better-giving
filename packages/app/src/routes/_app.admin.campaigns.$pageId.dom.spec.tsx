@@ -622,7 +622,7 @@ describe('End campaign and Delete campaign', () => {
 		await press(button('End campaign'));
 
 		expect(dialog().querySelector('.adm-prose')?.textContent).toBe(
-			'Its page stays closed. Monthly gifts started on it keep charging until they’re stopped.'
+			'Its page stays closed. Recurring gifts started on it keep charging until they’re stopped.'
 		);
 	});
 

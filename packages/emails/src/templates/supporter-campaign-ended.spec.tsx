@@ -32,7 +32,7 @@ describe('supporterCampaignEnded.template', () => {
 		for (const arm of [message.text, message.html]) {
 			expect(arm).toContain(`On November 11, 2026, ${ORG} ended your campaign.`);
 			expect(arm).not.toContain('sent you this message');
-			expect(arm).toContain('Your campaign takes no more gifts and can’t be reopened.');
+			expect(arm).toContain('Your campaign takes no new gifts and can’t be reopened.');
 			expect(arm).toContain(`Your page raised USD 1,250.00 from 3 donors.`);
 			expect(arm).toContain(ORG);
 		}

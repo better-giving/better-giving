@@ -318,7 +318,8 @@ const FAILED_CHARGE = record<FailedCharge>(
 		attempt_count: {
 			type: 'integer',
 			minimum: 1,
-			description: 'Which attempt at this charge failed, from 1.'
+			description:
+				'On Stripe, the attempt number for this charge. On PayPal, the number of consecutive failed payments since the last successful payment.'
 		},
 		next_retry_at: nullableInstant(
 			'When the processor has scheduled its next try at this collection, as of this failed attempt, in UTC, or null where it scheduled none (the last miss). A schedule and not a promise: after a decline the processor treats as final, the try runs only if the donor gives a new payment method, and a collection closed since runs none.'

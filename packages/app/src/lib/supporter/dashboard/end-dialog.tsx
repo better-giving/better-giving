@@ -4,7 +4,8 @@ import { Modal } from '$lib/modal';
 import { INTENT, INTENTS } from '../area/forms';
 import { usePressOnce } from '../area/use-press-once';
 
-// focus starts on Cancel, so Enter never ends a page or withdraws the last request by accident.
+// focus starts on Cancel, so Enter never ends a page, or withdraws a request that can't be sent
+// again now, by accident.
 // a refusal is said inside the card, which stays up, and while the post is in flight the destructive
 // press reads busy and takes no second press.
 
@@ -28,7 +29,7 @@ export function CampaignDialog(props: CampaignDialogProps) {
 	const withdraw = 'reviewId' in props;
 	const consequence = withdraw
 		? `${props.warning} ${props.live ? 'Your page stays the same.' : 'Your page will stay hidden.'}`
-		: `It stops taking new gifts and can’t be reopened. Monthly gifts started on it keep charging until they’re stopped.${props.hidden ? '' : ' Anyone with the link can still see it.'}${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
+		: `It stops taking new gifts and can’t be reopened. Recurring gifts started on it keep charging until they’re stopped.${props.hidden ? '' : ' Anyone with the link can still see it.'}${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
 	const { title, refused, sending, onCancel, fallbackFocus } = props;
 	const id = useId();
 	const cancel = useRef<HTMLButtonElement>(null);

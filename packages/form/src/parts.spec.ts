@@ -211,7 +211,7 @@ describe('the published manifest', () => {
 		// `noteAnonymousToggle`).
 		const checkbox = element?.cssParts?.find((cssPart) => cssPart.name === 'checkbox');
 
-		expect(checkbox?.description).toContain('“Show my note on');
+		expect(checkbox?.description).toContain('“Show my note publicly');
 		expect(checkbox?.description).toContain('“Show it as Anonymous”');
 	});
 
