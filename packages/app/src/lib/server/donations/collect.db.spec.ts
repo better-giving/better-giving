@@ -2285,21 +2285,6 @@ describe('settleDelivery() — the gift an alert about a collection names', () =
 
 		expect(lines).toContainEqual({ method: 'error', line });
 	});
-
-	it('names the authorized gift where the commitment is in a state this app does not know', async () => {
-		await authorizeGift();
-		const lines = consoleLines();
-
-		await settleDelivery(
-			deps({ provider: provider({ gift: { ok: true, value: notice({ stateSaid: 'held' }) } }) }),
-			DELIVERY
-		);
-
-		expect(lines).toContainEqual({
-			method: 'error',
-			line: `A recurring gift is in a state this app doesn’t know: gift ${AUTHORIZED_ID}`
-		});
-	});
 });
 
 describe('settleDelivery() — a collection whose fee is unknown', () => {

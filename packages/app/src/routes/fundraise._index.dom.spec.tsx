@@ -62,13 +62,13 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-function screen(actionData: unknown, challenge: typeof CHALLENGE | null = CHALLENGE) {
+function screen(actionData: unknown, challenge: typeof CHALLENGE | null = CHALLENGE, off = false) {
 	const Stub = createRoutesStub([
 		{
 			path: '/fundraise',
 			Component: () =>
 				createElement(StartRoute as never, {
-					loaderData: { org: ORG, open: challenge !== null, challenge },
+					loaderData: { org: ORG, open: challenge !== null, off, challenge },
 					actionData,
 					params: {},
 					matches: []
@@ -127,4 +127,10 @@ it('draws no widget where supporter campaigns are off', () => {
 	const root = screen(undefined, null);
 	expect(widget.configs).toEqual([]);
 	expect(box(root)).toBeNull();
+});
+
+it('says campaigns are off where the loader does', () => {
+	expect(screen(undefined, null, true).querySelector('h1')?.textContent).toBe(
+		'Harbor Light isn’t accepting new supporter campaigns'
+	);
 });

@@ -1977,7 +1977,7 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
 		 * did approve, and saying only that would leave the donor on a screen that says the gift is
 		 * coming. an order whose capture took the money is `collected`, and one still pending stays
-		 * `approved`. a capture PayPal refused outright is not listed on its order, so that refusal is the
+		 * `approved`. a refused capture may not be listed on its order, and that refusal is then the
 		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and
 		 * `unapproved` are the two answers the form offers a second payment on (`PayerApproval` in
 		 * ./provider.ts).

@@ -436,7 +436,10 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 		expect(await listed.json()).toMatchObject({
 			supporters: { enabled: false, pages: [{ id: pageId }] }
 		});
-		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({ open: false });
+		expect((await call(start.loader, request('/fundraise'))).data).toMatchObject({
+			open: false,
+			off: true
+		});
 		const refused = await call(
 			start.action,
 			request('/fundraise', { body: form({ ...STARTED, email: 'ben@example.org' }) })

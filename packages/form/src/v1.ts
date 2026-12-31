@@ -1079,7 +1079,8 @@ export type DonationStatus = {
 /**
  * whether the donor approved a PayPal or Venmo gift in the window it was opened in.
  *
- * `approved` says nothing about the money: it is the answer until a capture settles.
+ * `approved` says nothing about the money: a one-time gift answers it until its capture settles, a
+ * repeating gift for good.
  * `collected` is an order the processor took the money on, which is final.
  * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later.
  * `declined` is an approval whose capture the processor refused: nothing was taken when it was read,

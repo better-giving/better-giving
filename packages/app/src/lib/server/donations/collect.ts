@@ -229,23 +229,6 @@ export async function collectRecurringGift(
 	// gift is not written until it posts, so an alert about that charge names none.
 	const authorized = (notice.metadata[DONATION_METADATA_KEY] ?? '').trim();
 	const authorizedGift = authorized === '' ? {} : { giftId: authorized };
-	if (notice.stateSaid !== undefined) {
-		// the gift is recorded as lapsed below, so it is never kept collecting on a word nobody here knows.
-		await alert(deps, {
-			headline: `A recurring gift is in a state this app doesn’t know`,
-			...authorizedGift,
-			body:
-				`${processor} reports a recurring gift as “${notice.stateSaid}”, which this app has no ` +
-				'meaning for, so it is recorded as stopped. If the gift is still collecting, its record ' +
-				'is wrong until you correct it.',
-			facts: [
-				{ label: `${processor} event ID`, value: event.id },
-				{ label: `${processor} subscription ID`, value: notice.providerGiftId },
-				{ label: 'State reported', value: notice.stateSaid }
-			],
-			action: `Check this gift in your ${processor} dashboard and correct its record if it is still collecting.`
-		});
-	}
 	const plan = await findPlan(deps.db, deps.provider.processor, notice.providerGiftId);
 
 	// a delivery about the commitment itself, which is about no collection at all.
@@ -877,10 +860,10 @@ async function openCommitment(
  * outlives the form it was made on being archived, and this is the path every later charge takes.
  *
  * the opening gift costs a second read, spent only where a collection succeeded and only on this
- * arm. it buys what the commitment deliberately does not carry: the donor's typed name and honoree
- * never reach the processor, the cause is a pointer at a row of ours, and the rail is what the donor
- * chose, so all of it stays in this database and every later charge copies it from the charge that
- * opened the series.
+ * arm. it buys what the commitment deliberately does not carry: the donor's typed name, postal
+ * address and honoree never reach the processor, and the cause is a pointer at a row of ours, so
+ * every later charge copies them from the charge that opened the series. it also buys the rail the
+ * donor chose, used only where the processor names none for the charge.
  */
 async function writeAgainstPlan(
 	deps: SettleDeps,
@@ -1743,14 +1726,14 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
 }
 
 /**
- * what a series was authorized with, read off the charge that opened it: the donor's typed name,
- * the dedication, the cause, and the rail the donor chose.
+ * what a series was authorized with, read off the charge that opened it: the donor's typed name and
+ * postal address, the dedication, the cause, and the rail the donor chose.
  *
- * one read because they are copied together onto every later collection, for one
+ * one read because all but the rail are copied together onto every later collection, for one
  * reason — a donor gives under that name, dedicates the gift, and gives to the cause, rather than
- * doing any of those to January's instalment — and because none reaches the processor, so this
- * database is the only place they are. splitting them would be another query answering part of a
- * question.
+ * doing any of those to January's instalment — and because none of those reaches the processor, so
+ * this database is the only place they are. the rail is used only where the processor names none for
+ * a charge. splitting them would be another query answering part of a question.
  *
  * `donation_recurring_id_idx` and `order by received_at`, which is how `recurring_plan`'s header
  * says a first charge is identified — there is no sequence number and no first-charge flag, and

@@ -38,7 +38,7 @@ export type StartFundraiserProps = {
 	readonly held?: string | null;
 	/** the organisation has supporter campaigns switched off, so nothing here comes back by waiting. */
 	readonly off?: boolean;
-	/** where the off card's one way on goes: the organisation's donation page. */
+	/** where the closed card's one way on goes, paused or off: the organisation's donation page. */
 	readonly donateHref: string;
 	/** "Get a sign-in link". */
 	readonly signInHref: string;
@@ -66,11 +66,7 @@ export function StartFundraiser(props: StartFundraiserProps) {
 							? `${org.name} isn’t accepting new supporter campaigns`
 							: 'New supporter campaigns are paused for now'}
 					</h1>
-					<p>
-						{off
-							? 'You can still give directly to support their work.'
-							: `${props.held} Check back later, or give directly to support their work.`}
-					</p>
+					{!off && <p>{props.held} Check back later, or give directly to support their work.</p>}
 					<div>
 						<a className="ds-btn ds-btn-primary" href={donateHref}>
 							Donate to {org.name}

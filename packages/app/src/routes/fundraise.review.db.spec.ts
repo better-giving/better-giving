@@ -397,6 +397,7 @@ it('closes the start form at 25 waiting requests, and takes a withdrawn first re
 	await wait(24);
 	expect(await startPage()).toMatchObject({
 		open: false,
+		off: false,
 		held: 'Riverbank Trust is reviewing other supporter campaigns right now.'
 	});
 

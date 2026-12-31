@@ -1722,12 +1722,6 @@ export type RecurringGiftNotice = {
 	/** where the commitment stands now, read from it rather than inferred from the delivery. */
 	readonly state: RecurringGiftState;
 	/**
-	 * the processor's own word for the state, where it is none of `RECURRING_GIFT_STATES`: `state` is
-	 * then `lapsed`, so a gift in a state nobody here knows is never kept collecting, and
-	 * ../donations/collect.ts tells an operator. absent where the state was one of the four.
-	 */
-	readonly stateSaid?: string;
-	/**
 	 * how often the processor's own schedule says this collects, or null where that cadence is not
 	 * one this app models.
 	 *

@@ -26,8 +26,8 @@ import { startFundraiser } from './start';
 // Create campaign, against the real tables: the supporter, the pending page and the settings row
 // it owns, the confirm link, and every refusal ahead of them.
 
-// the mail port's boundary: `linkMailer` builds its provider from the deployment's env, so the one
-// test that mails through it takes the messages here instead of a socket.
+// the mail port's boundary: `linkMailer` builds its provider from the deployment's env, so the
+// tests that mail through it take the messages and the refusal here instead of a socket.
 const delivered: EmailMessage[] = [];
 const transport = vi.hoisted(() => ({ refusal: null as SendResult | null }));
 vi.mock('$lib/server/email/factory', () => ({

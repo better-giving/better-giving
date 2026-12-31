@@ -114,7 +114,8 @@ function Preview({ campaign }: { campaign: Campaign }) {
 				{content.endDate && !campaign.endedOn && (
 					<p className="adm-review-note adm-review-date">
 						<Mark name="calendar" />
-						{campaign.state === 'expired' ? 'End date' : 'Ends'} {dayWords(content.endDate)}
+						{campaign.state === 'expired' || campaign.state === 'declined' ? 'End date' : 'Ends'}{' '}
+						{dayWords(content.endDate)}
 					</p>
 				)}
 				<p className="adm-review-note">Supports {orgName}</p>
@@ -297,7 +298,8 @@ export function StaffCampaign({
 						</div>
 					</div>
 					<Details campaign={campaign} />
-					{/* the status beside the heading shows the outcome. only a blocked address is new to the eye. */}
+					{/* the status beside the heading, or the decision leaving the page, shows the outcome. only a
+					    blocked address is new to the eye. */}
 					<div role="status" className={said?.blocked ? undefined : 'ds-sr-only'}>
 						<span className="ds-sr-only">{said?.words} </span>
 						{said?.blocked && `${said.blocked} is blocked.`}
@@ -347,7 +349,7 @@ export function StaffCampaign({
 					)}
 					{state === 'declined' && campaign.message && (
 						<div>
-							<p className="adm-review-note">Message sent to {supporterName}</p>
+							<p className="adm-review-note">Message to {supporterName}</p>
 							<p className="adm-review-message">{campaign.message}</p>
 						</div>
 					)}

@@ -343,6 +343,24 @@ describe('a refused start', () => {
 		expect(document.activeElement).toBe(goal);
 	});
 
+	it('reports sibling field errors and goal error together when Fixed is blank on an empty submit', async () => {
+		const { root, posted } = start();
+		chooseGoalMode(root, 'fixed');
+		await submit(one<HTMLFormElement>(root, `form#${START_FORM.id}`));
+		expect(posted).toHaveLength(0);
+		for (const [label, sentence] of [
+			['Your name', 'required'],
+			['Email', 'use an address like maya@example.org'],
+			['Campaign name', 'required'],
+
+			['Goal amount (US dollars)', 'at least $50']
+		] as const) {
+			const box = boxLabelled(root, label);
+			expect(box.getAttribute('aria-invalid')).toBe('true');
+			expect(one(root, `#${box.id}-err`).textContent).toBe(sentence);
+		}
+	});
+
 	it('shows a goal_mode server refusal on the Goal fieldset', () => {
 		const body = new FormData();
 		for (const [key, value] of Object.entries(FILLED)) body.set(key, value);

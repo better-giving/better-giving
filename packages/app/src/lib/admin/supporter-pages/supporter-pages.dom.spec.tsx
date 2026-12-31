@@ -132,6 +132,8 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(expired.sent).toHaveLength(0);
 	expect(expired.host.textContent).toContain('End date passed on Apr 2, 2026');
 	expect(expired.host.textContent).not.toContain('Ends Apr 2, 2026');
+	const declined = detail({ state: 'declined', content: { ...fields, endDate: '2026-04-02' } });
+	expect(declined.host.textContent).not.toContain('Ends Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 sends');
 });
@@ -247,6 +249,8 @@ it('confirms a permanent end and posts the campaign id with the message', () => 
 	});
 });
 
+const outcome = (host: Element) => host.querySelector('aside [role="status"]')?.textContent?.trim();
+
 it('sends an end once, keeps its text through a refusal, and closes when it lands', () => {
 	const { click, message, sent, dialog, host, answered } = detail(LIVE);
 	click('End campaign');
@@ -264,6 +268,7 @@ it('sends an end once, keeps its text through a refusal, and closes when it land
 
 	answered({ pending: false, answer: { landed: 'ended' } });
 	expect(host.querySelector('dialog')).toBeNull();
+	expect(outcome(host)).toBe('Campaign ended.');
 });
 
 it('keeps the end dialog and its text up over a campaign that turns out to have ended, its press held', () => {
@@ -299,14 +304,20 @@ it('shows a goal as met only once it is', () => {
 	expect(percent(50_000)).toBe('100% of goal');
 });
 
-const outcome = (host: Element) => host.querySelector('aside [role="status"]')?.textContent?.trim();
-
 it.each([
 	[{}, 'Approve', 'Campaign approved.'],
 	[{ live: fields }, 'Approve changes', 'Changes approved.']
 ])('says which was approved, a campaign or changes to one', (over, name, said) => {
-	const { click, host, answered } = detail(over);
+	// once approved, the campaign is read again, and it reads as live either way.
+	let reread = () => {};
+	const { click, host, answered } = mount((reviewAction) => {
+		const [approved, setApproved] = useState(false);
+		reread = () => setApproved(true);
+		const now = { ...campaign, ...over, ...(approved ? LIVE : {}) };
+		return <StaffCampaign campaign={now} reviewAction={reviewAction} />;
+	});
 	click(name);
+	act(() => reread());
 	answered({ pending: false, answer: { landed: 'approved' } });
 	expect(outcome(host)).toBe(said);
 });
@@ -383,6 +394,29 @@ it('unblocks the address on the pressed row, then moves focus to the heading', (
 	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
+const queue: ComponentProps<typeof SupporterTab>['tab'] = {
+	enabled: true,
+	mayManage: true,
+	pages: [
+		{
+			id: 'winter',
+			reviewId: 'first',
+			supporterName: 'Maya',
+			title: 'Winter',
+			status: 'waiting'
+		},
+		{ id: 'spring', reviewId: null, supporterName: 'Jay', title: 'Spring', status: 'live' },
+		{ id: 'fall', reviewId: 'second', supporterName: 'Sam', title: 'Fall', status: 'changes' }
+	],
+	total: 3,
+	next: null,
+	filters: [],
+	filtered: false,
+	queueLimit: 2,
+	waitingIds: ['first', 'second'],
+	blocked: []
+};
+
 it('selects only requests awaiting decisions and sends the confirmed set', () => {
 	const { click, sent, host, dialog } = mount((reviewAction) => (
 		<SupporterTab
@@ -390,28 +424,7 @@ it('selects only requests awaiting decisions and sends the confirmed set', () =>
 			filtering={tableFiltering([], new URLSearchParams(), () => {})}
 			onLoadMore={async () => null}
 			listedUnder=""
-			tab={{
-				enabled: true,
-				mayManage: true,
-				pages: [
-					{
-						id: 'winter',
-						reviewId: 'first',
-						supporterName: 'Maya',
-						title: 'Winter',
-						status: 'waiting'
-					},
-					{ id: 'spring', reviewId: null, supporterName: 'Jay', title: 'Spring', status: 'live' },
-					{ id: 'fall', reviewId: 'second', supporterName: 'Sam', title: 'Fall', status: 'changes' }
-				],
-				total: 3,
-				next: null,
-				filters: [],
-				filtered: false,
-				queueLimit: 2,
-				waitingIds: ['first', 'second'],
-				blocked: []
-			}}
+			tab={queue}
 		/>
 	));
 	expect(host.querySelector('a[href="/admin/supporter-pages/winter/review"]')).not.toBeNull();
@@ -433,4 +446,26 @@ it('selects only requests awaiting decisions and sends the confirmed set', () =>
 		ids: 'second',
 		message: ''
 	});
+});
+
+it.each(['filter', 'decision'])('drops the selection and its dialog after a %s', (change) => {
+	let reread = () => {};
+	const { click, host } = mount((reviewAction) => {
+		const [again, setAgain] = useState(false);
+		reread = () => setAgain(true);
+		return (
+			<SupporterTab
+				reviewAction={reviewAction}
+				filtering={tableFiltering([], new URLSearchParams(), () => {})}
+				onLoadMore={async () => null}
+				listedUnder={again && change === 'filter' ? 'status=waiting' : ''}
+				tab={again && change === 'decision' ? { ...queue, waitingIds: ['second'] } : queue}
+			/>
+		);
+	});
+	click('Select Fall by Sam');
+	click('Decline selected');
+	act(() => reread());
+	expect(host.querySelector('dialog')).toBeNull();
+	expect(host.textContent).not.toContain('1 selected');
 });
