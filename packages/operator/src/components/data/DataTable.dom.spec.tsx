@@ -1354,9 +1354,9 @@ describe('Load more', () => {
 				...OLDER.cells,
 				donor: (
 					<>
-						<a href="/hidden" style={{ display: 'none' }}>
-							View
-						</a>
+						<span style={{ display: 'none' }}>
+							<a href="/hidden">View</a>
+						</span>
 						<a href="/joan">Joan Clarke</a>
 					</>
 				)

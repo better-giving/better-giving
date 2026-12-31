@@ -1883,8 +1883,8 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * exists rather than taking the money twice. `ORDER_ALREADY_CAPTURED` is read as a state
 		 * rather than as a failure for the same reason: PayPal honours a request id for a bounded
 		 * window and a redelivery can arrive after it, so the two mechanisms cover each other. neither
-		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` with no
-		 * capture on it, so the order alone cannot say it was ever asked.
+		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` and
+		 * may list no capture on it, so the order alone cannot always say it was asked.
 		 *
 		 * the capture is then read through Payments v2 rather than off whatever the order carries
 		 * inline, and that is deliberate at the cost of a round trip: `seller_receivable_breakdown` is

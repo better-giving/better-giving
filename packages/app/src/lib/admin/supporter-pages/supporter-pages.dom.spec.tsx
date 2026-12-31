@@ -488,7 +488,7 @@ it.each([
 			filtering={tableFiltering([], new URLSearchParams(), () => {})}
 			onLoadMore={async () => null}
 			listedUnder=""
-			tab={{ ...queue, total, filtered }}
+			tab={{ ...queue, ...(total === 0 && { pages: [], waitingIds: [] }), total, filtered }}
 		/>
 	);
 	const filtered = mount(tab(true));

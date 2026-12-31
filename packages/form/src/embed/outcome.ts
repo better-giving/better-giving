@@ -53,7 +53,8 @@ export type StripeErrorLike = {
 };
 
 /** what a donor is told when the rail refused without saying anything usable. */
-const UNSTATED_DECLINE = 'Your payment was not accepted. Try a different payment method.';
+const UNSTATED_DECLINE =
+	'Your payment was not accepted. Try again or choose another method if one is available.';
 
 /**
  * what a donor is told when the provider refused the request rather than the money.
