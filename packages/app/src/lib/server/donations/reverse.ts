@@ -885,7 +885,7 @@ function stopHeldOpen(stop: PlanStop, reversal: WithdrawalRead): SettleResult | 
 	return {
 		ok: false,
 		reason: 'incomplete',
-		detail: `dispute ${reversal.providerReversalId} is recorded, and the processor refused to stop monthly gift ${stop.planId} for now; delivering it again stops it.`
+		detail: `dispute ${reversal.providerReversalId} is recorded, and the processor refused to stop recurring gift ${stop.planId} for now; delivering it again stops it.`
 	};
 }
 

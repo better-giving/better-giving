@@ -13,9 +13,9 @@
  * nothing in this file transitions. a reflow here is caused by a host resizing their own layout
  * or collapsing a sidebar, and animating a reflow they caused produces a scramble that reads as a
  * defect rather than as feedback. there is no `transition` and no `animation` declaration in this
- * stylesheet or in ./parts.css — motion lives in ./motion.css, which touches no property either of
- * these two files puts inside a container query — and "declares no transition on anything a
- * container query changes" in ../element.dom.spec.ts is what keeps it that way.
+ * stylesheet or in ./parts.css ("declares no transition and no animation outside the motion sheet"
+ * in ../element.dom.spec.ts): motion lives in ./motion.css, which touches no property either of
+ * these two files puts inside a container query.
  *
  * the breakpoints are `em`, not `rem`, and that is the whole point of the root clamp. inside an
  * `@container` condition a font-relative `em` resolves against the query container's own
@@ -36,7 +36,8 @@
  * silence a sixth would otherwise be written in is what that sweep refuses.
  *
  * the `100%`, `50%`, `1fr` and `1lh` written elsewhere are relative constructions rather than
- * values — a share of the box, of the grid's free space, of the line's own height. none of them is what the count above is counting.
+ * values — a share of the box, of the grid's free space, of the line's own height. none of them is
+ * what the count above is counting.
  *
  * ../../package.json exports this file as `./styles/layout.css`, third of the four the card is
  * dressed from. it comes after ./parts.css so that `[hidden]` is the last word on what is on
@@ -611,7 +612,7 @@ fieldset.group > .segment {
 	gap: var(--_sp2);
 }
 
-/* the message's `.ds-field-meta` carries its own 4px top margin, so the row drops its gap. */
+/* the personal message spans both columns. */
 .names > .notify-message {
 	grid-column: 1 / -1;
 	gap: 0;
@@ -680,7 +681,6 @@ fieldset.group > .segment {
  * difference is scaled back by `--_t-sm`'s own multiplier to land at the column's length. "stands
  * close under its box, nearer it than the next row" in ./parts.browser.spec.ts measures it against
  * `--_sp1`, and goes red if the rung moves.
- *
  */
 .field-row > [part~='field'] ~ .message {
 	margin-block-start: calc((var(--_sp1) - var(--_column-gap)) / 0.875);
@@ -755,6 +755,8 @@ fieldset.group > .segment {
 /* keep the drawer inside the card so opening it leaves the host page in place. */
 .ds-bottom-sheet-host {
 	position: relative;
+	/* the drawer's z-index ranks inside the card, never against the page around it. */
+	isolation: isolate;
 }
 .ds-bottom-sheet-layer[data-gift] {
 	position: absolute;

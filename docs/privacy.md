@@ -4,7 +4,7 @@ This page is for the organisation that deploys Standalone. It says what personal
 
 ## Who is responsible
 
-You are. The organisation that runs a deployment is the data controller for everything in it. Better Giving maintains the software and receives none of the data.
+You are. The organisation that runs a deployment is the data controller for everything in it. Better Giving maintains the software and receives none of the data, unless you connect Claude or ChatGPT ([below](#what-goes-to-other-services)).
 
 ## What a deployment stores
 
@@ -28,10 +28,13 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 ## What goes to other services
 
-- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). The app's server sends no name a donor typed. When a donor pays by card or bank through Stripe, or from a donor-advised fund through Chariot, the form sends that processor the name and email address they typed, from their browser (`packages/form/src/embed/stripe.ts`, `packages/form/src/embed/chariot.ts`). The processor collects what the donor enters on its own fields, under its own privacy policy.
+- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). The app's server sends no name a donor typed. When a donor pays through Stripe (card, bank debit, Apple Pay or Google Pay), or from a donor-advised fund through Chariot, the form sends that processor the name and email address they typed, from their browser (`packages/form/src/embed/stripe.ts`, `packages/form/src/embed/chariot.ts`). The processor collects what the donor enters on its own fields, under its own privacy policy.
 - **Your mail provider.** The app sends mail over SMTP. Receipts, thank-you notes, dedication notices, matching-gift packs, supporter sign-in links and campaign review emails go through your provider, so it sees the recipient's address and the message.
-- **The SEC.** Once a day while the Stocks rail is on, and again when Stocks is saved while no list is held or the held list has not changed in a day, the deployment fetches the SEC's public ticker files and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list ([Stock tickers](configuration.md#stock-tickers)).
+- **The SEC.** While the Stocks rail is on, when a donor searches for a ticker and the held list has not changed in a day, and when Stocks is saved while no list is held or the held list has not changed in a day, the deployment fetches the SEC's public ticker files and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list ([Stock tickers](configuration.md#stock-tickers)).
 - **Zapier and webhooks.** If you connect them, gift events carry the donor's name and email address to the hook address you set.
+- **QuickBooks.** If you connect it, each donor's name and email address go to your QuickBooks company with their gifts.
+- **Claude and ChatGPT.** If you connect one, what it asks for goes through Better Giving's connector to the assistant. That can include donors' names, email addresses and gifts.
+- **Cloudflare Turnstile.** If you set its keys, a donor's browser loads it, and the server sends Cloudflare the donor's IP address with each check.
 
 ## Where it lives, and backups
 
@@ -72,7 +75,7 @@ There is no screen for either. You do them in the database.
 5. Clear the employer on their `gift_match` rows.
 6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. The page's address and its settings carry the title too: replace the `slug` on those rows with an unused placeholder, and the `name` on the `form` row each one's `form_id` points to. Replace the title and story and clear the photo and message on their `supporter_review` rows. A page that has gifts is never deleted, so the page stays.
 7. If they have a `supporter` row, with or without a campaign (a donor who asked for a sign-in link to see their gifts has one), delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On the `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique.
-8. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
+8. Stop any repeating gift at the processor. Ask the processor and your mail provider to erase what they hold, and do the same in QuickBooks and any service your webhooks or Zapier send gifts to.
 9. Remember the older backups. They still hold the erased data until they are replaced.
 
 **What must stay.** The amount, currency and date of each gift, and its receipt record. Tax and accounting records need them, and the ledger is never edited. Keep these rows and let them point at the archived donor.

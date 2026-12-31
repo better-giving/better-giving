@@ -38,7 +38,7 @@ export function template(data: SupporterCampaignEndedData): EmailTemplate {
 	const withMessage =
 		data.timeZone == null ? ', with this message:' : ' and sent you this message:';
 	const opening = message === null ? `${ended}.` : `${ended}${withMessage}`;
-	const closed = 'Your campaign takes no more gifts and can’t be reopened.';
+	const closed = 'Your campaign takes no new gifts and can’t be reopened.';
 	const summary = summaryLine(data);
 	const linkNote = 'Anyone with the link can still see it.';
 

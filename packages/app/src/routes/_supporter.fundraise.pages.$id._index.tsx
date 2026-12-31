@@ -162,8 +162,15 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		return data({ refused: INTENTS.submitReview }, 500);
 	}
 }
-export function meta(): Route.MetaDescriptors {
-	return [{ title: EDIT_CAMPAIGN_TITLE }];
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+	return [
+		{
+			title:
+				loaderData?.review?.status === 'waiting'
+					? (loaderData.live?.title ?? loaderData.page.title)
+					: EDIT_CAMPAIGN_TITLE
+		}
+	];
 }
 
 export default function EditRoute({ loaderData, actionData, params }: Route.ComponentProps) {

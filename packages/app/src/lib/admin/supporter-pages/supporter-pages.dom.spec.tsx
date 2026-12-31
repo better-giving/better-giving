@@ -287,7 +287,7 @@ it('keeps the end dialog and its text up over a campaign that turns out to have 
 	click('End campaign', dialog());
 	expect(sent).toHaveLength(0);
 	expect(dialog().textContent).not.toContain('We’ll email');
-	expect(host.textContent).toContain('This campaign no longer takes gifts');
+	expect(host.textContent).toContain('This campaign no longer takes new gifts');
 	expect(host.querySelector('dialog textarea')).toBe(box);
 	expect(box.value).toBe('Thanks for running this drive.');
 	click('Cancel');

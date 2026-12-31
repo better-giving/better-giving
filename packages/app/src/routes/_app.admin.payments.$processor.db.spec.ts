@@ -243,6 +243,19 @@ describe('whether payment notices reach this deployment', () => {
 		expect((await cardOf('stripe')).notices).toBe('failing');
 	});
 
+	it('is working where the endpoint is at the pinned address and the page is opened at another', async () => {
+		stub.ports.stripe = await stripeAccount();
+
+		const response = await request(
+			new Request('https://other.example/admin/payments/stripe', {
+				headers: { cookie: deployer }
+			}),
+			{ env: deployed({ STRIPE_WEBHOOK_SECRET, BETTER_AUTH_URL: ORIGIN }) }
+		);
+
+		expect(((await response.json()) as Drawn).card?.notices).toBe('working');
+	});
+
 	it('is failing where the endpoint was created with another secret', async () => {
 		stub.ports.stripe = await stripeAccount({
 			endpoint: { stamp: await secretFingerprint('whsec_AnotherEndpointsSecret') }

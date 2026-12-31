@@ -71,7 +71,7 @@ export function endedOn(day: string): string {
 }
 
 /** staff preview body for an ended campaign. */
-export const ENDED_PREVIEW_BODY = 'It no longer takes gifts and can’t be reopened.';
+export const ENDED_PREVIEW_BODY = 'It no longer takes new gifts and can’t be reopened.';
 
 export function story(firstName: string): string {
 	return `Story by ${firstName}`;

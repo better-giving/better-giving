@@ -660,7 +660,7 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		}
 	];
-	// donor page widths span the breaks for the trigger, cadences and dedication. the trigger's
+	// donor page widths span the breaks for the trigger, cadences and gift buttons. the trigger's
 	// break depends on the number of marks. the wider inset starts at 416px (./styles/layout.css).
 	const CARDS = [270, 295, 320, 335, 340, 360, 380, 413, 416, 440, 480, 560];
 	const CASES = SHAPES.flatMap((shape) => CARDS.map((card) => ({ ...shape, card })));
@@ -1637,7 +1637,9 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 		const box = root.querySelector<HTMLInputElement>('#note-public');
 		if (box === null) throw new Error('the note opened no consent box');
 
-		await expect.element(box).toHaveAccessibleName('Show my note on the donation page');
+		await expect
+			.element(box)
+			.toHaveAccessibleName('Show my note publicly, including on the donation page');
 		await expect.element(box).not.toHaveAccessibleDescription();
 		box.click();
 		await expect
@@ -1676,13 +1678,15 @@ describe('the consent to show the note, as a screen reader reads it', () => {
 		if (anonymous === null) throw new Error('ticking the first box drew no Anonymous box');
 		await expect
 			.element(anonymous.closest<HTMLElement>('[role="group"]'))
-			.toHaveAccessibleName('Show my note on the donation page');
+			.toHaveAccessibleName('Show my note publicly, including on the donation page');
 		await userEvent.click(anonymous);
 		await settle();
 
 		expect(anonymous.checked).toBe(true);
 		expect(root.activeElement).toBe(anonymous);
-		await expect.element(box).toHaveAccessibleName('Show my note on the donation page');
+		await expect
+			.element(box)
+			.toHaveAccessibleName('Show my note publicly, including on the donation page');
 		await expect.element(box).toHaveAccessibleDescription('It appears as Anonymous.');
 
 		await userEvent.click(anonymous);

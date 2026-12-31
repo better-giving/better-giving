@@ -1580,11 +1580,12 @@ export type CardView = {
 	 * rather than by anything in this tree, so removing the card does not remove any of them. the
 	 * `resize` listener the frequency chip is put back on closes over the track, which would keep a
 	 * card that has left the page alive and being measured on every rotation; the address screen's
-	 * countdown (`stop` in ./deposit.ts) closes over the block it is redrawing; and the two closed
-	 * choices' machines (./select.ts) and the unit panel's (./unit-panel.ts) hold the outside-press
-	 * and positioning listeners an open list sets on the document; what zag writes to the host's window
-	 * and body that no stop reaches is in ./zag.ts's header. `#stop` in ./element.ts is the
-	 * seam that calls this, alongside the flow, the payment surface and the challenge widget.
+	 * countdown (`stop` in ./deposit.ts) closes over the block it is redrawing; and the program
+	 * select's machine (./select.ts), the country box's (./country-combobox.ts) and the unit panel's
+	 * (./unit-panel.ts) hold the outside-press and positioning listeners an open list sets on the
+	 * document; what zag writes to the host's window and body that no stop reaches is in ./zag.ts's
+	 * header. `#stop` in ./element.ts is the seam that calls this, alongside the flow, the payment
+	 * surface and the challenge widget.
 	 *
 	 * it is safe in any order and any number of times, like every other stop that seam reaches.
 	 */
@@ -2522,7 +2523,7 @@ export function createCard(
 		return note.length > MAX_NOTE ? `at most ${MAX_NOTE.toLocaleString('en-US')} characters` : '';
 	});
 	const shownNote = checkbox('note-public', [
-		'Show my note on ',
+		'Show my note publicly, including on ',
 		page.donationPage
 			? make(doc, 'a', { href: page.donationPage, rel: 'noopener', target: '_blank' }, [
 					'the donation page'

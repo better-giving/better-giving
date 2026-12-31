@@ -1,5 +1,6 @@
 import { PAYMENT_METHOD_LABELS } from '@better-giving/form/v1';
 import { OFFERED_PAYMENT_METHODS } from '$lib/forms/offered-rails';
+import { publishedOrigin, readAuthEnv, readPin } from '../auth/env';
 import { type ConfigEnv, readConfigEnv } from '../config/env';
 import { chargingProcessors } from '../config/readiness';
 import type { Db } from '../db/client';
@@ -171,9 +172,9 @@ export async function readProcessorCard(
 		db,
 		processor,
 		createPaymentProviders(env).for(processor),
-		// the address a processor answers this deployment on is the request's own: no hostname is
-		// committed to this repository (AGENTS.md).
-		new URL(requestUrl).origin,
+		// the address the notices command registers: `BETTER_AUTH_URL`'s, else the request's own
+		// (`publishedOrigin` in ../auth/env.ts).
+		publishedOrigin(new URL(requestUrl), readPin(readAuthEnv(env))),
 		hosts
 	);
 }

@@ -97,7 +97,7 @@ export function EndConfirm({
 				) : (
 					'Its page stays closed.'
 				)}{' '}
-				Monthly gifts started on it keep charging until they’re stopped.
+				Recurring gifts started on it keep charging until they’re stopped.
 			</p>
 		</Modal>
 	);

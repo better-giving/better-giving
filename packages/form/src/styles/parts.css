@@ -25,7 +25,7 @@
  * silence is what that sweep refuses.
  *
  * `100%`, `50%` and `1lh` elsewhere are relative constructions rather than values, and
- * are not what this paragraph is counting.
+ * are not on this list.
  *
  * the selectors are `[part~='name']`, not classes, because the part attribute is what a host
  * targets and a second selector for the same surface is a second thing to keep in step. a class
@@ -1318,8 +1318,8 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
  * it is that control: it carries the edge, and the boxes standing on it are cells of one choice
  * rather than a dozen boxes each answering for the whole of it. the free entry is one or the other
  * by where it stands: on a tray the tray answers for it, on a bare tray it is the outermost box
- * itself and takes the field's mark. a shadow is painted rather than laid out, so nothing here
- * reflows.
+ * itself and takes the same edge and inset line. a shadow is painted rather than laid out, so
+ * nothing here reflows.
  *
  * the tiles and the entry on a tray keep carrying the token and no rule here paints from it on
  * them. `invalid` on `amount-option` and on `amount-input` is a stated part of this element
@@ -2104,6 +2104,17 @@ button.step-dot:not([aria-disabled='true']):hover .step-mark {
 	background-color: var(--accent-3);
 	border-color: var(--_a7);
 	font-weight: var(--_w-bold);
+}
+@media (forced-colors: active) {
+	.gift-kinds label:has(:checked) {
+		/* the mode paints its own plate behind text it adjusts, which would cover the fill. what it
+		   no longer adjusts here includes the focus ring below, so that takes the user's own ink. */
+		forced-color-adjust: none;
+		--ring: CanvasText;
+		background-color: Highlight;
+		border-color: Highlight;
+		color: HighlightText;
+	}
 }
 .gift-kinds label:has(:focus-visible),
 .message-box:has(:focus-visible) {
