@@ -2,7 +2,7 @@ import { FREQUENCY_LABELS } from '@better-giving/form/v1';
 import { formatMinor, formatMinorBare } from '../../donations/money';
 import type { Db } from '../db/client';
 import { readNoteStandings } from '../pages/messages';
-import { giftMinor } from './gift-amount';
+import { giftCoin, giftMinor } from './gift-amount';
 import type { DonationListRow, GiftOrigin } from './queries';
 import { isDatedByDay, RAIL_LABELS } from './rails';
 import { readTrackingIds } from './tracking-ids';
@@ -60,14 +60,14 @@ export async function listedGifts(
 		// rendering `giftMinor` renders a gift a hundred times its size.
 		//
 		// a crypto gift something arrived in is stated in its coin, with its dollar value when it
-		// arrived beside it. the code uppercased and never the coin's name: the name is NOWPayments' list,
-		// and this loader asks the processor nothing.
+		// arrived beside it, both without the fee the donor covered. the code uppercased and never the
+		// coin's name: the name is NOWPayments' list, and this loader asks the processor nothing.
 		amount: {
 			...(d.coinReceived === null
 				? { currency: d.currency, figure: formatMinorBare(giftMinor(d), d.currency), quoted: null }
 				: {
 						currency: d.coinReceived.coin.toUpperCase(),
-						figure: d.coinReceived.amount,
+						figure: giftCoin(d.coinReceived.amount, d),
 						quoted: formatMinor(giftMinor(d), d.currency)
 					}),
 			frequency: frequencyOf(d)

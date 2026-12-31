@@ -2,7 +2,7 @@
  * a coin amount as a receipt states it: rounded at the decimal place whose worth is closest to a
  * cent, trailing zeros dropped and thousands in commas. two decimals of every coin would be six
  * dollars off on `0.041872539016482113` ether worth $138.40, and all eighteen are noise. the gift's
- * record and its export keep the exact amount.
+ * record keeps the exact amount.
  *
  * `coinAmount` is a canonical decimal string and `valueMinor` what the whole of it was worth. the
  * arithmetic is on integers, because a parse would round past the seventeenth digit.

@@ -90,12 +90,20 @@ describe('giftsFile()', () => {
 		});
 	});
 
-	it('leaves the covered fee out of a crypto gift’s dollars, and its coin as it arrived', () => {
+	it('leaves the covered fee out of a crypto gift’s coin and its dollars alike', () => {
 		const coinReceived = { coin: 'xrp', amount: '19.36121163' };
 
 		expect(under({ coinReceived, totalMinor: 1_054, feeMinor: 54 })).toMatchObject({
-			amount: '19.36121163',
+			amount: '18.36927099',
 			usd_value: '10.00'
+		});
+	});
+
+	it('drops the zeros a coin share ends in', () => {
+		const coinReceived = { coin: 'xrp', amount: '10.5' };
+
+		expect(under({ coinReceived, totalMinor: 1_050, feeMinor: 50 })).toMatchObject({
+			amount: '10'
 		});
 	});
 

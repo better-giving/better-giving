@@ -148,6 +148,8 @@ type Loaded = {
 		benefit: { description: string; valueMinor: number } | null;
 		receivedAt?: string;
 		method: string | null;
+		coinReceived: string | null;
+		coveredFeeMinor: number;
 		status: string;
 		receiptSentAt: string | null;
 	};
@@ -203,6 +205,8 @@ describe('the gift and its match, as the page is handed them', () => {
 			benefit: null,
 			receivedAt: '2026-11-12T16:00:00.000Z',
 			method: 'Card',
+			coinReceived: null,
+			coveredFeeMinor: 0,
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:01:00.000Z'
 		});
@@ -237,10 +241,30 @@ describe('the gift and its match, as the page is handed them', () => {
 		);
 	});
 
-	it('states the gift without the fee the donor covered', async () => {
+	it('states the gift and the fee the donor covered apart', async () => {
 		await run(stmt('update donation set fee_minor = 500 where id = ?', GIFT_ID));
 
-		expect((await load(deployer)).gift.amountMinor).toBe(14_500);
+		expect((await load(deployer)).gift).toMatchObject({
+			amountMinor: 14_500,
+			coveredFeeMinor: 500
+		});
+	});
+
+	it('states the coin that arrived whole, the covered fee included', async () => {
+		await run(stmt('update donation set fee_minor = 500 where id = ?', GIFT_ID));
+		await run(
+			stmt(
+				`update payment set method = 'crypto', provider = 'nowpayments', coin = 'eth',
+				                    coin_amount = '0.041872539016482113'
+				 where donation_id = ?`,
+				GIFT_ID
+			)
+		);
+
+		expect((await load(deployer)).gift).toMatchObject({
+			amountMinor: 14_500,
+			coinReceived: '0.041872539016482113 ETH'
+		});
 	});
 
 	it('hands over what the donor got back for the gift', async () => {

@@ -70,11 +70,18 @@ export type GiftDetailProps = {
 		/** formatted postal address from the gift, or `null` where none was stored. */
 		readonly donorAddress: string | null;
 		readonly amountMinor: number;
+		/** the fee the donor covered on top of `amountMinor`, 0 where they covered none. */
+		readonly coveredFeeMinor: number;
 		readonly currency: string;
 		/** what the donor got back for the gift, or `null` where they got nothing. */
 		readonly benefit: Benefit | null;
 		/** the rail's word, or `null` on a gift that names none. */
 		readonly method: string | null;
+		/**
+		 * the coin a crypto gift arrived in and how much of it, the covered fee included, or `null`
+		 * where none has.
+		 */
+		readonly coinReceived: string | null;
 		readonly status: DonationStatus;
 		/** when the receipt went, as an ISO string, or `null` where none has. */
 		readonly receiptSentAt: string | null;
@@ -202,6 +209,11 @@ export function GiftDetail({
 						<Row label="Amount">
 							<span className="adm-num">{amount}</span>
 						</Row>
+						{gift.coveredFeeMinor === 0 ? null : (
+							<Row label="Covered fee">
+								<span className="adm-num">{formatMinor(gift.coveredFeeMinor, gift.currency)}</span>
+							</Row>
+						)}
 						{gift.benefit === null ? null : (
 							<Row label="Benefit" wrap>
 								{/* one span, for the receipt row's reason below. */}
@@ -215,6 +227,11 @@ export function GiftDetail({
 						)}
 						<Row label="Date">{received}</Row>
 						<Row label="Method">{gift.method ?? 'None'}</Row>
+						{gift.coinReceived === null ? null : (
+							<Row label="Received">
+								<span className="adm-num">{gift.coinReceived}</span>
+							</Row>
+						)}
 						<Row label="Receipt">
 							{gift.receiptSentAt === null ? (
 								'Not sent'

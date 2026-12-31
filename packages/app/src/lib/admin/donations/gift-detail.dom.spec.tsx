@@ -41,6 +41,8 @@ function props(over: Partial<GiftDetailProps> = {}): GiftDetailProps {
 			benefit: null,
 			receivedAt: '2026-11-12T16:12:00.000Z',
 			method: 'Card',
+			coinReceived: null,
+			coveredFeeMinor: 0,
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:12:30.000Z'
 		},
@@ -397,6 +399,26 @@ describe('the gift card', () => {
 
 		const { root: plain } = screen();
 		expect([...plain.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Benefit');
+	});
+
+	it('states the fee the donor covered, and draws no row where they covered none', () => {
+		const { root } = screen({ gift: { ...props().gift, coveredFeeMinor: 51 } });
+		expect(value(root, 'Covered fee').textContent).toBe('$0.51');
+
+		const { root: uncovered } = screen();
+		expect([...uncovered.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain(
+			'Covered fee'
+		);
+	});
+
+	it('states the coin that arrived, and draws no row where none did', () => {
+		const { root } = screen({
+			gift: { ...props().gift, method: 'Crypto', coinReceived: '0.03032842 ETH' }
+		});
+		expect(value(root, 'Received').textContent).toBe('0.03032842 ETH');
+
+		const { root: card } = screen();
+		expect([...card.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Received');
 	});
 
 	it('states a receipt not sent in words', () => {
