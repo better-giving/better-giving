@@ -105,11 +105,11 @@ import { supporterPageCountingOf } from '../supporters/gifts';
 //   at every charge and the fee is collected monthly and stated on no receipt. `coveredFeeOf`
 //   below is what spends them.
 //
-//   and the donor's typed name, who the gift was dedicated to, and which cause it went to — off
-//   that gift's own columns rather than off the commitment. nothing donor-typed reaches the
-//   processor, and a cause is a pointer at a row of ours that the processor has no name for. the
-//   charge that opens the series keeps what it was authorized with; every later one copies all
-//   three from that opening charge (`openingGift` below), because a donor gives under that name,
+//   and the donor's typed name and postal address, who the gift was dedicated to, and which cause
+//   it went to — off that gift's own columns rather than off the commitment. nothing donor-typed is
+//   put on the commitment, and a cause is a pointer at a row of ours that the processor has no name
+//   for. the charge that opens the series keeps what it was authorized with; every later one copies
+//   all of them from that opening charge (`openingGift` below), because a donor gives under that name,
 //   dedicates the gift rather than January's instalment, and gives to the cause rather than to the
 //   month. the person the donor asked us to tell stays on the opening charge alone, which is what
 //   makes telling a family one act.
@@ -861,7 +861,7 @@ async function openCommitment(
  *
  * the opening gift costs a second read, spent only where a collection succeeded and only on this
  * arm. it buys what the commitment deliberately does not carry: the donor's typed name, postal
- * address and honoree never reach the processor, and the cause is a pointer at a row of ours, so
+ * address and honoree are never put on it, and the cause is a pointer at a row of ours, so
  * every later charge copies them from the charge that opened the series. it also buys the rail the
  * donor chose, used only where the processor names none for the charge.
  */
@@ -903,7 +903,8 @@ async function writeAgainstPlan(
 		plan.formId,
 		giving.revenueAccountId,
 		// what the series was authorized with, off the charge that opened it — the only place the
-		// typed donor name, dedication and cause are written, since none of them reaches the processor.
+		// typed donor name, postal address, dedication and cause are written together, since the
+		// commitment carries none of them.
 		await openingGift(deps.db, plan.id),
 		notice,
 		settlement
@@ -1731,8 +1732,8 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
  *
  * one read because all but the rail are copied together onto every later collection, for one
  * reason — a donor gives under that name, dedicates the gift, and gives to the cause, rather than
- * doing any of those to January's instalment — and because none of those reaches the processor, so
- * this database is the only place they are. the rail is used only where the processor names none for
+ * doing any of those to January's instalment — and because the commitment carries none of those, so
+ * a later charge can read them only here. the rail is used only where the processor names none for
  * a charge. splitting them would be another query answering part of a question.
  *
  * `donation_recurring_id_idx` and `order by received_at`, which is how `recurring_plan`'s header

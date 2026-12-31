@@ -448,7 +448,11 @@ it('selects only requests awaiting decisions and sends the confirmed set', () =>
 	});
 });
 
-it.each(['filter', 'decision'])('drops the selection and its dialog after a %s', (change) => {
+it.each([
+	['a filter', { listedUnder: 'status=waiting' }],
+	['a decision', { tab: { ...queue, waitingIds: ['second'] } }],
+	['its row leaving a filtered list', { tab: { ...queue, pages: queue.pages.slice(0, 1) } }]
+])('drops the selection and its dialog after %s', (_change, over) => {
 	let reread = () => {};
 	const { click, host } = mount((reviewAction) => {
 		const [again, setAgain] = useState(false);
@@ -458,8 +462,9 @@ it.each(['filter', 'decision'])('drops the selection and its dialog after a %s',
 				reviewAction={reviewAction}
 				filtering={tableFiltering([], new URLSearchParams(), () => {})}
 				onLoadMore={async () => null}
-				listedUnder={again && change === 'filter' ? 'status=waiting' : ''}
-				tab={again && change === 'decision' ? { ...queue, waitingIds: ['second'] } : queue}
+				listedUnder=""
+				tab={queue}
+				{...(again && over)}
 			/>
 		);
 	});
@@ -468,4 +473,36 @@ it.each(['filter', 'decision'])('drops the selection and its dialog after a %s',
 	act(() => reread());
 	expect(host.querySelector('dialog')).toBeNull();
 	expect(host.textContent).not.toContain('1 selected');
+	click('Select Winter by Maya');
+	expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('drops the rows loaded past the first batch once a request is decided', async () => {
+	let reread = () => {};
+	const summer = {
+		id: 'summer',
+		reviewId: 'third',
+		supporterName: 'Lee',
+		title: 'Summer',
+		status: 'waiting'
+	} as const;
+	const { click, host } = mount((reviewAction) => {
+		const [again, setAgain] = useState(false);
+		reread = () => setAgain(true);
+		return (
+			<SupporterTab
+				reviewAction={reviewAction}
+				filtering={tableFiltering([], new URLSearchParams(), () => {})}
+				onLoadMore={async () => ({ rows: [summer], next: null, total: 4 })}
+				listedUnder=""
+				tab={{ ...queue, total: 4, next: 'after-fall', ...(again && { waitingIds: ['second'] }) }}
+			/>
+		);
+	});
+	const summerBox = () => host.querySelector('[aria-label="Select Summer by Lee"]');
+	click('Load more');
+	await act(async () => {});
+	expect(summerBox()).not.toBeNull();
+	act(() => reread());
+	expect(summerBox()).toBeNull();
 });

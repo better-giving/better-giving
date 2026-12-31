@@ -162,7 +162,7 @@ export function isProcessor(name: PaymentProviderName): name is ProcessorName {
  *
  * a UUID this app minted and nothing else, and on a commitment it is the only pointer there is
  * ({@link commitmentMetadata} below): the donor, the fund, the honoree and the person to tell are
- * all on the gift's own row, reached through this, and reach the processor not at all.
+ * all on the gift's own row, reached through this, and never on the commitment.
  *
  * it is a key on a third party's record, so renaming it does not migrate anything already written:
  * an object minted under the old spelling keeps it for as long as it can still be paid. add a key

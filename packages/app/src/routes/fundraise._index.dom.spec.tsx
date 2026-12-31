@@ -122,7 +122,7 @@ it('asks the widget for a fresh answer once the action has answered', () => {
 	expect(box(root)?.value).toBe('');
 });
 
-it('draws no widget where supporter campaigns are off', () => {
+it('draws no widget where no campaign can start', () => {
 	widget.configs.length = 0;
 	const root = screen(undefined, null);
 	expect(widget.configs).toEqual([]);

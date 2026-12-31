@@ -18,7 +18,7 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 **Employer matching** (`gift_match`). The employer name a donor gives for a matching-gift claim, and a private link token for the donor's page about that gift.
 
-**Supporter campaigns** (`supporter`, `supporter_page`, `supporter_review`, `supporter_block`, `supporter_link`, `supporter_session`). A member of the public who starts a campaign gives a name and an email address, and can add a photo of themselves. Their page holds a title, a story, a goal and an optional photo. These, their name and their own photo are public once the page is live. Their email address is not. Sign-in links and sessions are stored as hashes, and expired ones are swept out. Each version sent for approval is kept, with its title, story, goal, end date and photo, when it was sent, the decision, who made it and when, and any message from staff. If staff block a supporter, their email address is kept with the date and who blocked them.
+**Supporter campaigns** (`supporter`, `supporter_page`, `supporter_review`, `supporter_block`, `supporter_link`, `supporter_session`). A member of the public who starts a campaign gives a name and an email address, and can add a photo of themselves. A donor who asks for a sign-in link to see their gifts gets a `supporter` row too, with their name and email address. Their page holds a title, a story, a goal and an optional photo. These, their name and their own photo are public once the page is live. Their email address is not. Sign-in links and sessions are stored as hashes, and expired ones are swept out. Each version sent for approval is kept, with its title, story, goal, end date and photo, when it was sent, the decision, who made it and when, and any message from staff. If staff block a supporter, their email address is kept with the date and who blocked them.
 
 **Staff accounts** (`auth_user`, `auth_account`, `auth_session`, `auth_verification`). A name and email address for each colleague you invite. A colleague's password is stored as a hash. The deployer's own password is a setting of the deployment and is not stored in the database. Each staff session keeps the IP address and browser user agent it was opened from.
 
@@ -28,7 +28,7 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 ## What goes to other services
 
-- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). No name a donor typed is sent to the processor. The processor collects what the donor enters on its own fields, under its own privacy policy.
+- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). The app's server sends no name a donor typed. When a donor pays by card or bank through Stripe, or from a donor-advised fund through Chariot, the form sends that processor the name and email address they typed, from their browser (`packages/form/src/embed/stripe.ts`, `packages/form/src/embed/chariot.ts`). The processor collects what the donor enters on its own fields, under its own privacy policy.
 - **Your mail provider.** The app sends mail over SMTP. Receipts, thank-you notes, dedication notices, matching-gift packs, supporter sign-in links and campaign review emails go through your provider, so it sees the recipient's address and the message.
 - **The SEC.** Once a day while the Stocks rail is on, and again when Stocks is saved while no list is held or the held list has not changed in a day, the deployment fetches the SEC's public ticker files and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list ([Stock tickers](configuration.md#stock-tickers)).
 - **Zapier and webhooks.** If you connect them, gift events carry the donor's name and email address to the hook address you set.
@@ -70,9 +70,10 @@ There is no screen for either. You do them in the database.
    ```
 
 5. Clear the employer on their `gift_match` rows.
-6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. The page's address and its settings carry the title too: replace the `slug` on those rows with an unused placeholder, and the `name` on the `form` row each one's `form_id` points to. Replace the title and story and clear the photo and message on their `supporter_review` rows. Delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On their `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique. A page that has gifts is never deleted, so the page stays.
-7. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
-8. Remember the older backups. They still hold the erased data until they are replaced.
+6. If they ran a supporter campaign, set `hidden_at`, replace the title and story, and clear the photo and `hidden_note` on their `supporter_page` rows. The page's address and its settings carry the title too: replace the `slug` on those rows with an unused placeholder, and the `name` on the `form` row each one's `form_id` points to. Replace the title and story and clear the photo and message on their `supporter_review` rows. A page that has gifts is never deleted, so the page stays.
+7. If they have a `supporter` row, with or without a campaign (a donor who asked for a sign-in link to see their gifts has one), delete their `supporter_block`, `supporter_link` and `supporter_session` rows. On the `supporter` row, clear the photo and replace the name and email address with placeholders. Both are required, and the address must be lowercase and unique.
+8. Stop any repeating gift at the processor, and ask the processor and your mail provider to erase what they hold.
+9. Remember the older backups. They still hold the erased data until they are replaced.
 
 **What must stay.** The amount, currency and date of each gift, and its receipt record. Tax and accounting records need them, and the ledger is never edited. Keep these rows and let them point at the archived donor.
 
