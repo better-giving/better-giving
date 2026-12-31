@@ -57,7 +57,7 @@ export const SETTLEMENT_EVENT_TYPES = [
  *
  * **no retry is built on the failure.** PayPal retries a failed collection twice per cycle on its
  * own and suspends the commitment when its threshold is reached
- * (https://developer.paypal.com/docs/subscriptions/customize/failed-payments/), so a retry here
+ * (https://developer.paypal.com/subscriptions/payment-failure-retry), so a retry here
  * would be a donor charged twice for one missed month.
  */
 export const RECURRING_COLLECTION_EVENT_TYPES = [

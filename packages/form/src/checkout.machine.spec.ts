@@ -3895,8 +3895,8 @@ describe('a gift through PayPal or Venmo', () => {
 	 * capture is the server's and lands after the window closes, so the approval is the only
 	 * outcome the press can answer with. the settling screen reads it back, and only the
 	 * deployment's own word that the capture was declined takes the donor there: an approval
-	 * still in flight, here the first read, changes nothing. Try again is the review step
-	 * with the gift as filled in, which is what a fresh order is minted from.
+	 * still in flight or not yet readable, here the first two reads, changes nothing. Try again
+	 * is the review step with the gift as filled in, which is what a fresh order is minted from.
 	 */
 	it('tells the donor on the form when the capture of an approved gift is declined', async () => {
 		const answers: ApprovalStatus[] = [

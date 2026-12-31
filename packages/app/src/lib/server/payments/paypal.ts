@@ -2430,8 +2430,8 @@ const PLAN_INTERVALS: Readonly<Record<RecurringInterval, IntervalUnit>> = Object
  *   way ../donations/collect.ts opens the commitment's row from the first charge rather than from
  *   approval.
  *
- *   `SUSPENDED` is `lapsed` and not `ended`. PayPal suspends a commitment when its own retries run
- *   out inside a cycle (https://developer.paypal.com/docs/subscriptions/customize/failed-payments/),
+ *   `SUSPENDED` is `lapsed` and not `ended`. PayPal suspends a commitment when its failed cycles
+ *   reach the plan's threshold (https://developer.paypal.com/subscriptions/payment-failure-retry),
  *   and that is reversible — `revives` in ../donations/collect.ts is written for a gift coming back
  *   from exactly this state, which `ended` would not.
  *
@@ -2529,12 +2529,9 @@ const PLAN_PAGE_LIMIT = 10;
 /**
  * how many failed payments in a row a plan takes before PayPal suspends the commitment on it.
  *
- * each failed payment is one `BILLING.SUBSCRIPTION.PAYMENT.FAILED`, and `failed_payments_count` on
- * the subscription counts them until a payment settles, so this bounds how many failed attempts a
- * destination hears of in a row before the commitment reads `lapsed` (`recurringState`). three is
- * one cycle's attempts — the payment and PayPal's two retries of it
- * (https://developer.paypal.com/docs/subscriptions/customize/failed-payments/) — so no commitment
- * is suspended while PayPal is still retrying the payment that failed.
+ * PayPal retries a failed payment up to twice in a cycle and counts one failure when the second
+ * retry fails (https://developer.paypal.com/subscriptions/payment-failure-retry), so three is three
+ * cycles in a row that collected nothing before the commitment reads `lapsed` (`recurringState`).
  *
  * set, because the spec's default of 0 (`payment_preferences` in billing_subscriptions_v1.json in
  * https://github.com/paypal/paypal-rest-api-specifications) says neither whether it suspends on the
