@@ -8,16 +8,15 @@
    `SortableList` beside it and asserts the same computed look in light and
    dark, for the default and example themes. `.ds-sortable-cols`, which the
    React item doesn't have, lays the same rows out with one to three ticks each,
-   in columns under a heading row; `.ds-sortable-plain` on the same element
-   drops the wide box when the list is alone on its screen.
+   as a table: table-css's heading band and row dividers over straight columns;
+   `.ds-sortable-plain` on the same element drops the wide box when the list is
+   alone on its screen.
 
-   the spacing step, the type sizes and the easings live only in tailwind's
+   the spacing step, the type size and the easings live only in tailwind's
    theme; they are declared here under ds- names with the same values, and the
    test holds them equal. */
 .ds-sortable {
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
-  --ds-text-xs: calc(0.75 * var(--ds-rem, 1rem));
-  --ds-text-xs-lh: calc(1 / 0.75);
   --ds-text-sm: calc(0.875 * var(--ds-rem, 1rem));
   --ds-text-sm-lh: calc(1.25 / 0.875);
   --ds-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -117,18 +116,27 @@
   }
 }
 
-/* tick columns: a box around a heading row and the list. the box is the grid;
-   the heading row, the list and each row are subgrids of it, so the ticks stand
-   in straight columns. the first column is as wide as its widest cell (mark,
-   name and what follows it), each tick column as wide as its heading, and the
-   grip's column 44px. with no room for that, a name wraps */
+/* tick columns: a box around a heading row and the list, with table-css's band,
+   type and dividers. the box is the grid; the heading row, the list and each row
+   are subgrids of it, so the ticks stand in straight columns. the first column is
+   as wide as its widest cell (the heading over the names, or a mark, name and
+   what follows it), less --ds-sortable-overlap on a lead, each tick column as
+   wide as its heading plus its padding, at least 44px, and the grip's column
+   44px, more from 30rem on. a heading wraps between its words or at a hyphen once
+   its own column would pass its share of 66% of the place, room to spare
+   or not, or sooner when the names leave it less. a name wraps when the place is
+   too narrow for it */
 .ds-sortable-cols {
   --ds-sortable-ticks: 1;
   --ds-sortable-grip-col: calc(var(--ds-spacing) * 11);
   box-sizing: border-box;
   display: grid;
   grid-template-columns:
-    auto repeat(var(--ds-sortable-ticks), max-content)
+    auto
+    repeat(
+      var(--ds-sortable-ticks),
+      fit-content(calc(66cqi / var(--ds-sortable-ticks)))
+    )
     var(--ds-sortable-grip-col);
   inline-size: fit-content;
   max-inline-size: 100%;
@@ -137,10 +145,11 @@
   background-color: var(--surface);
   overflow: clip;
 }
-.ds-sortable-cols:has(> .ds-sortable-head > :nth-child(2)) {
+/* the heading over the names is no tick column */
+.ds-sortable-cols:has(> .ds-sortable-head > :not(.ds-sortable-names) + *) {
   --ds-sortable-ticks: 2;
 }
-.ds-sortable-cols:has(> .ds-sortable-head > :nth-child(3)) {
+.ds-sortable-cols:has(> .ds-sortable-head > :not(.ds-sortable-names) + * + *) {
   --ds-sortable-ticks: 3;
 }
 .ds-sortable-head,
@@ -151,32 +160,50 @@
   grid-template-columns: subgrid;
 }
 .ds-sortable-head {
-  padding-block-start: calc(var(--ds-spacing) * 2.5);
+  align-items: safe center;
+  background-color: var(--panel);
   color: var(--gray-11);
-  font-size: var(--ds-text-xs);
-  line-height: var(--ds-text-xs-lh);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-text-sm-lh);
+  font-weight: 500;
   text-align: center;
 }
 .ds-sortable-head > * {
   box-sizing: border-box;
-  min-inline-size: calc(var(--ds-spacing) * 11);
-  padding-inline: var(--ds-spacing);
+  padding: calc(var(--ds-spacing) * 3) calc(var(--ds-spacing) * 2);
 }
-/* the corner over the names is empty */
-.ds-sortable-head > :first-child {
+/* a very long word breaks inside its own column, so the grips stay in the box */
+.ds-sortable-head > :not(.ds-sortable-names) {
+  max-inline-size: calc(80cqi / var(--ds-sortable-ticks));
+  overflow-wrap: break-word;
+}
+/* over the names, from where the marks start */
+.ds-sortable-head > .ds-sortable-names {
+  min-inline-size: calc(var(--ds-spacing) * 11);
+  padding-inline: calc(var(--ds-spacing) * 4) 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+/* without it the corner is empty */
+.ds-sortable-head > :first-child:not(.ds-sortable-names) {
   grid-column-start: 2;
 }
 .ds-sortable-cols > .ds-sortable-list {
-  padding-block-end: var(--ds-spacing);
   border: 0;
   border-radius: 0;
   overflow: visible;
 }
-/* a name is no press target here, so its row takes no hover or press fill */
+/* a line over every row, the first one's under the headings. a name is no press
+   target here, so its row takes no hover or press fill */
 .ds-sortable-cols .ds-sortable-row {
   align-items: stretch;
   gap: 0;
   padding-inline: 0;
+  border-block-start: 1px solid var(--hairline);
+}
+/* plain and wide, the drag outline sits on that line, inside the list's sides */
+.ds-sortable-cols .ds-sortable-row[data-ds-dragging] {
+  outline-offset: -1px;
 }
 .ds-sortable-cols .ds-sortable-row:not([data-ds-dragging]) {
   background-color: var(--surface);
@@ -196,7 +223,7 @@
   min-inline-size: 0;
   margin-inline-end: calc(var(--ds-sortable-overlap, 0px) * -1);
   padding-block: calc(var(--ds-spacing) * 3);
-  padding-inline-start: calc(var(--ds-spacing) * 3);
+  padding-inline-start: calc(var(--ds-spacing) * 4);
 }
 .ds-sortable-mark {
   flex: none;
@@ -221,6 +248,7 @@
   box-sizing: border-box;
   display: grid;
   place-items: safe center;
+  min-inline-size: calc(var(--ds-spacing) * 11);
   min-block-size: calc(var(--ds-spacing) * 11);
 }
 label.ds-sortable-tick {
@@ -257,30 +285,47 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
   container: ds-sortable / inline-size;
 }
 
-/* the only card on its screen: no box. a card sets a group apart from the ones
-   beside it, and here there are none. the marks start on the root's own edge,
-   under the page's title. the rows reach 12px past it, so a held row's fill
-   keeps clear of its mark and nothing moves when it is picked up */
+/* room for table-css's 16px at both sides of a tick column's heading and of the
+   grip */
+@container ds-sortable (width >= 30rem) {
+  .ds-sortable-cols {
+    --ds-sortable-grip-col: calc(var(--ds-spacing) * 13);
+  }
+  .ds-sortable-head > :not(.ds-sortable-names) {
+    padding-inline: calc(var(--ds-spacing) * 4);
+  }
+}
+
 @container ds-sortable (width >= 26rem) {
+  /* in the box the outline falls on the box's own edge, and takes the place of
+     the row's line, so every side is 1px */
+  .ds-sortable-cols:not(.ds-sortable-plain) .ds-sortable-row[data-ds-dragging] {
+    outline-offset: 0;
+    border-block-start-width: 0;
+    padding-block-start: 1px;
+  }
+  /* a list that stands alone on its screen: no box. an edge sets a group apart
+     from the ones beside it, and here there are none. the band and the lines
+     start on the root's own edge, under the page's title, and nothing closes
+     the last row */
   .ds-sortable-plain {
-    max-inline-size: calc(100% + var(--ds-spacing) * 3);
-    margin-inline-start: calc(var(--ds-spacing) * -3);
     border: 0;
     border-radius: 0;
     background-color: transparent;
     overflow: visible;
   }
   .ds-sortable-plain > .ds-sortable-head {
-    padding-block-start: 0;
-  }
-  .ds-sortable-plain > .ds-sortable-list {
-    padding-block-end: 0;
+    border-start-start-radius: var(--radius);
+    border-start-end-radius: var(--radius);
   }
   .ds-sortable-plain .ds-sortable-row:not([data-ds-dragging]) {
     background-color: transparent;
   }
+  /* a pixel longer, over the next row's line, so its bottom edge is 1px too. no
+     other row moves */
   .ds-sortable-plain .ds-sortable-row[data-ds-dragging] {
-    outline-offset: -1px;
+    margin-block-end: -1px;
+    padding-block-end: 1px;
   }
 }
 
@@ -304,7 +349,6 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
   .ds-sortable-cols > .ds-sortable-list {
     display: grid;
     gap: calc(var(--ds-spacing) * 3);
-    padding-block-end: 0;
   }
   /* 12px in from the card's edge on every side. over the name 8 of the 12 are
      the lead's. under the chips a press area takes what it lacks to 44px, 12px at
@@ -317,6 +361,7 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
     padding-block: var(--ds-spacing)
       calc(var(--ds-spacing) * 3 - max(0px, 44px - var(--ds-spacing) * 8));
     padding-inline: calc(var(--ds-spacing) * 3) var(--ds-sortable-grip-col);
+    border: 0;
     border-radius: var(--radius-card);
   }
   /* the fill is the card's only edge, so it has to show inside another card too */
@@ -540,5 +585,39 @@ label.ds-sortable-tick:has(> :disabled, > [aria-disabled="true"]) {
   .ds-sortable-word {
     --ds-chip-pad: calc(var(--ds-spacing) * 1.25);
     --ds-chip-slot: calc(var(--ds-spacing) * 3);
+  }
+}
+/* under 8rem, a phone at three times the text size: beside the grip's column a
+   chip may no longer fit. with a mark, the grip goes up to the mark's line, the
+   name and what follows it go under that line, and they and the chips can use
+   the card's full content width */
+@container ds-sortable (width < 8rem) {
+  .ds-sortable-cols .ds-sortable-row {
+    padding-inline-end: calc(var(--ds-spacing) * 2);
+  }
+  .ds-sortable-cols .ds-sortable-grip {
+    inset-block-start: calc(var(--ds-spacing) * 3.5);
+  }
+  .ds-sortable-cols .ds-sortable-mark + [data-ds-name] {
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
+  /* no mark: the name shares its first line with the grip, and fills the rest of
+     it so what follows goes under */
+  .ds-sortable-cols .ds-sortable-lead > [data-ds-name]:first-child {
+    flex-basis: calc(100% - var(--ds-spacing) * 7);
+    margin-inline-end: calc(var(--ds-spacing) * 7);
+  }
+  /* no mark and nothing after the name: the grip's touch area reaches past the
+     name's first line, so the chips stand clear of it */
+  .ds-sortable-cols .ds-sortable-lead > [data-ds-name]:only-child {
+    margin-block-end: calc(var(--ds-spacing) * 2.5);
+  }
+  /* what follows the name has a line of its own here: words wrap in the card, and
+     there is no name beside it to center on */
+  .ds-sortable-cols .ds-sortable-lead > [data-ds-name] ~ * {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    translate: none;
   }
 }

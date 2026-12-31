@@ -207,6 +207,14 @@ describe('a change', () => {
 
 		await move(root, 'Card', 'ArrowDown');
 		expect(names(root)).toEqual(['PayPal', 'Card', 'Venmo', 'Crypto']);
+		expect(
+			[...root.querySelectorAll('li button')].map((grip) => grip.getAttribute('aria-label'))
+		).toEqual([
+			'Reorder PayPal, position 1 of 4',
+			'Reorder Card, position 2 of 4',
+			'Reorder Venmo, position 3 of 4',
+			'Reorder Crypto, position 4 of 4'
+		]);
 		expect(root.querySelector('[role="status"]')?.textContent).toBe(
 			'Card moved to position 2 of 4'
 		);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.14.0",
+  "registryVersion": "11.15.0",
   "items": {
     "app-shell-css": {
       "version": "4.3.0",
@@ -300,11 +300,11 @@
       }
     },
     "sortable-list-css": {
-      "version": "1.4.0",
+      "version": "1.5.0",
       "files": {
-        "styles/sortable-list-css.css": "185eca013a2e0e94866db1b3d29e6a9920917e78b14c960dd71d3010372afed8",
+        "styles/sortable-list-css.css": "f216bee182c76d2cd9c9bb9d1d6feb5e354d063a40d8f3c2fb3b2f01e065378a",
         "styles/sortable-list-css.js": "757608dd01f512c60dde165b35c7b0fb939d63e30f9ee5a23801432aaf09fbec",
-        "styles/sortable-list-css.usage.md": "baf0594a10f0e1a47c08ec2418664b98319d73208d6d60b184514e14b5d427f4"
+        "styles/sortable-list-css.usage.md": "70882136729d1c7f50975f76e3a8b5f982ad600adecd2335a93644e8fcc7860c"
       }
     },
     "spam-check-css": {

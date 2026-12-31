@@ -961,7 +961,10 @@ function statusOptions(live: boolean) {
 	}));
 }
 
-/** the settings and the sites, each its own `<form>` in its own card. */
+/**
+ * the settings and the sites, each its own `<form>` with its own card. the ways to give save with the
+ * settings and stand over their card.
+ */
 function Editor({
 	data,
 	editor,
@@ -1063,20 +1066,22 @@ function Editor({
 			<Form method="post" {...getFormProps(settingsForm)}>
 				<input {...whichForm(FORM_EDIT_SETTINGS.id)} />
 				<input {...recordVersion(data.version)} />
+				<h2 className="adm-vh">Settings</h2>
+				{/* the ways list is drawn as a table where it has room, and a table never stands in a
+				    card, so it stands on the page over the settings card it saves with. */}
+				{data.giving === null ? null : (
+					<FormWaysToGive
+						giving={data.giving}
+						givesBack={givesBack}
+						error={settings.ways_to_give.errors?.[0]}
+						answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
+						onChanged={setGivingChanged}
+						onTakesBenefit={setTakesBenefit}
+						onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
+					/>
+				)}
 				<Section card>
-					<h2 className="adm-vh">Settings</h2>
 					<Groups>
-						{data.giving === null ? null : (
-							<FormWaysToGive
-								giving={data.giving}
-								givesBack={givesBack}
-								error={settings.ways_to_give.errors?.[0]}
-								answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
-								onChanged={setGivingChanged}
-								onTakesBenefit={setTakesBenefit}
-								onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
-							/>
-						)}
 						<FormGivingFields
 							boxes={{ min_minor: settings.min_minor, max_minor: settings.max_minor }}
 							amounts={{

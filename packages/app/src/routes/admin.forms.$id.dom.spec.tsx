@@ -1231,6 +1231,8 @@ describe('the ways to give', () => {
 
 		moveUp(root, 'PayPal');
 		await press(box(root, 'Crypto'));
+		expect(names(root)).toEqual(['PayPal', 'Card', 'Crypto']);
+		expect(onDefault(root)).toBe(false);
 		moveUp(root, 'Card');
 		await press(box(root, 'Crypto'));
 
