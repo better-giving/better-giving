@@ -1926,13 +1926,14 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					({ order, refused } = await capture(providerTxnId));
 				}
 
-				// the first capture, because this app never partially captures: one order is one gift and
-				// `capture` above asks for the whole of it. a second entry here would mean that stopped
-				// holding, which is a change to this adapter rather than a shape to guess at.
-				//
-				// no capture at all is most of an order's life and never a failure: an order the payer
-				// has not approved, or has abandoned, has none.
-				const id = order.purchaseUnits?.[0]?.payments?.captures?.[0]?.id;
+				// A declined attempt can precede a successful capture on the same order.
+				// Read the capture that took the money, as captureOutcome does.
+				const captures =
+					order.purchaseUnits?.flatMap((unit) => unit.payments?.captures ?? []) ?? [];
+				const id = (
+					captures.find((item) => CAPTURE_STATUSES[item.status ?? ''] === 'succeeded') ??
+					captures[0]
+				)?.id;
 				const captured = id ? (await payments.getCapturedPayment({ captureId: id })).result : null;
 
 				const read = settlementOf(order, captured);

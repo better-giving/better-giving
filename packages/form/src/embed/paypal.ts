@@ -457,7 +457,7 @@ const WINDOW_BLOCKED =
  */
 function captureDeclined(rail: PaypalRail): string {
 	const name = rail === 'venmo' ? 'Venmo' : 'PayPal';
-	return `${name} declined the payment. Try again or use another payment method.`;
+	return `${name} declined the payment. Try again or choose another method if one is available.`;
 }
 
 /**

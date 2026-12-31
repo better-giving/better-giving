@@ -949,31 +949,34 @@ describe('the approval read a closed PayPal window is settled by', () => {
 
 	// the settling screen's timer reads the same answer through the machine's port: lose this
 	// one wiring and every other test still passes while no donor is ever told.
-	it('hands the machine the same read, declined answer included', async () => {
-		const fetched = stubFetch(json({ state: 'declined' }));
-		const approval = createFormRuntime(DEPLOYMENT, document).checkout(
-			{
-				formId: 'frm_a8x2k9',
-				providers: [{ name: 'paypal', publishableKey: 'live_client_id' }],
-				currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
-				frequencies: ['one_time'],
-				minAmountMinor: 500,
-				paymentMethods: ['paypal']
-			} as never,
-			document.createElement('div'),
-			() => {},
-			() => {},
-			'first',
-			NO_FUND
-		).input.ports.approval;
+	it.each(['declined', 'collected'] as const)(
+		'hands the machine a %s payment result',
+		async (state) => {
+			const fetched = stubFetch(json({ state }));
+			const approval = createFormRuntime(DEPLOYMENT, document).checkout(
+				{
+					formId: 'frm_a8x2k9',
+					providers: [{ name: 'paypal', publishableKey: 'live_client_id' }],
+					currencies: [{ code: 'USD', suggestedAmountsMinor: [], feeRules: {} }],
+					frequencies: ['one_time'],
+					minAmountMinor: 500,
+					paymentMethods: ['paypal']
+				} as never,
+				document.createElement('div'),
+				() => {},
+				() => {},
+				'first',
+				NO_FUND
+			).input.ports.approval;
 
-		await expect(
-			approval?.({ formId: 'frm_a8x2k9', paymentToken: '5O190127TN364715T' })
-		).resolves.toEqual({ state: 'declined' });
-		expect(fetched.mock.calls[0]?.[0]).toBe(
-			`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/approvals/5O190127TN364715T`
-		);
-	});
+			await expect(
+				approval?.({ formId: 'frm_a8x2k9', paymentToken: '5O190127TN364715T' })
+			).resolves.toEqual({ state });
+			expect(fetched.mock.calls[0]?.[0]).toBe(
+				`${DEPLOYMENT}/api/v1/forms/frm_a8x2k9/approvals/5O190127TN364715T`
+			);
+		}
+	);
 });
 
 describe('the rails a runtime offers', () => {

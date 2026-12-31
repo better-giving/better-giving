@@ -3929,7 +3929,8 @@ describe('a gift through PayPal or Venmo', () => {
 		await settle();
 		expect(actor.getSnapshot().value).toBe('failed');
 		expect(actor.getSnapshot().context.failure).toEqual({
-			message: 'PayPal declined the payment. Try again or use another payment method.',
+			message:
+				'PayPal declined the payment. Try again or choose another method if one is available.',
 			refusedByRail: true
 		});
 		expect(calls.approval).toEqual(Array(3).fill(QUOTE.paymentToken));
@@ -3984,7 +3985,8 @@ describe('a gift through PayPal or Venmo', () => {
 		await settle();
 
 		expect(actor.getSnapshot().context.failure).toEqual({
-			message: 'Venmo declined the payment. Try again or use another payment method.',
+			message:
+				'Venmo declined the payment. Try again or choose another method if one is available.',
 			refusedByRail: true
 		});
 	});

@@ -945,7 +945,7 @@ const GENERIC_FAILURE = 'This gift was not started, and nothing was charged. Try
  */
 function captureDeclined(method: PaymentMethod | undefined): string {
 	const name = method === 'venmo' ? 'Venmo' : 'PayPal';
-	return `${name} declined the payment. Try again or use another payment method.`;
+	return `${name} declined the payment. Try again or choose another method if one is available.`;
 }
 
 /**

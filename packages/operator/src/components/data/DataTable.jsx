@@ -578,8 +578,10 @@ function useArrivals(frame, rows, more) {
 		setDrawn(count);
 		if (!over || document.activeElement !== document.body) return;
 		const row = frame.current?.querySelectorAll('tbody > tr')[first];
-		/** @type {HTMLElement | null | undefined} */
-		const control = row?.querySelector('a[href], button');
+		const controls = /** @type {NodeListOf<HTMLElement> | undefined} */ (
+			row?.querySelectorAll('a[href], button')
+		);
+		const control = Array.from(controls ?? []).find((node) => node.checkVisibility());
 		/** @type {HTMLElement | null | undefined} */
 		const landing = control ?? row?.querySelector('th, td');
 		if (!landing) return;

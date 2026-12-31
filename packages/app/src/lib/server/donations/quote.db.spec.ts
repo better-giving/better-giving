@@ -17,6 +17,7 @@ import { PAYPAL_US_FEE_RULES_CHARITY, PAYPAL_US_FEE_RULES_STANDARD } from '../pa
 import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
+import { consoleLines } from '../email/console.testing';
 import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
 import type { readPublishedConfig } from '../forms/published-config';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
@@ -2571,10 +2572,18 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 				throw new Error('the socket went away');
 			}
 		};
+		const lines = consoleLines();
 
 		const result = await mint(chariotDeps(chariotProvider().port, { email: broken }), fundGift());
 
 		expect(result.ok && result.quote.paymentToken).toBe(GRANT_ID);
+		const [paid] = await db.select().from(payment);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor didn’t get their grant confirmation: gift ${paid?.donationId}: Error`
+			)
+		});
 	});
 });
 
@@ -2795,6 +2804,7 @@ describe('mintQuote() — a gift sent in crypto', () => {
 				throw new Error('the socket went away');
 			}
 		};
+		const lines = consoleLines();
 
 		const result = await mint(
 			cryptoDeps(nowpaymentsProvider().port, { email: broken }),
@@ -2803,6 +2813,13 @@ describe('mintQuote() — a gift sent in crypto', () => {
 
 		expect(result.ok && result.quote.deposit?.address).toBe(ADDRESS);
 		expect(await db.select().from(payment)).toHaveLength(1);
+		const [paid] = await db.select().from(payment);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor didn’t get their crypto payment instructions: gift ${paid?.donationId}: Error`
+			)
+		});
 	});
 
 	/** a slow NOWPayments is no card donor's wait: only a crypto quote reads the coin list. */

@@ -34,12 +34,17 @@ function reviewDocument(story: string) {
 				continue;
 			}
 			const runs = block.content ?? [];
+			let previous: string | undefined;
 			for (const [index, run] of runs.entries()) {
 				const url = run.marks?.find((mark) => mark.type === 'link')?.attrs.href;
+				const startsLink = url && url !== previous;
+				previous = url;
 				if (!url) continue;
+				Object.assign(run, { reviewHref: url });
+				if (startsLink) run.text = `“${run.text}`;
 				run.marks = run.marks?.filter((mark) => mark.type !== 'link');
 				const next = runs[index + 1]?.marks?.find((mark) => mark.type === 'link')?.attrs.href;
-				if (next !== url) run.text += ` (${url})`;
+				if (next !== url) run.text += `” (${url})`;
 			}
 		}
 	}
