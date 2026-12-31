@@ -3111,11 +3111,11 @@
 		margin-block-start: 0;
 	}
 
-	/* a name may run into the empty side of the first box's cell, up to 12px short of the box
+	/* how far a name may run into the empty side of the first box's cell, well short of the box
 	   (--ds-sortable-overlap in ../registry/styles/sortable-list-css.usage.md). that side is as wide
-	   as the column's heading makes it. */
+	   as the column's heading and its padding make it. */
 	.adm-sortchecks {
-		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, measured off the heading. */
+		--ds-sortable-overlap: 0.8125rem; /* raw-length-ok: a shape, inside the cell's empty side. */
 	}
 
 	.adm-sortchecks--one {
@@ -5509,7 +5509,7 @@
 	.adm-edit-card > .adm-stack > .adm-fieldset + * {
 		margin-block-start: 0;
 	}
-	/* a group of its own over the card's fields, as it is over a form's. */
+	/* a group of its own: more room under it than between the fields that follow. */
 	.adm-edit-card .adm-ways + * {
 		margin-block-start: calc(var(--admin-gap-groups) - var(--admin-space-8));
 	}
@@ -7026,9 +7026,9 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the settings column holds cards: the settings, then the sites the form may stand on. the
-	   ways-to-give table stands on the page over the settings card, a card's step above it, since
-	   each has its border. */
+	/* the settings column holds cards: the settings, then the sites the form may stand on. the ways
+	   to give stand on the page over the settings card, a card's step above it: a bordered table, or
+	   filled cards where it is narrow. */
 	.adm-formedit__settings {
 		gap: var(--admin-gap-cards);
 	}
