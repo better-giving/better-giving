@@ -1,0 +1,1 @@
+../../.claude/agents/wordpress-developer.md
