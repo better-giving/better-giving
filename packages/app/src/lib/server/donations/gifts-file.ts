@@ -3,7 +3,7 @@ import { DONATION_STATUS_LABELS } from '../../donations/statuses';
 import { FORM_CURRENCY, majorText } from '../../forms/amounts';
 import { MATCH_STATUS_LABELS } from '../../matching/status';
 import { cell, freeText, ROW_SEPARATOR } from '../ledger/journal-file';
-import { giftMinor } from './gift-amount';
+import { giftCoin, giftMinor } from './gift-amount';
 import { frequencyOf, originOf } from './listed';
 import type { DonationListRow } from './queries';
 import { isDatedByDay, RAIL_LABELS } from './rails';
@@ -26,7 +26,13 @@ const COLUMNS: readonly {
 		}
 	},
 	{ heading: 'currency', read: (d) => d.coinReceived?.coin.toUpperCase() ?? d.currency },
-	{ heading: 'amount', read: (d) => d.coinReceived?.amount ?? majorText(giftMinor(d), d.currency) },
+	{
+		heading: 'amount',
+		read: (d) =>
+			d.coinReceived === null
+				? majorText(giftMinor(d), d.currency)
+				: giftCoin(d.coinReceived.amount, d)
+	},
 	{
 		heading: 'usd_value',
 		read: (d) => (d.currency === FORM_CURRENCY ? majorText(giftMinor(d), d.currency) : null)

@@ -1035,6 +1035,8 @@ export type MatchGift = Pick<
 	readonly status: DonationStatus;
 	/** how the gift arrived, or the rail chosen for it. see `projectRail`. */
 	readonly method: Payment['method'] | null;
+	/** what a crypto gift received, or `null` where nothing has. see `projectCoinReceived`. */
+	readonly coinReceived: CoinReceived | null;
 	/** what the donor got back for the gift, or `null` where they got nothing. */
 	readonly benefit: Benefit | null;
 	/** whether an inbound attempt succeeded: the gift is in the books. */
@@ -1135,6 +1137,7 @@ export async function readMatchGift(db: Db, id: string): Promise<MatchGift | nul
 		}),
 		status: projectStatus(attempts),
 		method: projectRail(attempts, chosenMethod)?.method ?? null,
+		coinReceived: projectCoinReceived(attempts),
 		inBooks: settled.length > 0,
 		remainingMinor: Math.max(0, collected - (taken?.standingMinor ?? 0)),
 		refundedAt: refundedWhole ? (taken?.lastRefundedAt ?? null) : null

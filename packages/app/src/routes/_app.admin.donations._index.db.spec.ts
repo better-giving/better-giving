@@ -616,7 +616,7 @@ describe('/admin/donations load', () => {
 		expect(row?.amount).toMatchObject({ currency: 'USD', figure: '123.45', quoted: null });
 	});
 
-	it('leaves the fee the donor covered out of a crypto gift’s dollar value, and its coin as it arrived', async () => {
+	it('leaves the fee the donor covered out of a crypto gift’s coin and its dollar value alike', async () => {
 		const id = await gift({ feeMinor: 545 });
 		await attempt(id, {
 			method: 'crypto',
@@ -625,7 +625,7 @@ describe('/admin/donations load', () => {
 			coinAmount: '19.36121163'
 		});
 		const [row] = (await runLoad()).donations;
-		expect(row?.amount).toMatchObject({ figure: '19.36121163', quoted: '$118.00' });
+		expect(row?.amount).toMatchObject({ figure: '18.50646393', quoted: '$118.00' });
 	});
 
 	it('names the rail a card gift arrived on', async () => {

@@ -18,6 +18,7 @@ import { loadFailed, notFound } from '$lib/server/db/load-failure';
 import { isDatedByDay, RAIL_LABELS } from '$lib/server/donations/rails';
 import { markFiled, markMatched, voidMatch } from '$lib/server/matching/match';
 import { type MatchActor, readStaffMatch, readStaffNames } from '$lib/server/matching/views';
+import { formatCoinAmount } from '$lib/server/supporters/own-gifts';
 import { database, staff } from '../context';
 import type { Route } from './+types/_app.admin.donations.$id';
 
@@ -94,6 +95,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 				? { receivedOn: gift.receivedAt.toISOString().slice(0, 10) }
 				: { receivedAt: gift.receivedAt.toISOString() }),
 			method: gift.method === null ? null : RAIL_LABELS[gift.method],
+			// whole, the fee the donor covered included: staff match it against a wallet.
+			coinReceived:
+				gift.coinReceived === null
+					? null
+					: formatCoinAmount(gift.coinReceived.amount, gift.coinReceived.coin),
 			status: gift.status,
 			receiptSentAt: gift.receiptSentAt === null ? null : gift.receiptSentAt.toISOString()
 		},

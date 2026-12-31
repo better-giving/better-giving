@@ -41,6 +41,7 @@ function props(over: Partial<GiftDetailProps> = {}): GiftDetailProps {
 			benefit: null,
 			receivedAt: '2026-11-12T16:12:00.000Z',
 			method: 'Card',
+			coinReceived: null,
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:12:30.000Z'
 		},
@@ -397,6 +398,18 @@ describe('the gift card', () => {
 
 		const { root: plain } = screen();
 		expect([...plain.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('Benefit');
+	});
+
+	it('states the coin that arrived, and draws no row where none did', () => {
+		const { root } = screen({
+			gift: { ...props().gift, method: 'Crypto', coinReceived: '0.03032842 ETH' }
+		});
+		expect(value(root, 'Crypto received').textContent).toBe('0.03032842 ETH');
+
+		const { root: card } = screen();
+		expect([...card.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain(
+			'Crypto received'
+		);
 	});
 
 	it('states a receipt not sent in words', () => {

@@ -36,6 +36,7 @@ function loaderData(over: Partial<Props['loaderData']> = {}): Props['loaderData'
 			benefit: null,
 			receivedAt: '2026-11-12T16:00:00.000Z',
 			method: 'Card',
+			coinReceived: null,
 			status: 'completed',
 			receiptSentAt: '2026-11-12T16:01:00.000Z'
 		},
