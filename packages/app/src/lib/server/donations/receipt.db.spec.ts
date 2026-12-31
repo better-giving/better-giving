@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { donation, giftMatch } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import type { PaymentProvider } from '../payments/provider';
 import type { SettleDeps } from './delivery';
@@ -316,7 +317,8 @@ describe('sendReceipt()', () => {
 		expect(mail.sent[0]?.text).not.toContain('Program');
 	});
 
-	it('hands the claim back when the receipt step faults outright', async () => {
+	it('hands the claim back when the receipt step faults outright, and logs the cause', async () => {
+		const lines = consoleLines();
 		const broken: EmailProvider = {
 			async send() {
 				throw new Error('the socket went away');
@@ -327,6 +329,12 @@ describe('sendReceipt()', () => {
 		// fault faults. neither may raise: the caller has already committed the gift to the books.
 		await expect(sendReceipt(deps(broken), target())).resolves.toBe('not_sent');
 		expect(await stampOf()).toBeNull();
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor’s receipt wasn’t sent: gift ${DONATION_ID}: Error\n    at `
+			)
+		});
 	});
 });
 

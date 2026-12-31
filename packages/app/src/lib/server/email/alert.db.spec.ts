@@ -138,7 +138,30 @@ describe('mailOperator', () => {
 		};
 
 		expect(await mailOperator({ db, email }, MESSAGE)).toEqual(refused('mailbox full'));
-		expect(lines).toHaveLength(2);
+		expect(lines).toEqual([
+			{ method: 'error', line: 'an operator email did not send: rejected' },
+			{ method: 'error', line: expect.stringContaining('an operator email failed: Error') }
+		]);
+	});
+
+	it.each<[Extract<SendResult, { ok: false }>['reason'], string, string]>([
+		['connect_failed', 'connect ECONNREFUSED 10.0.0.5:587', ': connect ECONNREFUSED 10.0.0.5:587'],
+		['invalid_message', 'amara@example.org is not an address mail can go to', '']
+	])('logs why a send failed as %s, never with an address', async (reason, detail, why) => {
+		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');
+		const lines = consoleLines();
+		const send: EmailProvider['send'] = async () => ({
+			ok: false,
+			reason,
+			detail,
+			indeterminate: false
+		});
+
+		await mailOperator({ db, email: { send } }, MESSAGE);
+
+		expect(lines).toEqual([
+			{ method: 'error', line: `an operator email did not send: ${reason}${why}` }
+		]);
 	});
 
 	it('throws the first failure where nobody was reached and the first send threw', async () => {

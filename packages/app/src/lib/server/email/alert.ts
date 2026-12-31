@@ -71,7 +71,7 @@ export async function alert(deps: MailDeps, input: StaffAlert): Promise<void> {
 /**
  * what threw, for the log: each error's name and code down its causes, then where the first was
  * thrown. never a message, which can repeat what the step was handling: a mail host's quotes the
- * recipient, and a failed query's lists the values it was given.
+ * recipient.
  */
 function faultOf(error: unknown): string {
 	if (!(error instanceof Error)) return 'something that is not an error was thrown';
@@ -92,7 +92,7 @@ function framesOf({ stack = '', message }: Error): string {
 /**
  * why a send failed, for the log. a `detail` that can repeat an address is left out for the host's
  * reply code: a host refusing the message or the sign-in may quote one, and this app's refusal of a
- * malformed recipient does. the rest are about the settings or the connection.
+ * malformed recipient does. the rest are about the settings, the connection or a bug in this app.
  */
 function unsentBecause({ reason, detail }: Extract<SendResult, { ok: false }>): string {
 	switch (reason) {

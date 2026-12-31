@@ -356,7 +356,9 @@ describe('telling the organisation', () => {
 		await expect(settled()).resolves.toBeUndefined();
 
 		expect(mail.sent).toEqual([]);
-		expect(logged).toHaveBeenCalledWith(expect.stringContaining(`${HEADLINE}: Error`));
+		expect(logged).toHaveBeenCalledWith(
+			expect.stringContaining(`${HEADLINE}: gift ${STOCK_ID}: Error`)
+		);
 	});
 
 	it('mails nobody where no members have joined, and logs the pledge’s reference without the donor', async () => {

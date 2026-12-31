@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { donation } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { parseHeaderValue } from '../email/smtp-config';
 import type { PaymentProvider } from '../payments/provider';
@@ -241,7 +242,8 @@ describe('sendTributeNotice()', () => {
 		expect(await stampOf()).not.toBeNull();
 	});
 
-	it('hands the claim back when the step faults outright', async () => {
+	it('hands the claim back when the step faults outright, and logs the cause', async () => {
+		const lines = consoleLines();
 		const broken: EmailProvider = {
 			async send() {
 				throw new Error('the socket went away');
@@ -252,6 +254,12 @@ describe('sendTributeNotice()', () => {
 		// fault faults. neither may raise: the caller has already committed the gift to the books.
 		await expect(sendTributeNotice(deps(broken), target())).resolves.toBe('not_sent');
 		expect(await stampOf()).toBeNull();
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`The person a donor asked you to notify wasn’t told: gift ${target().donationId}: Error\n    at `
+			)
+		});
 	});
 });
 

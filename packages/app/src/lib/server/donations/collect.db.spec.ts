@@ -14,6 +14,7 @@ import {
 	payment,
 	recurringPlan
 } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import {
 	DONATION_METADATA_KEY,
@@ -2327,7 +2328,8 @@ describe('settleDelivery() — a collection whose fee is unknown', () => {
 		expect(mail.sent.some((m) => m.subject.includes('receipt wasn’t sent'))).toBe(true);
 	});
 
-	it('does not escape when the report about it throws too', async () => {
+	it('does not escape when the report about it throws too, and logs the cause', async () => {
+		const lines = consoleLines();
 		const mail = brittleMailer(() => true);
 
 		const result = await settleDelivery(
@@ -2337,7 +2339,14 @@ describe('settleDelivery() — a collection whose fee is unknown', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent).toHaveLength(0);
-		expect(await db.select().from(donation)).toHaveLength(1);
+		const gifts = await db.select().from(donation);
+		expect(gifts).toHaveLength(1);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor’s receipt wasn’t sent: gift ${gifts[0]?.id}: Error\n    at `
+			)
+		});
 	});
 });
 

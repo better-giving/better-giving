@@ -4,6 +4,7 @@ import { POSTING_ACCOUNTS, postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
 import { donation, entryGroup, giftMatch, ledgerEntry, lineItem, payment } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { parseContact, type ParsedContact } from '../contacts/contact-input';
 import type {
@@ -1733,16 +1734,23 @@ describe('settleDelivery() — a send that faults after the delivery was dealt w
 		expect(report?.text).not.toContain('pnpm');
 	});
 
-	it('does not escape when the report itself throws too', async () => {
-		await pendingGift();
+	it('does not escape when the report itself throws too, and logs the cause', async () => {
+		const gift = await pendingGift();
+		const lines = consoleLines();
 		const mail = brittleMailer(() => true);
 
 		const result = await settleDelivery(deps({ email: mail.port, provider: noFee() }), DELIVERY);
 
-		// the report rides the transport that may be what faulted, so it is guarded in turn — the
-		// sentence reaches the logs before it reaches the transport (./delivery.ts).
+		// the report rides the transport that may be what faulted, so it is guarded in turn. its
+		// headline is logged before the transport is reached (../email/alert.ts).
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent).toHaveLength(0);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`Emails about a payment failed to send: gift ${gift.donationId}: Error\n    at `
+			)
+		});
 		const [groups] = await db.select({ n: sql<number>`count(*)` }).from(entryGroup);
 		expect(groups?.n).toBe(1);
 	});

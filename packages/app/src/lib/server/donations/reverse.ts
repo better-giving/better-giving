@@ -856,7 +856,7 @@ async function stopPlanOf(deps: SettleDeps, donationId: string): Promise<PlanSto
 		};
 	}
 	const stop = { planId, outcome };
-	if (stoppedForGood(outcome) === false) await planNotStopped(deps, stop);
+	if (stoppedForGood(outcome) === false) await planNotStopped(deps, stop, donationId);
 	return stop;
 }
 
@@ -889,10 +889,15 @@ function stopHeldOpen(stop: PlanStop, reversal: WithdrawalRead): SettleResult | 
 }
 
 /** staff told a disputed gift's repeating plan is still collecting, or may be. */
-async function planNotStopped(deps: SettleDeps, stop: NonNullable<PlanStop>): Promise<void> {
+async function planNotStopped(
+	deps: SettleDeps,
+	stop: NonNullable<PlanStop>,
+	donationId: string
+): Promise<void> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: 'A disputed recurring gift couldn’t be stopped',
+		giftId: donationId,
 		body:
 			'A donor disputed a payment on their recurring gift, and the gift couldn’t be stopped ' +
 			`automatically. ${processor} may keep charging the card that’s disputing it.`,
