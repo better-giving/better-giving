@@ -385,6 +385,7 @@ async function claimed(
 			await release(deps.db, donationId);
 			await alert(deps, {
 				headline: `A donor’s ${noun} wasn’t sent`,
+				giftId: donationId,
 				body:
 					`A gift was recorded, but its ${noun} couldn’t be prepared, so the donor hasn’t ` +
 					`received one. The gift itself is safe. Nothing will send this ${noun} ` +
@@ -406,6 +407,7 @@ async function claimed(
 			await release(deps.db, donationId);
 			await alert(deps, {
 				headline: `A donor’s ${noun} wasn’t sent`,
+				giftId: donationId,
 				body:
 					`A gift was recorded, but the email with its ${noun} failed to send. The gift itself ` +
 					`is safe. Nothing will resend this ${noun} automatically, even after the email ` +
@@ -444,8 +446,9 @@ async function release(db: Db, donationId: string): Promise<void> {
  *
  * both halves are guarded in turn and neither may raise. the release is what the claim is owed, and
  * it is attempted first: a gift whose receipt never went has to read as owed one. the alert then
- * goes out over a transport that may be the very thing that faulted, and `alert` logs its headline
- * and facts before it reaches that transport (./delivery.ts), so the sentence lands either way.
+ * goes out over a transport that may be the very thing that faulted, and `alert` logs its headline,
+ * the gift and what threw before it reaches that transport (../email/alert.ts), so they are in the
+ * logs either way.
  */
 async function faulted(
 	deps: MailDeps,
@@ -463,6 +466,8 @@ async function faulted(
 	try {
 		await alert(deps, {
 			headline: `A donor’s ${noun} wasn’t sent`,
+			giftId: donationId,
+			thrown: error,
 			body:
 				`A gift was recorded, but sending its ${noun} failed with an unexpected error, so the ` +
 				`donor hasn’t received one. The gift itself is safe. Nothing will resend this ${noun} ` +

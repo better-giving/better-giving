@@ -410,7 +410,7 @@ export async function settleTransaction(
 				detail: `transaction ${transaction.providerTxnId} could not be read back and the delivery states it still pending; nothing was written.`
 			};
 		}
-		if (fallback === null) return unreadable(deps, transaction, read);
+		if (fallback === null) return unreadable(deps, transaction, read, target);
 		settlement = fallback;
 	}
 	// a verified state standing in for a read may be older than the one that settled the payment,
@@ -649,7 +649,8 @@ async function unreadableDelivery(deps: SettleDeps, detail: string): Promise<voi
 async function unreadable(
 	deps: SettleDeps,
 	transaction: TransactionToSettle,
-	read: PaymentFailure
+	read: PaymentFailure,
+	target: Target | null
 ): Promise<SettleResult> {
 	if (isRetryable(read.reason)) return { ok: false, reason: 'incomplete', detail: read.detail };
 	if (transaction.quietWhenUnreadable === true && read.reason === 'not_found') {
@@ -658,6 +659,7 @@ async function unreadable(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: `A ${processor} payment couldn’t be read`,
+		...(target === null ? {} : { giftId: target.donation.id }),
 		body:
 			`${processor} reported a payment, but its details couldn’t be read, so nothing was ` +
 			'recorded. If the payment went through, it’s missing from your records.',
@@ -685,8 +687,8 @@ async function unreadable(
  * delivering to — which costs the deliveries that could have been handled.
  *
  * the alert is guarded in turn because it goes out over the same transport that may be what
- * faulted. it logs its headline and facts before it reaches that transport (./delivery.ts), so the
- * sentence is in the logs either way.
+ * faulted. it logs its headline, the gift and what threw before it reaches that transport
+ * (../email/alert.ts), so they are in the logs either way.
  *
  * nothing here changes what the delivery answered. what was written is written and what was posted
  * is posted; a message nobody could send is the whole of what is missing, and `what` is which one.
@@ -700,6 +702,8 @@ async function tellingFault(
 	try {
 		await alert(deps, {
 			headline: 'Emails about a payment failed to send',
+			giftId: target.donation.id,
+			thrown: error,
 			body:
 				'A payment was recorded correctly, but the emails that go with it failed with an ' +
 				'unexpected error. Your records are fine; the email named below may not have reached ' +
@@ -1093,6 +1097,7 @@ async function unrecognisable(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: 'A gift came in but wasn’t recorded',
+		giftId: target.donation.id,
 		body:
 			`A ${processor} payment went through, but it wasn’t added to your records: either ` +
 			`${processor}’s figures can’t be recorded, or the gift’s breakdown doesn’t add up to the ` +
@@ -1231,6 +1236,7 @@ async function tellDonorNothingWasCollected(
 	if (!rendered.ok) {
 		await alert(deps, {
 			headline: 'A donor wasn’t told their payment failed',
+			giftId: target.donation.id,
 			body:
 				'A donor’s payment didn’t go through, and the email telling them couldn’t be prepared. ' +
 				'No money was taken and your records are fine, but the donor may think they gave.',
@@ -1248,6 +1254,7 @@ async function tellDonorNothingWasCollected(
 	if (!sent.ok) {
 		await alert(deps, {
 			headline: 'A donor wasn’t told their payment failed',
+			giftId: target.donation.id,
 			body:
 				'A donor’s payment didn’t go through, and the email telling them failed to send. No ' +
 				'money was taken and your records are fine, but the donor may think they gave.',
@@ -1287,6 +1294,7 @@ async function unmatched(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: `A ${processor} payment doesn’t match any gift`,
+		giftId: named,
 		body:
 			`${processor} reported a payment that doesn’t match any gift in your records, so nothing ` +
 			'was recorded. If it went through, money came in that your records don’t show.',
@@ -1318,6 +1326,7 @@ async function revalued(deps: SettleDeps, target: Target, settlement: Settlement
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: `${processor} changed the amount received for a crypto gift`,
+		giftId: target.donation.id,
 		body:
 			`${processor} reported a crypto gift again with a different amount received. Nothing was ` +
 			'changed: your records keep the first amount.',
@@ -1360,6 +1369,7 @@ async function reportedUnsettled(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: `${processor} changed the status of a completed payment`,
+		giftId: target.donation.id,
 		body:
 			`A payment recorded as complete is now reported by ${processor} as ${settlement.status}. ` +
 			'Nothing was changed: it still counts as received until you correct it.',
@@ -1541,6 +1551,7 @@ async function unrecordedDeposit(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: 'A second crypto payment came in but wasn’t recorded',
+		giftId: first.donation.id,
 		body:
 			'Someone sent crypto again to the address of a gift they’d already given, and the new ' +
 			'payment couldn’t be recorded. The money came in, but your records don’t show it.',
@@ -1587,6 +1598,7 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 		const processor = processorLabel(deps);
 		await alert(deps, {
 			headline: `A gift was recorded without its ${processor} fee`,
+			giftId: target.donation.id,
 			body:
 				`A gift was recorded at its full amount, but ${processor} didn’t report the fee it took ` +
 				'in the gift’s currency. Until you add the fee, Undeposited Funds shows more than ' +
@@ -1656,6 +1668,7 @@ async function tellPeople(deps: SettleDeps, target: Target, settlement: Settleme
 	});
 
 	await sendSettledNotice(deps, {
+		donationId: target.donation.id,
 		// what settled, not what the gift's row says it came to: this message is about money that
 		// moved, and a partial capture that reached here is one the lines already accounted for.
 		amountMinor: settlement.amountMinor,

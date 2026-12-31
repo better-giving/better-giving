@@ -37,6 +37,7 @@ export async function sendCryptoPending(
 		if (!rendered.ok) {
 			await alert(deps, {
 				headline: 'A donor didn’t get their crypto payment instructions',
+				giftId: target.donationId,
 				body:
 					'A donor started a crypto gift, but the email with the address to send it to couldn’t ' +
 					'be prepared. They saw the address on the page but have no copy by email.',
@@ -53,6 +54,7 @@ export async function sendCryptoPending(
 		if (!sent.ok) {
 			await alert(deps, {
 				headline: 'A donor didn’t get their crypto payment instructions',
+				giftId: target.donationId,
 				body:
 					'A donor started a crypto gift, but the email with the address to send it to failed to ' +
 					'send. They saw the address on the page.',
@@ -69,6 +71,8 @@ export async function sendCryptoPending(
 		try {
 			await alert(deps, {
 				headline: 'A donor didn’t get their crypto payment instructions',
+				giftId: target.donationId,
+				thrown: error,
 				body:
 					'A donor started a crypto gift, but emailing them the address failed with an unexpected ' +
 					'error. They saw the address on the page.',

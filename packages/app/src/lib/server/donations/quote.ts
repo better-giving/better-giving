@@ -1122,8 +1122,7 @@ async function mintGrant(
 		// settlement path answers a grant no row names quietly (./settle.ts).
 		if (created.reason === 'unreachable') {
 			// the facts a gift is told by on the donations screen, in its Amount and Date columns: the
-			// amount without a covered fee, and the day. the donor's name and email stay in the action,
-			// since every fact also goes to the server's log (../email/alert.ts).
+			// amount without a covered fee, and the day.
 			const givenOn = new Date().toISOString().slice(0, 10);
 			const { displayName, primaryEmail } = submission.donor;
 			later(

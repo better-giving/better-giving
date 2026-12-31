@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider, SendResult } from '../email/provider';
 import type { MailDeps } from './delivery';
 import {
@@ -232,8 +233,8 @@ describe('sendRefundNotice()', () => {
 
 	/**
 	 * a registered name is what the notice cannot be written without, so no donor mail goes out;
-	 * with no members joined yet, the alert reaches the logs and nowhere else — `alert`'s floor in
-	 * ../email/alert.ts.
+	 * with no members joined yet, nobody is mailed the alert, and its headline and the gift's id
+	 * reach the logs (`alert` in ../email/alert.ts).
 	 */
 	it('writes to nobody where the organisation is not saved and no members have joined, and says so in the logs', async () => {
 		await run(stmt('delete from auth_user'));
@@ -245,7 +246,7 @@ describe('sendRefundNotice()', () => {
 		logged.mockRestore();
 
 		expect(mail.sent).toHaveLength(0);
-		expect(lines).toContain('A donor wasn’t told about their refund:');
+		expect(lines).toContain(`A donor wasn’t told about their refund: gift ${target().donationId}`);
 	});
 
 	/** the refund stands whether or not the donor heard of it, so staff are told who was missed. */
@@ -291,17 +292,22 @@ describe('sendRefundNotice()', () => {
 		expect(sent[0]?.text).toContain('socket hung up');
 	});
 
-	it('never throws when the alert’s own transport faults too', async () => {
+	it('never throws when the alert’s own transport faults too, and logs the cause', async () => {
 		await orgProfile();
 		const port: EmailProvider = {
 			async send() {
 				throw new Error('socket hung up');
 			}
 		};
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const lines = consoleLines();
 
 		await expect(sendRefundNotice(deps(port), target())).resolves.toBeUndefined();
-		logged.mockRestore();
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor wasn’t told about their refund: gift ${target().donationId}: Error\n    at `
+			)
+		});
 	});
 });
 

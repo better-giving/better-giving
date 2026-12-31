@@ -356,10 +356,12 @@ describe('telling the organisation', () => {
 		await expect(settled()).resolves.toBeUndefined();
 
 		expect(mail.sent).toEqual([]);
-		expect(logged).toHaveBeenCalledWith(`${HEADLINE}:`, expect.stringContaining('CFCP-AAPL-7Q2D'));
+		expect(logged).toHaveBeenCalledWith(
+			expect.stringContaining(`${HEADLINE}: gift ${STOCK_ID}: Error`)
+		);
 	});
 
-	it('mails nobody where no members have joined, and logs the pledge', async () => {
+	it('mails nobody where no members have joined, and logs the pledge’s reference without the donor', async () => {
 		await run(stmt('delete from auth_user'));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -369,7 +371,7 @@ describe('telling the organisation', () => {
 
 		expect((await toldAt(STOCK_ID))?.told_at).toEqual(expect.any(Number));
 		expect(mail.sent).toEqual([]);
-		expect(logged).toHaveBeenCalledWith(`${HEADLINE}:`, expect.stringContaining('CFCP-AAPL-7Q2D'));
+		expect(logged.mock.calls).toEqual([[`${HEADLINE}: CFCP-AAPL-7Q2D`]]);
 	});
 });
 

@@ -14,7 +14,7 @@ import type { ReceiptOutcome } from './receipt';
 // ---------------------------------------------------------------------------
 // it is `alert` (./delivery.ts) rather than a sender of its own, and the reuse is the decision.
 //
-// where it goes, the silence where no member has joined, and the sentence reaching the logs either
+// where it goes, the silence where no member has joined, and the headline reaching the logs either
 // way are all properties of that one pipe, and a second pipe would be a second set of them to keep
 // true. what is new here is only the genre: every other caller of it reports a fault, and this one
 // reports a gift that worked — which is why `action` is null. the template renders that field as
@@ -54,7 +54,7 @@ import type { ReceiptOutcome } from './receipt';
 // nothing here throws. it is sent after the batch that banked the gift, so a throw would be a 500
 // the processor reads as "deliver this again" for three days against a posting the constraint
 // refuses every time — the gift banked and the donor receipted twice. `alert` logs its headline and
-// facts before it reaches the transport, so a fault leaves the sentence in the logs.
+// the gift's id before it reaches the transport, so a fault leaves both in the logs.
 //
 // ---------------------------------------------------------------------------
 // the note and the dedication are the donor's own words, and they are on this message so that an
@@ -88,6 +88,8 @@ export type Repeating = 'none' | 'first' | 'later';
 
 /** one gift that settled, as the people who run this deployment want to hear it. */
 export type SettledGift = {
+	/** `donation.id`, which goes in the log and not in the message. */
+	readonly donationId: string;
 	readonly amountMinor: number;
 	readonly currency: string;
 	/** `null` is a donor whose record carries no name — the notice says so rather than "null". */
@@ -146,6 +148,8 @@ export async function sendSettledNotice(deps: SettleDeps, gift: SettledGift): Pr
 	try {
 		await alert(deps, {
 			headline: `You received a ${formatMoney(gift.amountMinor, gift.currency)} gift`,
+			giftId: gift.donationId,
+			news: true,
 			body: sentence.join(' '),
 			facts: [
 				{ label: 'Amount', value: formatMoney(gift.amountMinor, gift.currency) },

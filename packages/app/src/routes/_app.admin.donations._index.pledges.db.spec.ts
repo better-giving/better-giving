@@ -436,7 +436,7 @@ describe('Mark received', () => {
 		expect(
 			await first(stmt('select receipt_sent_at from donation where id = ?', STOCK_PLEDGE))
 		).toEqual({ receipt_sent_at: null });
-		expect(logged).toHaveBeenCalledWith('A donor’s receipt wasn’t sent:', expect.any(String));
+		expect(logged).toHaveBeenCalledWith(`A donor’s receipt wasn’t sent: gift ${STOCK_PLEDGE}`);
 		logged.mockRestore();
 	});
 

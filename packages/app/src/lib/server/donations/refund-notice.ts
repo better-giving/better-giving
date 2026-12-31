@@ -1,4 +1,3 @@
-import type { adminAlert } from '@better-giving/emails';
 import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/client';
@@ -7,6 +6,7 @@ import { donation, payment } from '../db/schema';
 import {
 	FILL_IN_ORG_DETAILS,
 	SEND_THIS_TO_WHOEVER_SET_IT_UP,
+	type StaffAlert,
 	TEST_THE_SMTP_SETTINGS
 } from '../email/alert';
 import { renderRefundNotice, type RefundNoticeInput } from '../email/refund-notice';
@@ -207,6 +207,7 @@ async function giveUp(deps: MailDeps, target: RefundNoticeTarget): Promise<void>
 	}
 	await tell(deps, {
 		headline: 'A donor wasn’t told about their refund',
+		giftId: target.donationId,
 		body:
 			'A refund was recorded a week ago, and the email telling the donor still hasn’t gone. The ' +
 			`refund is fine. ${NOT_RESENT}`,
@@ -224,10 +225,10 @@ async function giveUp(deps: MailDeps, target: RefundNoticeTarget): Promise<void>
 type Sender = { readonly by: 'delivery' } | { readonly by: 'run'; readonly maybeSent: boolean };
 
 /** a notice that did not go, what staff are told of it, and whether a later run still sends it. */
-type Unsent = { readonly alert: adminAlert.AdminAlertData; readonly owed: boolean };
+type Unsent = { readonly alert: StaffAlert; readonly owed: boolean };
 
 /** an alert to staff, which rides the transport that may be what faulted: it never throws. */
-async function tell(deps: MailDeps, told: adminAlert.AdminAlertData): Promise<void> {
+async function tell(deps: MailDeps, told: StaffAlert): Promise<void> {
 	try {
 		await alert(deps, told);
 	} catch {
@@ -271,6 +272,7 @@ async function attempt(
 			return {
 				alert: {
 					headline: 'A donor wasn’t told about their refund',
+					giftId: target.donationId,
 					body:
 						'A refund was recorded, but the email telling the donor couldn’t be prepared. The ' +
 						'refund is fine, but the donor has no email about it.',
@@ -293,6 +295,7 @@ async function attempt(
 			return {
 				alert: {
 					headline: 'A donor wasn’t told about their refund',
+					giftId: target.donationId,
 					body:
 						'A refund was recorded, but the email telling the donor failed to send. The refund ' +
 						`is fine. ${final ? NOT_RESENT : RESENT}`,
@@ -313,6 +316,8 @@ async function attempt(
 		return {
 			alert: {
 				headline: 'A donor wasn’t told about their refund',
+				giftId: target.donationId,
+				thrown: error,
 				body:
 					'A refund was recorded, but emailing the donor failed with an unexpected error. The ' +
 					`refund is fine. ${RESENT}`,

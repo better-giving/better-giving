@@ -4,6 +4,7 @@ import { POSTING_ACCOUNTS, postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
 import { donation, entryGroup, giftMatch, ledgerEntry, lineItem, payment } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import { parseContact, type ParsedContact } from '../contacts/contact-input';
 import type {
@@ -1620,8 +1621,9 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 	});
 
 	it('answers a read that will fail identically, and tells an operator', async () => {
-		await pendingGift();
+		const gift = await pendingGift();
 		const mail = mailer();
+		const lines = consoleLines();
 
 		const result = await settleDelivery(
 			deps({
@@ -1637,6 +1639,12 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'unactionable' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		expect(lines).toEqual([
+			{
+				method: 'error',
+				line: `A Stripe payment couldn’t be read: gift ${gift.donationId}`
+			}
+		]);
 	});
 
 	it('answers an event it subscribes to nothing for, and writes nothing', async () => {
@@ -1733,16 +1741,23 @@ describe('settleDelivery() — a send that faults after the delivery was dealt w
 		expect(report?.text).not.toContain('pnpm');
 	});
 
-	it('does not escape when the report itself throws too', async () => {
-		await pendingGift();
+	it('does not escape when the report itself throws too, and logs the cause', async () => {
+		const gift = await pendingGift();
+		const lines = consoleLines();
 		const mail = brittleMailer(() => true);
 
 		const result = await settleDelivery(deps({ email: mail.port, provider: noFee() }), DELIVERY);
 
-		// the report rides the transport that may be what faulted, so it is guarded in turn — the
-		// sentence reaches the logs before it reaches the transport (./delivery.ts).
+		// the report rides the transport that may be what faulted, so it is guarded in turn. its
+		// headline is logged before the transport is reached (../email/alert.ts).
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent).toHaveLength(0);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`Emails about a payment failed to send: gift ${gift.donationId}: Error\n    at `
+			)
+		});
 		const [groups] = await db.select({ n: sql<number>`count(*)` }).from(entryGroup);
 		expect(groups?.n).toBe(1);
 	});
@@ -1871,12 +1886,12 @@ describe('settleDelivery() — the notice that a gift settled', () => {
 		await pendingGift();
 		await run(stmt(`delete from auth_user`));
 		const mail = mailer();
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const logged = vi.spyOn(console, 'info').mockImplementation(() => {});
 
 		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
 		// there is nowhere to send it, and a message with no reader must not become an exception
-		// on the money path. the sentence is logged before the transport is reached (./delivery.ts),
+		// on the money path. the headline is logged before the transport is reached (../email/alert.ts),
 		// so a fresh deployment still has a record of the gift landing.
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);

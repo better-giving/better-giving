@@ -14,6 +14,7 @@ import {
 	payment,
 	recurringPlan
 } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import {
 	DONATION_METADATA_KEY,
@@ -2215,6 +2216,7 @@ describe('settleDelivery() — a collection the books cannot take', () => {
 	it('answers a commitment the table itself refuses', async () => {
 		await authorizeGift();
 		const mail = mailer();
+		const lines = consoleLines();
 
 		const result = await settleDelivery(
 			deps({
@@ -2230,6 +2232,10 @@ describe('settleDelivery() — a collection the books cannot take', () => {
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
 		expect(mail.sent[0]?.text).toContain(`Donor ID: ${CONTACT_ID}`);
 		expect(mail.sent[0]?.text).toContain(`Form ID: ${FORM_ID}`);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: `A recurring gift payment came in but couldn’t be saved: gift ${AUTHORIZED_ID}`
+		});
 		expect(await db.select().from(recurringPlan)).toHaveLength(0);
 		expect(await db.select().from(entryGroup)).toHaveLength(0);
 	});
@@ -2327,7 +2333,8 @@ describe('settleDelivery() — a collection whose fee is unknown', () => {
 		expect(mail.sent.some((m) => m.subject.includes('receipt wasn’t sent'))).toBe(true);
 	});
 
-	it('does not escape when the report about it throws too', async () => {
+	it('does not escape when the report about it throws too, and logs the cause', async () => {
+		const lines = consoleLines();
 		const mail = brittleMailer(() => true);
 
 		const result = await settleDelivery(
@@ -2337,7 +2344,14 @@ describe('settleDelivery() — a collection whose fee is unknown', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent).toHaveLength(0);
-		expect(await db.select().from(donation)).toHaveLength(1);
+		const gifts = await db.select().from(donation);
+		expect(gifts).toHaveLength(1);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor’s receipt wasn’t sent: gift ${gifts[0]?.id}: Error\n    at `
+			)
+		});
 	});
 });
 
@@ -2412,6 +2426,7 @@ describe('settleDelivery() — a commitment whose cadence the metadata does not 
 
 	it('tells an operator the schedule is what stops it, not which gift it is for', async () => {
 		const mail = mailer();
+		const lines = consoleLines();
 
 		await settleDelivery(
 			deps({
@@ -2442,6 +2457,10 @@ describe('settleDelivery() — a commitment whose cadence the metadata does not 
 		expect(alerted?.text).toContain('Schedules that can be recorded: monthly or yearly');
 		expect(alerted?.text).toContain('Subscription field: interval');
 		expect(alerted?.text).not.toContain('which gift');
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: `A recurring gift payment came in on a schedule that can’t be recorded: gift ${AUTHORIZED_ID}`
+		});
 	});
 });
 

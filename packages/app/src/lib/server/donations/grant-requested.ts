@@ -37,6 +37,7 @@ export async function sendGrantRequested(
 		if (!rendered.ok) {
 			await alert(deps, {
 				headline: 'A donor didn’t get their grant confirmation',
+				giftId: target.donationId,
 				body:
 					'A donor-advised fund gift was recorded, but the email confirming the grant request ' +
 					'couldn’t be prepared. The grant and the gift are fine, but the donor has no email ' +
@@ -54,6 +55,7 @@ export async function sendGrantRequested(
 		if (!sent.ok) {
 			await alert(deps, {
 				headline: 'A donor didn’t get their grant confirmation',
+				giftId: target.donationId,
 				body:
 					'A donor-advised fund gift was recorded, but the email confirming the grant request ' +
 					'failed to send. The grant and the gift are fine.',
@@ -70,6 +72,8 @@ export async function sendGrantRequested(
 		try {
 			await alert(deps, {
 				headline: 'A donor didn’t get their grant confirmation',
+				giftId: target.donationId,
+				thrown: error,
 				body:
 					'A donor-advised fund gift was recorded, but the email confirming the grant request ' +
 					'failed with an unexpected error. The grant and the gift are fine.',

@@ -201,6 +201,7 @@ async function nothingMoved(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `${processor} reported a refund with no money returned`,
+		giftId: reversed.donationId,
 		body:
 			`${processor} reported a refund on a completed gift but says no money went back, so ` +
 			`nothing was changed. ${processor} won’t send anything more about it.`,
@@ -239,7 +240,8 @@ export async function recordReversal(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor named no id for the refund or for the charge it reverses, and a refund is recorded and found by both.'
+			'the processor named no id for the refund or for the charge it reverses, and a refund is recorded and found by both.',
+			null
 		);
 	}
 	const processor = deps.provider.processor;
@@ -333,7 +335,7 @@ async function withdraw(
 			: `the ${reversal.kind === 'refund' ? 'refund' : 'dispute'} is in ${reversal.currency} and the gift was paid in ${reversed.currency}, and one entry holds one currency.`);
 	if (refused !== null) {
 		return reversal.kind === 'refund'
-			? refundRefused(deps, reversal, refused)
+			? refundRefused(deps, reversal, refused, reversed.donationId)
 			: disputeRefused(deps, reversal, reversed, refused, leftMinor <= 0);
 	}
 
@@ -498,6 +500,7 @@ async function disputeRefused(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} dispute couldn’t be recorded`,
+		giftId: reversed.donationId,
 		body: nothingLeft
 			? 'A donor’s bank disputed a charge on a gift that earlier refunds or disputes had already ' +
 				'fully taken back, so nothing was recorded.'
@@ -625,7 +628,7 @@ async function withdrawnBefore(
 			? await closeLost(deps, reversal, recorded, closingRefund !== null)
 			: null;
 	if (typeof closed === 'object' && closed !== null) {
-		return refundRefused(deps, reversal, closed.refused);
+		return refundRefused(deps, reversal, closed.refused, recorded.donationId);
 	}
 	if (closed === 'failed') {
 		return {
@@ -792,6 +795,7 @@ async function disputeWithdrew(
 		headline: lost
 			? `A ${processor} dispute was lost`
 			: `A donor’s bank disputed a ${processor} gift`,
+		giftId: withdrawn.donationId,
 		body: lost
 			? `${processor} decided a dispute in the donor’s favour. The money has been taken off the ` +
 				'gift and the donor’s total, and it won’t come back.'
@@ -853,7 +857,7 @@ async function stopPlanOf(deps: SettleDeps, donationId: string): Promise<PlanSto
 		};
 	}
 	const stop = { planId, outcome };
-	if (stoppedForGood(outcome) === false) await planNotStopped(deps, stop);
+	if (stoppedForGood(outcome) === false) await planNotStopped(deps, stop, donationId);
 	return stop;
 }
 
@@ -886,10 +890,15 @@ function stopHeldOpen(stop: PlanStop, reversal: WithdrawalRead): SettleResult | 
 }
 
 /** staff told a disputed gift's repeating plan is still collecting, or may be. */
-async function planNotStopped(deps: SettleDeps, stop: NonNullable<PlanStop>): Promise<void> {
+async function planNotStopped(
+	deps: SettleDeps,
+	stop: NonNullable<PlanStop>,
+	donationId: string
+): Promise<void> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: 'A disputed recurring gift couldn’t be stopped',
+		giftId: donationId,
 		body:
 			'A donor disputed a payment on their recurring gift, and the gift couldn’t be stopped ' +
 			`automatically. ${processor} may keep charging the card that’s disputing it.`,
@@ -955,11 +964,13 @@ async function unreadableReversal(
 async function refundRefused(
 	deps: SettleDeps,
 	reversal: Reversal,
-	problem: string
+	problem: string,
+	donationId: string | null
 ): Promise<SettleResult> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund or dispute couldn’t be recorded`,
+		...(donationId === null ? {} : { giftId: donationId }),
 		body:
 			`${processor} reported a refund or dispute, or its outcome, with figures that can’t be ` +
 			'recorded, so nothing was changed: the gift and the donor’s total still count the money.',
@@ -1010,6 +1021,7 @@ async function refundCapped(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund was larger than what was left of the gift`,
+		giftId: reversed.donationId,
 		body:
 			`${processor} reported a refund bigger than what earlier refunds and disputes had left of ` +
 			'the gift. It was recorded at what was left, and the gift now shows as fully refunded.',
@@ -1041,6 +1053,7 @@ async function refundBeyondDispute(
 	const money = (figure: number) => alertMoney(figure, withdrawal.currency);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund closed a dispute for more than the dispute took`,
+		giftId: withdrawal.donationId,
 		body:
 			`${processor} refunded a gift that had an open dispute, which closed the dispute as lost. ` +
 			'The refund is larger than what the dispute took, and only the dispute’s amount was taken ' +
@@ -1073,6 +1086,7 @@ async function nothingLeftToRefund(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund came in for a gift already fully refunded`,
+		giftId: reversed.donationId,
 		body:
 			`${processor} reported a refund on a gift that earlier refunds and disputes had already ` +
 			'taken back in full, so nothing was changed.',
@@ -1107,6 +1121,7 @@ async function refundNotPosted(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: 'A refund was saved but not added to your Books',
+		giftId: reversed.donationId,
 		body:
 			'The refund is saved on the gift, so the gift and the donor’s total show it, but it ' +
 			'couldn’t be added to your Books. The reason below says what your Books hold for this gift.',
@@ -1155,7 +1170,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			`the dispute fee kept is ${keptMinor}, which is not a whole number of minor units, zero or more.`
+			`the dispute fee kept is ${keptMinor}, which is not a whole number of minor units, zero or more.`,
+			reversed.donationId
 		);
 	}
 	if (refundRow === null) {
@@ -1172,7 +1188,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor reported no usable time for it, and that time is the date the money is put back under.'
+			'the processor reported no usable time for it, and that time is the date the money is put back under.',
+			reversed.donationId
 		);
 	}
 	const feeReturnedMinor = reversal.kind === 'dispute_won' ? reversal.feeReturnedMinor : null;
@@ -1180,7 +1197,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			`the dispute fee given back is ${feeReturnedMinor}, which is not a whole number of minor units.`
+			`the dispute fee given back is ${feeReturnedMinor}, which is not a whole number of minor units.`,
+			reversed.donationId
 		);
 	}
 	// a win that follows this dispute's own close, lost or refunded, puts the money back. the close's
@@ -1347,7 +1365,8 @@ async function wonUnheard(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor reported no usable time for it, and that time is the date the fee it kept is booked under.'
+			'the processor reported no usable time for it, and that time is the date the fee it kept is booked under.',
+			reversed.donationId
 		);
 	}
 	const settleUp =
@@ -1408,6 +1427,7 @@ async function wonUnheard(
 					: [`and the dispute fee ${processor} kept is recorded as a processor fee.`, null];
 	await tellStaff(deps, {
 		headline: `A ${processor} dispute was won before you heard it was opened`,
+		giftId: reversed.donationId,
 		body:
 			`${processor} reported a won dispute, but the app never heard it was opened, so your ` +
 			`records hold neither the money it took nor the money it gave back, ${what} The gift and ` +
@@ -1454,6 +1474,7 @@ async function wonAfterLoss(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} dispute marked lost is now reported won`,
+		giftId: refundRow.donationId,
 		body:
 			(posted
 				? `${processor} reported a dispute as won after your records had it as lost. The money is ` +
@@ -1486,6 +1507,7 @@ async function closedTheOtherWay(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} dispute marked won is now reported lost`,
+		giftId: refundRow.donationId,
 		body:
 			`${processor} reported a dispute as lost, but your records already show it as won. ` +
 			'Nothing was changed: the money still counts on the gift and the donor’s total.',
@@ -1521,6 +1543,7 @@ async function refundDidNotStand(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund didn’t go through`,
+		giftId: refundRow.donationId,
 		body:
 			'A refund on a gift failed, so the money stays with your organization and counts on the ' +
 			'gift and the donor’s total again. The donor may already have been told the refund was ' +
@@ -1541,8 +1564,8 @@ async function refundDidNotStand(
 
 /**
  * `alert`, reporting a transport that faults rather than raising it — the same guard `tellingFault`
- * in ./settle.ts puts around what that module sends after its batch. the headline and facts reach
- * the logs before the transport is tried (./delivery.ts), so a fault loses the mail and nothing else.
+ * in ./settle.ts puts around what that module sends after its batch. the headline and
+ * the gift's id reach the logs before the transport is tried (../email/alert.ts).
  */
 async function tellStaff(deps: SettleDeps, input: Parameters<typeof alert>[1]): Promise<void> {
 	try {
@@ -1574,6 +1597,7 @@ async function chargeNeverSettled(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund or dispute is for a payment that never went through`,
+		giftId: reversed.donationId,
 		body:
 			`${processor} reported a refund or dispute on a payment your records show as ` +
 			`${reversed.status}, so there was no money to take back and nothing was changed.`,
@@ -1628,6 +1652,7 @@ async function chargeNotHere(
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund or dispute is for a gift not in your records`,
+		giftId: named,
 		body:
 			`${processor} reported a refund or dispute on a payment that points to a gift your records ` +
 			'don’t have, so nothing was changed. This usually means another copy of the donations ' +

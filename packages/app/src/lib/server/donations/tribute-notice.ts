@@ -128,6 +128,7 @@ export async function sendTributeNotice(
 			await release(deps.db, target.donationId);
 			await alert(deps, {
 				headline: 'The person a donor asked you to notify wasn’t told',
+				giftId: target.donationId,
 				body:
 					'A donor asked you to let someone know about their dedicated gift, and that email ' +
 					'couldn’t be prepared. The gift is recorded and safe. Nothing will resend this email ' +
@@ -149,6 +150,7 @@ export async function sendTributeNotice(
 			await release(deps.db, target.donationId);
 			await alert(deps, {
 				headline: 'The person a donor asked you to notify wasn’t told',
+				giftId: target.donationId,
 				body:
 					'A donor asked you to let someone know about their dedicated gift, and that email ' +
 					'failed to send. The gift is recorded and safe. Nothing will resend it automatically.',
@@ -186,8 +188,8 @@ async function release(db: Db, donationId: string): Promise<void> {
  *
  * both halves are guarded in turn and neither may raise. the release is what the claim is owed, and
  * it is attempted first. the alert then goes out over a transport that may be the very thing that
- * faulted, and `alert` logs its headline and facts before it reaches that transport
- * (./delivery.ts), so the sentence lands either way.
+ * faulted, and `alert` logs its headline, the gift and what threw before it reaches that
+ * transport (../email/alert.ts), so they are in the logs either way.
  */
 async function faulted(deps: MailDeps, donationId: string, error: unknown): Promise<void> {
 	try {
@@ -200,6 +202,8 @@ async function faulted(deps: MailDeps, donationId: string, error: unknown): Prom
 	try {
 		await alert(deps, {
 			headline: 'The person a donor asked you to notify wasn’t told',
+			giftId: donationId,
+			thrown: error,
 			body:
 				'A donor asked you to let someone know about their dedicated gift, and sending that ' +
 				'email failed with an unexpected error. The gift is recorded and safe. Nothing will ' +

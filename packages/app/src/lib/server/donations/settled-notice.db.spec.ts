@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../db/client';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import type { PaymentProvider } from '../payments/provider';
 import type { SettleDeps } from './delivery';
@@ -62,6 +63,7 @@ const deps = (email: EmailProvider): SettleDeps => ({
 });
 
 const gift = (over: Partial<SettledGift> = {}): SettledGift => ({
+	donationId: '01900000-0000-7000-8000-00000000d001',
 	amountMinor: 2500,
 	currency: 'USD',
 	donorName: 'Ada Okafor',
@@ -85,6 +87,35 @@ async function noticeFor(over: Partial<SettledGift> = {}): Promise<string> {
 }
 
 describe('sendSettledNotice()', () => {
+	it('logs the headline and the gift’s id as news, and nothing about the donor', async () => {
+		const lines = consoleLines();
+
+		const text = await noticeFor({
+			donorAddress: {
+				street: '7 Harbour Road',
+				city: 'Galway',
+				state: null,
+				postalCode: 'H91',
+				country: 'IE'
+			},
+			note: 'For the winter shelter.',
+			tribute: { kind: 'memory', honoree: 'Chidi Okafor' }
+		});
+
+		const personal = [
+			'Ada Okafor',
+			'ada@example.org',
+			'7 Harbour Road',
+			'For the winter shelter.',
+			'Chidi Okafor'
+		];
+		// each is in the email, so its absence from the log is not a gift that lacks it.
+		for (const detail of personal) expect(text).toContain(detail);
+		expect(lines).toEqual([
+			{ method: 'info', line: `You received a USD 25.00 gift: gift ${gift().donationId}` }
+		]);
+	});
+
 	it('carries the donor’s dedication, worded the way the receipt words it', async () => {
 		const text = await noticeFor({ tribute: { kind: 'memory', honoree: 'Chidi Okafor' } });
 
