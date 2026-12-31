@@ -106,7 +106,7 @@
 }
 /* the title as a control, a menu button or a back link: one tab stop whose
    text sits on the page edge (8px in, pulled back 8px), a 36px row, cut with
-   an ellipsis at 24rem, a 16px gray-11 glyph 8px from the text */
+   an ellipsis at 24rem, a 16px gray-11 glyph, 8px from the back link's text */
 .ds-topbar-ctl {
   display: flex;
   align-items: safe center;
@@ -124,6 +124,12 @@
   text-align: start;
   text-decoration: none;
 }
+/* the menu's glyph ends the button, 4px from the text and with no padding after
+   it, so the text, the glyph and the trail's chevron stand evenly */
+button.ds-topbar-ctl {
+  gap: var(--ds-spacing);
+  padding-inline-end: 0;
+}
 .ds-topbar-ctl > svg {
   flex-shrink: 0;
   inline-size: calc(var(--ds-spacing) * 4);
@@ -140,16 +146,19 @@
 .ds-topbar-ctl[aria-expanded="true"] {
   background-color: var(--gray-5);
 }
-/* forced colors drop that fill: a Highlight ring 2px out marks it open */
+/* forced colors drop that fill: a Highlight ring marks it open */
 @media (forced-colors: active) {
   .ds-topbar-ctl[aria-expanded="true"] {
     outline: 2px solid Highlight;
-    outline-offset: 2px;
   }
 }
 .ds-topbar-ctl:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* the menu's rings are on its edge, clear of the trail's chevron */
+button.ds-topbar-ctl:is(:focus-visible, [aria-expanded="true"]) {
+  outline-offset: 0;
 }
 /* no pull after a brand, nor under 48rem after the app shell's menu button
    (ds-shell-menu, shown under 48rem only): 8px from it */
@@ -161,12 +170,14 @@
     margin-inline-start: 0;
   }
 }
-/* after a control, the trail: a 14px gray-11 chevron, 4px from the crumbs */
+/* after a control, the trail: a 14px gray-11 chevron against the control (the
+   lead's 8px gap, pulled back) and 2px from the crumbs */
 .ds-topbar-trail {
   display: flex;
   align-items: safe center;
-  gap: var(--ds-spacing);
+  gap: calc(var(--ds-spacing) * 0.5);
   min-inline-size: 0;
+  margin-inline-start: calc(var(--ds-spacing) * -2);
 }
 .ds-topbar-trail > svg {
   flex-shrink: 0;
@@ -233,15 +244,16 @@ a.ds-topbar-ctl > svg:dir(rtl) {
   }
 }
 
-/* the trail: links in gray-11 between 14px chevrons, the current page last,
-   gray-12 semibold, cut with an ellipsis when the row runs out of room */
+/* the trail: links in gray-11 between 14px chevrons, 2px from each label, the
+   current page last, gray-12 semibold, cut with an ellipsis when the row runs
+   out of room */
 .ds-crumbs {
   min-inline-size: 0;
 }
 .ds-crumbs ol {
   display: flex;
   align-items: safe center;
-  gap: var(--ds-spacing);
+  gap: calc(var(--ds-spacing) * 0.5);
   min-inline-size: 0;
   /* the ellipsis needs the clip; the padding gives the links' ring, 2px out,
      room inside it, and the margin takes the padding back */
@@ -256,7 +268,7 @@ a.ds-topbar-ctl > svg:dir(rtl) {
 .ds-crumbs li {
   display: flex;
   align-items: flex-start;
-  gap: var(--ds-spacing);
+  gap: calc(var(--ds-spacing) * 0.5);
   min-inline-size: 0;
 }
 .ds-crumbs li:not(:last-child) {
@@ -315,25 +327,21 @@ a.ds-topbar-ctl > svg:dir(rtl) {
 
 /* a trail that ends in the page's heading (ds-crumbs-heading on the nav): the
    last item is the page's own h1, at the trail's 14px, semibold, in the body
-   face. one line at every width, 8px between link, chevron and name, on first
-   baselines. a long name is cut with an ellipsis first; the parents are cut
-   only when they would leave it less than 8rem, or it and a status beside it
-   less than 12rem. each label clips itself, so a link's ring needs no padding.
-   the nav is a grid whose one column can shrink to 0, so the uncut name never
-   widens a grid or flex item the trail sits in */
+   face. one line at every width, on first baselines. a long name is cut with
+   an ellipsis first; the parents are cut only when they would leave it less
+   than 8rem, or it and a status beside it less than 12rem. each label clips
+   itself, so a link's ring needs no padding. the nav is a grid whose one column
+   can shrink to 0, so the uncut name never widens a grid or flex item the trail
+   sits in */
 .ds-crumbs-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 .ds-crumbs-heading ol {
   align-items: first baseline;
-  gap: calc(var(--ds-spacing) * 2);
   margin: 0;
   padding: 0;
   overflow: visible;
-}
-.ds-crumbs-heading li {
-  gap: calc(var(--ds-spacing) * 2);
 }
 /* each parent grows from 0 up to its own width, so when room is short they
    share it evenly and a long one is cut before a short one */

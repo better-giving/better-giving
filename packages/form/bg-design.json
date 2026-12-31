@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/form/src/registry",
-  "registryVersion": "11.11.0",
+  "registryVersion": "11.15.1",
   "items": {
     "avatar-css": {
       "version": "1.3.2",
@@ -47,9 +47,9 @@
       }
     },
     "checkbox-css": {
-      "version": "1.4.1",
+      "version": "1.4.2",
       "files": {
-        "styles/checkbox-css.css": "0a6687581b5e269f753f25a56fad12af38c5d2ff2cc7570a600bee2e853eeb64",
+        "styles/checkbox-css.css": "292f1fc8a3705cb7cd7cac656a9ac25575aac45cefc6ff308b242e6e9f7ecfa4",
         "styles/checkbox-css.usage.md": "e8f0dd8d233446319950fdf17a70a8e8e326821c58a9e3ad9c34b4461fbf01df"
       }
     },
@@ -110,10 +110,10 @@
       }
     },
     "radio-css": {
-      "version": "1.3.1",
+      "version": "1.3.2",
       "files": {
-        "styles/radio-css.css": "f11ec957f7ee16f4499b58d155efc010c34cdb358798cf2f0d4d867813b2d558",
-        "styles/radio-css.usage.md": "8bf20f3dfbddd201ffc5f03af2a755601e27d30426e1a940bc7c0a8c48fdf46c"
+        "styles/radio-css.css": "24eb18cf2ea86a9e2fbee82a55b11e06bc6e3e4de91a33d589a0168208168708",
+        "styles/radio-css.usage.md": "62a0a31a4a768a594b488b05b176e90b20406e1693aac42ed4be91dd8a6d210e"
       }
     },
     "select-css": {

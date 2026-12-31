@@ -118,7 +118,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   justify-items: start;
-  column-gap: calc(var(--ds-spacing) * 3);
+  column-gap: calc(var(--ds-spacing) * 2);
   align-items: safe center;
 }
 .ds-check-field > label[data-required="true"]::after {
