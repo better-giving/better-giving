@@ -704,6 +704,7 @@ async function openCommitment(
 	if ('facts' in named) {
 		await alert(deps, {
 			headline: named.headline,
+			...(named.giftId === undefined ? {} : { giftId: named.giftId }),
 			body: named.body,
 			facts: [
 				{ label: `${processor} event ID`, value: event.id },
@@ -1055,6 +1056,8 @@ async function answerTo(
 	if (wrote === 'refused') {
 		await alert(deps, {
 			headline: 'A recurring gift payment came in but couldn’t be saved',
+			// the first charge claims the gift the donor authorized; a later one's was never written.
+			...(about.announce.repeating === 'first' ? { giftId: about.charge.donationId } : {}),
 			body:
 				'A payment on a recurring gift went through, but saving it failed because something in ' +
 				'it can’t be stored. The money isn’t in your records, and retrying won’t fix it.',
@@ -1624,6 +1627,8 @@ type Attribution = {
 
 /** a commitment that names no gift, or no cadence, as the alert that says so reads. */
 type Unattributable = {
+	/** the gift the subscription names, absent where it names none. */
+	readonly giftId?: string;
 	readonly headline: string;
 	readonly body: string;
 	/** what the subscription lacks or states that can't be recorded, as the alert's own rows. */
@@ -1675,6 +1680,7 @@ function attribution(notice: RecurringGiftNotice, processor: string): Attributio
 	if (interval === null) {
 		return {
 			headline: 'A recurring gift payment came in on a schedule that can’t be recorded',
+			giftId: authorized,
 			body:
 				`A payment on a recurring gift went through, but its ${processor} subscription charges ` +
 				'on a schedule your donations app can’t record, so the money isn’t in your records.',

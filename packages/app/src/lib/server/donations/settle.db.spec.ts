@@ -1621,8 +1621,9 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 	});
 
 	it('answers a read that will fail identically, and tells an operator', async () => {
-		await pendingGift();
+		const gift = await pendingGift();
 		const mail = mailer();
+		const lines = consoleLines();
 
 		const result = await settleDelivery(
 			deps({
@@ -1638,6 +1639,12 @@ describe('settleDelivery() — a delivery this app cannot act on', () => {
 
 		expect(result).toMatchObject({ ok: true, outcome: 'unactionable' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ops@hope.example']);
+		expect(lines).toEqual([
+			{
+				method: 'error',
+				line: `A Stripe payment couldn’t be read: gift ${gift.donationId}`
+			}
+		]);
 	});
 
 	it('answers an event it subscribes to nothing for, and writes nothing', async () => {

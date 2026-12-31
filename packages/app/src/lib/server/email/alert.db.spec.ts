@@ -146,6 +146,12 @@ describe('mailOperator', () => {
 
 	it.each<[Extract<SendResult, { ok: false }>['reason'], string, string]>([
 		['connect_failed', 'connect ECONNREFUSED 10.0.0.5:587', ': connect ECONNREFUSED 10.0.0.5:587'],
+		['not_configured', '`SMTP_HOST` is not set.', ': `SMTP_HOST` is not set.'],
+		[
+			'auth_failed',
+			'The mail host refused the credential: Invalid login: 535 5.7.8 amara@example.org rejected.',
+			': 535 5.7.8'
+		],
 		['invalid_message', 'amara@example.org is not an address mail can go to', '']
 	])('logs why a send failed as %s, never with an address', async (reason, detail, why) => {
 		await addMember('01950000-0000-7000-8000-000000000001', 'amara@example.org', 'Amara');

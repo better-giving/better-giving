@@ -6,6 +6,7 @@ import { postableId } from '../db/accounts';
 import { createDb, type Db } from '../db/client';
 import type { PostableAccountId } from '../db/postable';
 import { dispute, entryGroup, ledgerEntry, payment, zapierDelivery } from '../db/schema';
+import { consoleLines } from '../email/console.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
 import {
 	refusing,
@@ -755,8 +756,9 @@ describe('recordReversal() — a refund that gives back part of the gift’s fee
 	});
 
 	it('refuses a fee given back that is not whole, writing nothing and telling an operator', async () => {
-		await settledGift({ feeMinor: 320 });
+		const gift = await settledGift({ feeMinor: 320 });
 		const mail = mailer();
+		const lines = consoleLines();
 
 		const result = await recordReversal(
 			deps({ email: mail.port }),
@@ -767,6 +769,10 @@ describe('recordReversal() — a refund that gives back part of the gift’s fee
 		expect(result).toMatchObject({ ok: true, outcome: 'unactionable' });
 		expect(await refundRows()).toEqual([]);
 		expect(mail.sent).toHaveLength(1);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: `A Stripe refund or dispute couldn’t be recorded: gift ${gift.donationId}`
+		});
 	});
 });
 
@@ -1459,6 +1465,20 @@ async function disputeRows() {
 }
 
 describe('recordReversal() — a dispute opened on a settled gift', () => {
+	it('logs the dispute by its headline and the gift’s id', async () => {
+		const gift = await settledGift();
+		const lines = consoleLines();
+
+		await recordReversal(deps(), opened(), 'evt_d1');
+
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringMatching(
+				new RegExp(`^A donor’s bank disputed a \\w+ gift: gift ${gift.donationId}$`)
+			)
+		});
+	});
+
 	it('withdraws the disputed money as a row of its own with an open dispute on it', async () => {
 		const gift = await settledGift();
 

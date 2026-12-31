@@ -410,7 +410,7 @@ export async function settleTransaction(
 				detail: `transaction ${transaction.providerTxnId} could not be read back and the delivery states it still pending; nothing was written.`
 			};
 		}
-		if (fallback === null) return unreadable(deps, transaction, read);
+		if (fallback === null) return unreadable(deps, transaction, read, target);
 		settlement = fallback;
 	}
 	// a verified state standing in for a read may be older than the one that settled the payment,
@@ -649,7 +649,8 @@ async function unreadableDelivery(deps: SettleDeps, detail: string): Promise<voi
 async function unreadable(
 	deps: SettleDeps,
 	transaction: TransactionToSettle,
-	read: PaymentFailure
+	read: PaymentFailure,
+	target: Target | null
 ): Promise<SettleResult> {
 	if (isRetryable(read.reason)) return { ok: false, reason: 'incomplete', detail: read.detail };
 	if (transaction.quietWhenUnreadable === true && read.reason === 'not_found') {
@@ -658,6 +659,7 @@ async function unreadable(
 	const processor = processorLabel(deps);
 	await alert(deps, {
 		headline: `A ${processor} payment couldn’t be read`,
+		...(target === null ? {} : { giftId: target.donation.id }),
 		body:
 			`${processor} reported a payment, but its details couldn’t be read, so nothing was ` +
 			'recorded. If the payment went through, it’s missing from your records.',

@@ -240,7 +240,8 @@ export async function recordReversal(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor named no id for the refund or for the charge it reverses, and a refund is recorded and found by both.'
+			'the processor named no id for the refund or for the charge it reverses, and a refund is recorded and found by both.',
+			null
 		);
 	}
 	const processor = deps.provider.processor;
@@ -334,7 +335,7 @@ async function withdraw(
 			: `the ${reversal.kind === 'refund' ? 'refund' : 'dispute'} is in ${reversal.currency} and the gift was paid in ${reversed.currency}, and one entry holds one currency.`);
 	if (refused !== null) {
 		return reversal.kind === 'refund'
-			? refundRefused(deps, reversal, refused)
+			? refundRefused(deps, reversal, refused, reversed.donationId)
 			: disputeRefused(deps, reversal, reversed, refused, leftMinor <= 0);
 	}
 
@@ -627,7 +628,7 @@ async function withdrawnBefore(
 			? await closeLost(deps, reversal, recorded, closingRefund !== null)
 			: null;
 	if (typeof closed === 'object' && closed !== null) {
-		return refundRefused(deps, reversal, closed.refused);
+		return refundRefused(deps, reversal, closed.refused, recorded.donationId);
 	}
 	if (closed === 'failed') {
 		return {
@@ -963,11 +964,13 @@ async function unreadableReversal(
 async function refundRefused(
 	deps: SettleDeps,
 	reversal: Reversal,
-	problem: string
+	problem: string,
+	donationId: string | null
 ): Promise<SettleResult> {
 	const processor = processorLabel(deps);
 	await tellStaff(deps, {
 		headline: `A ${processor} refund or dispute couldn’t be recorded`,
+		...(donationId === null ? {} : { giftId: donationId }),
 		body:
 			`${processor} reported a refund or dispute, or its outcome, with figures that can’t be ` +
 			'recorded, so nothing was changed: the gift and the donor’s total still count the money.',
@@ -1167,7 +1170,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			`the dispute fee kept is ${keptMinor}, which is not a whole number of minor units, zero or more.`
+			`the dispute fee kept is ${keptMinor}, which is not a whole number of minor units, zero or more.`,
+			reversed.donationId
 		);
 	}
 	if (refundRow === null) {
@@ -1184,7 +1188,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor reported no usable time for it, and that time is the date the money is put back under.'
+			'the processor reported no usable time for it, and that time is the date the money is put back under.',
+			reversed.donationId
 		);
 	}
 	const feeReturnedMinor = reversal.kind === 'dispute_won' ? reversal.feeReturnedMinor : null;
@@ -1192,7 +1197,8 @@ async function reinstate(
 		return refundRefused(
 			deps,
 			reversal,
-			`the dispute fee given back is ${feeReturnedMinor}, which is not a whole number of minor units.`
+			`the dispute fee given back is ${feeReturnedMinor}, which is not a whole number of minor units.`,
+			reversed.donationId
 		);
 	}
 	// a win that follows this dispute's own close, lost or refunded, puts the money back. the close's
@@ -1359,7 +1365,8 @@ async function wonUnheard(
 		return refundRefused(
 			deps,
 			reversal,
-			'the processor reported no usable time for it, and that time is the date the fee it kept is booked under.'
+			'the processor reported no usable time for it, and that time is the date the fee it kept is booked under.',
+			reversed.donationId
 		);
 	}
 	const settleUp =

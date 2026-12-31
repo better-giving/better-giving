@@ -38,7 +38,7 @@ function logNews(line: string): void {
 
 /** an alert as a member reads it, and what the log says of it. */
 export type StaffAlert = adminAlert.AdminAlertData & {
-	/** the gift it is about, absent where it is about none. */
+	/** the gift it is about, absent where the caller names none. */
 	readonly giftId?: string;
 	/** what threw, where the alert reports an unexpected error. the log names it by `faultOf`. */
 	readonly thrown?: unknown;
