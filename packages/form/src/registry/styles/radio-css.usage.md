@@ -14,7 +14,7 @@ Import `styles/variables.css` and `styles/radio-css.css`. The class goes on the 
 </fieldset>
 ```
 
-- `ds-radio` is a flex row with a 16px gap. The input inside it is drawn as a 16px ring with a 10px dot; checked, the dot fills with `--primary`.
+- `ds-radio` is a flex row with an 8px gap. The input inside it is drawn as a 16px ring with a 10px dot; checked, the dot fills with `--primary`.
 - `data-required="true"` on the wrapper adds a star after the text. The star has empty alt text, so it stays out of the radio's accessible name; mark the group required with `required` on its inputs.
 
 ## A group refused as a whole

@@ -66,7 +66,7 @@ With no actions and no tabs a page with a sidebar entry has no header at all: on
 - `ds-page-header`: the header, its parts 12px apart. Every part but the title is optional; leave out what you do not have.
 - `ds-page-header-row`: the trail block (the trail and the status line under it) and the actions, 24px apart, the actions centered on that block (on the trail alone when there is no status line); they wrap under it when the row runs out of room. A row with no `ds-page-header-text` (a page with a sidebar entry) puts its actions at the end.
 - `ds-page-header-text`: the trail and the status line under it, 4px apart.
-- `ds-crumbs ds-crumbs-heading` (from `top-bar-css`, 1.4.0 or later): the pages above, each an `<li>` of a link (or plain text for a parent with no link) and a chevron, then a last `<li>` holding the title row, so the current crumb is the `h1`, with `aria-current="page"` on it. Parents are 14px `--gray-11`, a 14px chevron, 8px between link, chevron and name, on first baselines. The trail is one line at every width and nothing folds. The name is cut first; the parents are cut only when they would leave it less than 8rem, or it and its status less than 12rem. Never put the current page in the parents, and use at most two (see `ds-crumbs-heading` in the `top-bar-css` note).
+- `ds-crumbs ds-crumbs-heading` (from `top-bar-css`, 1.4.1 or later): the pages above, each an `<li>` of a link (or plain text for a parent with no link) and a chevron, then a last `<li>` holding the title row, so the current crumb is the `h1`, with `aria-current="page"` on it. Parents are 14px `--gray-11`, a 14px chevron, 2px between link, chevron and name, on first baselines. The trail is one line at every width and nothing folds. The name is cut first; the parents are cut only when they would leave it less than 8rem, or it and its status less than 12rem. Never put the current page in the parents, and use at most two (see `ds-crumbs-heading` in the `top-bar-css` note).
 - `ds-page-title-row`, with `ds-lead-row`: no size of its own; it inherits the trail's 14px, so the status's `ds-lead-1lh` box is as tall as the name's line. The status stays whole, 12px after the name, when the name is cut.
 - `ds-page-title`: the `h1` in the trail, the body face at 600 in `--gray-12`, one line, cut with an ellipsis. It keeps its full text; show the full name somewhere else too, such as the tab title or the page's own name field.
 - `ds-page-desc`: the status line under the trail, 14px in `--gray-11`. Give it one fact or one short sentence, not facts joined by a character.
@@ -78,7 +78,7 @@ With no actions and no tabs a page with a sidebar entry has no header at all: on
 
 ## Migrating from 1.x
 
-2.0.0 has two shapes (React renames `crumbs` to `parents`). Needs `top-bar-css` 1.4.0 or later.
+2.0.0 has two shapes (React renames `crumbs` to `parents`). Needs `top-bar-css` 1.4.1 or later.
 
 - Pages with a sidebar entry: replace the title row, the line under it and any `nav` with `<h1 class="ds-sr-only">` and, if there are actions, a `ds-page-header-row` holding only `ds-page-actions`; drop the status.
 - Nested pages: move the `<nav class="ds-crumbs">` from above `ds-page-header-row` into `ds-page-header-text`, add `ds-crumbs-heading`, and replace the current page's `<li><span aria-current="page">` with an `<li>` holding the title row, so the `h1` is the current crumb (`aria-current="page"` on it). Drop the old title row and the 30px sizes; the status line `ds-page-desc` stays under the trail.
@@ -99,7 +99,7 @@ Under 40rem More's menu takes the width of the row of actions, both its edges on
 ## Accessibility
 
 - One `h1`, the title, in both shapes: hidden with `ds-sr-only` on a page with a sidebar entry, and the trail's last item, with `aria-current="page"` on it, on a nested page. Without a trail there is no `<nav>` and no `aria-current`. The status reads after the current crumb, in source order.
-- Focus on a parent shows the 2px `--ring` outline 2px out; the 8px between link, chevron and name keeps the ring off the chevron.
+- Focus on a parent shows the 2px `--ring` outline 2px out; the 2px between link, chevron and name, and the room inside the chevron's box, keep the ring off the chevron.
 - The More button carries `aria-haspopup="menu"` and `aria-expanded`.
 - The secondary buttons are `display: none` under 40rem, where their actions are the menu's rows instead, so each is reached once.
 - Focus on a tab shows the 2px `--ring` outline 2px out.

@@ -11,7 +11,7 @@
   --ds-spacing: calc(0.25 * var(--ds-rem, 1rem));
   display: flex;
   align-items: safe center;
-  gap: calc(var(--ds-spacing) * 4);
+  gap: calc(var(--ds-spacing) * 2);
   cursor: pointer;
 }
 .ds-radio:has(:disabled) {
