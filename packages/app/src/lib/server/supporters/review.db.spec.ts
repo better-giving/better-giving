@@ -209,6 +209,50 @@ it('restores the approved end instant and zone after withdrawing a date change',
 	expect(restored.review).toMatchObject({ endsAt, endsZone });
 });
 
+it('keeps a proposed end date and zone when sent again unchanged from another zone', async () => {
+	const page = await pendingPage(db, {
+		end_date: '2027-01-07',
+		time_zone: 'America/Los_Angeles'
+	});
+	const opened = await signInWithLink(db, fromCaller(), page.token, now);
+	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
+	const { supporterId, pageId, id, version } = opened.review;
+	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
+	const proposal = await submitReview(
+		db,
+		supporterId,
+		pageId,
+		version,
+		SUPPORTER_EDIT_INPUT.parse({
+			...edit,
+			photo_id: '',
+			end_date: '2027-01-08',
+			time_zone: 'America/Los_Angeles'
+		}),
+		later
+	);
+	if (!proposal.ok) throw new Error(proposal.reason);
+	expect(await withdrawReview(db, supporterId, pageId, proposal.review.id, later)).toBe(true);
+	const sentAgain = await submitReview(
+		db,
+		supporterId,
+		pageId,
+		proposal.review.version,
+		SUPPORTER_EDIT_INPUT.parse({
+			...edit,
+			photo_id: '',
+			end_date: '2027-01-08',
+			time_zone: 'America/New_York'
+		}),
+		later
+	);
+	if (!sentAgain.ok) throw new Error(sentAgain.reason);
+	expect(sentAgain.review).toMatchObject({
+		endsAt: proposal.review.endsAt,
+		endsZone: proposal.review.endsZone
+	});
+});
+
 it('prevents approval after the proposed date but accepts a corrected date after decline', async () => {
 	const page = await pendingPage(db, { end_date: '2026-11-12', time_zone: 'UTC' });
 	const opened = await signInWithLink(db, fromCaller(), page.token, now);

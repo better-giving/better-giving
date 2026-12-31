@@ -548,8 +548,8 @@ const LOAD_FAILED = 'Couldn’t load more. Try again.';
  * any do. the count is said only while that many stand: a filter or a new order starts the list over.
  *
  * when the last batch takes the press away, focus goes to the first row it brought: its first
- * control, or the row's header where it has none. it would otherwise fall to the document. a reader
- * who moved on while the rows were on their way keeps their place.
+ * visible link or button, or the row's header where it has none. it would otherwise fall to the
+ * document. a reader who moved on while the rows were on their way keeps their place.
  *
  * @param {import('react').RefObject<HTMLDivElement | null>} frame
  * @param {readonly Row[]} rows

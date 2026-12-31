@@ -1695,14 +1695,15 @@ function paymentRefusal(
  * `message`, which the card draws (packages/form/src/views.ts).
  */
 const PROCESSOR_FAILED =
-	'We couldn’t complete this gift. Try again, or use another payment method.';
+	'We couldn’t complete this gift. Try again or choose another method if one is available.';
 
 /**
  * what the donor reads when the rail's processor holds no usable keys here. no retry moves it
- * (`payments_not_configured` in packages/form/src/v1.ts), so the donor is sent to another way to pay.
+ * (`payments_not_configured` in packages/form/src/v1.ts), so the donor is told to choose another
+ * method if one is available.
  */
 const NOT_CONFIGURED =
-	'This form can’t take this payment method right now. Use another payment method.';
+	'This form can’t take this payment method right now. Choose another method if one is available.';
 
 /**
  * which variables are unset, for a `fix` — names and never values, and drawn on no donor's card. a

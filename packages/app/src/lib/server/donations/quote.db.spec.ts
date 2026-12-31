@@ -59,7 +59,7 @@ vi.mock('../forms/published-config', async (original) => {
 
 /** what a donor reads when a processor could not take the gift and the reason is not theirs. */
 const PROCESSOR_FAILED =
-	'We couldn’t complete this gift. Try again, or use another payment method.';
+	'We couldn’t complete this gift. Try again or choose another method if one is available.';
 
 /**
  * that a sentence the card draws carries nothing written for whoever runs the deployment: no
@@ -1533,14 +1533,14 @@ describe('mintQuote() — the processor', () => {
 	});
 
 	// packages/form/src/v1.ts: an operator has a value to set and no retry moves it, so the donor is
-	// sent to another way to pay rather than invited to press again.
-	it('tells the donor of unset credentials to pay another way, and never to try again', async () => {
+	// told to choose another method if one is available rather than invited to press again.
+	it('tells the donor of unset credentials to choose another method if one is available, and never to try again', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const result = await mint(deps({ provider: provider([failure('not_configured')]).port }));
 
 		expect(result.ok || result.message).toBe(
-			'This form can’t take this payment method right now. Use another payment method.'
+			'This form can’t take this payment method right now. Choose another method if one is available.'
 		);
 		// every variable is set and the processor refused the keys, so `fix` names no variable as
 		// unset and says where its answer went.

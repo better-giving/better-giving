@@ -88,8 +88,7 @@ it('shows a story row when a link grows over bold text beside it', () => {
 			]
 		});
 	const changed = marked({ story: story(['Race ', 'map']) }, { ...LIVE, story: story(['map']) });
-	expect(changed.rows.map(([row]) => row)).toEqual(['Story']);
-	expect(changed.text).not.toContain('No changes to the live campaign.');
+	expect(changed.rows).toEqual([['Story', [`Race “map” (${href})`], [`“Race map” (${href})`]]]);
 });
 
 it('shows the live photo beside the proposed one', () => {

@@ -1343,6 +1343,31 @@ describe('Load more', () => {
 		expect(document.activeElement).toBe(root.querySelector('a[href="/joan"]'));
 	});
 
+	it('skips a control that is not drawn when choosing that row’s first one', () => {
+		const more = { state: 'idle', onLoad: () => {} };
+		const { root, again } = mount(DataTable, table({ more }));
+		press(root)?.focus();
+		act(() => press(root)?.click());
+		const linked = {
+			...OLDER,
+			cells: {
+				...OLDER.cells,
+				donor: (
+					<>
+						<a href="/hidden" style={{ display: 'none' }}>
+							View
+						</a>
+						<a href="/joan">Joan Clarke</a>
+					</>
+				)
+			}
+		};
+
+		again(table({ rows: [...GIFTS, linked], more: null }));
+
+		expect(document.activeElement).toBe(root.querySelector('a[href="/joan"]'));
+	});
+
 	it('leaves focus where the reader moved it while the last rows were on their way', () => {
 		const more = { state: 'idle', onLoad: () => {} };
 		const { root, again } = mount(DataTable, table({ more }));

@@ -1926,8 +1926,11 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					({ order, refused } = await capture(providerTxnId));
 				}
 
-				// A declined attempt can precede a successful capture on the same order.
-				// Read the capture that took the money, as captureOutcome does.
+				// a declined attempt can precede a successful capture on the same order, so the capture
+				// that took the money is the one read, as in `captureOutcome`.
+				//
+				// no capture at all is most of an order's life and never a failure: an order the payer
+				// has not approved, or has abandoned, has none.
 				const captures =
 					order.purchaseUnits?.flatMap((unit) => unit.payments?.captures ?? []) ?? [];
 				const id = (
