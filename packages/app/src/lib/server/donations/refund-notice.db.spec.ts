@@ -245,7 +245,7 @@ describe('sendRefundNotice()', () => {
 		logged.mockRestore();
 
 		expect(mail.sent).toHaveLength(0);
-		expect(lines).toContain('A donor wasn’t told about their refund:');
+		expect(lines).toContain(`A donor wasn’t told about their refund: gift ${target().donationId}`);
 	});
 
 	/** the refund stands whether or not the donor heard of it, so staff are told who was missed. */

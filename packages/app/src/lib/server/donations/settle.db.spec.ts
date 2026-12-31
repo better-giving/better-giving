@@ -1871,12 +1871,12 @@ describe('settleDelivery() — the notice that a gift settled', () => {
 		await pendingGift();
 		await run(stmt(`delete from auth_user`));
 		const mail = mailer();
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const logged = vi.spyOn(console, 'info').mockImplementation(() => {});
 
 		const result = await settleDelivery(deps({ email: mail.port }), DELIVERY);
 
 		// there is nowhere to send it, and a message with no reader must not become an exception
-		// on the money path. the sentence is logged before the transport is reached (./delivery.ts),
+		// on the money path. the headline is logged before the transport is reached (../email/alert.ts),
 		// so a fresh deployment still has a record of the gift landing.
 		expect(result).toMatchObject({ ok: true, outcome: 'posted' });
 		expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);

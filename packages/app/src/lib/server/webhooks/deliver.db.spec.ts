@@ -885,7 +885,7 @@ describe('mailPause() — the paused-destination mail', () => {
 
 		expect(sent).toHaveLength(1);
 		expect(logged.mock.calls).toEqual([
-			['operator email to ops@hope.example failed:', expect.any(Error)],
+			[expect.stringContaining('an operator email failed: Error')],
 			[expect.stringContaining(target.id), expect.any(Error)]
 		]);
 		const paused = await first<{ paused_at: number | null }>(
@@ -910,7 +910,7 @@ describe('mailPause() — the paused-destination mail', () => {
 
 		expect(sent).toHaveLength(1);
 		expect(logged.mock.calls).toEqual([
-			['operator email to ops@hope.example did not send:', 'rejected', '550 mailbox unavailable'],
+			['an operator email did not send: rejected'],
 			[expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))]
 		]);
 		logged.mockRestore();

@@ -14,10 +14,10 @@ import type { ToldPledge } from './pledges';
 // sends nothing, so the stamp is the whole of "once".
 //
 // it goes to every joined member, as every operator mail does (`mailOperator` in
-// ../email/alert.ts). with no members to tell, the log is the whole record. a message that failed
-// at every address is reported through `alert`, which logs the facts before it tries the same
-// addresses. no failure is raised: the donor's answer was decided by the stamp, and the pledge is
-// on Donations either way.
+// ../email/alert.ts). with no members to tell, the log gets the pledge's reference, never the
+// donor's name. a message that failed at every address is reported through `alert`, which logs the
+// headline before it tries the same addresses. no failure is raised: the donor's answer was decided
+// by the stamp, and the pledge is on Donations either way.
 
 const HEADLINE = 'The organization wasn’t told about a pledge on its way';
 
@@ -30,7 +30,7 @@ export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<
 	try {
 		const sent = await mailOperator(deps, pledgeTold.template(toldData(told)));
 		if (sent === 'no_address') {
-			console.error(`${HEADLINE}:`, JSON.stringify(facts));
+			console.error(`${HEADLINE}: ${told.reference}`);
 			return;
 		}
 		if (!sent.ok) {
@@ -52,6 +52,7 @@ export async function sendPledgeTold(deps: MailDeps, told: ToldPledge): Promise<
 		try {
 			await alert(deps, {
 				headline: HEADLINE,
+				thrown: error,
 				body:
 					'A donor said they asked their broker or custodian to send a pledged gift, and the ' +
 					'email telling you failed with an unexpected error. The pledge is on Donations under ' +

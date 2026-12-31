@@ -20,26 +20,97 @@ import type { EmailProvider, SendResult } from './provider';
  */
 export type MailDeps = { readonly db: Db; readonly email: EmailProvider };
 
-function logError(...args: unknown[]): void {
+function logError(line: string): void {
 	try {
-		console.error(...args);
+		console.error(line);
 	} catch {
 		// nothing to report it to, and nothing on this path may throw.
 	}
 }
 
+function logNews(line: string): void {
+	try {
+		console.info(line);
+	} catch {
+		// as above.
+	}
+}
+
+/** an alert as a member reads it, and what the log says of it. */
+export type StaffAlert = adminAlert.AdminAlertData & {
+	/** the gift it is about, absent where it is about none. */
+	readonly giftId?: string;
+	/** what threw, where the alert reports an unexpected error. the log names it by `faultOf`. */
+	readonly thrown?: unknown;
+	/** present where nothing went wrong, so the log does not hold it as an error. */
+	readonly news?: true;
+};
+
 /**
  * one operational alert, to every joined member on this site.
  *
- * silent where no member has joined yet, because there is nobody to send it to. the sentence still
+ * silent where no member has joined yet, because there is nobody to send it to. the headline
  * reaches the logs either way, which is the floor: an alert on a site with no members must not
  * become an exception on the money path.
+ *
+ * the log gets the headline, the gift's id and what threw. never the facts, the body or the action,
+ * which may hold a donor's name, email, address or message, so a headline never holds one either.
  */
-export async function alert(deps: MailDeps, input: adminAlert.AdminAlertData): Promise<void> {
-	logError(`${input.headline}:`, JSON.stringify(input.facts));
+export async function alert(deps: MailDeps, input: StaffAlert): Promise<void> {
+	const line = [
+		input.headline,
+		...(input.giftId === undefined ? [] : [`gift ${input.giftId}`]),
+		...(input.thrown === undefined ? [] : [faultOf(input.thrown)])
+	].join(': ');
+	if (input.news) logNews(line);
+	else logError(line);
 
 	await mailOperator(deps, adminAlert.template(input));
 }
+
+/**
+ * what threw, for the log: each error's name and code down its causes, then where the first was
+ * thrown. never a message, which can repeat what the step was handling: a mail host's quotes the
+ * recipient, and a failed query's lists the values it was given.
+ */
+function faultOf(error: unknown): string {
+	if (!(error instanceof Error)) return 'something that is not an error was thrown';
+	const names: string[] = [];
+	for (let at: unknown = error; at instanceof Error; at = at.cause) {
+		const { code } = at as { code?: unknown };
+		names.push(typeof code === 'string' ? `${at.name} ${code}` : at.name);
+	}
+	return `${names.join(', caused by ')}${framesOf(error)}`;
+}
+
+/** an error's stack from the end of its message, or nothing where the stack does not repeat it. */
+function framesOf({ stack = '', message }: Error): string {
+	const at = stack.indexOf(`${message}\n`);
+	return at === -1 ? '' : stack.slice(at + message.length);
+}
+
+/**
+ * why a send failed, for the log. a `detail` that can repeat an address is left out for the host's
+ * reply code: a host refusing the message or the sign-in may quote one, and this app's refusal of a
+ * malformed recipient does. the rest are about the settings or the connection.
+ */
+function unsentBecause({ reason, detail }: Extract<SendResult, { ok: false }>): string {
+	switch (reason) {
+		case 'rejected':
+		case 'auth_failed':
+		case 'invalid_message': {
+			const code = REPLY_CODE.exec(detail)?.[0];
+			return code === undefined ? reason : `${reason}: ${code}`;
+		}
+		case 'not_configured':
+		case 'connect_failed':
+		case 'internal_error':
+			return `${reason}: ${detail}`;
+	}
+}
+
+/** the first reply code quoted in a `detail` (./smtp-failure.ts): `550`, or `550 5.1.1`. */
+const REPLY_CODE = /(?<=[:>] )[45]\d\d(?:[ -][45]\.\d{1,3}\.\d{1,3})?(?=[ -])/;
 
 // an alert goes to every joined member, and only the deployer can open Settings and Organization
 // (`STAFF_USER_ID`, AGENTS.md → Boundaries), so each action that starts there says who a member asks.
@@ -69,8 +140,9 @@ export const NO_RESEND =
 /**
  * one message to every joined member, the way every operational alert goes. `no_address` where no
  * member has joined yet (pending invitations do not receive mail until they join). one address
- * failing stops none of the others, and each failure is logged with its address. a message that
- * reached anyone was sent; the first failure is answered, or thrown, only where it reached nobody.
+ * failing stops none of the others, and each failure is logged by its cause, never its address. a
+ * message that reached anyone was sent; the first failure is answered, or thrown, only where it
+ * reached nobody.
  */
 export async function mailOperator(
 	deps: MailDeps,
@@ -88,10 +160,10 @@ export async function mailOperator(
 				reached ??= sent;
 				continue;
 			}
-			logError(`operator email to ${to} did not send:`, sent.reason, sent.detail);
+			logError(`an operator email did not send: ${unsentBecause(sent)}`);
 			failure ??= () => sent;
 		} catch (error) {
-			logError(`operator email to ${to} failed:`, error);
+			logError(`an operator email failed: ${faultOf(error)}`);
 			failure ??= () => {
 				throw error;
 			};

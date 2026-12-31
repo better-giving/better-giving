@@ -214,10 +214,7 @@ describe('a Save and the ticker list it may refresh', () => {
 
 		expect(saved.status).toBe(200);
 		expect(await drawn()).toEqual({ standing: 'on', details: STOCK });
-		expect(logged).toHaveBeenCalledWith(
-			'The stock ticker list did not refresh:',
-			expect.stringContaining('sec.gov answered 503')
-		);
+		expect(logged).toHaveBeenCalledWith('The stock ticker list did not refresh');
 	});
 
 	it('fetches nothing where a list was changed within the day', async () => {

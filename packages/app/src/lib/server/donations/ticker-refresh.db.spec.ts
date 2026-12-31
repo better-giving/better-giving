@@ -214,7 +214,7 @@ describe('refreshTickers', () => {
 
 		expect(sent).toEqual([]);
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
-			'The stock ticker list did not refresh:'
+			'The stock ticker list did not refresh'
 		]);
 	});
 
@@ -311,7 +311,7 @@ describe('refreshTickers', () => {
 
 		expect(sent).toEqual([]);
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
-			'The stock ticker list did not refresh:'
+			'The stock ticker list did not refresh'
 		]);
 		expect(await searchTickers(db, 'HELD0', 8)).toHaveLength(1);
 	});
@@ -633,8 +633,8 @@ describe('refreshTickers', () => {
 		await expect(refresh(sec, throwing)).resolves.toBeUndefined();
 
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
-			'The stock ticker list did not refresh:',
-			'operator email to alerts@example.org failed:',
+			'The stock ticker list did not refresh',
+			expect.stringContaining('an operator email failed: Error'),
 			'the alert that the ticker list did not refresh was not sent'
 		]);
 	});
@@ -711,7 +711,7 @@ describe('refreshTickersIfStale', () => {
 
 		expect(sec.requests).toEqual([]);
 		expect(logged.mock.calls.map(([line]) => line)).toEqual([
-			'The stock ticker list did not refresh:',
+			'The stock ticker list did not refresh',
 			'the alert that the ticker list did not refresh was not sent'
 		]);
 	});

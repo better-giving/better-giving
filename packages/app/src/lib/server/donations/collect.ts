@@ -732,6 +732,7 @@ async function openCommitment(
 	if (authorized === null) {
 		await alert(deps, {
 			headline: 'A recurring gift payment came in for a gift that isn’t in your records',
+			giftId: named.authorizedGiftId,
 			body:
 				`A payment on a recurring gift went through, but the gift its ${processor} subscription ` +
 				'points to either isn’t in your records or already belongs to another recurring gift. ' +
@@ -771,6 +772,7 @@ async function openCommitment(
 		const stated = formId === null ? 'no form at all' : `form ${formId}`;
 		await alert(deps, {
 			headline: 'A recurring gift payment came in for a form that doesn’t exist',
+			giftId: gift.id,
 			body:
 				'A payment on a recurring gift went through, but its gift points to a donation form ' +
 				'that isn’t in your dashboard, so there’s no fund to record it against. The money isn’t ' +
@@ -1004,6 +1006,7 @@ async function answerTo(
 				// but a reconciliation to find it.
 				await alert(deps, {
 					headline: `A recurring gift was recorded without its ${processor} fee`,
+					giftId: about.charge.donationId,
 					body:
 						'A recurring gift payment was recorded at its full amount, but ' +
 						`${processor} didn’t report the fee it took in the gift’s currency. Until you add ` +
@@ -1024,6 +1027,7 @@ async function answerTo(
 			// none where the same read reports the collection sent back (`refundCarried`).
 			if (about.settlement.alsoRefunded === undefined) {
 				await sendSettledNotice(deps, {
+					donationId: about.charge.donationId,
 					// this collection's own figures, which are the commitment's as well on the charge that
 					// opens it — `recurring_plan.amount_minor` is written from exactly these.
 					amountMinor: about.settlement.amountMinor,
@@ -1152,8 +1156,8 @@ async function receiptFor(
  * staying null is what keeps the gift on the unreceipted list until they act.
  *
  * the alert is guarded in turn because it goes out over the same transport that may be what
- * faulted. it logs its headline and facts before it reaches that transport (./delivery.ts), so the
- * sentence is in the logs either way.
+ * faulted. it logs its headline, the gift and what threw before it reaches that transport
+ * (../email/alert.ts), so they are in the logs either way.
  */
 async function receiptFault(
 	deps: SettleDeps,
@@ -1163,6 +1167,8 @@ async function receiptFault(
 	try {
 		await alert(deps, {
 			headline: 'A donor’s receipt wasn’t sent',
+			giftId: charge.donationId,
+			thrown: error,
 			body:
 				'A recurring gift payment was recorded, but sending its receipt failed with an ' +
 				'unexpected error, so the donor hasn’t received one. The gift itself is safe. Nothing ' +
