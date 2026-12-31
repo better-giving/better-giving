@@ -7026,9 +7026,15 @@
 		gap: var(--admin-space-7);
 	}
 
-	/* the settings column holds only cards: the settings, then the sites the form may stand on. */
+	/* the settings column holds cards: the settings, then the sites the form may stand on. the
+	   ways-to-give table stands on the page over the settings card, a card's step above it, since
+	   each has its border. */
 	.adm-formedit__settings {
 		gap: var(--admin-gap-cards);
+	}
+
+	.adm-formedit__settings .adm-ways + .adm-card {
+		margin-block-start: var(--admin-gap-cards);
 	}
 
 	.adm-formedit__settings > *,

@@ -43,6 +43,7 @@ import { Mark } from '../status/Mark.jsx';
  * @property {string | undefined} [errorId] the id of the message under the list, which describes it.
  * @property {readonly SortableColumn[]} columns
  * @property {readonly SortableCheck[]} rows
+ * @property {string | undefined} [namesHeading] the heading over the rows' names (`ds-sortable-names`), first in the heading row. without it that corner is empty.
  * @property {boolean | undefined} [plain] draws the list straight on the page with no box around it (`ds-sortable-plain`), for a screen with no other cards.
  * @property {number | undefined} [placed] a count of the times something other than a move put the rows in order:
  *   each new one slides them to their places.
@@ -63,6 +64,7 @@ export function SortableChecks({
 	errorId,
 	columns,
 	rows,
+	namesHeading,
 	plain = false,
 	placed = 0,
 	onCheck,
@@ -94,6 +96,9 @@ export function SortableChecks({
 				}
 			>
 				<div className="ds-sortable-head">
+					{namesHeading === undefined ? null : (
+						<span className="ds-sortable-names">{namesHeading}</span>
+					)}
 					{columns.map(({ value, label }) => (
 						<span key={value} id={`${id}-${value}`}>
 							{label}

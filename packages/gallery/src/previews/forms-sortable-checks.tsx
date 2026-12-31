@@ -48,6 +48,7 @@ function Live({ id, columns }: { id: string; columns: typeof COLUMNS }) {
 		<SortableChecks
 			id={id}
 			labelledBy={`${id}-name`}
+			namesHeading="Method"
 			columns={columns}
 			rows={rows}
 			onCheck={(value, column, checked) =>

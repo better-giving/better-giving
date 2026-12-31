@@ -185,6 +185,7 @@ export function WaysToGiveList({
 				id={id}
 				labelledBy={labelledBy}
 				errorId={says === undefined ? undefined : errorId}
+				namesHeading="Method"
 				plain={plain}
 				placed={placed}
 				columns={FREQUENCIES.filter((frequency) =>
