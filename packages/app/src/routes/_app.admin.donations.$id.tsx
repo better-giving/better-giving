@@ -86,6 +86,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 			donorEmail: gift.donorEmail,
 			donorAddress: gift.donorAddress === null ? null : postalAddressLine(gift.donorAddress),
 			amountMinor: gift.amountMinor,
+			coveredFeeMinor: gift.coveredFeeMinor,
 			currency: gift.currency,
 			benefit: gift.benefit,
 			// money arriving in hand, or a pledge marked received, is stored as the day typed, at that
@@ -95,7 +96,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 				? { receivedOn: gift.receivedAt.toISOString().slice(0, 10) }
 				: { receivedAt: gift.receivedAt.toISOString() }),
 			method: gift.method === null ? null : RAIL_LABELS[gift.method],
-			// whole, the fee the donor covered included: staff match it against a wallet.
+			// whole, the fee the donor covered included: it is what NOWPayments reports arrived.
 			coinReceived:
 				gift.coinReceived === null
 					? null

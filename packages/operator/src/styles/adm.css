@@ -6569,7 +6569,7 @@
 		dl:has(> .adm-setting) {
 			/* raw-length-ok: a track bound rather than a measure: wider than the short labels of a
 			   gift's two stacked cards, so the values of both start on one line. */
-			grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr);
+			grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr);
 		}
 
 		/* a match's history, whose label can hold a reason somebody typed: the column stops growing

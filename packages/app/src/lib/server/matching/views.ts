@@ -246,6 +246,8 @@ export type StaffMatchView = {
 	> & {
 		/** without the fee the donor covered, as the gifts table states it (../donations/gift-amount.ts). */
 		readonly amountMinor: number;
+		/** that fee, 0 where the donor covered none. */
+		readonly coveredFeeMinor: number;
 	};
 	/** `null` on a gift recorded before matching, which has no row and shows no match. */
 	readonly match: {
@@ -271,6 +273,7 @@ export async function readStaffMatch(db: Db, donationId: string): Promise<StaffM
 			donorEmail: gift.donorEmail,
 			donorAddress: gift.donorAddress,
 			amountMinor: giftMinor(gift),
+			coveredFeeMinor: gift.feeMinor,
 			currency: gift.currency,
 			benefit: gift.benefit,
 			receivedAt: gift.receivedAt,

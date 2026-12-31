@@ -99,6 +99,14 @@ describe('giftsFile()', () => {
 		});
 	});
 
+	it('drops the zeros a coin share ends in', () => {
+		const coinReceived = { coin: 'xrp', amount: '10.5' };
+
+		expect(under({ coinReceived, totalMinor: 1_050, feeMinor: 50 })).toMatchObject({
+			amount: '10'
+		});
+	});
+
 	it('states no dollars for a gift in another currency', () => {
 		expect(under({ currency: 'EUR' })).toMatchObject({
 			currency: 'EUR',
