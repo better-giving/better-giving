@@ -53,6 +53,7 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 	const root = createRoot(host);
 	const sent: FormData[] = [];
 	let show = (_: Pick<ReviewAction, 'pending' | 'answer'>) => {};
+	const last = () => sent.at(-1)?.get(WHICH_FORM) ?? null;
 	const Stub = createRoutesStub([
 		{
 			path: '/',
@@ -69,7 +70,8 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 					answer
 				});
 				show = setNow;
-				return render({ ...now, submit: (body) => sent.push(body) });
+				const sending = now.pending ? last() : null;
+				return render({ ...now, sending, submit: (body) => sent.push(body) });
 			}
 		}
 	]);
@@ -129,6 +131,7 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expired.click('Approve');
 	expect(expired.sent).toHaveLength(0);
 	expect(expired.host.textContent).toContain('End date passed on Apr 2, 2026');
+	expect(expired.host.textContent).not.toContain('Ends Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 sends');
 });
@@ -285,6 +288,49 @@ it('keeps the end dialog and its text up over a campaign that turns out to have 
 	click('Cancel');
 	expect(host.querySelector('dialog')).toBeNull();
 	expect(document.activeElement).toBe(host.querySelector('h1'));
+});
+
+it('shows a goal as met only once it is', () => {
+	const percent = (raisedMinor: number) =>
+		detail({ raisedMinor })
+			.host.querySelector('[role="progressbar"]')
+			?.getAttribute('aria-valuetext');
+	expect(percent(49_800)).toBe('99% of goal');
+	expect(percent(50_000)).toBe('100% of goal');
+});
+
+const outcome = (host: Element) => host.querySelector('aside [role="status"]')?.textContent?.trim();
+
+it.each([
+	[{}, 'Approve', 'Campaign approved.'],
+	[{ live: fields }, 'Approve changes', 'Changes approved.']
+])('says which was approved, a campaign or changes to one', (over, name, said) => {
+	const { click, host, answered } = detail(over);
+	click(name);
+	answered({ pending: false, answer: { landed: 'approved' } });
+	expect(outcome(host)).toBe(said);
+});
+
+it.each([
+	[false, 'Request declined.'],
+	[true, 'Request declined. maya@example.org is blocked.']
+])('says the address is blocked only where the decline blocked it: %s', (block, said) => {
+	const { click, host, dialog, answered } = detail();
+	click('Decline');
+	if (block) act(() => dialog().querySelector<HTMLInputElement>('[name="block"]')?.click());
+	click('Decline', dialog());
+	answered({ pending: false, answer: { landed: 'declined' } });
+	expect(outcome(host)).toBe(said);
+});
+
+it('says an end withdraws changes only where some are waiting', () => {
+	const withdrawn = 'The changes waiting for approval will be withdrawn.';
+	const none = detail(LIVE);
+	none.click('End campaign');
+	expect(none.dialog().textContent).not.toContain(withdrawn);
+	const waiting = detail({ ...LIVE, state: 'changes', proposed: fields, reviewId: 'review-3' });
+	waiting.click('End campaign');
+	expect(waiting.dialog().textContent).toContain(withdrawn);
 });
 
 it('moves focus to the heading once an approval takes its own press away', () => {

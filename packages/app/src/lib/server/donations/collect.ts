@@ -225,10 +225,15 @@ export async function collectRecurringGift(
 		return { ok: true, outcome: 'unactionable', detail: read.detail };
 	}
 	const notice = read.value;
+	// the gift that opened the series, written when the donor authorized it. a later charge's own
+	// gift is not written until it posts, so an alert about that charge names none.
+	const authorized = (notice.metadata[DONATION_METADATA_KEY] ?? '').trim();
+	const authorizedGift = authorized === '' ? {} : { giftId: authorized };
 	if (notice.stateSaid !== undefined) {
 		// the gift is recorded as lapsed below, so it is never kept collecting on a word nobody here knows.
 		await alert(deps, {
 			headline: `A recurring gift is in a state this app doesn’t know`,
+			...authorizedGift,
 			body:
 				`${processor} reports a recurring gift as “${notice.stateSaid}”, which this app has no ` +
 				'meaning for, so it is recorded as stopped. If the gift is still collecting, its record ' +
@@ -259,6 +264,7 @@ export async function collectRecurringGift(
 		// is worse than a gift a person enters by hand — which is what the alert asks for.
 		await alert(deps, {
 			headline: `A recurring gift was marked paid outside ${processor}`,
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`A payment on a recurring gift was marked as paid in ${processor} without a ` +
 				`${processor} payment behind it, so there’s no amount or fee to record. Nothing was ` +
@@ -283,6 +289,7 @@ export async function collectRecurringGift(
 		if (isRetryable(money.reason)) return { ok: false, reason: 'incomplete', detail: money.detail };
 		await alert(deps, {
 			headline: 'A recurring gift payment couldn’t be read',
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`${processor} reported a payment on a recurring gift, but its details couldn’t be read, ` +
 				'so it isn’t in your records. The money may have come in.',
@@ -318,6 +325,7 @@ export async function collectRecurringGift(
 	if (refused !== null) {
 		await alert(deps, {
 			headline: 'A recurring gift payment came in but wasn’t recorded',
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`A payment on a recurring gift went through, but the figures ${processor} reported for ` +
 				'it can’t be recorded. The money came in, but it isn’t in your records.',
@@ -869,9 +877,10 @@ async function openCommitment(
  * outlives the form it was made on being archived, and this is the path every later charge takes.
  *
  * the opening gift costs a second read, spent only where a collection succeeded and only on this
- * arm. it buys the three things the commitment deliberately does not carry: the donor's typed name
- * and honoree never reach the processor, and the cause is a pointer at a row of ours, so all three
- * stay in this database and every later charge copies them from the charge that opened the series.
+ * arm. it buys what the commitment deliberately does not carry: the donor's typed name and honoree
+ * never reach the processor, the cause is a pointer at a row of ours, and the rail is what the donor
+ * chose, so all of it stays in this database and every later charge copies it from the charge that
+ * opened the series.
  */
 async function writeAgainstPlan(
 	deps: SettleDeps,
@@ -1132,7 +1141,7 @@ async function receiptFor(
 		program: charge.program,
 		// a form that gives something back takes one-time gifts alone (./quote.ts).
 		benefit: null,
-		// a collection under a commitment is a card charge; no coin arrives on one.
+		// no coin arrives on a collection under a commitment.
 		crypto: null
 	});
 
@@ -1735,9 +1744,9 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
 
 /**
  * what a series was authorized with, read off the charge that opened it: the donor's typed name,
- * the dedication, and the cause.
+ * the dedication, the cause, and the rail the donor chose.
  *
- * three facts in one read because they are copied together onto every later collection, for one
+ * one read because they are copied together onto every later collection, for one
  * reason — a donor gives under that name, dedicates the gift, and gives to the cause, rather than
  * doing any of those to January's instalment — and because none reaches the processor, so this
  * database is the only place they are. splitting them would be another query answering part of a

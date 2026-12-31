@@ -17,14 +17,14 @@ Not on a public page of a deployment:
 
 Two places on a deployment show words from the public:
 
-- A **supporter campaign** is a page a member of the public starts for the organisation. It shows the person's name, a title, a story and an optional photo (`packages/app/src/lib/server/db/schema.ts`, `supporter` and `supporterPage`).
+- A **supporter campaign** is a page a member of the public starts for the organisation. It shows the person's name, a title, a story, and optionally a photo for the campaign and a photo of the person (`packages/app/src/lib/server/db/schema.ts`, `supporter` and `supporterPage`).
 - A **gift note** is a note a donor leaves with a gift and chooses to show in public (`donation.note_public`). It shows on the donation page, and also on the supporter campaign if the gift was made to one.
 
 Staff write everything else, such as the organisation's own campaigns.
 
 ## Review or end a supporter campaign
 
-A supporter campaign is not public until staff approve it. Open the Supporter campaigns tab of Campaigns in `/admin`, open the campaign, then approve or decline it (`packages/app/src/lib/admin/supporter-pages/staff-campaign.tsx`). A message you add when you decline is emailed to the supporter. To stop new gifts to a live campaign, open it and press End campaign. Monthly gifts started on it keep charging until they’re stopped. An ended page stays readable at its address.
+A supporter campaign is not public until staff approve it, and later changes to its title, story, goal, end date or photo wait for approval too. The supporter's name and the photo of themselves beside it don't wait: they can change either at any time, and their public pages show it at once. Open the Supporter campaigns tab of Campaigns in `/admin`, open the campaign, then approve or decline it (`packages/app/src/lib/admin/supporter-pages/staff-campaign.tsx`). A message you add when you decline is emailed to the supporter. To stop new gifts to a live campaign, open it and press End campaign. Monthly gifts started on it keep charging until they’re stopped. An ended page stays readable at its address.
 
 No screen takes an approved page off public view. To do that, set `hidden_at` on its row in the database: `UPDATE supporter_page SET hidden_at = unixepoch() * 1000 WHERE slug = 'PAGE_SLUG';` This takes down the page and stops new gifts. The photo’s own `/image/…` address still answers.
 

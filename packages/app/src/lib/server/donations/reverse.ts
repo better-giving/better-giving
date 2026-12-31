@@ -901,7 +901,7 @@ async function planNotStopped(
 		giftId: donationId,
 		body:
 			'A donor disputed a payment on their recurring gift, and the gift couldn’t be stopped ' +
-			`automatically. ${processor} may keep charging the card that’s disputing it.`,
+			`automatically. ${processor} may keep charging the donor who’s disputing it.`,
 		facts: [
 			{ label: 'Recurring gift ID', value: stop.planId },
 			stop.outcome.outcome === 'refused'

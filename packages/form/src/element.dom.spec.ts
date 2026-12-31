@@ -1064,7 +1064,10 @@ describe('the attribute surface', () => {
 			press(card.find('#gift-back'));
 			expect(card.text('#add-tribute')).toBe('Dedicate this gift');
 			expect(cadence(card)).toBe('Monthly');
-			press(card.all('[part~="amount-option"] input')[0] as HTMLElement);
+			// closed once, it stays closed: a new amount redraws the card, and the page's flag opens
+			// the drawer on arrival only.
+			press(card.all('[part~="amount-option"] input')[1] as HTMLElement);
+			expect(card.find('#add-tribute').getAttribute('aria-expanded')).toBe('false');
 			proceed(card);
 			expect(card.find('.step-details').hidden).toBe(false);
 		}
@@ -2456,6 +2459,13 @@ describe('note consent', () => {
 		press(card.find('#gift-save'));
 		expect(card.shadow.activeElement).toBe(note);
 		expect(card.find('#note-problem').hidden).toBe(false);
+		// left on the refusal and opened again, the drawer starts clean.
+		press(card.find('#gift-back'));
+		press(card.find('#add-note'));
+		expect(card.find('#note-problem').hidden).toBe(true);
+		expect(note.hasAttribute('aria-invalid')).toBe(false);
+		press(card.find('#gift-save'));
+		expect(card.find('#note-problem').hidden).toBe(false);
 		type(note, 'Thank you');
 		expect(card.find('#note-problem').hidden).toBe(true);
 		press(shown);
@@ -2469,7 +2479,10 @@ describe('note consent', () => {
 		press(card.find('#gift-save'));
 		press(card.find('#add-note'));
 		expect(anonymous.checked).toBe(true);
+		// the line leaves with the box and fades as it stood, with no new words shown on the way out.
+		const leaving = [signature.className, signature.textContent];
 		press(shown);
+		expect([signature.className, signature.textContent]).toEqual(leaving);
 		expect(anonymous.closest('[hidden]')).not.toBeNull();
 		expect(signature.hidden).toBe(true);
 		expect(anonymous.checked).toBe(false);
@@ -4551,15 +4564,6 @@ describe('the details step’s refusals', () => {
 		expect((card.find('#first-name') as HTMLInputElement).required).toBe(true);
 		expect((card.find('#last-name') as HTMLInputElement).required).toBe(true);
 	});
-
-	it('asks for a note and a dedication in the words alone', async () => {
-		const card = await mount();
-
-		expect(card.all('.gift-extras button').map((row) => row.textContent)).toEqual([
-			'Add a note',
-			'Dedicate this gift'
-		]);
-	});
 });
 
 describe('the payment box and the press on the review step', () => {
@@ -5270,14 +5274,19 @@ describe('the waiting screens, per rail', () => {
 		const paypal = await atSubmittedOn('paypal', {
 			ports: { confirm: async () => ({ kind: 'processing' as const }) }
 		});
-		expect(shows(paypal, '.takeover .prose')).toContain(
-			'PayPal has your approval and the payment has not finished clearing.'
-		);
+		expect(shows(paypal, '.takeover .prose')).toContain('PayPal has your approval.');
 
 		const venmo = await atSubmittedOn('venmo', {
 			ports: { confirm: async () => ({ kind: 'processing' as const }) }
 		});
-		expect(shows(venmo, '.takeover .prose')).toContain('Venmo has your approval');
+		expect(shows(venmo, '.takeover .prose')).toContain('Venmo has your approval.');
+
+		// the server may have taken the money while this screen stands, so neither window rail says
+		// the gift is unpaid, in its total or anywhere else.
+		for (const screen of [paypal, venmo]) {
+			expect(screen.text('.row.total .row-label')).toBe('Total');
+			expect(shows(screen, '.takeover')).not.toMatch(/not settled|not finished|to be charged/i);
+		}
 
 		const card = await atSubmittedOn('card', {
 			ports: { confirm: async () => ({ kind: 'processing' as const }) }
@@ -5289,8 +5298,6 @@ describe('the waiting screens, per rail', () => {
 		for (const screen of [paypal, venmo, card, cold]) {
 			expect(shows(screen, '.takeover .prose')).not.toContain('business days');
 		}
-		// every rail still says the money has not landed, which is why this screen is not the
-		// thank-you.
 		for (const screen of [bank, paypal, venmo, card, cold]) {
 			expect(shows(screen, '.takeover .prose')).toContain('has been told your gift is coming');
 		}

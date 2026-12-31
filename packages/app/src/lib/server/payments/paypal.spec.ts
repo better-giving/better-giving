@@ -3671,6 +3671,19 @@ describe('readApproval', () => {
 		return { calls, read: createPaypalProvider(CREDENTIALS).readApproval('5O190127TN364715T') };
 	};
 
+	/** the order, holding these captures. */
+	const orderWith = (captures: { id: string; status: string }[], status = 'COMPLETED') =>
+		captured({
+			status,
+			purchase_units: [
+				{
+					custom_id: CAPTURE.custom_id,
+					amount: { currency_code: 'USD', value: '97.00' },
+					...(captures.length > 0 && { payments: { captures } })
+				}
+			]
+		});
+
 	it.each([
 		['CREATED', 'unapproved'],
 		['PAYER_ACTION_REQUIRED', 'unapproved'],
@@ -3679,11 +3692,24 @@ describe('readApproval', () => {
 		['COMPLETED', 'approved'],
 		['A_STATE_PAYPAL_ADDED', 'approved']
 	])('reads an order that is %s as %s, and captures nothing', async (status, state) => {
-		const { calls, read } = approvalOf({ status: 200, json: { ...captured(), status } });
+		const { calls, read } = approvalOf({ status: 200, json: orderWith([], status) });
 
 		expect(await read).toEqual({ ok: true, value: state });
 		expect(path(apiCall(calls))).toBe('/v2/checkout/orders/5O190127TN364715T');
 		expect(apiCall(calls, 1)).toBeUndefined();
+	});
+
+	it.each([
+		['COMPLETED', 'collected'],
+		// an eCheck clears days later, and can still be refused.
+		['PENDING', 'approved']
+	])('reads an order whose capture is %s as %s', async (captureStatus, state) => {
+		const { read } = approvalOf({
+			status: 200,
+			json: orderWith([{ id: CAPTURE.id, status: captureStatus }])
+		});
+
+		expect(await read).toEqual({ ok: true, value: state });
 	});
 
 	it.each([
@@ -3701,28 +3727,16 @@ describe('readApproval', () => {
 
 	// money taken on the same order outranks a refusal beside it: `declined` is the word a
 	// second payment is offered on, so it may never answer for an order that collected.
-	it('reads an order that collected after a refused capture as approved, not declined', async () => {
+	it('reads an order that collected after a refused capture as collected, not declined', async () => {
 		const { read } = approvalOf({
 			status: 200,
-			json: {
-				...captured(),
-				status: 'COMPLETED',
-				purchase_units: [
-					{
-						custom_id: CAPTURE.custom_id,
-						amount: { currency_code: 'USD', value: '97.00' },
-						payments: {
-							captures: [
-								{ id: '3C679366HH908993F', status: 'DECLINED' },
-								{ id: CAPTURE.id, status: 'COMPLETED' }
-							]
-						}
-					}
-				]
-			}
+			json: orderWith([
+				{ id: '3C679366HH908993F', status: 'DECLINED' },
+				{ id: CAPTURE.id, status: 'COMPLETED' }
+			])
 		});
 
-		expect(await read).toEqual({ ok: true, value: 'approved' });
+		expect(await read).toEqual({ ok: true, value: 'collected' });
 	});
 
 	it.each(['DECLINED', 'FAILED'])(
@@ -3730,17 +3744,7 @@ describe('readApproval', () => {
 		async (captureStatus) => {
 			const { calls, read } = approvalOf({
 				status: 200,
-				json: {
-					...captured(),
-					status: 'COMPLETED',
-					purchase_units: [
-						{
-							custom_id: CAPTURE.custom_id,
-							amount: { currency_code: 'USD', value: '97.00' },
-							payments: { captures: [{ id: CAPTURE.id, status: captureStatus }] }
-						}
-					]
-				}
+				json: orderWith([{ id: CAPTURE.id, status: captureStatus }])
 			});
 
 			expect(await read).toEqual({ ok: true, value: 'declined' });

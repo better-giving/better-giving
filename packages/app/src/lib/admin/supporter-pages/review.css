@@ -51,9 +51,6 @@
 	.adm-review-aside :is([role='alert'], [role='status']):empty {
 		position: absolute;
 	}
-	.adm-review-outcome {
-		color: var(--admin-accent-ink);
-	}
 	.adm-review-identity,
 	.adm-review-date,
 	.adm-review-by,
@@ -74,6 +71,10 @@
 	.adm-review-details > div,
 	.adm-review-address {
 		justify-content: space-between;
+	}
+	/* a small button's height with nothing selected, so the first tick moves no row. */
+	.adm-review-bulk {
+		min-block-size: var(--admin-space-8);
 	}
 	.adm-review-campaign,
 	.adm-review-check {

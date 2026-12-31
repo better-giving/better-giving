@@ -1,5 +1,5 @@
 import { destinationPaused } from '@better-giving/emails';
-import { type MailDeps, mailOperator } from '../email/alert';
+import { type MailDeps, mailOperator, unsentBecause } from '../email/alert';
 import {
 	DESTINATION_PAUSE_AFTER_MS,
 	type PausedDestination,
@@ -42,7 +42,7 @@ export function mailPause(
 			})
 		);
 		if (sent !== 'no_address' && sent.ok) return;
-		const why = sent === 'no_address' ? 'no members to notify' : `${sent.reason}: ${sent.detail}`;
+		const why = sent === 'no_address' ? 'no members to notify' : unsentBecause(sent);
 		console.error(
 			`the mail saying destination ${destination.id} was paused was not sent, and is not retried — ${why}`
 		);

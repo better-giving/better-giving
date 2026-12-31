@@ -20,7 +20,7 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 **Supporter campaigns** (`supporter`, `supporter_page`, `supporter_review`, `supporter_block`, `supporter_link`, `supporter_session`). A member of the public who starts a campaign gives a name and an email address. Their page holds a title, a story, a goal and an optional photo. These and their name are public once the page is live. Their email address is not. Sign-in links and sessions are stored as hashes, and expired ones are swept out. Each version sent for approval is kept, with its title, story, goal, end date and photo, when it was sent, the decision, who made it and when, and any message from staff. If staff block a supporter, their email address is kept with the date and who blocked them.
 
-**Staff accounts** (`auth_user`, `auth_account`, `auth_session`, `auth_verification`). A name and email address for each colleague you invite. A colleague's password is stored as a hash. The deployer's own password is a setting in `.env` and is not stored in the database. Each staff session keeps the IP address and browser user agent it was opened from.
+**Staff accounts** (`auth_user`, `auth_account`, `auth_session`, `auth_verification`). A name and email address for each colleague you invite. A colleague's password is stored as a hash. The deployer's own password is a setting of the deployment and is not stored in the database. Each staff session keeps the IP address and browser user agent it was opened from.
 
 **Payments** (`payment`, `recurring_plan`). Which processor took a gift, its reference ids and its state. The app never sees a card number. The donor's browser sends card details to the processor.
 
@@ -35,9 +35,9 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 ## Where it lives, and backups
 
-All of it is in one database file on your host. Photos are in the same file.
+All of it is in the deployment's one database. Photos are in the same database.
 
-A backup is a copy of that file, so it holds every table above. Treat a backup like the database. [Deployment](../DEPLOY.md#backups) shows how to take one and how to restore it.
+A backup is a copy of that database, so it holds every table above. Treat a backup like the database. [Deployment](../DEPLOY.md#backups) shows how to take one and how to restore it.
 
 ## Consent
 
@@ -47,7 +47,7 @@ Notes show on a public page only if the donor ticked the box for that. Staff can
 
 ## Access and erasure requests
 
-There is no screen for either. You do them in the database file.
+There is no screen for either. You do them in the database.
 
 **Access.** Look the donor up by email address in `contact`, then read their rows in `donation`, `pledge`, `gift_match`, `supporter`, `supporter_page`, `supporter_review` and `supporter_block`. Give the donor a copy.
 

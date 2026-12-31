@@ -765,7 +765,7 @@ export type CheckoutEvent =
 	 *
 	 * partial and one event for the whole block, the shape `SET_CONTACT` below has: five controls
 	 * write one value, and five events writing five fields of it is the same assign spelled five
-	 * times. it is dropped where the disclosure is closed — there is nothing to merge into, and a
+	 * times. it is dropped where the gift has no dedication — there is nothing to merge into, and a
 	 * tribute fabricated out of a stray box is a gift dedicated by something other than the donor.
 	 */
 	| {
@@ -2142,9 +2142,8 @@ export const checkoutMachine = setup({
 				return { kind: 'processing' };
 			}
 			const { state } = await ports.approval({ formId, paymentToken });
-			return state === 'declined'
-				? { kind: 'declined', message: captureDeclined(method) }
-				: { kind: 'processing' };
+			if (state === 'declined') return { kind: 'declined', message: captureDeclined(method) };
+			return { kind: state === 'collected' ? 'succeeded' : 'processing' };
 		}),
 		/** `POST /api/v1/forms/:id/gifts/:token/employer`, reached only past `asksForEmployer`. */
 		writeEmployer: fromPromise<
@@ -3261,9 +3260,9 @@ export const checkoutMachine = setup({
 					})
 				},
 				/**
-				 * a box in the tribute block, merged into whatever the disclosure is holding.
+				 * a box in the tribute block, merged into the dedication the draft holds.
 				 *
-				 * a closed disclosure is left alone rather than opened: the presence of `tribute` is
+				 * a draft with no dedication is left alone rather than given one: the presence of `tribute` is
 				 * the donor's ask, and an event that could create one would make the ask something a
 				 * keystroke performs.
 				 */
@@ -4485,8 +4484,9 @@ export const checkoutMachine = setup({
 		 * rails is the server's and lands after this screen does, so a capture it refused would
 		 * otherwise leave the donor in front of a gift said to be coming. only that decline, as
 		 * the deployment answers it, leaves this state — to `failed`, whose Retry is a fresh
-		 * attempt on the form as filled in. every other answer, a rejection included, changes
-		 * nothing and says nothing, for `awaitingDeposit`'s reason. the donor is still free to
+		 * attempt on the form as filled in. a `collected` answer ends the reads and leaves the
+		 * screen as it is. every other answer, a rejection included, changes nothing and says
+		 * nothing, for `awaitingDeposit`'s reason. the donor is still free to
 		 * go: the reads stop with the screen, and a gift that settles or fails after they leave
 		 * is the receipt's and the deployment's mail to say.
 		 */
@@ -4517,12 +4517,18 @@ export const checkoutMachine = setup({
 									params: ({ event }) => ({ outcome: event.output })
 								}
 							},
+							{
+								guard: { type: 'outcomeGoesTo', params: { route: 'success' } },
+								target: 'collected'
+							},
 							{ target: 'resting' }
 						],
 						onError: { target: 'resting' }
 					},
 					after: { portTimeout: 'resting' }
-				}
+				},
+				/** the money is taken, so there is nothing left to ask. the screen stays as it is. */
+				collected: {}
 			}
 		},
 

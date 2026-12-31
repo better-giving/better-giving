@@ -28,12 +28,13 @@ import * as giftReceipt from './_supporter.fundraise.gifts.$id.receipt';
 import * as preview from './admin.supporter-pages.$id.preview';
 import * as fundraiserPage from './f.$slug';
 import * as signIn from './fundraise.sign-in';
+import type { SendResult } from '$lib/server/email/provider';
 
 type Message = { to: string; subject: string; html: string; text: string };
 
 const mailed = vi.hoisted(() => [] as Message[]);
 const emailResult = vi.hoisted(() => ({
-	value: { ok: true as const } as { ok: true } | { ok: false; detail: string }
+	value: { ok: true } as SendResult
 }));
 
 vi.mock('$lib/server/email/factory', () => ({
@@ -283,7 +284,9 @@ describe('My gifts routes and guards', () => {
 		expect(limited.status).toBe(429);
 		expect(limited.data).toEqual({ status: 'too_many' });
 
-		emailResult.value = { ok: false, detail: 'smtp down' };
+		const detail = 'Invalid RCPT TO: <jordan@example.org> 550 5.1.1 no such user';
+		emailResult.value = { ok: false, reason: 'rejected', detail, indeterminate: false };
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const failed = await call(
 			giftReceipt.action,
 			request(`/fundraise/gifts/${jordan.donationId}/receipt`, {
@@ -294,6 +297,10 @@ describe('My gifts routes and guards', () => {
 		);
 		expect(failed.status).toBe(500);
 		expect(failed.data).toEqual({ status: 'failed' });
+		expect(logged.mock.calls).toEqual([
+			[`sending receipt copy for gift ${jordan.donationId} failed: rejected: 550 5.1.1`]
+		]);
+		logged.mockRestore();
 	});
 
 	it('paginates /fundraise/gifts/more with no-store and respects ?status= on export', async () => {

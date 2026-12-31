@@ -694,16 +694,16 @@ export type PayableCoin = {
 
 /**
  * whether the payer approved a payment in the processor's own window. `approved` says nothing about
- * the money, and stays the answer once it is collected.
+ * the money. `collected` is an order whose capture took it, which is final.
  *
  * `declined` is an approval whose capture the processor then refused:
  * nothing was taken on that order when it was read. it and `unapproved` are the two answers the
  * form offers a second payment on, each for its own reason — nothing approved, or approved and
  * refused at capture — and no other answer here may be read as either. it is not sticky: an
- * order that later collects answers `approved` again, so the word licenses a fresh attempt
+ * order that later collects answers `collected`, so the word licenses a fresh attempt
  * only while no capture on that order has taken money.
  */
-export type PayerApproval = 'unapproved' | 'approved' | 'declined';
+export type PayerApproval = 'unapproved' | 'approved' | 'declined' | 'collected';
 
 /** an amount of a coin to price, as `estimateCoinValue` takes it. */
 export type CoinValueRequest = {

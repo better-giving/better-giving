@@ -343,6 +343,22 @@ describe('who can start supporter campaigns', () => {
 		expect(document.activeElement).toBe(input);
 	});
 
+	it('is held, and says nothing, while another press on the screen is sent', async () => {
+		supporters = {
+			...SUPPORTERS,
+			enabled: false,
+			blocked: [{ email: 'jo@example.org', blockedAt: '2026-04-03T12:00:00Z' }]
+		};
+		answers = ['hang'];
+		const root = await screen(address);
+		await press(control('Unblock jo@example.org', root));
+
+		const input = toggle(root);
+		expect(input.getAttribute('aria-disabled')).toBe('true');
+		expect(input.hasAttribute('aria-busy')).toBe(false);
+		expect(input.parentElement?.querySelector('[role="status"]')?.textContent).toBe('');
+	});
+
 	it.each([
 		{
 			enabled: false,
@@ -431,6 +447,27 @@ describe('the tabs', () => {
 		);
 	});
 
+	it('keeps the filter menu open from one tick to the next', async () => {
+		const root = await screen(`${SCREEN}?tab=supporters`);
+		const trigger = root.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+		if (!trigger) throw new Error('no status filter');
+		await press(trigger);
+		const menu = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')];
+		const tick = async (name: string) => {
+			const item = menu().find((one) => one.textContent?.trim() === name);
+			if (!item) throw new Error(`no filter named ${name}`);
+			await press(item);
+		};
+
+		await tick('Waiting');
+		await tick('Live');
+
+		expect([...root.querySelectorAll('.ds-filter-chip')].map((c) => c.textContent)).toEqual([
+			'Status: Waiting',
+			'Live'
+		]);
+	});
+
 	it('asks Load more under the filter the first batch was read under', async () => {
 		const fetch = vi.fn(async () => Response.json({ kind: 'refused' }, { status: 400 }));
 		vi.stubGlobal('fetch', fetch);
@@ -508,9 +545,12 @@ describe('the tabs', () => {
 		expect(posted).toEqual([]);
 		const dialog = shown('Turn off supporter campaigns?');
 		expect(dialog.querySelector('textarea')).toBeNull();
+		// turning it off alone removes nothing, so only declining what waits is drawn as a danger.
+		expect(control('Turn off', dialog).className).not.toContain('destructive');
 		const decline = dialog.querySelector<HTMLInputElement>('[name="decline"]');
 		if (!decline) throw new Error('Missing decline choice');
 		await press(decline);
+		expect(control('Turn off', dialog).className).toContain('destructive');
 		typeInto(box(dialog, 'message'), 'The campaign has closed.');
 		await press(control('Turn off', dialog));
 		expect(posted).toEqual([

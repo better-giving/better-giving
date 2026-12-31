@@ -96,7 +96,7 @@ function cellsOf(page: CampaignSummary) {
 	const state = pageState(page.status, page.hidden);
 	const pending = state === 'pending';
 	const badge = statusBadge(state);
-	const action = pending && reviewStatus === 'waiting' ? 'View' : 'Edit';
+	const action = reviewStatus === 'waiting' ? 'View' : 'Edit';
 	const raised = pending ? null : money(page.raisedMinor, currency);
 	return {
 		campaign: (
@@ -111,7 +111,7 @@ function cellsOf(page: CampaignSummary) {
 					<span className="ds-badge ds-badge-warning">Waiting</span>
 				) : pending && reviewStatus === 'declined' ? (
 					<span className="ds-badge ds-badge-destructive">Declined</span>
-				) : (
+				) : state === 'live' && !opens ? null : (
 					<span className={badge.className}>{badge.word}</span>
 				)}
 				{state === 'live' && reviewStatus === 'waiting' && (

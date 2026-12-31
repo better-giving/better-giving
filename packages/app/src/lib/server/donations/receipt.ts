@@ -7,7 +7,8 @@ import {
 	FILL_IN_ORG_DETAILS,
 	NO_RESEND,
 	SEND_THIS_TO_WHOEVER_SET_IT_UP,
-	TEST_THE_SMTP_SETTINGS
+	TEST_THE_SMTP_SETTINGS,
+	unsentBecause
 } from '../email/alert';
 import { renderGrantReceived, type GrantNoticeInput } from '../email/grant';
 import type { RenderedEmail } from '../email/provider';
@@ -310,7 +311,7 @@ async function sendCopy(
 		}
 		const sent = await deps.email.send({ to, ...rendered.message });
 		if (!sent.ok) {
-			console.error(`sending ${noun} copy for gift ${donationId} failed: ${sent.detail}`);
+			console.error(`sending ${noun} copy for gift ${donationId} failed: ${unsentBecause(sent)}`);
 			return 'failed';
 		}
 		return 'sent';

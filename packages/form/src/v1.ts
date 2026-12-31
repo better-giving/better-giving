@@ -935,8 +935,8 @@ export type QuoteRequest = {
 	 * between them stays flat, and each end assembles or refuses it.
 	 *
 	 * all five are optional and travel as a set. **an absent `tributeKind` is the whole of how a
-	 * gift says it carries no tribute** — the endpoint reads it that way — so a donor who never
-	 * opened the disclosure sends none of the five rather than empty strings, which is the
+	 * gift says it carries no tribute** — the endpoint reads it that way — so a donor who
+	 * saved no dedication sends none of the five rather than empty strings, which is the
 	 * distinction `note` above is under for the same reason. the pairings the endpoint enforces
 	 * are that a kind requires an honoree, that the notify name and email arrive together or not at
 	 * all, and that `tributeNotifyMessage` rides only beside that pair; `completeAmount` in
@@ -1079,20 +1079,21 @@ export type DonationStatus = {
 /**
  * whether the donor approved a PayPal or Venmo gift in the window it was opened in.
  *
- * `approved` says nothing about the money: it stays the answer once the gift is collected.
+ * `approved` says nothing about the money: it is the answer until a capture settles.
+ * `collected` is an order the processor took the money on, which is final.
  * `unapproved` is the answer so far: a gift moved to the donor's phone can be approved later.
  * `declined` is an approval whose capture the processor refused: nothing was taken when it was read,
- * and a fresh attempt is the donor's to make. an order that later collects answers `approved` again.
+ * and a fresh attempt is the donor's to make. an order that later collects answers `collected`.
  * a vocabulary under this file's add-never-rename rule.
  */
-export const APPROVAL_STATES = ['unapproved', 'approved', 'declined'] as const;
+export const APPROVAL_STATES = ['unapproved', 'approved', 'declined', 'collected'] as const;
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
 /**
  * `GET /api/v1/forms/:id/approvals/:paymentToken` — read when PayPal's window closed without saying
  * the donor approved, again before the next window is handed a gift, and on a timer while a one-time
- * gift settles on screen. a second payment is offered only where nothing was approved or the capture
- * was refused.
+ * gift settles on screen, until it is `collected` or `declined`. a second payment is offered only
+ * where nothing was approved or the capture was refused.
  *
  * keyed by `Quote.paymentToken` on a `paypal` or `venmo` quote. a refusal of any kind is an answer
  * nobody has, never `unapproved`.

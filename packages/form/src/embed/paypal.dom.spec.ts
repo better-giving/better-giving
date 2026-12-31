@@ -1070,6 +1070,18 @@ describe('a donor’s gift through PayPal’s window', () => {
 		await expect(confirming).resolves.toEqual({ kind: 'processing' });
 	});
 
+	// the server can capture the gift before the closed window is read back, and an answer read as
+	// anything but the settling screen would offer that donor a second payment.
+	it('offers no second payment where the closed window’s gift is already paid', async () => {
+		const k = kit({ readApproval: () => Promise.resolve('collected') });
+		const surface = await mounted(k);
+		const confirming = pressed(surface, 'o1');
+		await nextTask();
+		paypalSession(k).options.onCancel({ orderId: 'o1' });
+		await expect(confirming).resolves.toEqual({ kind: 'processing' });
+		expect(k.approvalReads).toEqual(['o1']);
+	});
+
 	// the donor did approve, and PayPal then refused the capture: nothing was taken, and the
 	// refusal is said out loud rather than the form coming back as if nothing had happened.
 	it('tells the donor where the closed window had been approved and then declined at capture', async () => {

@@ -144,6 +144,22 @@ describe('GET /api/v1/forms/:id/approvals/:paymentToken', () => {
 		}
 	);
 
+	// a second payment is offered on `declined`, so money taken on the order outranks a failure
+	// recorded here.
+	it('answers collected for a paid order, whatever stands here', async () => {
+		const token = '6BC78901DE234567F';
+		await attempt(token, 'failed');
+		paypalAnswers(200, {
+			id: token,
+			status: 'COMPLETED',
+			purchase_units: [
+				{ payments: { captures: [{ id: '3C679366HH908993F', status: 'COMPLETED' }] } }
+			]
+		});
+
+		expect(await (await get({ token })).json()).toEqual({ state: 'collected' });
+	});
+
 	// the form offers a second payment on `declined`, and every gift being captured stands pending.
 	it.each([
 		{ status: 'pending', token: '3LM45678NP901234Q' },

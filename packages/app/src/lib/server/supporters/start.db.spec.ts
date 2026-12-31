@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { slugFromTitle } from '../../page/slug';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
@@ -8,7 +8,7 @@ import { listForms } from '$lib/server/forms/queries';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { insertPage } from '$lib/server/pages/page-row.testing';
-import type { EmailMessage } from '$lib/server/email/provider';
+import type { EmailMessage, SendResult } from '$lib/server/email/provider';
 import { createRateLimiter } from '$lib/server/runtime/rate-limiter';
 import {
 	approveLink,
@@ -29,11 +29,12 @@ import { startFundraiser } from './start';
 // the mail port's boundary: `linkMailer` builds its provider from the deployment's env, so the one
 // test that mails through it takes the messages here instead of a socket.
 const delivered: EmailMessage[] = [];
+const transport = vi.hoisted(() => ({ refusal: null as SendResult | null }));
 vi.mock('$lib/server/email/factory', () => ({
 	createEmailProvider: () => ({
 		async send(message: EmailMessage) {
 			delivered.push(message);
-			return { ok: true };
+			return transport.refusal ?? { ok: true };
 		}
 	})
 }));
@@ -305,6 +306,26 @@ describe('the mail a start sends through the real mailer', () => {
 		for (const part of [message?.subject, message?.html, message?.text]) {
 			expect(part).not.toContain('ZZ-TYPED-TITLE');
 		}
+	});
+
+	it('logs why the host refused it, and never the address', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => {
+			transport.refusal = null;
+			logged.mockRestore();
+		});
+		const detail = 'Invalid RCPT TO: <maya@example.org> 550 5.1.1 no such user';
+		transport.refusal = { ok: false, reason: 'rejected', detail, indeterminate: false };
+		const { deps, settled } = startDeps(db, {
+			sendLink: linkMailer(db, { BETTER_AUTH_URL: 'https://give.example' } as Env)
+		});
+
+		await startFundraiser(deps, startInput());
+		await settled();
+
+		expect(logged.mock.calls).toEqual([
+			['a supporter’s link could not be sent:', 'rejected: 550 5.1.1']
+		]);
 	});
 });
 

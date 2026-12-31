@@ -1976,9 +1976,11 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 *
 		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
 		 * did approve, and saying only that would leave the donor on a screen that says the gift is
-		 * coming. a capture PayPal refused outright is not listed on its order, so that refusal is the
-		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and `unapproved` are the two answers the
-		 * form offers a second payment on (`PayerApproval` in ./provider.ts).
+		 * coming. an order whose capture took the money is `collected`, and one still pending stays
+		 * `approved`. a capture PayPal refused outright is not listed on its order, so that refusal is the
+		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and
+		 * `unapproved` are the two answers the form offers a second payment on (`PayerApproval` in
+		 * ./provider.ts).
 		 */
 		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {
 			try {
@@ -1991,9 +1993,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
 					status = (await subscriptions.getSubscription({ id: paymentToken })).result.status;
 				}
-				if (order !== undefined && captureOutcome(order) === 'failed') {
-					return { ok: true, value: 'declined' };
-				}
+				const outcome = order === undefined ? null : captureOutcome(order);
+				if (outcome === 'failed') return { ok: true, value: 'declined' };
+				if (outcome === 'succeeded') return { ok: true, value: 'collected' };
 				return {
 					ok: true,
 					value: UNAPPROVED.includes(status ?? '') ? 'unapproved' : 'approved'

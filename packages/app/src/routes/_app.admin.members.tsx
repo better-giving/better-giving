@@ -36,6 +36,7 @@ import { defineForm, type RejectionStatus } from '$lib/forms/definition';
 import { inviteMember, listMembers, removeMember, STAFF_USER_ID } from '$lib/server/auth';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, submittedForm, unread } from '$lib/server/conform';
+import { unsentBecause } from '$lib/server/email/alert';
 import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
@@ -227,7 +228,7 @@ export async function action(args: Route.ActionArgs) {
 		});
 
 		if (!sent.ok) {
-			console.error('an invitation could not be sent:', sent.reason, sent.detail);
+			console.error('an invitation could not be sent:', unsentBecause(sent));
 			return invalid(500, submission.reject({ formErrors: [SEND_FAILED] }));
 		}
 
