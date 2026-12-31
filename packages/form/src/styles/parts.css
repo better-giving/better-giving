@@ -387,9 +387,14 @@ textarea[part~='field'] {
  * forced colours flatten every ground to `Canvas`, which takes the highlighted row back to the rows
  * around it. `Highlight` is the mode's own word for it, for the reason the checkbox block below
  * gives for the ticked box. the row opts out of the mode's adjusting, which paints a plate of
- * `Canvas` behind text and would cover the fill under the name. its tick takes the name's ink.
+ * `Canvas` behind text and would cover the fill under the name. the mode leaves the colour of an svg
+ * alone, so every tick is given the ink of the name beside it.
  */
 @media (forced-colors: active) {
+	[part~='select-option'] .tick {
+		color: CanvasText;
+	}
+
 	[part~='select-option'][data-highlighted] {
 		forced-color-adjust: none;
 		background: Highlight;
@@ -631,8 +636,8 @@ button.step-dot[aria-disabled='true'] {
  * accessibility tree says it in the same words: `aria-current` and `aria-disabled` are what the
  * rules below select on, and a press on an unreachable mark is refused by the flow.
  *
- * the current mark's edge is transparent and carried anyway, so forced-colors, which replaces every
- * fill, has a boundary to paint in the user's own colour (the block below). a ring outside it is
+ * the current mark's edge is transparent, so the fill under it runs to the rim, and the
+ * forced-colors block below colours it to match that mode's fill. a ring outside it is
  * drawn in `--_on-p`, the ink the fill takes: on a seed dark enough to carry white it is a
  * near-white on the card's near-white and reads as nothing, and on a pale seed it is the generator's
  * dark tint of the seed, the rim that keeps a pale disc apart from the card it stands on.
