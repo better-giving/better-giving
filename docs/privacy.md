@@ -28,13 +28,13 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 
 ## What goes to other services
 
-- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). The app's server sends no name a donor typed. When a donor pays through Stripe (card, bank debit, Apple Pay or Google Pay), or from a donor-advised fund through Chariot, the form sends that processor the name and email address they typed, from their browser (`packages/form/src/embed/stripe.ts`, `packages/form/src/embed/chariot.ts`). The processor collects what the donor enters on its own fields, under its own privacy policy.
+- **Payment processors.** Each gift's amount and currency, and a reference to the gift (`packages/app/src/lib/server/donations/quote.ts`). The app's server sends no name a donor typed. When a donor pays by card or bank debit through Stripe, or from a donor-advised fund through Chariot, the form sends that processor the name and email address they typed, from their browser (`packages/form/src/embed/stripe.ts`, `packages/form/src/embed/chariot.ts`). With Apple Pay or Google Pay, the form doesn't send Stripe the name or email address they typed. The processor collects what the donor enters on its own fields, under its own privacy policy.
 - **Your mail provider.** The app sends mail over SMTP. Receipts, thank-you notes, dedication notices, matching-gift packs, supporter sign-in links and campaign review emails go through your provider, so it sees the recipient's address and the message.
-- **The SEC.** While the Stocks rail is on, when a donor searches for a ticker and the held list has not changed in a day, and when Stocks is saved while no list is held or the held list has not changed in a day, the deployment fetches the SEC's public ticker files and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list ([Stock tickers](configuration.md#stock-tickers)).
+- **The SEC.** While the Stocks rail is on, the deployment fetches the SEC's public ticker files from time to time ([Stock tickers](configuration.md#stock-tickers) says when) and names `MAIL_FROM` as its contact, as sec.gov requires. No donor data is sent. A donor's ticker search is answered from the stored list.
 - **Zapier and webhooks.** If you connect them, gift events carry the donor's name and email address to the hook address you set.
 - **QuickBooks.** If you connect it, each donor's name and email address go to your QuickBooks company with their gifts.
 - **Claude and ChatGPT.** If you connect one, what it asks for goes through Better Giving's connector to the assistant. That can include donors' names, email addresses and gifts.
-- **Cloudflare Turnstile.** If you set its keys, a donor's browser loads it, and the server sends Cloudflare the donor's IP address with each check.
+- **Cloudflare Turnstile.** If you set its keys, the browser of a donor, or of someone starting a supporter campaign, loads it, and the server sends Cloudflare that person's IP address with each check.
 
 ## Where it lives, and backups
 

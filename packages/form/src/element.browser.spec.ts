@@ -660,8 +660,8 @@ describe('the first step’s height, reckoned before it mounts', () => {
 			}
 		}
 	];
-	// donor page widths span the breaks for the trigger, cadences and gift buttons. the trigger's
-	// break depends on the number of marks. the wider inset starts at 416px (./styles/layout.css).
+	// donor page widths span the breaks for the trigger and cadences. the trigger's break depends on
+	// the number of marks. the wider inset starts at 416px (./styles/layout.css).
 	const CARDS = [270, 295, 320, 335, 340, 360, 380, 413, 416, 440, 480, 560];
 	const CASES = SHAPES.flatMap((shape) => CARDS.map((card) => ({ ...shape, card })));
 
@@ -698,7 +698,8 @@ describe('the first step’s height, reckoned before it mounts', () => {
 		expect(Math.abs(reckoned - drawn), `reckoned ${reckoned}, drawn ${drawn}`).toBeLessThan(1);
 	});
 
-	// narrower than any donor page card, so even the words alone wrap.
+	// narrower than any donor page card, so even the words alone wrap, and under 258px the gift
+	// buttons stack.
 	it.each(
 		SHAPES.filter(({ name }) => name.endsWith('every rail')).flatMap((shape) =>
 			[240, 257, 258].map((card) => ({ ...shape, card }))

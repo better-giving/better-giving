@@ -188,7 +188,7 @@ describe('mailOperator', () => {
 });
 
 describe('alert', () => {
-	/** `SEND_THIS_TO_WHOEVER_SET_IT_UP` sends its reader to the log for the cause. */
+	/** `SEND_THIS_TO_WHOEVER_SET_IT_UP` sends its reader to the log for where it happened. */
 	it('logs what threw and where, without the values its message repeats', async () => {
 		const lines = consoleLines();
 		const busy = Object.assign(new Error('SQLITE_BUSY: database is locked'), {

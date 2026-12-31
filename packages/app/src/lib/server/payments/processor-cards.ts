@@ -172,8 +172,8 @@ export async function readProcessorCard(
 		db,
 		processor,
 		createPaymentProviders(env).for(processor),
-		// the address the notices command registers: `BETTER_AUTH_URL`'s, else the request's own
-		// (`publishedOrigin` in ../auth/env.ts).
+		// the address the notices command registers, which is `BETTER_AUTH_URL`'s. unset, the command
+		// stops and this is the request's own (`publishedOrigin` in ../auth/env.ts).
 		publishedOrigin(new URL(requestUrl), readPin(readAuthEnv(env))),
 		hosts
 	);

@@ -218,7 +218,7 @@ fly machine stop <machine-id> -a <app-name> --signal SIGTERM --timeout 30
 fly machine restart <machine-id> -a <app-name> --signal SIGTERM --time 30
 ```
 
-Sign in at `https://<app-name>.fly.dev/login` as `admin`. For a hostname of your own, `fly certs add <hostname> -a <app-name>` prints the DNS records to add, and `BETTER_AUTH_URL` becomes `https://<hostname>`. Import that one line the same way, without `--stage`. The Machine restarts, and that origin is the one it serves afterwards.
+Sign in at `https://<app-name>.fly.dev/login` as `admin`. For a hostname of your own, `fly certs add <hostname> -a <app-name>` prints the DNS records to add, and `BETTER_AUTH_URL` becomes `https://<hostname>`. Import that one line the same way, without `--stage`. The Machine restarts, and that origin is the one it serves afterwards. If payment notices are already registered, run the `setup-webhook` command below again for each processor, because Payments looks for them at the new address.
 
 `TRUSTED_PROXY_HEADER` is `fly-client-ip` in `fly.toml`. On Fly the right-most `X-Forwarded-For` entry is the app's own address, which would put every donor in one rate-limit bucket ([Behind a proxy](#behind-a-proxy)).
 

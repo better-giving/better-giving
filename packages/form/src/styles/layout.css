@@ -14,8 +14,8 @@
  * or collapsing a sidebar, and animating a reflow they caused produces a scramble that reads as a
  * defect rather than as feedback. there is no `transition` and no `animation` declaration in this
  * stylesheet or in ./parts.css ("declares no transition and no animation outside the motion sheet"
- * in ../element.dom.spec.ts): motion lives in ./motion.css, which touches no property either of
- * these two files puts inside a container query.
+ * in ../element.dom.spec.ts): motion lives in ./motion.css, which moves nothing that a container
+ * query in these two files changes.
  *
  * the breakpoints are `em`, not `rem`, and that is the whole point of the root clamp. inside an
  * `@container` condition a font-relative `em` resolves against the query container's own
@@ -612,7 +612,6 @@ fieldset.group > .segment {
 	gap: var(--_sp2);
 }
 
-/* the personal message spans both columns. */
 .names > .notify-message {
 	grid-column: 1 / -1;
 	gap: 0;
