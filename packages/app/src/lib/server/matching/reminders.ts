@@ -2,6 +2,7 @@ import { and, asc, eq, isNotNull, isNull, lte, min, type SQL } from 'drizzle-orm
 import type { Db } from '../db/client';
 import { giftMatch } from '../db/schema';
 import { readMatchGift } from '../donations/queries';
+import { unsentBecause } from '../email/alert';
 import { renderMatchReminder } from '../email/match';
 import { readOrgProfile } from '../org/queries';
 import { type GiftOrigin, giftPageUrl } from './links';
@@ -37,7 +38,7 @@ export const REMINDERS_PER_RUN = 50;
 
 const UNPINNED =
 	'employer match reminders are due and none was sent: a background run has no request to name the ' +
-	"gift page on, so BETTER_AUTH_URL in .env has to pin this deployment's address (.env.example).";
+	"gift page on, so BETTER_AUTH_URL has to pin this deployment's address (docs/configuration.md).";
 
 /**
  * a row the sweep will remind once its due time comes, under a pinned origin: armed, not yet
@@ -167,7 +168,7 @@ async function send(
 	});
 	if (!rendered.ok) return never(rendered.detail);
 	const sent = await deps.email.send({ to: gift.donorEmail, ...rendered.message });
-	return sent.ok ? null : { why: `${sent.reason}: ${sent.detail}`, permanent: false };
+	return sent.ok ? null : { why: unsentBecause(sent), permanent: false };
 }
 
 const retryAt = (now: Date) => new Date(now.getTime() + REMINDER_RETRY_AFTER_MS);

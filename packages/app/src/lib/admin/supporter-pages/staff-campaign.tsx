@@ -70,7 +70,7 @@ function SupporterPhoto({ campaign }: { campaign: Campaign }) {
 function Preview({ campaign }: { campaign: Campaign }) {
 	const { orgName, logo, live, content, supporterName, raisedMinor, targetMinor, currency } =
 		campaign;
-	const percent = targetMinor ? Math.round((100 * raisedMinor) / targetMinor) : 0;
+	const percent = targetMinor ? Math.floor((100 * raisedMinor) / targetMinor) : 0;
 	const filled = Math.min(100, percent);
 	return (
 		<section className="adm-review-preview">
@@ -114,7 +114,8 @@ function Preview({ campaign }: { campaign: Campaign }) {
 				{content.endDate && !campaign.endedOn && (
 					<p className="adm-review-note adm-review-date">
 						<Mark name="calendar" />
-						Ends {dayWords(content.endDate)}
+						{campaign.state === 'expired' || campaign.state === 'declined' ? 'End date' : 'Ends'}{' '}
+						{dayWords(content.endDate)}
 					</p>
 				)}
 				<p className="adm-review-note">Supports {orgName}</p>
@@ -234,6 +235,9 @@ export function StaffCampaign({
 		{ kind: 'decline'; id: string } | { kind: 'end' } | null
 	>(null);
 	const { pending, answer } = reviewAction;
+	// what the last press did, in words fixed as it was made: once it lands, the campaign it was made
+	// on has been read again.
+	const [did, setDid] = useState<{ words: string; blocked?: string }>({ words: '' });
 	const note = useId();
 	const expired = state === 'expired';
 	const ended = state === 'ended';
@@ -246,14 +250,7 @@ export function StaffCampaign({
 	useEffect(() => {
 		if (landed === 'approved') SCREEN_HEADING.current?.focus({ focusVisible: false });
 	}, [landed]);
-	const status =
-		landed === 'approved'
-			? 'Campaign approved.'
-			: landed === 'declined'
-				? 'Request declined.'
-				: landed === 'ended'
-					? 'Campaign ended.'
-					: '';
+	const said = landed ? did : null;
 	return (
 		<Column wide>
 			<ScreenHeading
@@ -301,8 +298,11 @@ export function StaffCampaign({
 						</div>
 					</div>
 					<Details campaign={campaign} />
-					<div role="status" className="adm-review-outcome">
-						{status}
+					{/* the status beside the heading, or the decision leaving the page, shows the outcome. only a
+					    blocked address is new to the eye. */}
+					<div role="status" className={said?.blocked ? undefined : 'ds-sr-only'}>
+						<span className="ds-sr-only">{said?.words} </span>
+						{said?.blocked && `${said.blocked} is blocked.`}
 					</div>
 					<Refusal>
 						{refusalOf(APPROVE, reviewAction) ??
@@ -328,8 +328,9 @@ export function StaffCampaign({
 									aria-busy={(pending && !confirming) || undefined}
 									aria-describedby={note}
 									onClick={() => {
-										if (!pending && !held)
-											reviewAction.submit(reviewBody(APPROVE, { review_id: reviewId }));
+										if (pending || held) return;
+										setDid({ words: live ? 'Changes approved.' : 'Campaign approved.' });
+										reviewAction.submit(reviewBody(APPROVE, { review_id: reviewId }));
 									}}
 								>
 									{live ? 'Approve changes' : 'Approve'}
@@ -347,7 +348,10 @@ export function StaffCampaign({
 						</>
 					)}
 					{state === 'declined' && campaign.message && (
-						<p className="adm-review-message">{campaign.message}</p>
+						<div>
+							<p className="adm-review-note">Message to {supporterName}</p>
+							<p className="adm-review-message">{campaign.message}</p>
+						</div>
 					)}
 					{ended && (
 						<p className="adm-review-note">
@@ -373,7 +377,16 @@ export function StaffCampaign({
 				<Decision
 					key={reviewId}
 					id={DECLINE.id}
-					reviewAction={reviewAction}
+					reviewAction={{
+						...reviewAction,
+						submit: (body) => {
+							setDid({
+								words: 'Request declined.',
+								...(body.has('block') && { blocked: supporterEmail })
+							});
+							reviewAction.submit(body);
+						}
+					}}
 					title={live ? 'Decline these changes?' : 'Decline this campaign?'}
 					confirm="Decline"
 					onCancel={() => setConfirming(null)}
@@ -399,12 +412,18 @@ export function StaffCampaign({
 			{confirming?.kind === 'end' && (
 				<Decision
 					id={END.id}
-					reviewAction={reviewAction}
+					reviewAction={{
+						...reviewAction,
+						submit: (body) => {
+							setDid({ words: 'Campaign ended.' });
+							reviewAction.submit(body);
+						}
+					}}
 					title="End this campaign?"
 					confirm="End campaign"
 					over={ended}
 					onCancel={() => setConfirming(null)}
-					messageLabel="Message"
+					messageLabel={`Message to ${supporterName}`}
 				>
 					<input type="hidden" name={PAGE_ID_FIELD} value={campaign.id} />
 					<p className="adm-prose">
@@ -414,6 +433,9 @@ export function StaffCampaign({
 						This campaign won’t accept any more gifts and can’t be reopened. Monthly gifts started
 						on it keep charging until they’re stopped.
 					</p>
+					{!ended && reviewId && (
+						<p className="adm-prose">The changes waiting for approval will be withdrawn.</p>
+					)}
 					{!ended && <p className="adm-prose">We’ll email {supporterName}.</p>}
 				</Decision>
 			)}

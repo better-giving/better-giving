@@ -36,7 +36,9 @@ export type StartFundraiserProps = {
 	/** whether a new campaign can start now (`startHeld` in $lib/server/supporters/review-views.ts). */
 	readonly open: boolean;
 	readonly held?: string | null;
-	/** where the off card's one way on goes: the organisation's donation page. */
+	/** the organisation has supporter campaigns switched off, so nothing here comes back by waiting. */
+	readonly off?: boolean;
+	/** where the closed card's one way on goes, paused or off: the organisation's donation page. */
 	readonly donateHref: string;
 	/** "Get a sign-in link". */
 	readonly signInHref: string;
@@ -51,16 +53,20 @@ export type StartFundraiserProps = {
 };
 
 export function StartFundraiser(props: StartFundraiserProps) {
-	const { org, open, donateHref } = props;
+	const { org, open, off = false, donateHref } = props;
 	return (
 		<SupporterShell org={org}>
 			{open ? (
 				<StartLayout {...props} />
 			) : (
 				<div className="sa-narrow sa-confirm">
-					<Mark name="clock" size="lg" />
-					<h1 className="sa-h1-sm">New supporter campaigns are paused for now</h1>
-					<p>{props.held} Check back later, or give directly to support their work.</p>
+					{!off && <Mark name="clock" size="lg" />}
+					<h1 className="sa-h1-sm">
+						{off
+							? `${org.name} isn’t accepting new supporter campaigns`
+							: 'New supporter campaigns are paused for now'}
+					</h1>
+					{!off && <p>{props.held} Check back later, or give directly to support their work.</p>}
 					<div>
 						<a className="ds-btn ds-btn-primary" href={donateHref}>
 							Donate to {org.name}

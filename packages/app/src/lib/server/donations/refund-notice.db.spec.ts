@@ -500,6 +500,26 @@ describe('sendOwedRefundNotices()', () => {
 		expect(mail.sent.map((m) => m.to)).toEqual(['ada@example.org']);
 	});
 
+	it('logs the reply code of a refusal still owed, and never the donor’s address', async () => {
+		await orgProfile();
+		await owedRefund(REFUND_ID, 2_500);
+		const lines = consoleLines();
+
+		await sweep(
+			failing({
+				ok: false,
+				reason: 'rejected',
+				detail: 'The mail host refused the recipient ada@example.org: 451 4.7.1 Try again later.',
+				indeterminate: false
+			}).port
+		);
+
+		const said = lines.map(({ line }) => line).join('\n');
+		expect(said).toContain(REFUND_ID);
+		expect(said).toContain('rejected: 451 4.7.1');
+		expect(said).not.toContain('ada@example.org');
+	});
+
 	/** a release from before the column records a refund it has already told the donor of. */
 	it('owes nothing on a refund written without the column', async () => {
 		await orgProfile();

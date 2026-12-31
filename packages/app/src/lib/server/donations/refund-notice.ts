@@ -7,7 +7,8 @@ import {
 	FILL_IN_ORG_DETAILS,
 	SEND_THIS_TO_WHOEVER_SET_IT_UP,
 	type StaffAlert,
-	TEST_THE_SMTP_SETTINGS
+	TEST_THE_SMTP_SETTINGS,
+	unsentBecause
 } from '../email/alert';
 import { renderRefundNotice, type RefundNoticeInput } from '../email/refund-notice';
 import { readOrgProfile } from '../org/queries';
@@ -163,8 +164,10 @@ export async function sendOwedRefundNotices(deps: MailDeps, now: Date): Promise<
 			maybeSent: target.maybeSentAt !== null
 		});
 		if (unsent === null) continue;
-		if (unsent.owed) report(`${unsent.alert.headline}:`, JSON.stringify(unsent.alert.facts));
-		else await tell(deps, unsent.alert);
+		if (unsent.owed) {
+			const { donationId, refundId } = target;
+			report(`${unsent.alert.headline}:`, `gift ${donationId}, refund ${refundId}: ${unsent.why}`);
+		} else await tell(deps, unsent.alert);
 	}
 }
 
@@ -224,8 +227,11 @@ async function giveUp(deps: MailDeps, target: RefundNoticeTarget): Promise<void>
 /** the delivery that wrote the refund, or a run, which knows whether a run's send may have gone. */
 type Sender = { readonly by: 'delivery' } | { readonly by: 'run'; readonly maybeSent: boolean };
 
-/** a notice that did not go, what staff are told of it, and whether a later run still sends it. */
-type Unsent = { readonly alert: StaffAlert; readonly owed: boolean };
+/**
+ * a notice that did not go: what staff are told of it, why for the log, which never holds an
+ * address, and whether a later run still sends it.
+ */
+type Unsent = { readonly alert: StaffAlert; readonly why: string; readonly owed: boolean };
 
 /** an alert to staff, which rides the transport that may be what faulted: it never throws. */
 async function tell(deps: MailDeps, told: StaffAlert): Promise<void> {
@@ -279,6 +285,7 @@ async function attempt(
 					facts: [...facts, { label: 'Reason', value: rendered.detail }],
 					action: `${FILL_IN_ORG_DETAILS} It will be sent again once that’s fixed.`
 				},
+				why: rendered.detail,
 				owed: true
 			};
 		}
@@ -309,10 +316,12 @@ async function attempt(
 						? ADDRESS_REFUSED
 						: `${TEST_THE_SMTP_SETTINGS}${final ? TELL_THEM_YOURSELF : ''}`
 				},
+				why: unsentBecause(sent),
 				owed: !final
 			};
 		}
 	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
 		return {
 			alert: {
 				headline: 'A donor wasn’t told about their refund',
@@ -321,12 +330,10 @@ async function attempt(
 				body:
 					'A refund was recorded, but emailing the donor failed with an unexpected error. The ' +
 					`refund is fine. ${RESENT}`,
-				facts: [
-					...facts,
-					{ label: 'Reason', value: error instanceof Error ? error.message : String(error) }
-				],
+				facts: [...facts, { label: 'Reason', value: why }],
 				action: `${TEST_THE_SMTP_SETTINGS}${SEND_THIS_TO_WHOEVER_SET_IT_UP}`
 			},
+			why,
 			owed: true
 		};
 	}

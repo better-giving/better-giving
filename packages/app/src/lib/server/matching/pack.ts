@@ -2,7 +2,7 @@ import { and, asc, eq, exists, isNotNull, isNull, lt, lte, or, type SQL, sql } f
 import type { Db } from '../db/client';
 import { contact, donation, giftMatch } from '../db/schema';
 import { readMatchGift } from '../donations/queries';
-import type { MailDeps } from '../email/alert';
+import { type MailDeps, unsentBecause } from '../email/alert';
 import { missingFilerFields, renderMatchPack } from '../email/match';
 import { readOrgProfile } from '../org/queries';
 import { type GiftOrigin, giftPageUrl } from './links';
@@ -221,7 +221,7 @@ async function send(
 	const sent = await deps.email.send({ to: gift.donorEmail, ...rendered.message });
 	if (sent.ok) return null;
 	return {
-		detail: `${sent.reason}: ${sent.detail}`,
+		detail: unsentBecause(sent),
 		final: sent.indeterminate || sent.addressRefused === true || sent.reason === 'invalid_message'
 	};
 }

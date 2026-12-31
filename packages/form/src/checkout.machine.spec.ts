@@ -3895,11 +3895,15 @@ describe('a gift through PayPal or Venmo', () => {
 	 * capture is the server's and lands after the window closes, so the approval is the only
 	 * outcome the press can answer with. the settling screen reads it back, and only the
 	 * deployment's own word that the capture was declined takes the donor there: an approval
-	 * still in flight, here the first read, changes nothing. Try again is the review step
-	 * with the gift as filled in, which is what a fresh order is minted from.
+	 * still in flight or not yet readable, here the first two reads, changes nothing. Try again
+	 * is the review step with the gift as filled in, which is what a fresh order is minted from.
 	 */
 	it('tells the donor on the form when the capture of an approved gift is declined', async () => {
-		const answers: ApprovalStatus[] = [{ state: 'approved' }, { state: 'declined' }];
+		const answers: ApprovalStatus[] = [
+			{ state: 'approved' },
+			{ state: 'unapproved' },
+			{ state: 'declined' }
+		];
 		const { actor, calls, clock } = readyToSubmit({
 			config: WALLET_CONFIG,
 			method: 'paypal',
@@ -3915,9 +3919,11 @@ describe('a gift through PayPal or Venmo', () => {
 		await settle();
 		expect(actor.getSnapshot().matches('processing')).toBe(true);
 
-		clock.advance(DEPOSIT_POLL_MS);
-		await settle();
-		expect(actor.getSnapshot().matches('processing')).toBe(true);
+		for (const _ of ['approved', 'unapproved']) {
+			clock.advance(DEPOSIT_POLL_MS);
+			await settle();
+			expect(actor.getSnapshot().matches('processing')).toBe(true);
+		}
 
 		clock.advance(DEPOSIT_POLL_MS);
 		await settle();
@@ -3926,7 +3932,7 @@ describe('a gift through PayPal or Venmo', () => {
 			message: 'PayPal declined the payment. Try again or use another payment method.',
 			refusedByRail: true
 		});
-		expect(calls.approval).toEqual([QUOTE.paymentToken, QUOTE.paymentToken]);
+		expect(calls.approval).toEqual(Array(3).fill(QUOTE.paymentToken));
 
 		actor.send({ type: 'RETRY' });
 		expect(actor.getSnapshot().value).toBe('give');
@@ -3934,6 +3940,32 @@ describe('a gift through PayPal or Venmo', () => {
 		expect(actor.getSnapshot().context.draft.amountMinor).toBe(2500);
 		expect(actor.getSnapshot().context.payerDraft.email).toBe('donor@example.org');
 	});
+
+	// the money is taken, so there is nothing left to ask, and each further read would spend the
+	// donor's own rate limit. the screen stays: a window rail's thank-you is the receipt's.
+	it.each(['paypal', 'venmo'] as const)(
+		'stops asking once a %s gift is paid, and stays on the settling screen',
+		async (method) => {
+			const { actor, calls, clock } = readyToSubmit({
+				config: WALLET_CONFIG,
+				method,
+				confirm: async () => ({ kind: 'processing' as const }),
+				approval: async () => ({ state: 'collected' as const })
+			});
+
+			actor.send({ type: 'SUBMIT' });
+			await settle();
+			if (actor.getSnapshot().value === 'confirm') actor.send({ type: 'CONFIRM' });
+			await settle();
+
+			for (let round = 0; round < 3; round += 1) {
+				clock.advance(DEPOSIT_POLL_MS);
+				await settle();
+			}
+			expect(calls.approval).toHaveLength(1);
+			expect(actor.getSnapshot().matches('processing')).toBe(true);
+		}
+	);
 
 	// the same refusal on the other window rail names that rail, and no other.
 	it('names Venmo when a Venmo capture is the one declined', async () => {

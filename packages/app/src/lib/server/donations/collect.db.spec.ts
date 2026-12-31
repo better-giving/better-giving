@@ -2241,6 +2241,52 @@ describe('settleDelivery() — a collection the books cannot take', () => {
 	});
 });
 
+describe('settleDelivery() — the gift an alert about a collection names', () => {
+	const stranded: [headline: string, script: Parameters<typeof provider>[0]][] = [
+		[
+			'A recurring gift was marked paid outside Stripe',
+			{ gift: { ok: true, value: notice({ providerTxnId: null }) } }
+		],
+		[
+			'A recurring gift payment couldn’t be read',
+			{ settled: { ok: false, reason: 'invalid_request', detail: 'no such payment' } }
+		],
+		[
+			'A recurring gift payment came in but wasn’t recorded',
+			{ settled: { ok: true, value: settlement({ amountMinor: 0 }) } }
+		]
+	];
+
+	it.each(stranded)('names the authorized gift on a first charge: %s', async (line, script) => {
+		await authorizeGift();
+		const lines = consoleLines();
+
+		await settleDelivery(deps({ provider: provider(script) }), DELIVERY);
+
+		expect(lines).toContainEqual({ method: 'error', line: `${line}: gift ${AUTHORIZED_ID}` });
+	});
+
+	// the gift the series opened with is paid, so naming it would send its reader to the wrong one.
+	it.each(stranded)('names no gift on a later charge: %s', async (line, script) => {
+		await authorizeGift();
+		await settleDelivery(deps(), DELIVERY);
+		const lines = consoleLines();
+
+		await settleDelivery(
+			deps({
+				provider: provider({
+					gift: { ok: true, value: secondCollection.notice },
+					...script,
+					verify: { ok: true, value: secondCollection.event }
+				})
+			}),
+			DELIVERY
+		);
+
+		expect(lines).toContainEqual({ method: 'error', line });
+	});
+});
+
 describe('settleDelivery() — a collection whose fee is unknown', () => {
 	// the gift the donor authorized, which the commitment names and the first collection claims.
 	beforeEach(async () => {

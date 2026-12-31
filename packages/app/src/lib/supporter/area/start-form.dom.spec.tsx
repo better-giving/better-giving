@@ -664,7 +664,18 @@ describe('sending', () => {
 	});
 });
 
-describe('supporter campaigns switched off', () => {
+describe('no campaign can start now', () => {
+	it('says so without a promise to come back where the organisation has them off', () => {
+		const { root } = start({ open: false, off: true, held: 'Unused.' });
+		expect(root.querySelector('form#supporter-start')).toBeNull();
+		const main = one(root, 'main');
+		expect(one(main, 'h1').textContent).toBe(
+			'Harbor Light isn’t accepting new supporter campaigns'
+		);
+		expect(main.textContent).not.toMatch(/paused|later|Unused/);
+		expect(one<HTMLAnchorElement>(main, 'a').getAttribute('href')).toBe('/');
+	});
+
 	it('offers a way to give directly and no form', () => {
 		const { root } = start({ open: false, held: 'Harbor Light has enough campaigns.' });
 		expect(root.querySelector('form#supporter-start')).toBeNull();

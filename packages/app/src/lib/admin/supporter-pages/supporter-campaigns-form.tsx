@@ -16,6 +16,8 @@ export function SupporterCampaignsForm({
 	// the route keeps the last answer across a change of tab, and by then the list is read again.
 	const [openingAnswer] = useState(answer);
 	const old = answer === openingAnswer;
+	// another form being sent holds the switch, and only its own says it is saving.
+	const saving = pending && reviewAction.sending === SETTING.id;
 	if (!tab.enabled && waiting) setWaiting(null);
 	return (
 		<div>
@@ -30,7 +32,7 @@ export function SupporterCampaignsForm({
 					className="ds-switch"
 					aria-labelledby={`${id}-label`}
 					aria-describedby={`${id}-refusal`}
-					aria-busy={pending || undefined}
+					aria-busy={saving || undefined}
 					aria-disabled={pending || undefined}
 					checked={tab.enabled}
 					onChange={() => {
@@ -40,7 +42,7 @@ export function SupporterCampaignsForm({
 					}}
 				/>
 				<span role="status" className="ds-sr-only">
-					{pending
+					{saving
 						? 'Saving…'
 						: !old && answer?.landed === 'updated'
 							? `Supporter campaigns turned ${tab.enabled ? 'on' : 'off'}.`

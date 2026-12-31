@@ -105,11 +105,11 @@ import { supporterPageCountingOf } from '../supporters/gifts';
 //   at every charge and the fee is collected monthly and stated on no receipt. `coveredFeeOf`
 //   below is what spends them.
 //
-//   and the donor's typed name, who the gift was dedicated to, and which cause it went to — off
-//   that gift's own columns rather than off the commitment. nothing donor-typed reaches the
-//   processor, and a cause is a pointer at a row of ours that the processor has no name for. the
-//   charge that opens the series keeps what it was authorized with; every later one copies all
-//   three from that opening charge (`openingGift` below), because a donor gives under that name,
+//   and the donor's typed name and postal address, who the gift was dedicated to, and which cause
+//   it went to — off that gift's own columns rather than off the commitment. nothing donor-typed is
+//   put on the commitment, and a cause is a pointer at a row of ours that the processor has no name
+//   for. the charge that opens the series keeps what it was authorized with; every later one copies
+//   all of them from that opening charge (`openingGift` below), because a donor gives under that name,
 //   dedicates the gift rather than January's instalment, and gives to the cause rather than to the
 //   month. the person the donor asked us to tell stays on the opening charge alone, which is what
 //   makes telling a family one act.
@@ -225,22 +225,10 @@ export async function collectRecurringGift(
 		return { ok: true, outcome: 'unactionable', detail: read.detail };
 	}
 	const notice = read.value;
-	if (notice.stateSaid !== undefined) {
-		// the gift is recorded as lapsed below, so it is never kept collecting on a word nobody here knows.
-		await alert(deps, {
-			headline: `A recurring gift is in a state this app doesn’t know`,
-			body:
-				`${processor} reports a recurring gift as “${notice.stateSaid}”, which this app has no ` +
-				'meaning for, so it is recorded as stopped. If the gift is still collecting, its record ' +
-				'is wrong until you correct it.',
-			facts: [
-				{ label: `${processor} event ID`, value: event.id },
-				{ label: `${processor} subscription ID`, value: notice.providerGiftId },
-				{ label: 'State reported', value: notice.stateSaid }
-			],
-			action: `Check this gift in your ${processor} dashboard and correct its record if it is still collecting.`
-		});
-	}
+	// the gift that opened the series, written when the donor authorized it. a later charge's own
+	// gift is not written until it posts, so an alert about that charge names none.
+	const authorized = (notice.metadata[DONATION_METADATA_KEY] ?? '').trim();
+	const authorizedGift = authorized === '' ? {} : { giftId: authorized };
 	const plan = await findPlan(deps.db, deps.provider.processor, notice.providerGiftId);
 
 	// a delivery about the commitment itself, which is about no collection at all.
@@ -259,6 +247,7 @@ export async function collectRecurringGift(
 		// is worse than a gift a person enters by hand — which is what the alert asks for.
 		await alert(deps, {
 			headline: `A recurring gift was marked paid outside ${processor}`,
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`A payment on a recurring gift was marked as paid in ${processor} without a ` +
 				`${processor} payment behind it, so there’s no amount or fee to record. Nothing was ` +
@@ -283,6 +272,7 @@ export async function collectRecurringGift(
 		if (isRetryable(money.reason)) return { ok: false, reason: 'incomplete', detail: money.detail };
 		await alert(deps, {
 			headline: 'A recurring gift payment couldn’t be read',
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`${processor} reported a payment on a recurring gift, but its details couldn’t be read, ` +
 				'so it isn’t in your records. The money may have come in.',
@@ -318,6 +308,7 @@ export async function collectRecurringGift(
 	if (refused !== null) {
 		await alert(deps, {
 			headline: 'A recurring gift payment came in but wasn’t recorded',
+			...(plan === null ? authorizedGift : {}),
 			body:
 				`A payment on a recurring gift went through, but the figures ${processor} reported for ` +
 				'it can’t be recorded. The money came in, but it isn’t in your records.',
@@ -869,9 +860,10 @@ async function openCommitment(
  * outlives the form it was made on being archived, and this is the path every later charge takes.
  *
  * the opening gift costs a second read, spent only where a collection succeeded and only on this
- * arm. it buys the three things the commitment deliberately does not carry: the donor's typed name
- * and honoree never reach the processor, and the cause is a pointer at a row of ours, so all three
- * stay in this database and every later charge copies them from the charge that opened the series.
+ * arm. it buys what the commitment deliberately does not carry: the donor's typed name, postal
+ * address and honoree are never put on it, and the cause is a pointer at a row of ours, so
+ * every later charge copies them from the charge that opened the series. it also buys the rail the
+ * donor chose, used only where the processor names none for the charge.
  */
 async function writeAgainstPlan(
 	deps: SettleDeps,
@@ -911,7 +903,8 @@ async function writeAgainstPlan(
 		plan.formId,
 		giving.revenueAccountId,
 		// what the series was authorized with, off the charge that opened it — the only place the
-		// typed donor name, dedication and cause are written, since none of them reaches the processor.
+		// typed donor name, postal address, dedication and cause are written together, since the
+		// commitment carries none of them.
 		await openingGift(deps.db, plan.id),
 		notice,
 		settlement
@@ -1132,7 +1125,7 @@ async function receiptFor(
 		program: charge.program,
 		// a form that gives something back takes one-time gifts alone (./quote.ts).
 		benefit: null,
-		// a collection under a commitment is a card charge; no coin arrives on one.
+		// no coin arrives on a collection under a commitment.
 		crypto: null
 	});
 
@@ -1734,14 +1727,14 @@ async function findAuthorizedGift(db: Db, donationId: string): Promise<Authorize
 }
 
 /**
- * what a series was authorized with, read off the charge that opened it: the donor's typed name,
- * the dedication, and the cause.
+ * what a series was authorized with, read off the charge that opened it: the donor's typed name and
+ * postal address, the dedication, the cause, and the rail the donor chose.
  *
- * three facts in one read because they are copied together onto every later collection, for one
+ * one read because all but the rail are copied together onto every later collection, for one
  * reason — a donor gives under that name, dedicates the gift, and gives to the cause, rather than
- * doing any of those to January's instalment — and because none reaches the processor, so this
- * database is the only place they are. splitting them would be another query answering part of a
- * question.
+ * doing any of those to January's instalment — and because the commitment carries none of those, so
+ * a later charge can read them only here. the rail is used only where the processor names none for
+ * a charge. splitting them would be another query answering part of a question.
  *
  * `donation_recurring_id_idx` and `order by received_at`, which is how `recurring_plan`'s header
  * says a first charge is identified — there is no sequence number and no first-charge flag, and

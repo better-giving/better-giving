@@ -104,7 +104,7 @@ describe('My campaigns', () => {
 		const live = rowOf({ ...LIVE, reviewStatus: 'waiting' });
 		expect(cell(live, 'Raised').textContent).toContain('$3,240 of $5,000');
 		expect(cell(live, 'Status').textContent).toContain('Edits waiting');
-		expect(offers(live)).toEqual([['Edit', LIVE.editHref]]);
+		expect(offers(live)).toEqual([['View', LIVE.editHref]]);
 		const declined = rowOf({ ...LIVE, reviewStatus: 'declined' });
 		expect(cell(declined, 'Status').textContent).toContain('Edits declined');
 	});
@@ -130,6 +130,7 @@ describe('My campaigns', () => {
 		(_state, shown, said, left) => {
 			const row = rowOf({ ...shown, opens: false });
 			expect(cell(row, 'Status').textContent).toContain(said);
+			expect(cell(row, 'Status').textContent).not.toContain('Live');
 			expect(offers(row)).toEqual(left);
 		}
 	);

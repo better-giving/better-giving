@@ -51,7 +51,7 @@ describe('the v1 vocabularies', () => {
 	});
 
 	it('keeps every approval state, in order', () => {
-		expect(APPROVAL_STATES).toStrictEqual(['unapproved', 'approved', 'declined']);
+		expect(APPROVAL_STATES).toStrictEqual(['unapproved', 'approved', 'declined', 'collected']);
 	});
 
 	it('keeps every error code, in order', () => {

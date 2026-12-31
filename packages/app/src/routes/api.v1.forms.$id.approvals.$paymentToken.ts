@@ -29,8 +29,8 @@ import type { Route } from './+types/api.v1.forms.$id.approvals.$paymentToken';
 // spam-checked submission (./api.v1.forms.$id.donations.ts) hands out, and the answer is one word
 // about it with no amount and no donor detail. the order read is not matched to a gift on this
 // form — a repeating gift's id is on no row until its first charge settles — except where this
-// app has already ended the attempt the token names as failed, which outranks the order's own word
-// below.
+// app has already ended the attempt the token names as failed, which outranks every word of the
+// order's but `collected` below.
 //
 // an id PayPal holds nothing under is a 404, and a read it refused or did not answer is a 503.
 // neither is `unapproved`, because the form offers a second payment on that word.
@@ -59,12 +59,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 	}
 	const read = await createPaymentProviders(env).for('paypal').readApproval(params.paymentToken);
 	if (read.ok) {
-		// a gift this app has already ended as failed is `declined` whatever the order says: a refused
-		// capture can leave the order approved with no capture on it, or asking for the payer again,
-		// and either would leave the donor in front of a gift said to be coming.
-		const state = (await attemptFailed(db, params.id, params.paymentToken))
-			? 'declined'
-			: read.value;
+		// a gift this app has already ended as failed is `declined` unless the order has collected: a
+		// refused capture can leave the order approved with no capture on it, or asking for the payer
+		// again, and either would leave the donor in front of a gift said to be coming.
+		const state =
+			read.value !== 'collected' && (await attemptFailed(db, params.id, params.paymentToken))
+				? 'declined'
+				: read.value;
 		return Response.json({ state } satisfies ApprovalStatus, { headers });
 	}
 	if (read.reason === 'not_found') {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, it, expect, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import { createDb } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
@@ -23,6 +23,7 @@ import {
 	visitFundraiser
 } from '../supporter-routes.testing';
 import { formBody, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
+import type { SendResult } from '$lib/server/email/provider';
 import * as layout from './_app';
 import * as campaigns from './_app.admin.campaigns._index';
 import * as preview from './_app.admin.supporter-pages.$id.review';
@@ -31,11 +32,12 @@ import * as startForm from './fundraise._index';
 
 type Letter = { to: string; subject: string; html: string; text: string };
 const mailed = vi.hoisted(() => [] as Letter[]);
+const transport = vi.hoisted(() => ({ refusal: null as SendResult | null }));
 vi.mock('$lib/server/email/factory', () => ({
 	createEmailProvider: () => ({
 		async send(message: Letter) {
 			mailed.push(message);
-			return { ok: true as const };
+			return transport.refusal ?? { ok: true as const };
 		}
 	})
 }));
@@ -195,6 +197,28 @@ it('promises no open page to staff or the supporter while the organisation can t
 	});
 });
 
+it('logs why a supporter’s email was refused, and never their address', async () => {
+	const staff = await signInAsMember(db);
+	const campaign = await start();
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+	onTestFinished(() => {
+		transport.refusal = null;
+		logged.mockRestore();
+	});
+	const detail = 'Invalid RCPT TO: <maya@example.org> 550 5.1.1 no such user';
+	transport.refusal = { ok: false, reason: 'rejected', detail, indeterminate: false };
+
+	expect((await campaign.decide(staff, await campaign.current())).status).toBe(200);
+	const page_id = campaign.path.split('/').at(-1) ?? '';
+	const end = { [WHICH_FORM]: 'supporter-page-end', page_id, message: '' };
+	expect((await staffRequest(reviewRoute, campaign.reviewPath, staff, end)).status).toBe(200);
+
+	expect(logged.mock.calls).toEqual([
+		['Campaign decision email failed:', 'rejected: 550 5.1.1'],
+		['supporter campaign end email error:', 'rejected: 550 5.1.1']
+	]);
+});
+
 it('offers no send again when changes to a page off public view are declined', async () => {
 	const staff = await signInAsMember(db);
 	const campaign = await start();
@@ -291,7 +315,7 @@ it('blocks an address on decline, then allows editing after unblock and stops af
 	expect(blocked?.html).not.toContain(campaign.path);
 	expect(await campaign.read()).toMatchObject({
 		review: { message, status: 'declined' },
-		held: expect.any(String)
+		held: 'This email address can’t send campaign requests.'
 	});
 	expect(await campaign.send(1)).toBe(409);
 	expect(
@@ -373,6 +397,7 @@ it('closes the start form at 25 waiting requests, and takes a withdrawn first re
 	await wait(24);
 	expect(await startPage()).toMatchObject({
 		open: false,
+		off: false,
 		held: 'Riverbank Trust is reviewing other supporter campaigns right now.'
 	});
 

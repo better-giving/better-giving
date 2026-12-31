@@ -1976,9 +1976,11 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 *
 		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
 		 * did approve, and saying only that would leave the donor on a screen that says the gift is
-		 * coming. a capture PayPal refused outright is not listed on its order, so that refusal is the
-		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and `unapproved` are the two answers the
-		 * form offers a second payment on (`PayerApproval` in ./provider.ts).
+		 * coming. an order whose capture took the money is `collected`, and one still pending stays
+		 * `approved`. a refused capture may not be listed on its order, and that refusal is then the
+		 * payment row's to report (`attemptFailed` in ../donations/standing.ts). `declined` and
+		 * `unapproved` are the two answers the form offers a second payment on (`PayerApproval` in
+		 * ./provider.ts).
 		 */
 		async readApproval(paymentToken: string): Promise<PaymentResult<PayerApproval>> {
 			try {
@@ -1991,9 +1993,9 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					if (!(error instanceof ApiError && error.statusCode === 404)) throw error;
 					status = (await subscriptions.getSubscription({ id: paymentToken })).result.status;
 				}
-				if (order !== undefined && captureOutcome(order) === 'failed') {
-					return { ok: true, value: 'declined' };
-				}
+				const outcome = order === undefined ? null : captureOutcome(order);
+				if (outcome === 'failed') return { ok: true, value: 'declined' };
+				if (outcome === 'succeeded') return { ok: true, value: 'collected' };
 				return {
 					ok: true,
 					value: UNAPPROVED.includes(status ?? '') ? 'unapproved' : 'approved'
@@ -2428,8 +2430,8 @@ const PLAN_INTERVALS: Readonly<Record<RecurringInterval, IntervalUnit>> = Object
  *   way ../donations/collect.ts opens the commitment's row from the first charge rather than from
  *   approval.
  *
- *   `SUSPENDED` is `lapsed` and not `ended`. PayPal suspends a commitment when its own retries run
- *   out inside a cycle (https://developer.paypal.com/docs/subscriptions/customize/failed-payments/),
+ *   `SUSPENDED` is `lapsed` and not `ended`. PayPal suspends a commitment when its failed cycles
+ *   reach the plan's threshold (https://developer.paypal.com/subscriptions/payment-failure-retry),
  *   and that is reversible — `revives` in ../donations/collect.ts is written for a gift coming back
  *   from exactly this state, which `ended` would not.
  *
@@ -2527,12 +2529,9 @@ const PLAN_PAGE_LIMIT = 10;
 /**
  * how many failed payments in a row a plan takes before PayPal suspends the commitment on it.
  *
- * each failed payment is one `BILLING.SUBSCRIPTION.PAYMENT.FAILED`, and `failed_payments_count` on
- * the subscription counts them until a payment settles, so this bounds how many failed attempts a
- * destination hears of in a row before the commitment reads `lapsed` (`recurringState`). three is
- * one cycle's attempts — the payment and PayPal's two retries of it
- * (https://developer.paypal.com/docs/subscriptions/customize/failed-payments/) — so no commitment
- * is suspended while PayPal is still retrying the payment that failed.
+ * PayPal retries a failed payment up to twice in a cycle and counts one failure when the second
+ * retry fails (https://developer.paypal.com/subscriptions/payment-failure-retry), so three is three
+ * cycles in a row that collected nothing before the commitment reads `lapsed` (`recurringState`).
  *
  * set, because the spec's default of 0 (`payment_preferences` in billing_subscriptions_v1.json in
  * https://github.com/paypal/paypal-rest-api-specifications) says neither whether it suspends on the

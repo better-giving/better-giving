@@ -1539,7 +1539,7 @@ export function createPaymentSurface(
 		try {
 			for (let left = reads; ; left -= 1) {
 				const state = await readApproval(handed);
-				if (state === 'approved') {
+				if (state === 'approved' || state === 'collected') {
 					return outcomeOfTermination({ kind: 'approved' });
 				}
 				// approved, then refused at capture: nothing was taken on this order, which is

@@ -5,7 +5,7 @@ import { href } from 'react-router';
 import { APP_NAME } from '../../app-name';
 import type { Db } from '../db/client';
 import { supporter, supporterPage, supporterReview } from '../db/schema';
-import { mailOperator } from '../email/alert';
+import { mailOperator, unsentBecause } from '../email/alert';
 import { createEmailProvider } from '../email/factory';
 import { readOrgProfile } from '../org/queries';
 import { pageTakesGifts } from '../pages/view';
@@ -117,7 +117,7 @@ export async function sendDecisions(db: Db, env: Env, reviews: Review[]) {
 				})
 			);
 			const sent = await createEmailProvider(env).send({ to, ...message });
-			if (!sent.ok) console.error('Campaign decision email failed:', sent.reason, sent.detail);
+			if (!sent.ok) console.error('Campaign decision email failed:', unsentBecause(sent));
 		} catch (e) {
 			console.error('Campaign decision email failed:', e);
 		}

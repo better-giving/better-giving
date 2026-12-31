@@ -1,8 +1,9 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createAuth, inviteMember, redeemInvitation } from '$lib/server/auth';
 import { resolveAuthSecret } from '$lib/server/auth/signing-key';
 import { STAFF_USER_ID } from '$lib/server/auth/staff-plugin';
 import { createDb, type Db } from '$lib/server/db/client';
+import type { SendResult } from '$lib/server/email/provider';
 import { mountRoutes, type RouteRequester } from '../route-request.testing';
 import * as layout from './_app';
 import * as members from './_app.admin.members';
@@ -26,7 +27,10 @@ const env = readEnv({}, specRateLimiters());
 type Message = { to: string; subject: string; html: string; text: string };
 
 /** what a send recorded, while a case has set it; the real provider answers otherwise. */
-const outbox = vi.hoisted(() => ({ sent: null as Message[] | null }));
+const outbox = vi.hoisted(() => ({
+	sent: null as Message[] | null,
+	refusal: null as SendResult | null
+}));
 
 vi.mock('$lib/server/email/factory', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/server/email/factory')>();
@@ -38,7 +42,7 @@ vi.mock('$lib/server/email/factory', async (importOriginal) => {
 			return {
 				async send(message: Message) {
 					sent.push(message);
-					return { ok: true as const };
+					return outbox.refusal ?? { ok: true as const };
 				}
 			};
 		}
@@ -398,6 +402,23 @@ describe('POST /admin/members — inviting a colleague', () => {
 			members: [{ email: 'sam@riverbanktrust.org', invited: true }]
 		});
 		expect(landing.headers.get('set-cookie')).toMatch(/max-age=0\b/i);
+	});
+
+	it('logs why the host refused an invitation, and never the address', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => {
+			outbox.refusal = null;
+			logged.mockRestore();
+		});
+		outbox.sent = [];
+		const detail = 'Invalid RCPT TO: <sam@riverbanktrust.org> 550 5.1.1 no such user';
+		outbox.refusal = { ok: false, reason: 'rejected', detail, indeterminate: false };
+
+		expect((await post(staffSession, inviteBody('sam@riverbanktrust.org'))).status).toBe(500);
+
+		expect(logged.mock.calls).toEqual([
+			['an invitation could not be sent:', 'rejected: 550 5.1.1']
+		]);
 	});
 
 	it('writes the invitation before the message goes, and leaves it when the message does not', async () => {

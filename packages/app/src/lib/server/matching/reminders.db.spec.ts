@@ -463,6 +463,23 @@ describe('the reminder sweep', () => {
 		expect(await remindedAt(id)).toBeNull();
 	});
 
+	it('logs why the host refused one, and never the donor’s address', async () => {
+		const id = await namedGift();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const refusing: EmailProvider = {
+			async send({ to }) {
+				const detail = `Invalid RCPT TO: <${to}> 550 5.1.1 no such user`;
+				return { ok: false, reason: 'rejected', detail, indeterminate: false };
+			}
+		};
+
+		await sendDueReminders({ db, email: refusing, giftOrigin: PINNED }, DUE);
+
+		expect(logged.mock.calls).toEqual([
+			[`the employer match reminder for gift ${id} was not sent: rejected: 550 5.1.1`]
+		]);
+	});
+
 	it('hands the claim back for the hour retry where the send throws', async () => {
 		const id = await namedGift();
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});

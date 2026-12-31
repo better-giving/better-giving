@@ -162,7 +162,7 @@ export function isProcessor(name: PaymentProviderName): name is ProcessorName {
  *
  * a UUID this app minted and nothing else, and on a commitment it is the only pointer there is
  * ({@link commitmentMetadata} below): the donor, the fund, the honoree and the person to tell are
- * all on the gift's own row, reached through this, and reach the processor not at all.
+ * all on the gift's own row, reached through this, and never on the commitment.
  *
  * it is a key on a third party's record, so renaming it does not migrate anything already written:
  * an object minted under the old spelling keeps it for as long as it can still be paid. add a key
@@ -694,16 +694,16 @@ export type PayableCoin = {
 
 /**
  * whether the payer approved a payment in the processor's own window. `approved` says nothing about
- * the money, and stays the answer once it is collected.
+ * the money. `collected` is an order whose capture took it, which is final.
  *
  * `declined` is an approval whose capture the processor then refused:
  * nothing was taken on that order when it was read. it and `unapproved` are the two answers the
  * form offers a second payment on, each for its own reason — nothing approved, or approved and
  * refused at capture — and no other answer here may be read as either. it is not sticky: an
- * order that later collects answers `approved` again, so the word licenses a fresh attempt
+ * order that later collects answers `collected`, so the word licenses a fresh attempt
  * only while no capture on that order has taken money.
  */
-export type PayerApproval = 'unapproved' | 'approved' | 'declined';
+export type PayerApproval = 'unapproved' | 'approved' | 'declined' | 'collected';
 
 /** an amount of a coin to price, as `estimateCoinValue` takes it. */
 export type CoinValueRequest = {
@@ -1721,12 +1721,6 @@ export type RecurringGiftNotice = {
 	readonly providerCustomerId: string;
 	/** where the commitment stands now, read from it rather than inferred from the delivery. */
 	readonly state: RecurringGiftState;
-	/**
-	 * the processor's own word for the state, where it is none of `RECURRING_GIFT_STATES`: `state` is
-	 * then `lapsed`, so a gift in a state nobody here knows is never kept collecting, and
-	 * ../donations/collect.ts tells an operator. absent where the state was one of the four.
-	 */
-	readonly stateSaid?: string;
 	/**
 	 * how often the processor's own schedule says this collects, or null where that cadence is not
 	 * one this app models.

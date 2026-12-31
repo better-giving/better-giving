@@ -200,9 +200,10 @@ export type CheckoutPorts = {
 	 * optional, as `employer` below is: a surface that leaves it out keeps the settling screen as
 	 * the last word. read on a timer while a one-time gift on those rails stands on the
 	 * settling screen (`processing` in ./checkout.machine.ts), because capture is the server's and
-	 * lands after the window closes: `declined` is the one answer that moves the donor, and every
-	 * other answer — a rejection included — changes nothing, for `status`'s reason above. a second
-	 * payment is offered on that server-read decline alone, never on an answer nobody has.
+	 * lands after the window closes: `declined` is the one answer that moves the donor, `collected`
+	 * ends the reads, and every other answer — a rejection included — changes nothing, for
+	 * `status`'s reason above. a second payment is offered on that server-read decline alone,
+	 * never on an answer nobody has.
 	 */
 	approval?(input: {
 		readonly formId: string;

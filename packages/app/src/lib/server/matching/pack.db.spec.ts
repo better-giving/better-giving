@@ -556,13 +556,13 @@ describe('the retry of a pack that failed', () => {
 				return {
 					ok: false,
 					reason: 'rejected',
-					detail: '550 no such user',
+					detail: 'Invalid RCPT TO: <ada@example.org> 550 5.1.1 no such user',
 					indeterminate: false,
 					...how
 				};
 			}
 		};
-		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		await sendOwedPack({ db, email: refusing, giftOrigin: PINNED }, other, T0);
 		const mail = mailer();
 
@@ -570,6 +570,9 @@ describe('the retry of a pack that failed', () => {
 
 		expect(mail.sent.map((m) => m.subject)).not.toContainEqual(expect.stringContaining('Contoso'));
 		expect(await row(other)).toMatchObject({ packSentAt: null, packFailedAt: T0 });
+		expect(logged.mock.calls).toEqual([
+			[`the employer match pack for gift ${other} was not sent: rejected: 550 5.1.1`]
+		]);
 		vi.restoreAllMocks();
 	});
 

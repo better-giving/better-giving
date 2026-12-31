@@ -94,7 +94,7 @@ function framesOf({ stack = '', message }: Error): string {
  * reply code: a host refusing the message or the sign-in may quote one, and this app's refusal of a
  * malformed recipient does. the rest are about the settings, the connection or a bug in this app.
  */
-function unsentBecause({ reason, detail }: Extract<SendResult, { ok: false }>): string {
+export function unsentBecause({ reason, detail }: Extract<SendResult, { ok: false }>): string {
 	switch (reason) {
 		case 'rejected':
 		case 'auth_failed':

@@ -901,7 +901,7 @@ describe('mailPause() — the paused-destination mail', () => {
 		const { sent, onPaused } = mailbox(async () => ({
 			ok: false,
 			reason: 'rejected',
-			detail: '550 mailbox unavailable',
+			detail: 'Invalid RCPT TO: <ops@hope.example> 550 5.1.1 mailbox unavailable',
 			indeterminate: false
 		}));
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -910,8 +910,8 @@ describe('mailPause() — the paused-destination mail', () => {
 
 		expect(sent).toHaveLength(1);
 		expect(logged.mock.calls).toEqual([
-			['an operator email did not send: rejected'],
-			[expect.stringMatching(new RegExp(`${target.id}.*550 mailbox unavailable`))]
+			['an operator email did not send: rejected: 550 5.1.1'],
+			[expect.stringMatching(new RegExp(`${target.id}.* rejected: 550 5\\.1\\.1$`))]
 		]);
 		logged.mockRestore();
 	});

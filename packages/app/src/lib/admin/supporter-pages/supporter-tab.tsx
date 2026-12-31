@@ -77,7 +77,7 @@ export function SupporterTab(props: TabProps) {
 						? 'Selected requests declined.'
 						: ''}
 			</span>
-			<CampaignTable key={JSON.stringify([props.listedUnder, tab.waitingIds])} {...props} />
+			<CampaignTable {...props} />
 			{tab.blocked.length > 0 && (
 				<section className="adm-review-blocked">
 					<h2 className="adm-review-heading">Blocked email addresses</h2>
@@ -114,17 +114,29 @@ export function SupporterTab(props: TabProps) {
 }
 
 function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }: TabProps) {
+	// a filter or a decided request starts the list and its selection over. the table itself stays,
+	// or its open filter menu would close at the first tick.
+	const under = JSON.stringify([listedUnder, tab.waitingIds]);
 	const { rows, more } = useLoadMore({
 		rows: tab.pages,
 		total: tab.total,
 		next: tab.next,
-		under: listedUnder,
+		under,
 		read: onLoadMore
 	});
-	const [selected, setSelected] = useState<readonly string[]>([]);
+	const [ticked, setTicked] = useState<readonly string[]>([]);
 	const [confirming, setConfirming] = useState(false);
+	const [selectedUnder, setSelectedUnder] = useState(under);
+	if (selectedUnder !== under) {
+		setSelectedUnder(under);
+		setTicked([]);
+		setConfirming(false);
+	}
 	const selectAll = useRef<HTMLInputElement | null>(null);
 	const ids = rows.flatMap((row) => (row.reviewId ? [row.reviewId] : []));
+	// a row ticked while a filter loads can leave with the old rows.
+	const selected = ticked.filter((id) => ids.includes(id));
+	if (confirming && selected.length === 0) setConfirming(false);
 	const all = ids.length > 0 && ids.length === selected.length;
 	const select = (
 		<span className="adm-review-campaign">
@@ -138,7 +150,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 						selectAll.current = box;
 						if (box) box.indeterminate = !all && selected.length > 0;
 					}}
-					onChange={(event) => setSelected(event.currentTarget.checked ? ids : [])}
+					onChange={(event) => setTicked(event.currentTarget.checked ? ids : [])}
 				/>
 			)}
 			Campaign
@@ -146,32 +158,34 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 	);
 	return (
 		<>
-			{selected.length > 0 && (
+			{ids.length > 0 && (
 				<div className="adm-review-bulk">
-					<span role="status">{selected.length} selected</span>
-					<div className="adm-review-actions">
-						<Button
-							type="button"
-							variant="danger-outline"
-							size="sm"
-							aria-haspopup="dialog"
-							disabled={reviewAction.pending}
-							onClick={() => setConfirming(true)}
-						>
-							Decline selected
-						</Button>
-						<Button
-							type="button"
-							variant="quiet"
-							size="sm"
-							onClick={() => {
-								setSelected([]);
-								selectAll.current?.focus();
-							}}
-						>
-							Clear
-						</Button>
-					</div>
+					<span role="status">{selected.length > 0 && `${selected.length} selected`}</span>
+					{selected.length > 0 && (
+						<div className="adm-review-actions">
+							<Button
+								type="button"
+								variant="danger-outline"
+								size="sm"
+								aria-haspopup="dialog"
+								disabled={reviewAction.pending}
+								onClick={() => setConfirming(true)}
+							>
+								Decline selected
+							</Button>
+							<Button
+								type="button"
+								variant="quiet"
+								size="sm"
+								onClick={() => {
+									setTicked([]);
+									selectAll.current?.focus();
+								}}
+							>
+								Clear
+							</Button>
+						</div>
+					)}
 				</div>
 			)}
 			<div className="adm-review-table">
@@ -208,7 +222,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 												checked={selected.includes(reviewId)}
 												aria-label={`Select ${title} by ${supporterName}`}
 												onChange={(event) =>
-													setSelected(
+													setTicked(
 														event.currentTarget.checked
 															? [...selected, reviewId]
 															: selected.filter((value) => value !== reviewId)

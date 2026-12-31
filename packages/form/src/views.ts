@@ -612,9 +612,9 @@ function redirectingBody(method: PaymentMethod | undefined): string {
  *
  * the four-to-five-business-days sentence is the bank rail's alone and may not be said on another:
  * it is true of an ACH debit and of nothing else, and a donor told it about a PayPal gift has been
- * given a date the deployment cannot keep. what every rail's version does say is that the money has
- * not landed yet, which is the whole reason this screen is not the thank-you — and on the two
- * hosted-window rails it is the ordinary ending rather than the rare one, because the browser never
+ * given a date the deployment cannot keep. every rail's version but the two hosted-window rails' says
+ * that the money has not landed yet, which is the whole reason this screen is not the thank-you. on
+ * those two it is the ordinary ending rather than the rare one, because the browser never
  * captures there and the server does (`outcomeOfTermination` in ./embed/paypal.ts). so the sentence
  * below promises no schedule: it is the last thing most donors on those rails see.
  */
@@ -624,14 +624,27 @@ function processingNote(method: PaymentMethod | undefined): string {
 			return 'This transfer has not settled yet.';
 		case 'fund':
 			return 'Your fund has not paid this grant yet.';
+		// the server captures behind this screen, so nothing here may say whether it has.
+		case 'window':
+			return '';
 		default:
 			return 'This payment has not settled yet.';
 	}
 }
 
-/** what the settling screen's total is called: a fund grants a gift, and every other rail charges one. */
+/**
+ * what the settling screen's total is called: a fund grants a gift, a hosted window may already have
+ * charged one, and every other rail is still to.
+ */
 function processingTotalLabel(method: PaymentMethod | undefined): string {
-	return waitingOn(method).kind === 'fund' ? 'Grant requested' : 'To be charged';
+	switch (waitingOn(method).kind) {
+		case 'fund':
+			return 'Grant requested';
+		case 'window':
+			return TOTAL;
+		default:
+			return 'To be charged';
+	}
 }
 
 function processingBody(org: string, method: PaymentMethod | undefined): string {
@@ -641,7 +654,7 @@ function processingBody(org: string, method: PaymentMethod | undefined): string 
 		case 'bank':
 			return `Bank transfers usually take 4 to 5 business days to settle. ${told}`;
 		case 'window':
-			return `${waiting.name} has your approval and the payment has not finished clearing. ${told}`;
+			return `${waiting.name} has your approval. ${told}`;
 		case 'fund':
 			return `Your fund has your grant request and pays it directly. ${told}`;
 		case 'issuer':

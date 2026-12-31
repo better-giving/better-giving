@@ -21,6 +21,7 @@ import { APP_NAME } from '$lib/app-name';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, type ParsedForm, parseForm } from '$lib/server/conform';
 import { loadFailed } from '$lib/server/db/load-failure';
+import { unsentBecause } from '$lib/server/email/alert';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { sendSupporterCampaignEndedEmail } from '$lib/server/email/supporter-campaign-ended';
 import { readOrgProfile, supporterFundraisersEnabled } from '$lib/server/org/queries';
@@ -291,7 +292,7 @@ async function sendEndNotice(
 			}
 		);
 		if (!sent.ok) {
-			console.error('supporter campaign end email error:', sent.reason, sent.detail);
+			console.error('supporter campaign end email error:', unsentBecause(sent));
 		}
 	} catch (e) {
 		console.error(`sending ended email for supporter campaign ${pageId} failed:`, e);

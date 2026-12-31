@@ -360,6 +360,22 @@ describe('POST /forgot', () => {
 		expect(line).toContain('No route to smtp.example.org on port 587.');
 	});
 
+	it('logs the reply code of a refused recipient, and never the address', async () => {
+		await saveOrg();
+		await makeMember('nadia@riverbanktrust.org');
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		transport.answer = async ({ to }) => ({
+			ok: false,
+			reason: 'rejected',
+			detail: `Invalid RCPT TO: <${to}> 550 5.1.1 no such user`,
+			indeterminate: false
+		});
+
+		await post(typed('nadia@riverbanktrust.org'));
+
+		expect(logged.mock.calls).toEqual([['a reset link could not be sent:', 'rejected: 550 5.1.1']]);
+	});
+
 	it('answers a member the same when the transport throws, and logs the throw', async () => {
 		await saveOrg();
 		await makeMember('nadia@riverbanktrust.org');

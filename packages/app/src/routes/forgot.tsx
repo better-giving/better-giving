@@ -24,6 +24,7 @@ import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
 import { SIGNING_KEY_UNREADABLE } from '$lib/server/auth/signing-key';
 import { readSetupState } from '$lib/server/config/setup-state';
 import { invalid, parseForm, unread } from '$lib/server/conform';
+import { unsentBecause } from '$lib/server/email/alert';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { database, platform } from '../context';
 import type { Route } from './+types/forgot';
@@ -223,10 +224,10 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 
 				// a failed send cannot reach the requester: the answer is the same for every address,
 				// and one that reported a transport fault would report it only for an address this
-				// deployment has. the detail names the value to fix and is written for an operator
-				// holding a log line, exactly as ./_app.admin.members.tsx's failed invitation is.
+				// deployment has. the reason is written for an operator holding a log line and never
+				// names the address, exactly as ./_app.admin.members.tsx's failed invitation is.
 				if (!mailed.ok) {
-					console.error('a reset link could not be sent:', mailed.reason, mailed.detail);
+					console.error('a reset link could not be sent:', unsentBecause(mailed));
 				}
 			}
 		}

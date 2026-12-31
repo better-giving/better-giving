@@ -23,6 +23,8 @@ import {
 
 export type ReviewAction = {
 	readonly pending: boolean;
+	/** which form is being sent, while one is: every press on a screen shares this one action. */
+	readonly sending: FormDataEntryValue | null;
 	readonly answer: AdminActionData;
 	readonly submit: (body: FormData) => void;
 };
@@ -133,9 +135,9 @@ export function Decision({
 				alert
 				busy={pending}
 				title={title}
-				{...(waiting === undefined
+				{...(showMessage
 					? { danger: confirm, dangerProps: submitProps }
-					: { commit: confirm, commitProps: submitProps, actions: 'primary-last' as const })}
+					: { commit: confirm, commitProps: submitProps })}
 				refusal={<Refusal className="adm-dialog__refusal--ink">{refusal}</Refusal>}
 				cancel="Cancel"
 				cancelProps={{

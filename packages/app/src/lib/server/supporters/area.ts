@@ -7,6 +7,7 @@ import { type ChallengeResult, verifyChallenge } from '../api/challenge';
 import { readAuthEnv, readPin } from '../auth/env';
 import type { Db } from '../db/client';
 import { notFound } from '../db/load-failure';
+import { unsentBecause } from '../email/alert';
 import { createEmailProvider } from '../email/factory';
 import { sendSupporterSignInEmail } from '../email/supporter-sign-in';
 import { redirectWithFlash, SUPPORTER_SIGN_IN_FLASH } from '../flash';
@@ -63,7 +64,7 @@ export function supporterLinkOrigin(
 			why:
 				'`BETTER_AUTH_URL` is unset, so no supporter sign-in or confirm link can be mailed: a ' +
 				'link built on the request’s own host would carry whatever host the request named. Set it ' +
-				'to the address the deployment answers on (`https://give.example.org`, .env.example).'
+				'to the address the deployment answers on (`https://give.example.org`, docs/configuration.md).'
 		};
 	}
 	return { ok: true, origin: pin.origin };
@@ -104,7 +105,7 @@ export function linkMailer(db: Db, env: Env): SendLink {
 				arm: mail.arm
 			}
 		);
-		if (!sent.ok) console.error('a supporter’s link could not be sent:', sent.reason, sent.detail);
+		if (!sent.ok) console.error('a supporter’s link could not be sent:', unsentBecause(sent));
 	};
 }
 
