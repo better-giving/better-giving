@@ -16,6 +16,14 @@ describe('a fundraiser’s share description', () => {
 		expect(shareDescription('  First line.\n\nSecond   line.  ')).toBe('First line. Second line.');
 	});
 
+	it('describes a formatted story by its words', () => {
+		const story = JSON.stringify({
+			type: 'doc',
+			content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Our route.' }] }]
+		});
+		expect(shareDescription(story)).toBe('Our route.');
+	});
+
 	it('cuts a longer story at the last whole word, an ellipsis inside the limit', () => {
 		const story = `${'word '.repeat(40)}end`;
 		const cut = shareDescription(story);

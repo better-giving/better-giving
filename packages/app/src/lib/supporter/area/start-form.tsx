@@ -4,7 +4,7 @@ import { Form } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { CampaignBoxes } from './campaign-boxes';
-import { StateCard } from './cards';
+import { Mark } from '@better-giving/operator/components/status/Mark';
 import {
 	CREATE_CAMPAIGN,
 	PHOTO_NOT_STORED,
@@ -22,8 +22,8 @@ import { useFormPost } from './use-form-post';
 import { usePhotoRefusals } from './use-photo-refusals';
 
 // /fundraise: the form that starts a page, the boxes that edit one (./campaign-boxes.tsx) with the
-// starter's name and email, or, where the organisation has switched supporter campaigns off, the one
-// card saying so with the way to give directly. a start posts `intent=start` to the route standing
+// starter's name and email, or, while `held` says why none can start, the one card saying so with the
+// way to give directly. a start posts `intent=start` to the route standing
 // here, which answers a refused box through `lastResult` and a refusal of the whole post through
 // `refused`. a starter has no session to upload with, so the cropped photo is a `PHOTO_FILE_FIELD`
 // file part of the start itself.
@@ -33,8 +33,9 @@ const START = defineForm({ id: START_FORM.id, schema: START_FORM.schema });
 
 export type StartFundraiserProps = {
 	readonly org: SupporterOrg;
-	/** whether the organisation takes new supporter campaigns (`supporterFundraisersEnabled`). */
+	/** whether a new campaign can start now (`startHeld` in $lib/server/supporters/review-views.ts). */
 	readonly open: boolean;
+	readonly held?: string | null;
 	/** where the off card's one way on goes: the organisation's donation page. */
 	readonly donateHref: string;
 	/** "Get a sign-in link". */
@@ -56,16 +57,15 @@ export function StartFundraiser(props: StartFundraiserProps) {
 			{open ? (
 				<StartLayout {...props} />
 			) : (
-				<div className="sa-narrow">
-					<StateCard
-						heading="h1"
-						title="You can’t start a campaign right now"
-						action={
-							<a className="ds-btn ds-btn-primary" href={donateHref}>
-								Donate to {org.name}
-							</a>
-						}
-					/>
+				<div className="sa-narrow sa-confirm">
+					<Mark name="clock" size="lg" />
+					<h1 className="sa-h1-sm">New supporter campaigns are paused for now</h1>
+					<p>{props.held} Check back later, or give directly to support their work.</p>
+					<div>
+						<a className="ds-btn ds-btn-primary" href={donateHref}>
+							Donate to {org.name}
+						</a>
+					</div>
 				</div>
 			)}
 		</SupporterShell>

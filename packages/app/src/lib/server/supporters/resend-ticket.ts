@@ -5,8 +5,8 @@ import { cookiesSecure } from '../runtime/cookie-scheme';
 // pending page and the address its confirm link went to. the start's flash ($lib/server/flash.ts)
 // is spent by the screen it lands on, so that screen's loader writes this for the presses after
 // it, and never into the address. a browser can write any value here, so it only ever names what
-// to look up: `resendConfirmLink` in ./links.ts mails nothing unless the page is pending and the
-// address's own.
+// to look up: `resendConfirmLink` in ./links.ts mails nothing unless the page is the address's own
+// and can still be sent for approval the first time.
 
 /** a starter's tab left open on Check your email: a day of presses, well past a link's hour. */
 const TICKET_SECONDS = 24 * 60 * 60;

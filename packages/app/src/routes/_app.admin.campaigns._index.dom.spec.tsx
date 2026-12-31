@@ -74,6 +74,9 @@ const CLOSED: Row = {
 const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 	enabled: true,
 	mayManage: true,
+	waitingIds: [],
+	blocked: [],
+	queueLimit: 25,
 	pages: [],
 	total: 0,
 	next: null,
@@ -84,7 +87,7 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 			label: 'Status',
 			allLabel: 'All statuses',
 			options: [
-				{ value: 'pending', label: 'Pending' },
+				{ value: 'waiting', label: 'Waiting' },
 				{ value: 'live', label: 'Live' },
 				{ value: 'ended', label: 'Ended' }
 			],
@@ -97,14 +100,6 @@ const SUPPORTERS: NonNullable<Loaded['supporters']> = {
 /** what the action does with the next post: save, refuse, redirect, or never settle. */
 type Answer =
 	| { readonly refuse: unknown; readonly status: number }
-	| {
-			readonly answer: {
-				readonly landed: 'ended';
-				readonly pageId: string;
-				readonly endedAt: string;
-				readonly endedOn: string;
-			};
-	  }
 	| {
 			readonly redirect: string;
 			readonly thenHoldLoads?: boolean;
@@ -143,6 +138,7 @@ async function load({ request }: { request: Request }): Promise<Loaded> {
 	const tab = url.searchParams.get('tab') === 'supporters' ? 'supporters' : 'campaigns';
 	return {
 		tab,
+		waiting: supporters.waitingIds.length,
 		supporters:
 			tab === 'supporters'
 				? { ...supporters, filtered: isFiltered(url.searchParams, supporters.filters) }
@@ -166,16 +162,6 @@ async function answer({ request }: { request: Request }) {
 	if ('redirect' in next) {
 		holdLoads = next.thenHoldLoads ?? false;
 		return redirect(next.redirect);
-	}
-	if ('answer' in next) {
-		const { pageId, endedAt, endedOn } = next.answer;
-		supporters = {
-			...supporters,
-			pages: supporters.pages.map((p) =>
-				p.id === pageId ? { ...p, status: 'ended' as const, endedAt, endedOn } : p
-			)
-		};
-		return Response.json(next.answer);
 	}
 	return Response.json(next.refuse, { status: next.status });
 }
@@ -305,14 +291,6 @@ describe('who can start supporter campaigns', () => {
 		return input;
 	}
 
-	it('lets the site owner change the setting before the first campaign', async () => {
-		const root = await screen(address);
-		const input = toggle(root);
-		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
-			'Let supporters create campaigns on your behalf'
-		);
-	});
-
 	it('shows a member why there are no campaigns without offering a change', async () => {
 		supporters = { ...SUPPORTERS, enabled: false, mayManage: false };
 		const root = await screen(address);
@@ -325,12 +303,21 @@ describe('who can start supporter campaigns', () => {
 		answers = ['saved'];
 		const root = await screen(`${address}&status=ended`);
 		const input = toggle(root);
+		expect(document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
+			'Let supporters start campaigns'
+		);
 		expect(input.checked).toBe(enabled);
 
 		await press(input);
+		if (enabled) await press(control('Turn off'));
 
 		expect(posted).toEqual([
-			{ [WHICH_FORM]: SUPPORTER_SETTING_FORM_ID, ...(enabled ? {} : { enabled: 'on' }) }
+			{
+				[WHICH_FORM]: SUPPORTER_SETTING_FORM_ID,
+				ids: '',
+				message: '',
+				...(enabled ? {} : { enabled: 'on' })
+			}
 		]);
 		expect(toggle(root).checked).toBe(!enabled);
 		expect(document.activeElement).toBe(input);
@@ -339,6 +326,7 @@ describe('who can start supporter campaigns', () => {
 	});
 
 	it('announces a pending change and ignores a second press', async () => {
+		supporters = { ...SUPPORTERS, enabled: false };
 		answers = ['hang'];
 		const input = toggle(await screen(address));
 		const status = input.parentElement?.querySelector('[role="status"]');
@@ -381,6 +369,12 @@ describe('who can start supporter campaigns', () => {
 			];
 			const root = await screen(address);
 			await press(toggle(root));
+			if (enabled) {
+				await press(control('Turn off'));
+				expect(shown('Turn off supporter campaigns?').textContent).toContain(said);
+				expect(toggle(root).checked).toBe(true);
+				return;
+			}
 
 			expect(toggle(root).checked).toBe(enabled);
 			const describes = toggle(root).getAttribute('aria-describedby') ?? '';
@@ -405,6 +399,16 @@ describe('the tabs', () => {
 		expect(root.querySelectorAll('h1')).toHaveLength(1);
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
 		expect(root.textContent).not.toContain('No supporter campaigns yet.');
+	});
+
+	it('says on the Supporter campaigns tab how many wait for a decision', async () => {
+		supporters = { ...SUPPORTERS, waitingIds: ['first', 'second'] };
+		const root = await screen();
+		expect(
+			[...root.querySelectorAll('[role="tab"]')].map((tab) =>
+				tab.querySelector('[role="img"]')?.getAttribute('aria-label')
+			)
+		).toEqual([undefined, '2 waiting for approval']);
 	});
 
 	it('opens the Supporter campaigns tab on `?tab=supporters`, still under the Campaigns heading', async () => {
@@ -439,18 +443,9 @@ describe('the tabs', () => {
 				{
 					id: 'page-maya',
 					supporterName: 'Maya Reyes',
-					supporterEmail: 'maya@example.org',
 					title: 'Keep the pantry trucks running',
-					photo: null,
-					publicHref: '/f/keep-the-pantry-trucks-7k2p',
-					goalMinor: 500_000,
-					raisedMinor: 324_000,
-					currency: 'USD',
 					status: 'live',
-					hidden: false,
-					endedAt: null,
-					endsOn: null,
-					endedOn: null
+					reviewId: null
 				}
 			],
 			total: 2,
@@ -502,111 +497,30 @@ describe('the tabs', () => {
 		expect(chosen(root)).toBe('Supporter campaigns');
 	});
 
-	it('posts supporter-page-end with page_id and message through SupporterTab and marks the row ended', async () => {
-		supporters = {
-			...SUPPORTERS,
-			pages: [
-				{
-					id: 'page-maya',
-					supporterName: 'Maya Reyes',
-					supporterEmail: 'maya@example.org',
-					title: 'Keep the pantry trucks running',
-					photo: null,
-					publicHref: '/f/keep-the-pantry-trucks-7k2p',
-					goalMinor: 500_000,
-					raisedMinor: 324_000,
-					currency: 'USD',
-					status: 'live',
-					hidden: false,
-					endedAt: null,
-					endsOn: null,
-					endedOn: null
-				}
-			],
-			total: 1
-		};
-		answers = [
-			{
-				answer: {
-					landed: 'ended',
-					pageId: 'page-maya',
-					endedAt: '2026-11-11T15:00:00.000Z',
-					endedOn: '2026-11-11'
-				}
-			}
-		];
+	it('asks about outstanding requests before changing the setting and posts their exact versions only after confirmation', async () => {
+		supporters = { ...SUPPORTERS, waitingIds: ['one', 'two'] };
+		answers = ['saved'];
 		const root = await screen(`${SCREEN}?tab=supporters`);
-		const maya = record(root, 'Keep the pantry trucks running');
-
-		await press(control('End', maya));
-		const confirm = shown('End this campaign?');
-		typeInto(box(confirm, 'message'), 'Thanks for running this drive.');
-		await press(control('End campaign', confirm));
-
+		const input = root.querySelector<HTMLInputElement>('[role="switch"]');
+		if (!input) throw new Error('No switch');
+		await press(input);
+		expect(input.checked).toBe(true);
+		expect(posted).toEqual([]);
+		const dialog = shown('Turn off supporter campaigns?');
+		expect(dialog.querySelector('textarea')).toBeNull();
+		const decline = dialog.querySelector<HTMLInputElement>('[name="decline"]');
+		if (!decline) throw new Error('Missing decline choice');
+		await press(decline);
+		typeInto(box(dialog, 'message'), 'The campaign has closed.');
+		await press(control('Turn off', dialog));
 		expect(posted).toEqual([
 			{
-				[WHICH_FORM]: 'supporter-page-end',
-				page_id: 'page-maya',
-				message: 'Thanks for running this drive.'
+				[WHICH_FORM]: SUPPORTER_SETTING_FORM_ID,
+				decline: 'on',
+				ids: 'one,two',
+				message: 'The campaign has closed.'
 			}
 		]);
-		expect(card('End this campaign?')).toBeNull();
-		expect(
-			[...root.querySelectorAll('[role="status"]')].map((region) => region.textContent)
-		).toContain('Campaign ended');
-		expect(
-			record(root, 'Keep the pantry trucks running').querySelector('.ds-badge')?.textContent
-		).toBe('Ended');
-	});
-
-	it('displays a 400 field refusal returned by supporter-page-end inside EndConfirm', async () => {
-		supporters = {
-			...SUPPORTERS,
-			pages: [
-				{
-					id: 'page-maya',
-					supporterName: 'Maya Reyes',
-					supporterEmail: 'maya@example.org',
-					title: 'Keep the pantry trucks running',
-					photo: null,
-					publicHref: '/f/keep-the-pantry-trucks-7k2p',
-					goalMinor: 500_000,
-					raisedMinor: 324_000,
-					currency: 'USD',
-					status: 'live',
-					hidden: false,
-					endedAt: null,
-					endsOn: null,
-					endedOn: null
-				}
-			],
-			total: 1
-		};
-		answers = [
-			{
-				status: 400,
-				refuse: {
-					pageId: 'page-maya',
-					form: {
-						id: 'supporter-page-end',
-						result: {
-							status: 'error',
-							error: { message: ['must be at most 500 characters'] }
-						}
-					}
-				}
-			}
-		];
-		const root = await screen(`${SCREEN}?tab=supporters`);
-		const maya = record(root, 'Keep the pantry trucks running');
-
-		await press(control('End', maya));
-		const confirm = shown('End this campaign?');
-		await press(control('End campaign', confirm));
-
-		expect(confirm.querySelector('[role="alert"]')?.textContent).toBe(
-			'must be at most 500 characters'
-		);
 	});
 });
 

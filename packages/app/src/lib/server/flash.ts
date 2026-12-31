@@ -73,13 +73,6 @@ export const PASSWORD_RESET_FLASH = 'password_reset';
 export const SUPPORTER_SENT_FLASH = 'supporter_sent';
 
 /**
- * a supporter's page just published, by its confirm link or by Publish: `published`. taken by that
- * page's edit screen, `/fundraise/pages/<id>`, which leads with Your page is live on that one visit,
- * where visitors can open it.
- */
-export const SUPPORTER_PUBLISHED_FLASH = 'supporter_published';
-
-/**
  * why a supporter was sent to `/fundraise/sign-in`: `expired` for a link that no longer opens, or
  * `too-many <seconds> <address>` for a resend over its limit, with the seconds left to wait. taken
  * by that screen alone.
@@ -97,7 +90,6 @@ export type FlashName =
 	| typeof CREATED_FLASH
 	| typeof PASSWORD_RESET_FLASH
 	| typeof SUPPORTER_SENT_FLASH
-	| typeof SUPPORTER_PUBLISHED_FLASH
 	| typeof SUPPORTER_SIGN_IN_FLASH;
 
 /**
@@ -141,7 +133,6 @@ const cookies: Record<FlashName, ReturnType<typeof createCookie>> = {
 	[CREATED_FLASH]: flashCookie(CREATED_FLASH),
 	[PASSWORD_RESET_FLASH]: flashCookie(PASSWORD_RESET_FLASH),
 	[SUPPORTER_SENT_FLASH]: flashCookie(SUPPORTER_SENT_FLASH),
-	[SUPPORTER_PUBLISHED_FLASH]: flashCookie(SUPPORTER_PUBLISHED_FLASH),
 	[SUPPORTER_SIGN_IN_FLASH]: flashCookie(SUPPORTER_SIGN_IN_FLASH)
 };
 

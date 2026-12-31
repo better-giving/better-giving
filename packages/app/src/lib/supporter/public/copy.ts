@@ -1,5 +1,5 @@
 // every word a donor reads on a supporter's campaign and on the entry card that starts one, and
-// the notices staff's preview of a hidden or unpublished campaign draws. the donor page's own
+// the notices staff's preview of a hidden or ended campaign draws. the donor page's own
 // words stay in $lib/donate/copy.ts; these are the supporter feature's.
 
 import { NO_FORM } from '../../donate/copy';
@@ -81,7 +81,3 @@ export function story(firstName: string): string {
 export const HIDDEN_TITLE = 'Hidden from visitors';
 export const HIDDEN_BODY = `Visitors see “${NO_FORM}” instead of this page.`;
 export const HIDDEN_NOTE_LABEL = 'Note for the supporter:';
-
-/** the notice over a campaign its supporter has not published yet. */
-export const PENDING_TITLE = 'Not published yet';
-export const PENDING_BODY = `Only the supporter can publish it. Until they do, visitors see “${NO_FORM}” instead of this page.`;

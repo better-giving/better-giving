@@ -1,3 +1,5 @@
+import { readStory } from './story';
+import { plainText } from '../rich-text/document';
 // supporter forms and staff controls share flat schemas (AGENTS.md, Forms) with
 // $lib/server/conform.ts. keeping them outside `$lib/server/**` lets the browser check the
 // same lengths and goal rules before submitting.
@@ -16,7 +18,7 @@ export const SUPPORTER_STORY_MAX = 1_500;
 export const SUPPORTER_NAME_MAX = 100;
 /** the longest note staff leave on a page they hide. */
 export const SUPPORTER_HIDE_NOTE_MAX = 300;
-/** the longest optional message staff send when ending a supporter's campaign. */
+/** the longest optional message staff send when ending or declining a campaign. */
 export const SUPPORTER_END_MESSAGE_MAX = 500;
 /** the smallest goal, in minor units of `FORM_CURRENCY`: 50 of the nonprofit's currency. */
 export const SUPPORTER_GOAL_MIN_MINOR = 5_000;
@@ -137,7 +139,30 @@ const PAGE_BOXES = {
 	title: text(SUPPORTER_TITLE_MAX),
 	goal_mode: z.enum(GOAL_MODES, { error: REQUIRED }),
 	goal: z.string().trim().prefault(''),
-	story: text(SUPPORTER_STORY_MAX),
+	story: z
+		.string()
+		.trim()
+		.max(100000, atMost(SUPPORTER_STORY_MAX))
+		.prefault('')
+		.transform((value, ctx) => {
+			const doc = readStory(value);
+			const content = doc ? plainText(doc).trim() : '';
+			if (!doc || !content || content.length > SUPPORTER_STORY_MAX) {
+				ctx.addIssue({
+					code: 'custom',
+					continue: true,
+					message: !doc
+						? value.length > SUPPORTER_STORY_MAX
+							? atMost(SUPPORTER_STORY_MAX)
+							: 'Use only text, lists and web links.'
+						: !content
+							? REQUIRED
+							: atMost(SUPPORTER_STORY_MAX)
+				});
+				return value;
+			}
+			return value.startsWith('{') ? JSON.stringify(doc) : value;
+		}),
 	end_date: END_DATE,
 	time_zone: TIME_ZONE
 };
@@ -171,13 +196,19 @@ export const SUPPORTER_SIGN_IN_INPUT = z.object({ email: EMAIL });
 /** staff hiding a page, with a note for staff. */
 export const SUPPORTER_HIDE_INPUT = z.object({ note: optionalText(SUPPORTER_HIDE_NOTE_MAX) });
 
-/** staff ending a live campaign, with an optional message sent to the supporter. */
+/** staff ending or declining a campaign, with an optional message sent to the supporter. */
 export const SUPPORTER_END_INPUT = z.object({
 	message: optionalText(SUPPORTER_END_MESSAGE_MAX)
 });
 
-/** The campaign switch sends `on` when checked and omits the field when unchecked. */
-export const SUPPORTER_SETTING_INPUT = z.object({ enabled: z.boolean().default(false) });
+/** the campaign switch sends `on` when checked and omits the field when unchecked. */
+export const SUPPORTER_SETTING_INPUT = SUPPORTER_END_INPUT.extend({
+	enabled: z.boolean().default(false),
+	decline: z.boolean().default(false),
+	ids: z.string().max(1000).prefault('')
+});
 
 /** the id that setting's form posts in its `whichForm` box. */
 export const SUPPORTER_SETTING_FORM_ID = 'settings-supporter-campaigns';
+
+export const SEND_LIMIT = 3;

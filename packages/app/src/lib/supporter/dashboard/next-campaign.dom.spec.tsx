@@ -1,3 +1,4 @@
+import { storyBox, writeStory } from '../area/story.testing';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { boxLabelled, button, mountScreen, one, submit, submitTwice } from '../area/area.testing';
@@ -35,7 +36,7 @@ describe('NextCampaign', () => {
 		]);
 		expect(crumbs).toEqual([['My campaigns', '/fundraise/pages']]);
 		expect(boxLabelled(root, 'Campaign name')).toBeTruthy();
-		expect(boxLabelled(root, 'Story')).toBeTruthy();
+		expect(storyBox(root)).toBeTruthy();
 		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').checked).toBe(true);
 		expect(boxLabelled(root, 'Goal amount (US dollars)').disabled).toBe(true);
 		expect(root.querySelector('input[name="name"]')).toBeNull();
@@ -47,7 +48,7 @@ describe('NextCampaign', () => {
 	it('posts None when a signed-in supporter leaves the goal untouched', async () => {
 		const { root, posted } = mountNext();
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
-		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
+		writeStory(root, 'Warm coats for neighbors this winter.');
 		await submit(one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`));
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.getAll('goal_mode')).toEqual(['none']);
@@ -70,7 +71,7 @@ describe('NextCampaign', () => {
 		chooseGoalMode(root, 'fixed');
 		const form = one<HTMLFormElement>(root, `form#${NEXT_START_FORM.id}`);
 		boxLabelled(root, 'Campaign name').value = 'Winter coat drive';
-		boxLabelled(root, 'Story').value = 'Warm coats for neighbors this winter.';
+		writeStory(root, 'Warm coats for neighbors this winter.');
 		boxLabelled(root, 'Goal amount (US dollars)').value = '500';
 		chooseGoalMode(root, 'none');
 		expect(new FormData(form).getAll('goal')).toEqual(['']);
@@ -100,7 +101,7 @@ describe('NextCampaign', () => {
 		).toContain('Keep this tab open while we create your campaign.');
 		expect(press.getAttribute('aria-busy')).toBe('true');
 		boxLabelled(sending.root, 'Campaign name').value = 'Winter coat drive';
-		boxLabelled(sending.root, 'Story').value = 'Warm coats for neighbors this winter.';
+		writeStory(sending.root, 'Warm coats for neighbors this winter.');
 		await submit(one<HTMLFormElement>(sending.root, `form#${NEXT_START_FORM.id}`));
 		expect(sending.posted).toHaveLength(0);
 	});

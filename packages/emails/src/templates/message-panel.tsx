@@ -1,7 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { box, INK_MUTED, PANEL_BG, RADIUS_PLANE, SPACE_2, SPACE_6, TEXT_SMALL } from '../tokens';
 
-const WORD_JOINER = '\u2060';
+/**
+ * splits a web address so a mail client draws no link of its own over it. ../render.ts takes it out
+ * of a text arm, where an address copied with it inside would not open.
+ */
+export const WORD_JOINER = '\u2060';
 
 // separate collapse keeps border-radius on the cell intact in non-Word clients while spacing stays 0.
 const MESSAGE_TABLE_STYLE: CSSProperties = {

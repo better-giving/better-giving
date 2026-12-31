@@ -215,6 +215,28 @@ describe('a live fundraiser, part way', () => {
 		expect(story?.querySelectorAll('.fundraiser-story > p')).toHaveLength(2);
 	});
 
+	it('opens a link in the story at the address it names', () => {
+		const story = JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{
+							type: 'text',
+							text: 'Race map',
+							marks: [{ type: 'link', attrs: { href: 'https://example.org/map' } }]
+						}
+					]
+				}
+			]
+		});
+		const root = mount(<FundraiserPage {...props({ ...PART_WAY, story })} />);
+		const link = root.querySelector('.fundraiser-story a');
+		expect(link?.textContent).toBe('Race map');
+		expect(link?.getAttribute('href')).toBe('https://example.org/map');
+	});
+
 	it('opens a share dialog titled for the fundraiser from the site nav', () => {
 		const root = mount(<FundraiserPage {...props(PART_WAY)} />);
 		act(() => root.querySelector<HTMLButtonElement>('header button[aria-label="Share"]')?.click());
@@ -260,7 +282,9 @@ describe('a live fundraiser, part way', () => {
 		expect(root.querySelector('[data-area="story"] h2')?.textContent).toBe(
 			'Story by Dr. Maya Reyes'
 		);
-		expect(text(root)).not.toContain("Dr.'s");
+		expect(root.querySelector('section.page-box')?.getAttribute('aria-label')).toBe(
+			"Give to Dr. Maya Reyes's campaign"
+		);
 	});
 
 	it('names no one as who the gift supports where the organisation has no name set', () => {
@@ -311,24 +335,6 @@ describe('staff’s preview', () => {
 		const line = notice(root)?.querySelectorAll('.ds-notice-card-body > p')[1];
 		expect(line?.textContent).toBe(`Note for the supporter: ${note}`);
 		expect(line?.children).toHaveLength(0);
-	});
-
-	it('says over the title of a page not yet published that it is not public, and dates nothing', () => {
-		const root = mount(
-			<FundraiserPage
-				{...props(
-					{ ...PART_WAY, startedAt: null },
-					{ donationBox: null, staffNotice: { hidden: false, pending: true, note: null } }
-				)}
-			/>
-		);
-		const card = notice(root);
-		expect(card?.querySelector('.ds-notice-card-title')?.textContent).toBe('Not published yet');
-		expect(card?.textContent).toContain(
-			'visitors see “This page is not taking gifts right now.” instead of this page.'
-		);
-		expect(root.querySelector('.fundraiser-by')?.textContent).toBe('Maya Reyes');
-		expect(text(root)).not.toContain('Started this campaign');
 	});
 
 	it('draws the share button and opens nothing on a press', () => {
@@ -506,7 +512,6 @@ describe('an ended fundraiser', () => {
 				staffNotice={{
 					hidden: true,
 					note: 'Duplicate page',
-					pending: false,
 					endedOn: '2027-03-01'
 				}}
 			/>

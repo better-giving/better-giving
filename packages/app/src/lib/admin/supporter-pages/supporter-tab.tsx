@@ -1,146 +1,266 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { href, useFetcher, useSearchParams, useSubmit } from 'react-router';
-import { batchesFrom } from '$lib/admin/load-more';
-import { useTableFilters } from '$lib/admin/table-filters';
-import { type FilterDef, filterSearch } from '$lib/table-filters';
-import { type AdminActionData, resultFor } from '$lib/admin/use-admin-form';
+import { Button } from '@better-giving/operator/components/controls/Button';
+import { DataTable } from '@better-giving/operator/components/data/DataTable';
+import { Stack } from '@better-giving/operator/components/shell/Layout';
+import { Banner } from '@better-giving/operator/components/status/Banner';
+import { useEffect, useRef, useState } from 'react';
+import { href, Link } from 'react-router';
+import { useLoadMore } from '$lib/admin/load-more';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
+import { Refusal } from '$lib/admin/refusal';
+import type { Filtering } from '$lib/admin/table-filters';
+import { LocalTime } from '$lib/admin/viewer-time.react';
+import type { Batch } from '$lib/next-batch';
+import type { ReviewState } from '$lib/supporters/page-status';
+import type { FilterDef } from '$lib/table-filters';
 import {
-	type RowOutcome,
-	type RowPress,
-	type SupporterPageRow,
-	SupporterPages,
-	type SupporterPagesProps
+	BULK,
+	Decision,
+	refusalOf,
+	type ReviewAction,
+	reviewBody,
+	ReviewStatus,
+	UNBLOCK
 } from './supporter-pages';
-import { defineForm } from '$lib/forms/definition';
-import {
-	END_SCHEMA,
-	HIDE_SCHEMA,
-	SHOW_SCHEMA,
-	SUPPORTER_PAGES_FORMS
-} from '$lib/supporters/pages-forms';
 
-// the Supporter campaigns tab as the Campaigns screen mounts it
-// (../../../routes/_app.admin.campaigns._index.tsx): `SupporterPages` over the fetchers its
-// presses go through. each press answers on the screen without navigating, through a fetcher of
-// its own, one per row so a press on one row cancels no other's. a fetcher posts to the route it is
-// mounted under, which is the Campaigns route, whose action handles the row forms
-// (../../server/supporters/screen.ts).
-
-/** what the route's loader reads for the tab. */
-export type SupporterTabData = {
-	/** whether supporters may start a campaign. */
-	readonly enabled: boolean;
-	/** Whether the reader may change the setting. */
-	readonly mayManage: boolean;
-	readonly pages: readonly SupporterPageRow[];
-	readonly total: number;
-	readonly next: string | null;
-	/** the list's column filters, whose selections are read off the address. */
-	readonly filters: readonly FilterDef[];
-	/** whether a filter narrowed the pages. */
-	readonly filtered: boolean;
+type StaffRow = {
+	readonly id: string;
+	readonly title: string;
+	readonly supporterName: string;
+	readonly status: ReviewState;
+	readonly reviewId: string | null;
 };
 
-/** the action's answer to a row's press, as the row takes it; null for one naming no page. */
-function rowOutcome(answer: AdminActionData): RowOutcome | null {
-	if (typeof answer?.pageId !== 'string') return null;
-	const landed = answer.landed;
-	if (landed === 'hidden' || landed === 'shown') return { landed };
-	if (
-		landed === 'ended' &&
-		typeof answer.endedAt === 'string' &&
-		(typeof answer.endedOn === 'string' || answer.endedOn === null)
-	) {
-		return { landed, endedAt: answer.endedAt, endedOn: answer.endedOn };
-	}
-	const hide = resultFor(HIDE, answer);
-	const show = resultFor(SHOW, answer);
-	const result = hide ?? show ?? resultFor(END, answer);
-	const refused =
-		result?.error?.['']?.at(-1) ??
-		Object.values(result?.error ?? {})
-			.flat()
-			.filter((entry): entry is string => typeof entry === 'string')
-			.at(-1);
-	return refused === undefined ? null : { kind: hide ? 'hide' : show ? 'show' : 'end', refused };
-}
+export type SupporterTabData = {
+	readonly enabled: boolean;
+	readonly mayManage: boolean;
+	readonly pages: readonly StaffRow[];
+	readonly total: number;
+	readonly next: string | null;
+	readonly filters: readonly FilterDef[];
+	readonly filtered: boolean;
+	readonly queueLimit: number;
+	readonly waitingIds: readonly string[];
+	readonly blocked: readonly { email: string; blockedAt: string }[];
+};
 
-const HIDE = defineForm({ id: SUPPORTER_PAGES_FORMS.hide, schema: HIDE_SCHEMA });
-const SHOW = defineForm({ id: SUPPORTER_PAGES_FORMS.show, schema: SHOW_SCHEMA });
-const END = defineForm({ id: SUPPORTER_PAGES_FORMS.end, schema: END_SCHEMA });
-
-/** the fetcher a row's presses go through, one per page. */
-const pressKey = (pageId: string) => `supporter-page-press-${pageId}`;
-
-/** where Load more asks for the batch after the last one the screen holds. */
-const MORE = href('/admin/campaigns/supporter-pages/more');
-
-export function SupporterTab({
-	tab,
-	setting
-}: {
+type TabProps = {
 	readonly tab: SupporterTabData;
-	readonly setting: SupporterPagesProps['setting'];
-}) {
-	const submit = useSubmit();
-	const [pressed, setPressed] = useState<readonly string[]>([]);
-	const [presses, setPresses] = useState<Readonly<Record<string, RowPress>>>({});
-	const record = useCallback((pageId: string, state: RowPress) => {
-		setPresses((all) => {
-			const was = all[pageId];
-			if (was?.pending === state.pending && was.outcome === state.outcome) return all;
-			return { ...all, [pageId]: state };
-		});
-	}, []);
-	const press = (pageId: string, body: FormData) => {
-		setPressed((ids) => (ids.includes(pageId) ? ids : [...ids, pageId]));
-		submit(body, { method: 'post', navigate: false, fetcherKey: pressKey(pageId) });
-	};
-	const filtering = useTableFilters(tab.filters);
-	// the filter keys the first batch was read under: Load more asks under them, and the list starts
-	// over when they change.
-	const [search] = useSearchParams();
-	const under = filterSearch(search, tab.filters).toString();
+	readonly reviewAction: ReviewAction;
+	readonly onLoadMore: (after: string) => Promise<Batch<StaffRow> | null>;
+	readonly filtering: Filtering;
+	readonly listedUnder: string;
+};
+
+export function SupporterTab(props: TabProps) {
+	const { tab, reviewAction } = props;
+	const { pending, answer } = reviewAction;
+	const [pressed, setPressed] = useState<string | null>(null);
+	const count = tab.waitingIds.length;
+	// the route keeps the last answer across a change of tab, and an old one moves and says nothing.
+	const [openingAnswer] = useState(answer);
+	const landed = pending || answer === openingAnswer ? null : answer?.landed;
+	// an unblocked address takes its row, and the press that held focus, off the screen.
+	useEffect(() => {
+		if (landed === 'unblocked') SCREEN_HEADING.current?.focus({ focusVisible: false });
+	}, [landed]);
 	return (
-		<>
-			{pressed.map((pageId) => (
-				<RowFetcher key={pageId} pageId={pageId} onState={record} />
-			))}
-			<SupporterPages
-				enabled={tab.enabled}
-				setting={setting}
-				pages={tab.pages}
-				total={tab.total}
-				next={tab.next}
-				filtering={filtering}
-				filtered={tab.filtered}
-				listedUnder={under}
-				onLoadMore={batchesFrom(MORE, under)}
-				presses={presses}
-				onHide={press}
-				onShow={press}
-				onEnd={press}
-			/>
-		</>
+		<Stack tight>
+			{tab.enabled && count >= tab.queueLimit && (
+				<Banner tone="attention" word={`${count} requests waiting`}>
+					New supporter campaigns and changes are paused until you approve or decline some requests.
+				</Banner>
+			)}
+			<span role="status" className="ds-sr-only">
+				{landed === 'unblocked' && pressed
+					? `${pressed} unblocked.`
+					: landed === 'declined'
+						? 'Selected requests declined.'
+						: ''}
+			</span>
+			<CampaignTable key={JSON.stringify([props.listedUnder, tab.waitingIds])} {...props} />
+			{tab.blocked.length > 0 && (
+				<section className="adm-review-blocked">
+					<h2 className="adm-review-heading">Blocked email addresses</h2>
+					{tab.blocked.map(({ email, blockedAt }) => (
+						<div key={email} className="adm-review-address">
+							<span>{email}</span>
+							<span className="adm-review-note">
+								Blocked <LocalTime at={blockedAt} style="us-day" />
+							</span>
+							<div>
+								{pressed === email && <Refusal>{refusalOf(UNBLOCK, reviewAction)}</Refusal>}
+								<Button
+									type="button"
+									variant="quiet"
+									size="sm"
+									aria-label={`Unblock ${email}`}
+									aria-busy={(pending && pressed === email) || undefined}
+									aria-disabled={pending || undefined}
+									onClick={() => {
+										if (pending) return;
+										setPressed(email);
+										reviewAction.submit(reviewBody(UNBLOCK, { email }));
+									}}
+								>
+									Unblock
+								</Button>
+							</div>
+						</div>
+					))}
+				</section>
+			)}
+		</Stack>
 	);
 }
 
-/**
- * one pressed row's fetcher, which draws nothing and hands the screen where that row's press
- * stands, in a layout effect so the screen redraws with it before the browser paints. as
- * `RowPress` in ../../../routes/_app.admin.donations.messages.tsx.
- */
-function RowFetcher({
-	pageId,
-	onState
-}: {
-	readonly pageId: string;
-	readonly onState: (pageId: string, state: RowPress) => void;
-}) {
-	const fetcher = useFetcher<AdminActionData>({ key: pressKey(pageId) });
-	// memoized on the answer itself: the screen tells one outcome from the next by identity.
-	const outcome = useMemo(() => rowOutcome(fetcher.data), [fetcher.data]);
-	const pending = fetcher.state !== 'idle';
-	useLayoutEffect(() => onState(pageId, { pending, outcome }), [pageId, onState, pending, outcome]);
-	return null;
+function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }: TabProps) {
+	const { rows, more } = useLoadMore({
+		rows: tab.pages,
+		total: tab.total,
+		next: tab.next,
+		under: listedUnder,
+		read: onLoadMore
+	});
+	const [selected, setSelected] = useState<readonly string[]>([]);
+	const [confirming, setConfirming] = useState(false);
+	const selectAll = useRef<HTMLInputElement | null>(null);
+	const ids = rows.flatMap((row) => (row.reviewId ? [row.reviewId] : []));
+	const all = ids.length > 0 && ids.length === selected.length;
+	const select = (
+		<span className="adm-review-campaign">
+			{ids.length > 0 && (
+				<input
+					type="checkbox"
+					aria-label="Select all waiting requests shown"
+					className="ds-checkbox"
+					checked={all}
+					ref={(box) => {
+						selectAll.current = box;
+						if (box) box.indeterminate = !all && selected.length > 0;
+					}}
+					onChange={(event) => setSelected(event.currentTarget.checked ? ids : [])}
+				/>
+			)}
+			Campaign
+		</span>
+	);
+	return (
+		<>
+			{selected.length > 0 && (
+				<div className="adm-review-bulk">
+					<span role="status">{selected.length} selected</span>
+					<div className="adm-review-actions">
+						<Button
+							type="button"
+							variant="danger-outline"
+							size="sm"
+							aria-haspopup="dialog"
+							disabled={reviewAction.pending}
+							onClick={() => setConfirming(true)}
+						>
+							Decline selected
+						</Button>
+						<Button
+							type="button"
+							variant="quiet"
+							size="sm"
+							onClick={() => {
+								setSelected([]);
+								selectAll.current?.focus();
+							}}
+						>
+							Clear
+						</Button>
+					</div>
+				</div>
+			)}
+			<div className="adm-review-table">
+				<DataTable
+					caption="Supporter campaigns"
+					captionHidden
+					filtering={filtering}
+					more={more}
+					columns={[
+						{ key: 'campaign', label: select },
+						{ key: 'supporter', label: 'Supporter' },
+						{ key: 'status', label: 'Status' },
+						{ key: 'view', label: 'Actions', actions: true }
+					]}
+					rows={rows.map(({ id, title, supporterName, status, reviewId }) => {
+						const view = (
+							<Link
+								className="ds-text-btn ds-text-btn-primary ds-text-btn-sm"
+								to={href('/admin/supporter-pages/:id/review', { id })}
+								aria-label={`View ${title} by ${supporterName}`}
+							>
+								View
+							</Link>
+						);
+						return {
+							id,
+							cells: {
+								campaign: (
+									<div className="adm-review-campaign">
+										{reviewId ? (
+											<input
+												className="ds-checkbox"
+												type="checkbox"
+												checked={selected.includes(reviewId)}
+												aria-label={`Select ${title} by ${supporterName}`}
+												onChange={(event) =>
+													setSelected(
+														event.currentTarget.checked
+															? [...selected, reviewId]
+															: selected.filter((value) => value !== reviewId)
+													)
+												}
+											/>
+										) : (
+											ids.length > 0 && <span className="adm-review-indent" />
+										)}
+										<span>
+											{title}
+											<span className="adm-review-compact adm-review-note">{supporterName}</span>
+										</span>
+									</div>
+								),
+								supporter: supporterName,
+								status: (
+									<div className="adm-review-status">
+										<ReviewStatus state={status} />
+										<span className="adm-review-compact">{view}</span>
+									</div>
+								),
+								view
+							}
+						};
+					})}
+					empty={
+						tab.filtered
+							? 'No supporter campaigns match these filters.'
+							: !tab.enabled && !tab.mayManage
+								? 'Supporter campaigns are off. Ask whoever set up this site to turn them on.'
+								: 'No supporter campaigns yet.'
+					}
+				/>
+			</div>
+			{confirming && (
+				<Decision
+					reviewAction={reviewAction}
+					title={
+						selected.length === 1 ? 'Decline 1 request?' : `Decline ${selected.length} requests?`
+					}
+					id={BULK.id}
+					confirm="Decline selected"
+					messageLabel="Message to selected supporters"
+					onCancel={() => setConfirming(false)}
+				>
+					<input type="hidden" name="ids" value={selected.join(',')} />
+					<p className="adm-prose">
+						We’ll email each supporter. Campaigns already live will stay as they are.
+					</p>
+				</Decision>
+			)}
+		</>
+	);
 }

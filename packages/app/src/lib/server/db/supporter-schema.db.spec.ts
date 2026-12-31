@@ -8,8 +8,8 @@ import { all, client, first, MIGRATIONS, openUnmigrated, run, stmt } from './dat
 import { applyMigrations } from './migrate';
 import { rejectionCode } from './rejection.testing';
 
-// supporter fundraisers: `supporter`, `supporter_page`, `supporter_link`, `supporter_session`,
-// `donation.supporter_page_id`, and `supporter_campaign_settings`.
+// supporter fundraisers: `supporter`, `supporter_page`, `supporter_review`, `supporter_block`,
+// `supporter_link`, `supporter_session`, `donation.supporter_page_id`, and `supporter_campaign_settings`.
 
 const SQLITE_CONSTRAINT_CHECK = 'SQLITE_CONSTRAINT_CHECK';
 const SQLITE_CONSTRAINT_UNIQUE = 'SQLITE_CONSTRAINT_UNIQUE';
@@ -137,7 +137,7 @@ describe('a supporter page', () => {
 		});
 	});
 
-	it('refuses a goal of nothing or less', async () => {
+	it('refuses a fixed goal of zero or less', async () => {
 		await refusedPage(SQLITE_CONSTRAINT_CHECK, 'supporter_page_goal_minor_positive_check', {
 			...LIVE,
 			goal: 0
@@ -374,6 +374,88 @@ describe('a supporter page', () => {
 			'supporter_page_ends_pair_check',
 			stmt('update supporter_page set ends_zone = null where id = ?', validId)
 		);
+	});
+});
+
+describe('a supporter campaign review', () => {
+	const owner = fresh();
+	const page = fresh();
+	const other = fresh();
+	const submit = (pageId: string, version: number, supporterId = owner) =>
+		stmt(
+			`insert into supporter_review (id, page_id, supporter_id, version, title, story, status, submitted_at)
+			 values (?, ?, ?, ?, 'New title', 'A new story.', 'waiting', 1)`,
+			fresh(),
+			pageId,
+			supporterId,
+			version
+		);
+
+	beforeAll(async () => {
+		await run(insertSupporter(owner, 'review@example.org'));
+		await run(insertPage(page, owner, await settingsRow(), { slug: 'review', ...LIVE }));
+		await run(insertPage(other, owner, await settingsRow(), { slug: 'also-review', ...LIVE }));
+	});
+
+	it('refuses a version attributed to a different supporter', async () => {
+		const stranger = fresh();
+		await run(insertSupporter(stranger, 'stranger@example.org'));
+		expect(await rejectionCode(() => run(submit(page, 2, stranger)))).toContain(
+			SQLITE_CONSTRAINT_FOREIGNKEY
+		);
+	});
+
+	it('requires a real supporter for a private upload', async () => {
+		const upload = (ownerId: string) =>
+			run(
+				stmt(
+					`insert into image (id, kind, content_type, width, height, byte_size, created_at, updated_at, supporter_owner_id)
+			 values (?, 'photo', 'image/webp', 320, 180, 100, 1, 1, ?)`,
+					fresh(),
+					ownerId
+				)
+			);
+		expect(await rejectionCode(() => upload(fresh()))).toContain(SQLITE_CONSTRAINT_FOREIGNKEY);
+		expect((await upload(owner)).rowsAffected).toBe(1);
+	});
+
+	it('keeps blocked addresses in the same lowercase form as supporter addresses', async () => {
+		const block = (email: string) =>
+			stmt(
+				"insert into supporter_block (email, blocked_at, blocked_by) values (?, 1, 'staff')",
+				email
+			);
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_block_email_lowercase_check',
+			block('MAYA@example.org')
+		);
+		expect((await run(block('maya@example.org'))).rowsAffected).toBe(1);
+	});
+
+	it('allows one waiting version across campaigns and keeps each decided version unique', async () => {
+		expect((await run(submit(page, 1))).rowsAffected).toBe(1);
+		await refusedBy(SQLITE_CONSTRAINT_UNIQUE, 'supporter_review.supporter_id', submit(other, 1));
+		await refusedBy(
+			SQLITE_CONSTRAINT_CHECK,
+			'supporter_review_decision_check',
+			stmt("update supporter_review set status = 'approved' where page_id = ?", page)
+		);
+		await run(
+			stmt(
+				`update supporter_review set status = 'approved', decided_at = 2, decided_by = 'staff',
+			 decision_id = ? where page_id = ?`,
+				fresh(),
+				page
+			)
+		);
+		await refusedBy(
+			SQLITE_CONSTRAINT_UNIQUE,
+			'supporter_review.page_id, supporter_review.version',
+			submit(page, 1)
+		);
+		await refusedBy(SQLITE_CONSTRAINT_CHECK, 'supporter_review_version_check', submit(page, 4));
+		expect((await run(submit(other, 1))).rowsAffected).toBe(1);
 	});
 });
 

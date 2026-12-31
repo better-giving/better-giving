@@ -26,18 +26,18 @@ const EXPIRY =
 	'This link works once and expires in an hour. If it has run out, ask for a new one at:';
 
 describe('supporterSignIn.template, first time', () => {
-	it('asks the supporter to confirm their address to publish', async () => {
+	it('asks the supporter to confirm their address to submit', async () => {
 		const message = await rendered();
-		expect(message.subject).toBe('Confirm your email to publish your campaign');
+		expect(message.subject).toBe('Confirm your email to send your campaign for approval');
 		expect(message.html).toContain('<h1');
-		expect(message.text).toContain('Confirm your email to publish your campaign');
+		expect(message.text).toContain('Confirm your email');
 	});
 
-	it('names the organisation, and says the link publishes the campaign', async () => {
+	it('names the organisation, and says the link opens a confirmation', async () => {
 		const message = await rendered();
 		for (const arm of [message.text, message.html]) {
 			expect(arm).toContain(
-				`A campaign for ${ORG} was started with this email address. Open the link below to publish it and manage it.`
+				`A supporter campaign for ${ORG} was started with this email address. Open the link and choose “Confirm and send for approval” to submit your campaign.`
 			);
 		}
 	});
@@ -47,7 +47,7 @@ describe('supporterSignIn.template, first time', () => {
 		for (const arm of [message.text, message.html]) {
 			expect(arm).toContain(EXPIRY);
 			expect(arm).toContain(
-				'If you didn’t start a campaign, ignore this message. Nothing is published until the link is opened.'
+				'If you didn’t start a campaign, ignore this message. Nothing goes to the organization until you confirm.'
 			);
 		}
 	});
@@ -118,7 +118,7 @@ describe('supporterSignIn.template, returning', () => {
 			expect(arm).toContain(
 				'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
 			);
-			expect(arm).not.toContain('publish');
+			expect(arm).not.toContain('approval');
 		}
 	});
 

@@ -150,7 +150,7 @@ describe('the cookies a supporter is handed on an https pin, over a connection t
 		const token = tokenIn(mailed.at(-1)?.text ?? '');
 		const opened = await call(
 			open.action,
-			behindProxy(`/fundraise/open?token=${token}`, { body: form({ token }) })
+			behindProxy(`/fundraise/open?token=${token}`, { body: form({ token, intent: 'open' }) })
 		);
 
 		const cookies = [started, ticketed, opened].flatMap((answer) => answer.headers.getSetCookie());
@@ -170,7 +170,7 @@ describe('the cookies a supporter is handed on an https pin, over a connection t
 		browser.take(
 			await call(
 				open.action,
-				behindProxy(`/fundraise/open?token=${token}`, { body: form({ token }) })
+				behindProxy(`/fundraise/open?token=${token}`, { body: form({ token, intent: 'open' }) })
 			)
 		);
 

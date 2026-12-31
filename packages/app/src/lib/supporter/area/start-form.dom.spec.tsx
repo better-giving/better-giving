@@ -1,3 +1,4 @@
+import { storyBox, writeStory } from './story.testing';
 import { parseWithZod } from '@conform-to/zod/v4';
 import { act } from 'react';
 import { useActionData } from 'react-router';
@@ -82,7 +83,7 @@ function fillStarter(root: HTMLElement) {
 	boxLabelled(root, 'Your name').value = FILLED.name;
 	boxLabelled(root, 'Email').value = FILLED.email;
 	boxLabelled(root, 'Campaign name').value = FILLED.title;
-	boxLabelled(root, 'Story').value = FILLED.story;
+	writeStory(root, FILLED.story);
 }
 
 const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
@@ -93,8 +94,8 @@ const chooseGoalMode = (root: HTMLElement, mode: 'none' | 'fixed' | 'smart') =>
 describe('the start form, empty', () => {
 	it('draws the boxes in order, defaulting Goal to None with the amount disabled', () => {
 		const { root } = start();
-		const labels = [...root.querySelectorAll('form .ds-label')].map((label) =>
-			label.textContent?.trim()
+		const labels = [...root.querySelectorAll('form .ds-label, form .adm-field__label')].map(
+			(label) => label.textContent?.trim()
 		);
 		expect(labels).toEqual([
 			'Your name',
@@ -190,15 +191,12 @@ describe('the start form, empty', () => {
 		expect(sign.textContent).toBe('$');
 		expect(sign.getAttribute('aria-hidden')).toBe('true');
 		expect(sign.nextElementSibling).toBe(goal);
-		const story = boxLabelled(root, 'Story');
+		const story = storyBox(root);
 		expect(story.getAttribute('aria-describedby')).toContain(`${story.id}-count`);
 		const count = one(root, `.ds-field-meta > .ds-field-counter#${story.id}-count`);
 		expect(count.textContent).toBe('0 of 1,500');
 		expect(count.getAttribute('aria-hidden')).toBe('true');
-		act(() => {
-			story.value = 'Fuel and repairs';
-			story.dispatchEvent(new Event('input', { bubbles: true }));
-		});
+		writeStory(root, 'Fuel and repairs');
 		expect(one(root, `#${story.id}-count`).textContent).toBe('16 of 1,500');
 	});
 
@@ -277,8 +275,7 @@ describe('a refused start', () => {
 		expect(posted).toHaveLength(0);
 		const expected: [string, string][] = [
 			['Your name', 'required'],
-			['Email', 'use an address like maya@example.org'],
-			['Story', 'required']
+			['Email', 'use an address like maya@example.org']
 		];
 		for (const [label, sentence] of expected) {
 			const box = boxLabelled(root, label);
@@ -286,7 +283,50 @@ describe('a refused start', () => {
 			expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(`${box.id}-err`);
 			expect(one(root, `#${box.id}-err`).textContent).toBe(sentence);
 		}
+		expect(storyBox(root).getAttribute('aria-invalid')).toBe('true');
 		expect(document.activeElement).toBe(boxLabelled(root, 'Your name'));
+	});
+
+	it('focuses the missing story and clears its error as the supporter types', async () => {
+		const { root, posted } = start();
+		fillStarter(root);
+		writeStory(root, '');
+		await submit(one<HTMLFormElement>(root, 'form'));
+		expect(posted).toHaveLength(0);
+		const story = storyBox(root);
+		expect(document.activeElement).toBe(story);
+		expect(
+			story
+				.getAttribute('aria-describedby')
+				?.split(' ')
+				.map((id) => document.getElementById(id)?.textContent)
+		).toContain('required');
+		// typing in another box has conform check the form again, which is no press to move the focus for.
+		const title = boxLabelled(root, 'Campaign name');
+		title.focus();
+		await act(async () => {
+			title.value = `${FILLED.title}s`;
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(document.activeElement).toBe(title);
+		writeStory(root, 'Bring food to families.');
+		expect(story.getAttribute('aria-invalid')).not.toBe('true');
+	});
+
+	it('moves the focus to the story once the server is what refuses it', async () => {
+		const { root, posted } = mountScreen(
+			function Answered() {
+				return <StartFundraiser {...BASE} lastResult={useActionData<FormResult>()} />;
+			},
+			(body) =>
+				parseWithZod(body, { schema: SUPPORTER_START_INPUT }).reply({
+					fieldErrors: { story: ['required'] }
+				})
+		);
+		fillStarter(root);
+		await submit(one<HTMLFormElement>(root, 'form'));
+		expect(posted).toHaveLength(1);
+		expect(document.activeElement).toBe(storyBox(root));
 	});
 
 	it('refuses a blank goal amount when Fixed is picked and other fields are filled', async () => {
@@ -312,7 +352,7 @@ describe('a refused start', () => {
 			['Your name', 'required'],
 			['Email', 'use an address like maya@example.org'],
 			['Campaign name', 'required'],
-			['Story', 'required'],
+
 			['Goal amount (US dollars)', 'at least $50']
 		] as const) {
 			const box = boxLabelled(root, label);
@@ -625,13 +665,12 @@ describe('sending', () => {
 });
 
 describe('supporter campaigns switched off', () => {
-	it('draws the state card with the one way to give, and no form', () => {
-		const { root } = start({ open: false });
+	it('offers a way to give directly and no form', () => {
+		const { root } = start({ open: false, held: 'Harbor Light has enough campaigns.' });
 		expect(root.querySelector('form#supporter-start')).toBeNull();
-		expect(one(root, '.ds-state-card-title').textContent).toBe(
-			'You can’t start a campaign right now'
-		);
-		const give = one<HTMLAnchorElement>(root, '.ds-state-card a');
+		expect(one(root, 'main').textContent).toContain('Harbor Light has enough campaigns.');
+		expect(one(root, 'main h1').textContent).toBe('New supporter campaigns are paused for now');
+		const give = one<HTMLAnchorElement>(root, 'main a');
 		expect(give.textContent).toBe('Donate to Harbor Light');
 		expect(give.getAttribute('href')).toBe('/');
 	});

@@ -1,3 +1,5 @@
+import { RichText } from '$lib/rich-text/render';
+import { storyDocument } from '$lib/supporters/story';
 import registryAvatar from '@better-giving/operator/registry/styles/avatar-css.css?url';
 import registryBadge from '@better-giving/operator/registry/styles/badge-css.css?url';
 import registryNoticeCard from '@better-giving/operator/registry/styles/notice-card-css.css?url';
@@ -108,7 +110,7 @@ export type FundraiserPageViewProps = FundraiserPageProps & {
 	/**
 	 * staff's preview only: a page handed one is that preview, and no press on it acts
 	 * (`usePreviewStill`). hidden, a warning notice over the title says visitors do not see the page,
-	 * with staff's note; not yet published, an info notice says so. its card is drawn by the sheet
+	 * with staff's note; ended, an info notice says when. its card is drawn by the sheet
 	 * `fundraiserPreviewLinks` adds.
 	 */
 	readonly staffNotice?: FundraiserStaffNotice | undefined;
@@ -148,11 +150,6 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 				<div className="page-in page-layout fundraiser-layout">
 					<div className="fundraiser-who" data-area="who">
 						{props.staffNotice?.hidden ? <HiddenNotice note={props.staffNotice.note} /> : null}
-						{props.staffNotice?.pending && !endedPreview ? (
-							<NoticeCard tone="info" title={copy.PENDING_TITLE}>
-								<p>{copy.PENDING_BODY}</p>
-							</NoticeCard>
-						) : null}
 						{endedPreview && props.staffNotice?.endedOn ? (
 							<NoticeCard tone="info" title={copy.endedOn(props.staffNotice.endedOn)}>
 								<p>{copy.ENDED_PREVIEW_BODY}</p>
@@ -197,9 +194,7 @@ export function FundraiserPage(props: FundraiserPageViewProps) {
 								{copy.story(first)}
 							</h2>
 							<div className="fundraiser-story">
-								{paragraphs(fundraiser.story).map((text, at) => (
-									<p key={at}>{text}</p>
-								))}
+								<RichText doc={storyDocument(fundraiser.story)} />
 							</div>
 						</section>
 						{messages === undefined || fundraiser.messages === null ? null : (
@@ -237,14 +232,6 @@ function HiddenNotice({ note }: { readonly note: string | null }) {
 			)}
 		</NoticeCard>
 	);
-}
-
-/** the story's paragraphs: plain text, a blank line between two, a single break kept inside one. */
-function paragraphs(story: string): string[] {
-	return story
-		.split(/\n\s*\n/)
-		.map((text) => text.trim())
-		.filter((text) => text !== '');
 }
 
 function Byline({
@@ -404,9 +391,7 @@ export function FundraiserEndedPage({
 								{copy.story(first)}
 							</h2>
 							<div className="fundraiser-story">
-								{paragraphs(fundraiser.story).map((text, at) => (
-									<p key={at}>{text}</p>
-								))}
+								<RichText doc={storyDocument(fundraiser.story)} />
 							</div>
 						</section>
 						{messages === undefined || fundraiser.messages === null ? null : (

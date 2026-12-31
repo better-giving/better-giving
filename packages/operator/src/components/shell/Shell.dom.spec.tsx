@@ -246,6 +246,28 @@ describe('the rail’s tooltip', () => {
 		expect(tip(root)).toBe('Donations');
 	});
 
+	it('names a row with a count by its label alone, and dots that row only', () => {
+		const badge = { count: 2, label: '2 waiting for approval' };
+		const root = render(
+			Shell,
+			props({
+				initialCollapsed: true,
+				groups: [
+					{
+						destinations: [
+							{ href: '/admin/campaigns', label: 'Campaigns', mark: 'megaphone', badge },
+							{ href: '/admin/donations', label: 'Donations', mark: 'circle-dollar-sign' }
+						]
+					}
+				]
+			})
+		);
+		const dotted = [...sidebar(root).querySelectorAll('.ds-nav-link:has(.ds-nav-dot)')];
+		expect(dotted.map((link) => link.getAttribute('href'))).toEqual(['/admin/campaigns']);
+		if (dotted[0]) hover(dotted[0]);
+		expect(tip(root)).toBe('Campaigns');
+	});
+
 	it('names the toggle hovered on the rail, in the same tip, and clears as the pointer leaves', () => {
 		const root = rail();
 

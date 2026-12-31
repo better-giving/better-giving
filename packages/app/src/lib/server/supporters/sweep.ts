@@ -4,11 +4,13 @@ import { inPage } from '../db/id-set';
 import {
 	donation,
 	form,
+	image,
 	supporter,
 	supporterLink,
 	supporterPage,
 	supporterSession
 } from '../db/schema';
+import { neverSent } from './review';
 import { freeImageStatements, unheldImagesMadeBefore } from '../images/free';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -22,21 +24,22 @@ export const LINK_KEEP_PAST_EXPIRY_MS = 24 * 60 * 60_000;
 /**
  * how old a photo nothing holds must be before it is freed: a photo box stores each crop when it is
  * made (src/routes/fundraise.photo.ts) and a page names it only once saved, so an edit left open
- * this long and saved after loses its photo to `photo_missing` (./pages.ts).
+ * this long and saved after loses its photo to `photo_missing`
+ * (`submitReview` in ./review.ts).
  */
 export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 
 /**
- * how long a fundraiser may wait to be published, from its start: once the day this ends on is over
- * (`pendingPageDeletedAt`), a pending page is deleted, so an address nobody confirms stops holding
- * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told so on its edit screen
- * (src/routes/_supporter.fundraise.pages.$id._index.tsx). a link resent late in it (`resendConfirmLink` in
+ * how long a fundraiser may wait to be submitted, from its start: once the day this ends on is over
+ * (`pendingPageDeletedAt`), a never-submitted page is deleted, so an address nobody confirms stops holding
+ * its slug (`heldAddresses` in ../pages/queries.ts). its supporter is told the day on the draft's edit
+ * screen and where the confirm link can’t be used yet (src/routes/fundraise.open.tsx). a link resent late in it (`resendConfirmLink` in
  * ./links.ts) goes with the page.
  */
 export const PENDING_PAGE_KEEP_MS = 7 * 24 * 60 * 60_000;
 
 /**
- * a time on the day a page started at `startedAt` is kept through, if still pending: the first
+ * a time on the day a page started at `startedAt` is kept through, if never sent: the first
  * sweep once that day is over in UTC, as the screens print it, deletes the page.
  */
 export const pendingPageDeletedAt = (startedAt: Date): Date =>
@@ -47,9 +50,9 @@ export const pendingPageDeletedAt = (startedAt: Date): Date =>
  * a used link expires within the hour it was made (`LINK_LIFETIME_MS` in ./links.ts) — and every
  * session past its own, which `readSupporterSession` (./session.ts) already admits nothing on. no
  * other row names either. and every image `UNHELD_PHOTO_KEEP_MS` old that nothing names: a crop no
- * edit saved. the image table does not say which upload made an image, so a dashboard upload
- * (src/routes/_app.admin.images.ts) a day old and never saved goes too; every write naming an image
- * refuses one no longer stored. and every fundraiser still pending once the day
+ * edit saved. a null `supporter_owner_id` does not say which upload made an image (a start's photo
+ * has none either), so a dashboard upload (src/routes/_app.admin.images.ts) a day old and never saved goes too; every write naming an image
+ * refuses one no longer stored. and every fundraiser never sent for approval once the day
  * `pendingPageDeletedAt` names is over, with its links, its settings row and its photo
  * (`unconfirmedPageStatements`). last, every supporter none of that leaves anything of
  * (`abandonedSupporter`). one batch; a throw is the background run's to log.
@@ -86,17 +89,21 @@ function abandonedSupporter(db: Db) {
 		isNull(supporter.lastSignInAt),
 		naming(supporterPage),
 		naming(supporterLink),
-		naming(supporterSession)
+		naming(supporterSession),
+		notExists(
+			db.select({ id: image.id }).from(image).where(eq(image.supporterOwnerId, supporter.id))
+		)
 	);
 }
 
 /**
- * a page still pending once the day `pendingPageDeletedAt` names is over, and that no gift names,
- * by itself or through its settings row: never one published, ended or given to.
+ * a page still awaiting confirmation once the day `pendingPageDeletedAt` names is over, and that no gift names,
+ * by itself or through its settings row: never one submitted, ended or given to.
  */
 function unconfirmedPage(db: Db, now: Date) {
 	return and(
 		eq(supporterPage.status, 'pending'),
+		neverSent(db),
 		// `now` cut back to the start of its UTC day, so a page's last day is over before it goes.
 		lt(
 			supporterPage.createdAt,
@@ -119,7 +126,7 @@ function unconfirmedPage(db: Db, now: Date) {
 /**
  * the statements deleting every `unconfirmedPage`: its links first, since their foreign key is
  * `NO ACTION`, then the page, then the settings row it owned once no page names it, then its photo
- * where nothing else holds it (../images/free.ts). each carries its own guard, so a page published
+ * where nothing else holds it (../images/free.ts). each carries its own guard, so a page submitted
  * between this read and the batch keeps all four.
  */
 async function unconfirmedPageStatements(db: Db, now: Date) {

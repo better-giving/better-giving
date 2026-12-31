@@ -11,13 +11,12 @@ import { database, platform } from '../context';
 import type { DonorPolicyHandle } from '../document-policy';
 import type { Route } from './+types/admin.supporter-pages.$id.preview';
 
-// staff's look at a supporter's fundraiser the public cannot see — hidden, or not published yet —
-// at /admin/supporter-pages/{id}/preview, which View on the Supporter campaigns tab
-// (./_app.admin.campaigns._index.tsx) opens for such a page.
+// staff's look at a supporter's fundraiser that was approved once, whatever its state now, at
+// /admin/supporter-pages/{id}/preview. a request never approved stays on the review screen.
 //
 // **outside ./_app.tsx, mounting the session gate itself**, for ./preview.$pageId.tsx's reason: the
 // dashboard's frame would be drawn around a page that has to look as a donor sees it. members may
-// open it as they may hide and show. a supporter's session is no staff session and opens nothing
+// open it as they may review. a supporter's session is no staff session and opens nothing
 // here ($lib/server/supporters/session.ts).
 //
 // it draws the live page whatever state the fundraiser is in (`readFundraiserPreview` in
@@ -35,7 +34,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		readOrgProfile(db),
 		readOrgProfileLogo(db)
 	]);
-	if (preview === null) throw data(null, { status: 404 });
+	if (!preview?.startedAt) throw data(null, { status: 404 });
 	return {
 		fundraiser: {
 			title: preview.title,
@@ -64,7 +63,6 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 		staffNotice: {
 			hidden: preview.hidden,
 			note: preview.hiddenNote,
-			pending: preview.status === 'pending',
 			endedOn: preview.endedOn
 		}
 	};

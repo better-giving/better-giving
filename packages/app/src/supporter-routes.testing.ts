@@ -1,3 +1,5 @@
+import { decideReviews } from '$lib/server/supporters/review';
+import { supporterReview } from '$lib/server/db/schema';
 import {
 	createStaticHandler,
 	isRouteErrorResponse,
@@ -261,7 +263,10 @@ export function tokenIn(text: string): string {
 
 /** the mailed link's `token` opened: its screen's press posted, as the supporter's browser posts it. */
 export function openLink(token: string): Promise<Answer> {
-	return call(open.action, request(`/fundraise/open?token=${token}`, { body: form({ token }) }));
+	return call(
+		open.action,
+		request(`/fundraise/open?token=${token}`, { body: form({ token, intent: 'open' }) })
+	);
 }
 
 /** Create campaign as a person fills it in, the challenge solved. */
@@ -287,8 +292,8 @@ export async function postStart(jar: ReturnType<typeof cookieJar>, fields = STAR
 }
 
 /**
- * a fundraiser started and its confirm link, the newest in `mailed`, opened: the supporter's
- * browser, the page, and its address and settings row.
+ * a fundraiser started, its confirm link, the newest in `mailed`, opened, and its request approved:
+ * the supporter's browser, the page, and its address and settings row.
  */
 export async function liveFundraiser(
 	db: Db,
@@ -301,6 +306,16 @@ export async function liveFundraiser(
 	const opened = await openLink(token);
 	browser.take(opened);
 	const pageId = opened.location?.split('/').at(-1) ?? '';
+	await lastWork.settled();
+	const [pending] = await db
+		.select()
+		.from(supporterReview)
+		.where(eq(supporterReview.pageId, pageId));
+	if (
+		!pending ||
+		!(await decideReviews(db, [pending.id], 'reviewer', { kind: 'approve' }, new Date())).length
+	)
+		throw new Error('Review was not approved');
 	const [row] = await db
 		.select({ formId: supporterPage.formId, slug: supporterPage.slug })
 		.from(supporterPage)

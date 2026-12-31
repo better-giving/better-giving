@@ -262,9 +262,10 @@ export interface PublishedConfigSources {
  * `now` is the instant a campaign's end is read against (`readOwningPage`): a campaign ended
  * takes no gift, though its row stays `live` for a later end date to open again (`asEnded` below).
  *
- * `preview` is the editors' alone ($lib/server/pages/view.ts, ./preview.ts): a row not live yet is
- * read as if it were, so the box drawn is the one publishing would put in front of donors. a retired
- * row stays retired.
+ * `preview` is staff's alone ($lib/server/pages/view.ts, ./preview.ts, and the review of a supporter
+ * campaign in ../supporters/review-views.ts): a row not live yet is read as if it were, so the answer
+ * is the one publishing would put in front of donors. a retired row stays retired. a supporter
+ * campaign hidden or ended is read as serving too, so its caller checks those itself.
  */
 export async function readPublishedConfig(
 	db: Db,
@@ -330,7 +331,8 @@ export async function readPublishedConfig(
 		id,
 		form,
 		owner,
-		fundraiser,
+		// any supporter campaign is read as it would serve once live and shown, like a draft form.
+		fundraiser: fundraiser === null ? null : preview || fundraiser,
 		profile,
 		env,
 		cadences,

@@ -10,8 +10,7 @@ import { readRaisedByFormWithin } from '$lib/server/ledger/queries';
 import { gift, refund } from '$lib/server/pages/settled-gifts.testing';
 import { soleProcessor } from '$lib/server/payments/processors.testing';
 import { refusing } from '$lib/server/payments/provider';
-import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
-import { signInWithLink } from './links';
+import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { fundraiserRaised } from './pages';
 import { supporterPageCountingOf } from './gifts';
 
@@ -37,7 +36,7 @@ const LIVE_AT = new Date(STARTED_AT.getTime() + 60_000);
 async function fundraiser(state: 'pending' | 'live' | 'hidden' | 'ended') {
 	const { pageId, token } = await pendingPage(db);
 	if (state !== 'pending') {
-		await signInWithLink(db, new Request('https://give.example/f/link'), token, LIVE_AT);
+		await approveLink(db, token, LIVE_AT);
 	}
 	if (state === 'hidden') {
 		await db.update(supporterPage).set({ hiddenAt: LIVE_AT }).where(eq(supporterPage.id, pageId));

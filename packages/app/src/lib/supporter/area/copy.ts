@@ -67,13 +67,13 @@ export const startRefusal = (
 
 /** beside the press of a start, on the organisation the campaign raises for. */
 export const startNote = (orgName: string): string =>
-	`Your page stays hidden until you publish it from the link we email you. Only ${orgName} can see your email, not donors.`;
+	`We’ll email you a link to confirm and send your page to ${orgName} for approval. Your page stays hidden until it’s approved.`;
 
 /** while a start is out, which takes long enough to wonder at. */
 export const START_SENDING = 'Keep this tab open while we create your campaign.';
 
-/** the press that takes a page public, on the confirm link's screen and on the page's own. */
-export const PUBLISH_PRESS = 'Publish';
+/** the press that sends a page for approval, on its edit screen. */
+export const REVIEW_PRESS = 'Send for approval';
 
 /** a refusal as a supporter reads it: what went wrong and, on a line of its own, what to do. */
 export type Refusal = { readonly wrong: string; readonly fix?: string | undefined };
@@ -116,10 +116,8 @@ export const photoTooShort = (height: number, min: number): Refusal => ({
 	fix: 'Choose a taller one.'
 });
 
-/** a save or a publish that failed, over the presses. */
+/** a save that failed, over the presses. */
 export const NOT_SAVED: Refusal = { wrong: 'Couldn’t save your changes.', fix: 'Try again.' };
-
-export const NOT_PUBLISHED: Refusal = { wrong: 'Couldn’t publish it.', fix: 'Try again.' };
 
 /** Email receipt failures on My gifts, over the row's button. */
 export const RECEIPT_FAILED: Refusal = { wrong: 'Couldn’t send it.', fix: 'Try again.' };
@@ -215,8 +213,8 @@ const FULL_DAY = new Intl.DateTimeFormat('en-US', {
 });
 
 /**
- * `Jan 6, 2026`: the day a page ended and the day one left unpublished is deleted, in UTC so the
- * server's render and the browser's agree.
+ * `Jan 6, 2026`: the day a page was sent for approval and the last day a draft never sent is kept,
+ * in UTC so the server's render and the browser's agree.
  */
 export const longDay = (iso: string): string => DAY.format(new Date(iso));
 

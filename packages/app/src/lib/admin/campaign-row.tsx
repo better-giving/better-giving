@@ -3,8 +3,8 @@ import { StatusWord } from '@better-giving/operator/components/status/StatusWord
 import type { ComponentProps, ReactNode } from 'react';
 import { formatMinorBrief } from '$lib/donations/money';
 
-// one campaign as the Campaigns screen lists it, the organization's own and a supporter's alike
-// (../../routes/_app.admin.campaigns._index.tsx, ./supporter-pages/supporter-pages.tsx).
+// one of the organization's own campaigns as the Campaigns screen lists it
+// (../../routes/_app.admin.campaigns._index.tsx).
 
 /** what `raisedMinor` is of `goalMinor`, whole and rounded down, as the goal's bar says it. */
 const percentOf = (raisedMinor: number, goalMinor: number): number =>

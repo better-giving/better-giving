@@ -311,16 +311,17 @@ async function donationPageDrawsMessages(
 /**
  * whether the published page on the settings row `formId` is drawn rather than refused: the served
  * config gate `loadPageView` applies off the row as it stands, with none of the page's other reads.
+ * `preview` asks it of a page not published yet, as it would be drawn once it is.
  */
 export async function pageTakesGifts(
 	db: Db,
 	env: unknown,
 	formId: string,
 	request: Request,
-	{ now }: { readonly now: number }
+	options: { readonly now: number; readonly preview?: boolean }
 ): Promise<boolean> {
 	const origin = new URL(request.url).origin;
-	return renderableConfig(await readServedConfig(db, env, formId, origin, { now })).ok;
+	return renderableConfig(await readServedConfig(db, env, formId, origin, options)).ok;
 }
 
 /** what a supporter's live fundraiser draws beyond its own row: the card's config and who it is for. */

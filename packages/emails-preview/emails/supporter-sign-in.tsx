@@ -1,7 +1,7 @@
 import { supporterSignIn } from '@better-giving/emails';
 
-// the first-time arm, which publishes a supporter's page. the returning arm, whose subject and
-// heading carry the organisation's name, is ./supporter-sign-in-returning.tsx.
+// the first-time arm, whose link leads to sending a supporter's page for approval. the returning
+// arm, whose subject and heading carry the organisation's name, is ./supporter-sign-in-returning.tsx.
 export default function SupporterSignIn() {
 	return supporterSignIn.template({
 		orgName: 'Harbor Light Community Rescue and Family Services Network',

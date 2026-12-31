@@ -6,8 +6,7 @@ import { supporter, supporterPage } from '$lib/server/db/schema';
 import { createImage } from '$lib/server/images/image.testing';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { gift, noteGift } from '$lib/server/pages/settled-gifts.testing';
-import { emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
-import { signInWithLink } from './links';
+import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
 import { endOwnFundraiser } from './pages';
 import { readFundraiserPreview, readPublicFundraiser } from './view';
 
@@ -28,7 +27,7 @@ const LIVE_AT = new Date(STARTED_AT.getTime() + 60_000);
 
 async function livePage() {
 	const started = await pendingPage(db);
-	await signInWithLink(db, new Request('https://give.example/f/link'), started.token, LIVE_AT);
+	await approveLink(db, started.token, LIVE_AT);
 	const [row] = await db
 		.select({ formId: supporterPage.formId, supporterId: supporterPage.supporterId })
 		.from(supporterPage)

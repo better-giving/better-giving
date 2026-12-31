@@ -145,6 +145,29 @@ describe('starting a fundraiser, as posted', () => {
 		).toEqual(['title', 'story']);
 	});
 
+	it('counts a formatted story by the text a donor reads, not by its stored form', () => {
+		const story = (length: number) =>
+			JSON.stringify({
+				type: 'doc',
+				content: [{ type: 'paragraph', content: [{ type: 'text', text: 'y'.repeat(length) }] }]
+			});
+		const read = (length: number) =>
+			SUPPORTER_START_INPUT.safeParse({ ...START, story: story(length) });
+		expect(read(1_500).success).toBe(true);
+		expect(issuesAt(read(1_501))).toEqual(['story']);
+	});
+
+	it.each([10_001, 100_001])('says a story of %i characters is too long, not blank', (length) => {
+		const story = JSON.stringify({
+			type: 'doc',
+			content: [{ type: 'paragraph', content: [{ type: 'text', text: 'y'.repeat(length) }] }]
+		});
+		const read = SUPPORTER_START_INPUT.safeParse({ ...START, story });
+		expect(read.error?.issues.map((issue) => issue.message)).toEqual([
+			'must be at most 1,500 characters'
+		]);
+	});
+
 	it('refuses a blank name, title or story and an address that is none', () => {
 		expect(
 			issuesAt(
@@ -222,4 +245,29 @@ describe('ending a fundraiser by staff, as posted', () => {
 		const over = `${'a'.repeat(494)}${'\r\n'.repeat(6)}b`;
 		expect(issuesAt(SUPPORTER_END_INPUT.safeParse({ message: over }))).toEqual(['message']);
 	});
+});
+
+it('accepts the web link sent for review and refuses executable links', () => {
+	const story = (href: string) =>
+		JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{
+							type: 'text',
+							text: 'Our packing schedule',
+							marks: [{ type: 'link', attrs: { href } }]
+						}
+					]
+				}
+			]
+		});
+	expect(
+		SUPPORTER_EDIT_INPUT.safeParse({ ...START, story: story('https://example.org/pack') }).success
+	).toBe(true);
+	expect(
+		SUPPORTER_EDIT_INPUT.safeParse({ ...START, story: story('javascript:alert(1)') }).success
+	).toBe(false);
 });

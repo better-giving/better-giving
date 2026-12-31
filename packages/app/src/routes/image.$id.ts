@@ -1,3 +1,7 @@
+import { eq } from 'drizzle-orm';
+import { image, supporterPage, supporterReview, supporter } from '$lib/server/db/schema';
+import { staffSession } from '$lib/server/auth/gate';
+import { readSupporterSession } from '$lib/server/supporters/session';
 import {
 	imageRateLimitKey,
 	imageRateLimitRefusal,
@@ -17,9 +21,6 @@ import type { Route } from './+types/image.$id';
 // a resource route (https://reactrouter.com/how-to/resource-routes): no default export, so the
 // loader's `Response` is the answer. react router sends `GET` and `HEAD` alike to it.
 //
-// no gate: a page's photos are drawn by a donor's `<img>`, which carries no session, and knowing
-// the id is the permission (../routes.spec.ts argues it).
-//
 // only a view the cache does not hold is charged: the meter protects the database, and a view
 // answered from the process's cache never reaches it. so a caller over the limit is still drawn
 // every photo already kept, and is refused only the read.
@@ -30,10 +31,38 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 		deferred,
 		{ origin: new URL(request.url).origin, id: params.id },
 		{
-			beforeRead: async () =>
-				(await isRateLimited(env.API_RATE_LIMITER, imageRateLimitKey(request)))
-					? imageRateLimitRefusal()
-					: null
+			beforeRead: async () => {
+				if (await isRateLimited(env.API_RATE_LIMITER, imageRateLimitKey(request)))
+					return imageRateLimitRefusal();
+				const db = context.get(database);
+				// a campaign upload stays private through submission and withdrawal. only approved photos may reach shared caches.
+				const [row] = await db
+					.select({
+						upload: image.supporterOwnerId,
+						profile: supporter.id,
+						owner: supporterPage.supporterId,
+						published: supporterPage.publishedAt,
+						review: supporterReview.supporterId
+					})
+					.from(image)
+					.leftJoin(supporterPage, eq(supporterPage.photoId, image.id))
+					.leftJoin(supporterReview, eq(supporterReview.photoId, image.id))
+					.leftJoin(supporter, eq(supporter.photoId, image.id))
+					.where(eq(image.id, params.id))
+					.limit(1);
+				if (!row || row.published || row.profile) return null;
+				const owner = row.owner ?? row.review ?? row.upload;
+				if (!owner) return null;
+				const now = new Date();
+				if ((await readSupporterSession(db, request, now))?.supporterId === owner) return 'private';
+				if (
+					row.review &&
+					request.headers.has('cookie') &&
+					(await staffSession(context, request, new URL(request.url))).session
+				)
+					return 'private';
+				return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+			}
 		}
 	);
 }

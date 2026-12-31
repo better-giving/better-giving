@@ -48,6 +48,7 @@ const drawnFor = (
 	orgLogo: string | null = null,
 	orgName: string | null = 'Riverbank Trust'
 ): Drawn => ({
+	waiting: 0,
 	orgName,
 	orgLogo,
 	staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
@@ -112,6 +113,21 @@ it('draws the screen inside the shell’s main region, under its section’s nam
 
 	expect(root.querySelector('main')?.textContent).toBe('the Donation page');
 	expect(root.querySelector('.ds-shell-bar-title')?.textContent).toBe('Home page');
+});
+
+it('says how many supporter campaigns wait on the rail’s Campaigns row, and nothing once none do', async () => {
+	const badges = async (waiting: number) =>
+		[
+			...(await frameAt('/admin/forms', true, { ...drawnFor(true), waiting })).querySelectorAll(
+				'.ds-shell-sidebar a'
+			)
+		].flatMap((row) => {
+			const badge = row.querySelector('[role="img"]');
+			return badge ? [[row.getAttribute('href'), badge.getAttribute('aria-label')]] : [];
+		});
+
+	expect(await badges(2)).toEqual([['/admin/campaigns', '2 waiting for approval']]);
+	expect(await badges(0)).toEqual([]);
 });
 
 it('names who is signed in at the foot of the rail', async () => {

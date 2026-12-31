@@ -1,792 +1,206 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { Button } from '@better-giving/operator/components/controls/Button';
-import { ColumnFilter } from '@better-giving/operator/components/data/ColumnFilter';
-import type { More } from '@better-giving/operator/components/data/DataTable';
-import { FilterChips } from '@better-giving/operator/components/data/FilterChips';
 import { Field } from '@better-giving/operator/components/forms/Field';
-import { Stack } from '@better-giving/operator/components/shell/Layout';
-import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { CONFIRMATION_MS } from '@better-giving/operator/save-state';
-import {
-	type ChangeEvent,
-	type FormEvent,
-	type RefObject,
-	useEffect,
-	useId,
-	useRef,
-	useState
-} from 'react';
-import { href } from 'react-router';
-import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
-import { useLoadMore } from '$lib/admin/load-more';
+import { type ChangeEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { Refusal } from '$lib/admin/refusal';
-import type { Batch } from '$lib/next-batch';
-import type { Filtering } from '$lib/admin/table-filters';
-import { whichForm } from '$lib/admin/use-admin-form';
-import { LocalTime } from '$lib/admin/viewer-time.react';
-import { formatMinor } from '$lib/donations/money';
-import { dayWords } from '$lib/page/end-date';
-import { PAGE_ID_FIELD, SUPPORTER_PAGES_FORMS } from '$lib/supporters/pages-forms';
-import { SUPPORTER_END_INPUT, SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
-import { SUPPORTER_PAGE_STATUS_WORDS as STATUS_WORDS } from '$lib/supporters/page-status';
-import { SupporterCampaignsForm, type SupporterSetting } from './supporter-campaigns-form';
+import { type AdminActionData, resultFor, whichForm } from '$lib/admin/use-admin-form';
+import { defineForm } from '$lib/forms/definition';
+import {
+	SUPPORTER_END_INPUT,
+	SUPPORTER_SETTING_FORM_ID,
+	SUPPORTER_SETTING_INPUT
+} from '$lib/supporters/input';
+import { type ReviewState, SUPPORTER_PAGE_STATUS_WORDS } from '$lib/supporters/page-status';
+import {
+	APPROVE_SCHEMA,
+	BULK_SCHEMA,
+	DECLINE_SCHEMA,
+	END_SCHEMA,
+	SUPPORTER_PAGES_FORMS,
+	UNBLOCK_SCHEMA
+} from '$lib/supporters/pages-forms';
 
-// the Supporter campaigns tab of the Campaigns screen (/admin/campaigns?tab=supporters): every
-// campaign supporters have started, newest first, drawn as the organization's own are
-// (../campaign-row.tsx), each with View, Hide or Show again, and End while live.
-//
-// the Campaigns route owns the reads and the writes. each row action is a real `<form method="post">`
-// carrying its form's id in the `whichForm` box (`SUPPORTER_PAGES_FORMS`, read by `submittedForm` in
-// $lib/server/conform.ts), so the body a callback is handed is the body a browser would post
-// without script; the callback is where the route hands it to a fetcher.
-//
-// the Hide and End dialogs open on Cancel so Enter cannot confirm either by accident. a hidden
-// campaign shows the note on the supporter's edit form. ended campaigns have no edit form, so
-// hiding one offers no note. the message on ending a campaign goes to the supporter by email.
-//
-// Show again needs no confirmation because staff can undo it. the route reloads only the first
-// batch. after loading more, `revise` in ../load-more.ts
-// updates the saved rows too, dropping any that no longer match the status filter.
-
-/** where a supporter's page stands on its own lifecycle, as the server lists it. */
-export type SupporterPageLifecycle = 'pending' | 'live' | 'ended';
-
-/** one supporter's page as the list shows it. money in minor units of `currency`. */
-export type SupporterPageRow = {
-	/** the page's id, which a press names. */
-	readonly id: string;
-	readonly supporterName: string;
-	/** shown to staff alone; the public never sees it. */
-	readonly supporterEmail: string;
-	readonly title: string;
-	/** the address of its photo; null for none. */
-	readonly photo: string | null;
-	/** the public address survives hiding the campaign. null if it was never published. */
-	readonly publicHref: string | null;
-	readonly goalMinor: number | null;
-	readonly raisedMinor: number;
-	readonly currency: string;
-	readonly status: SupporterPageLifecycle;
-	readonly hidden: boolean;
-	/** when it was ended by hand, an ISO instant; null otherwise. */
-	readonly endedAt: string | null;
-	/** the planned end date (`YYYY-MM-DD`) while open; null once ended or with none. */
-	readonly endsOn?: string | null | undefined;
-	/** the calendar day (`YYYY-MM-DD`) it ended on once ended; null while open. */
-	readonly endedOn?: string | null | undefined;
+export type ReviewAction = {
+	readonly pending: boolean;
+	readonly answer: AdminActionData;
+	readonly submit: (body: FormData) => void;
 };
 
-type RowLanding =
-	| { readonly landed: 'hidden' | 'shown' }
-	| { readonly landed: 'ended'; readonly endedAt: string; readonly endedOn: string | null };
+export const APPROVE = defineForm({ id: SUPPORTER_PAGES_FORMS.approve, schema: APPROVE_SCHEMA });
+export const DECLINE = defineForm({ id: SUPPORTER_PAGES_FORMS.decline, schema: DECLINE_SCHEMA });
+export const END = defineForm({ id: SUPPORTER_PAGES_FORMS.end, schema: END_SCHEMA });
+export const BULK = defineForm({ id: SUPPORTER_PAGES_FORMS.bulk, schema: BULK_SCHEMA });
+export const UNBLOCK = defineForm({ id: SUPPORTER_PAGES_FORMS.unblock, schema: UNBLOCK_SCHEMA });
+export const SETTING = defineForm({
+	id: SUPPORTER_SETTING_FORM_ID,
+	schema: SUPPORTER_SETTING_INPUT
+});
 
-/** the route's answer to a row's last press: which way it landed, or why it was refused. */
-export type RowOutcome =
-	| RowLanding
-	| { readonly kind: keyof typeof SUPPORTER_PAGES_FORMS; readonly refused: string };
-
-/** one row's press: whether it is out, and the answer to the last one; null before any. */
-export type RowPress = { readonly pending: boolean; readonly outcome: RowOutcome | null };
-
-export type SupporterPagesProps = {
-	/** whether supporters may start a campaign. */
-	readonly enabled: boolean;
-	/** Only the deployer can change whether supporters may start a campaign. */
-	readonly setting: SupporterSetting | null;
-	/** newest first: the first batch. */
-	readonly pages: readonly SupporterPageRow[];
-	/** every supporter's page, listed or not. */
-	readonly total: number;
-	/** the cursor past `pages`, null where they are every page. */
-	readonly next: string | null;
-	/** Load more: the batch after `after`, or null where it could not be read. */
-	readonly onLoadMore: (after: string) => Promise<Batch<SupporterPageRow> | null>;
-	/** each row's press by the page it names; a row not in it is at rest. */
-	readonly presses?: Readonly<Record<string, RowPress>>;
-	/** a Hide confirmed: its form's id, `page_id`, and `note` (blank for none). */
-	readonly onHide: (pageId: string, body: FormData) => void;
-	/** Show again: its form's id and `page_id`. */
-	readonly onShow: (pageId: string, body: FormData) => void;
-	/** an End confirmed: its form's id, `page_id`, and `message` (blank for none). */
-	readonly onEnd: (pageId: string, body: FormData) => void;
-	/** the list's filters and their chips, as `useTableFilters` gives them. */
-	readonly filtering: Filtering;
-	/** whether a filter narrowed the pages: with none, the filters stay and the list says nothing matched. */
-	readonly filtered: boolean;
-	/**
-	 * the filter keys `pages` was read under, as a search string. a change starts the list over at
-	 * its first batch.
-	 */
-	readonly listedUnder: string;
-};
-
-/** what a landed press announces in the status region, and shows at Hide/Show again before it flips. */
-const LANDED_WORDS = {
-	hidden: 'Hidden from visitors',
-	shown: 'Showing again',
-	ended: 'Campaign ended'
-} as const;
-type Landed = keyof typeof LANDED_WORDS;
-
-const AT_REST: RowPress = { pending: false, outcome: null };
-
-/** ending a campaign leaves its visibility alone. */
-function withLanding(page: SupporterPageRow, outcome: RowLanding): SupporterPageRow {
-	switch (outcome.landed) {
-		case 'hidden':
-			return { ...page, hidden: true };
-		case 'shown':
-			return { ...page, hidden: false };
-		case 'ended':
-			return {
-				...page,
-				status: 'ended',
-				endedAt: outcome.endedAt,
-				endedOn: outcome.endedOn,
-				endsOn: null
-			};
-	}
+export function reviewBody(form: { id: string }, fields: Record<string, string>) {
+	const body = new FormData();
+	const { name, value } = whichForm(form.id);
+	body.set(name, value);
+	for (const [key, entry] of Object.entries(fields)) body.set(key, entry);
+	return body;
 }
 
-export function SupporterPages({
-	enabled,
-	setting,
-	pages: firstBatch,
-	total,
-	next,
-	presses = {},
-	onHide,
-	onShow,
-	onEnd,
-	onLoadMore,
-	filtering,
-	filtered,
-	listedUnder
-}: SupporterPagesProps) {
-	const {
-		rows: pages,
-		more,
-		revise
-	} = useLoadMore({
-		rows: firstBatch,
-		next,
-		total,
-		under: listedUnder,
-		read: onLoadMore
-	});
-	const pressOf = (id: string): RowPress => presses[id] ?? AT_REST;
-	const settled = (id: string) => {
-		const state = pressOf(id);
-		return state.pending ? null : state.outcome;
-	};
-	const refusalOf = (id: string, kind: keyof typeof SUPPORTER_PAGES_FORMS) => {
-		const answer = settled(id);
-		return answer !== null && 'refused' in answer && answer.kind === kind ? answer.refused : null;
-	};
-	// a reopened dialog must not show the previous attempt's error. the updated row decides
-	// when to close it, including when the row disappears from the filtered list.
-	const [confirming, setConfirming] = useState<{
-		readonly kind: 'hide' | 'end';
-		readonly id: string;
-		readonly pressed: boolean;
-	} | null>(null);
-	const openHide =
-		confirming?.kind === 'hide'
-			? pages.find((p) => p.id === confirming.id && !p.hidden)
-			: undefined;
-	const openEnd =
-		confirming?.kind === 'end'
-			? pages.find((p) => p.id === confirming.id && p.status === 'live')
-			: undefined;
-	if (confirming !== null && openHide === undefined && openEnd === undefined) setConfirming(null);
+export function refusalOf(form: { id: string }, action: ReviewAction) {
+	if (action.pending) return;
+	const error = resultFor(form, action.answer)?.error;
+	return Object.values(error ?? {})
+		.flat()
+		.find((entry) => typeof entry === 'string');
+}
 
-	// the live filter can remove the row before its result is announced. read results from
-	// the presses and compare by value because the route can return fresh objects on each render.
-	const landings = Object.fromEntries(
-		Object.entries(presses).flatMap(([id, { pending, outcome }]) =>
-			!pending && outcome && 'landed' in outcome ? [[id, outcome] as const] : []
-		)
-	);
-	const [seenLandings, setSeenLandings] = useState(landings);
-	const [announced, setAnnounced] = useState<RowLanding | null>(null);
-	const fresh = Object.entries(landings).filter(
-		([id, outcome]) => outcome.landed !== seenLandings[id]?.landed
-	);
-	if (fresh.length > 0 || Object.keys(seenLandings).some((id) => !landings[id])) {
-		setSeenLandings(landings);
-		const statuses = filtering.filters.find((filter) => filter.param === 'status')?.selected ?? [];
-		for (const [id, outcome] of fresh) {
-			revise(id, (page) => {
-				const updated = withLanding(page, outcome);
-				return statuses.length === 0 || statuses.includes(updated.status) ? updated : null;
-			});
-		}
-		const last = fresh.at(-1);
-		if (last) setAnnounced(last[1]);
-	}
-	useEffect(() => {
-		if (announced === null) return;
-		const over = setTimeout(() => setAnnounced(null), CONFIRMATION_MS);
-		return () => clearTimeout(over);
-	}, [announced]);
-
-	const cancel = useRef<HTMLButtonElement>(null);
-	const filterBar = useRef<HTMLDivElement>(null);
-	const ids = useId();
-	const pressIdOf = (id: string) => `${ids}-${id}-press`;
-	const endPressIdOf = (id: string) => `${ids}-${id}-end`;
-
-	const { list, drawn, load } = useArrivals(pages, more);
-
-	const empty = pages.length === 0 && !filtered;
+export function ReviewStatus({ state, detail = false }: { state: ReviewState; detail?: boolean }) {
+	const tone =
+		state === 'live' ? 'done' : state === 'declined' || state === 'ended' ? 'note' : 'attention';
 	return (
-		<Stack>
-			{setting && <SupporterCampaignsForm enabled={enabled} {...setting} />}
-			{empty ? (
-				<p className="adm-table__note">
-					{!enabled && setting === null
-						? 'Supporter campaigns are off. Ask whoever set up this site to turn them on.'
-						: 'No supporter campaigns yet.'}
-				</p>
-			) : (
-				<Stack tight>
-					<div className="adm-cardfilters" ref={filterBar}>
-						{filtering.filters.map((filter) => (
-							<ColumnFilter
-								key={filter.param}
-								filter={filter}
-								placement="toolbar"
-								toolbarLabel="Filter by status"
-							/>
-						))}
-					</div>
-					<FilterChips
-						chips={filtering.chips}
-						onRemove={(chip) =>
-							filtering.filters.find((f) => f.param === chip.group)?.onRemove(chip.value)
-						}
-						onClear={filtering.onClear}
-					/>
-					{pages.length === 0 ? (
-						<p className="adm-table__note">
-							<Mark name="info" />
-							No supporter campaigns match these filters.
-						</p>
-					) : (
-						<CampaignRows aria-label="Supporter campaigns" ref={list}>
-							{pages.map((p) => (
-								<SupporterCampaign
-									key={p.id}
-									page={p}
-									pressId={pressIdOf(p.id)}
-									endPressId={endPressIdOf(p.id)}
-									busy={pressOf(p.id).pending}
-									landed={landings[p.id]?.landed ?? null}
-									refusal={p.hidden ? refusalOf(p.id, 'show') : null}
-									onHidePress={() => setConfirming({ kind: 'hide', id: p.id, pressed: false })}
-									onEndPress={() => setConfirming({ kind: 'end', id: p.id, pressed: false })}
-									onShow={(body) => onShow(p.id, body)}
-								/>
-							))}
-						</CampaignRows>
-					)}
-					{more === null ? null : (
-						<div className="adm-actions">
-							{/* `aria-disabled` rather than `disabled` while it is out, so it keeps the keyboard. */}
-							<Button
-								type="button"
-								aria-busy={more.state === 'loading' || undefined}
-								aria-disabled={more.state === 'loading' || undefined}
-								onClick={load}
-							>
-								{LOAD_WORDS[more.state]}
-							</Button>
-						</div>
-					)}
-					{/* a filter's change, and a focused press whose own words change, are announced to nobody,
-					    so each is said here. both stand before they speak, which is what makes them heard. */}
-					<span className="adm-vh" role="status">
-						{drawn === pages.length
-							? `${drawn} supporter campaigns shown`
-							: filtered
-								? matchWords(total)
-								: ''}
-					</span>
-					<span className="adm-vh" role="alert">
-						{more?.state === 'failed' ? LOAD_WORDS.failed : ''}
-					</span>
-				</Stack>
-			)}
-			<p className="adm-vh" role="status">
-				{announced === null ? '' : LANDED_WORDS[announced.landed]}
-			</p>
-			{openHide === undefined ? null : (
-				<HideConfirm
-					page={openHide}
-					busy={pressOf(openHide.id).pending}
-					refusal={confirming?.pressed ? refusalOf(openHide.id, 'hide') : null}
-					cancelRef={cancel}
-					rowPress={pressIdOf(openHide.id)}
-					onHide={(body) => {
-						setConfirming({ kind: 'hide', id: openHide.id, pressed: true });
-						onHide(openHide.id, body);
-					}}
-					onCancel={() => setConfirming(null)}
-				/>
-			)}
-			{openEnd === undefined ? null : (
-				<EndConfirm
-					page={openEnd}
-					busy={pressOf(openEnd.id).pending}
-					refusal={confirming?.pressed ? refusalOf(openEnd.id, 'end') : null}
-					cancelRef={cancel}
-					endPress={endPressIdOf(openEnd.id)}
-					filterBar={filterBar}
-					rowPress={pressIdOf(openEnd.id)}
-					onEnd={(body) => {
-						setConfirming({ kind: 'end', id: openEnd.id, pressed: true });
-						onEnd(openEnd.id, body);
-					}}
-					onCancel={() => setConfirming(null)}
-				/>
-			)}
-		</Stack>
+		<StatusWord tone={tone}>
+			{detail && state === 'waiting' ? 'Waiting for approval' : SUPPORTER_PAGE_STATUS_WORDS[state]}
+		</StatusWord>
 	);
 }
 
-/** how many campaigns the filters matched, listed or not. */
-const matchWords = (count: number) =>
-	count === 1
-		? '1 supporter campaign matches these filters'
-		: `${count} supporter campaigns match these filters`;
-
-/** what Load more reads as where it stands. */
-const LOAD_WORDS: Record<More['state'], string> = {
-	idle: 'Load more',
-	loading: 'Loading',
-	failed: 'Couldn’t load more. Try again.'
+type DecisionProps = {
+	readonly reviewAction: ReviewAction;
+	readonly title: string;
+	readonly confirm: string;
+	readonly messageLabel: string;
+	readonly id: string;
+	readonly children: ReactNode;
+	readonly onCancel: () => void;
+	readonly blockEmail?: string;
+	readonly eligibility?: string;
+	readonly waiting?: number;
+	/** nothing is left to do: once a refusal has said why, the press is held. */
+	readonly over?: boolean;
 };
 
-/**
- * Load more's press, and how many campaigns are drawn once the ones it asked for arrive: null
- * before any do. the count is said only while that many stand: a filter starts the list over.
- *
- * when the last batch takes the press away, focus goes to the first press of the first campaign it
- * brought: it would otherwise fall to the document. a reader who moved on while they were on their
- * way keeps their place. the same as the table's own (`useArrivals` in
- * packages/operator/src/components/data/DataTable.jsx), which reaches its rows alone.
- */
-function useArrivals(pages: readonly SupporterPageRow[], more: More | null) {
-	const list = useRef<HTMLUListElement>(null);
-	// the last one drawn when it was pressed, until others stand after it. read by its id rather than
-	// by a count: the list may gain a newer one at its top meanwhile.
-	const [asked, setAsked] = useState<string | null>(null);
-	const [drawn, setDrawn] = useState<number | null>(null);
-	const last = pages.at(-1)?.id;
-	const anchor = asked === null ? -1 : pages.findIndex((p) => p.id === asked);
-	const first =
-		anchor === -1 || anchor === pages.length - 1 || more?.state === 'loading' ? null : anchor + 1;
-	const count = pages.length;
-	const over = more === null;
-	// a press whose campaigns never came, or whose list was replaced by one without that campaign.
-	const spent = asked !== null && (anchor === -1 || more?.state === 'failed');
-	useEffect(() => {
-		if (spent) setAsked(null);
-	}, [spent]);
-	useEffect(() => {
-		if (first === null) return;
-		setAsked(null);
-		setDrawn(count);
-		if (!over || document.activeElement !== document.body) return;
-		list.current?.children[first]?.querySelector<HTMLElement>('a[href], button')?.focus();
-	}, [first, count, over]);
-	const load = () => {
-		if (more === null || more.state === 'loading' || last === undefined) return;
-		setAsked(last);
-		setDrawn(null);
-		more.onLoad();
-	};
-	return { list, drawn, load };
-}
-
-/** a hidden one reads Hidden whatever its lifecycle, since that is what a visitor gets. */
-function statusOf({ hidden, status }: SupporterPageRow) {
-	if (hidden) return { tone: 'attention', children: 'Hidden' } as const;
-	if (status === 'live') return { tone: 'done', children: STATUS_WORDS.live } as const;
-	if (status === 'ended') return { tone: 'note', children: STATUS_WORDS.ended } as const;
-	return { children: STATUS_WORDS.pending };
-}
-
-function SupporterCampaign({
-	page,
-	pressId,
-	endPressId,
-	busy,
-	landed,
-	refusal,
-	onHidePress,
-	onEndPress,
-	onShow
-}: {
-	readonly page: SupporterPageRow;
-	/** the id this row's Hide or Show again is drawn under, whichever of the two stands. */
-	readonly pressId: string;
-	/** the id this row's End button is drawn under while live. */
-	readonly endPressId: string;
-	readonly busy: boolean;
-	/** which way this row's last press landed, standing until its next press goes out. */
-	readonly landed: Landed | null;
-	readonly refusal: string | null;
-	readonly onHidePress: () => void;
-	readonly onEndPress: () => void;
-	readonly onShow: (body: FormData) => void;
-}) {
-	const ids = useId();
-	const titleId = `${ids}-title`;
-	const refusalId = `${ids}-refusal`;
-	// each row times its own visibility confirmation. ending a campaign removes the button,
-	// so only the list's status region can announce that result.
-	const [moment, setMoment] = useState<'hidden' | 'shown' | null>(null);
-	const [seen, setSeen] = useState(landed);
-	if (landed !== seen) {
-		setSeen(landed);
-		if (landed === 'hidden' || landed === 'shown') setMoment(landed);
+export function Decision({
+	reviewAction,
+	title,
+	confirm,
+	messageLabel,
+	id,
+	children,
+	onCancel,
+	blockEmail,
+	eligibility,
+	waiting,
+	over = false
+}: DecisionProps) {
+	const cancel = useRef<HTMLButtonElement>(null);
+	const messageId = useId();
+	const [message, setMessage] = useState('');
+	const [blocking, setBlocking] = useState(false);
+	const [declining, setDeclining] = useState(false);
+	const [checked, setChecked] = useState(false);
+	const [openingAnswer] = useState(reviewAction.answer);
+	const { pending, answer } = reviewAction;
+	const refusal = openingAnswer !== answer ? refusalOf({ id }, reviewAction) : null;
+	if (!pending && answer !== openingAnswer && answer?.landed) return null;
+	const held = over && Boolean(refusal);
+	const showMessage = waiting === undefined || declining;
+	const read = SUPPORTER_END_INPUT.safeParse({ message: showMessage ? message : '' });
+	const error = read.success ? null : read.error.issues[0]?.message;
+	function dismiss() {
+		if (!pending) onCancel();
 	}
-	useEffect(() => {
-		if (moment === null) return;
-		const over = setTimeout(() => setMoment(null), CONFIRMATION_MS);
-		return () => clearTimeout(over);
-	}, [moment]);
-	const held = busy || moment !== null;
-	const viewHref =
-		page.hidden || page.publicHref === null
-			? href('/admin/supporter-pages/:id/preview', { id: page.id })
-			: page.publicHref;
-	const face =
-		moment !== null ? (
-			<StatusWord register="momentary">{LANDED_WORDS[moment]}</StatusWord>
-		) : page.hidden ? (
-			'Show again'
-		) : (
-			'Hide'
-		);
-	const pressProps = {
-		className: moment !== null ? 'adm-saidpress' : undefined,
-		mark: moment !== null ? undefined : page.hidden ? 'eye' : 'eye-off',
-		id: pressId,
-		'aria-labelledby': `${pressId} ${titleId}`,
-		'aria-busy': busy || undefined,
-		'aria-disabled': held || undefined,
-		'aria-describedby': refusal === null ? undefined : refusalId
+	const submitProps = {
+		type: 'submit',
+		'aria-busy': pending || undefined,
+		'aria-disabled': pending || held || undefined
 	} as const;
 	return (
-		<CampaignRow
-			nameId={titleId}
-			name={page.title}
-			image={page.photo}
-			status={statusOf(page)}
-			byline={
-				<>
-					<span>by {page.supporterName}</span>
-					<br />
-					<span>{page.supporterEmail}</span>
-				</>
-			}
-			raisedMinor={page.raisedMinor}
-			goalMinor={page.goalMinor}
-			currency={page.currency}
-			ends={
-				page.status === 'ended' ? (
-					page.endedOn ? (
-						<>
-							Ended <time dateTime={page.endedOn}>{dayWords(page.endedOn)}</time>
-						</>
-					) : page.endedAt === null ? null : (
-						<>
-							Ended <LocalTime at={page.endedAt} style="us-day" />
-						</>
-					)
-				) : page.endsOn ? (
-					<>
-						Ends <time dateTime={page.endsOn}>{dayWords(page.endsOn)}</time>
-					</>
-				) : null
-			}
-			actions={
-				<>
-					<ViewCampaign name={page.title} href={viewHref} />
-					{page.hidden ? (
-						<form
-							method="post"
-							onSubmit={(event: FormEvent<HTMLFormElement>) => {
-								event.preventDefault();
-								if (!held) onShow(new FormData(event.currentTarget));
-							}}
-						>
-							<input {...whichForm(SUPPORTER_PAGES_FORMS.show)} />
-							<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
-							<Button type="submit" {...pressProps}>
-								{face}
-							</Button>
-						</form>
-					) : (
-						<Button
-							type="button"
-							aria-haspopup="dialog"
-							{...pressProps}
-							onClick={() => {
-								if (!held) onHidePress();
-							}}
-						>
-							{face}
-						</Button>
-					)}
-					{page.status === 'live' ? (
-						<Button
-							type="button"
-							variant="danger-outline"
-							aria-haspopup="dialog"
-							id={endPressId}
-							aria-labelledby={`${endPressId} ${titleId}`}
-							aria-busy={busy || undefined}
-							aria-disabled={held || undefined}
-							onClick={() => {
-								if (!held) onEndPress();
-							}}
-						>
-							End
-						</Button>
-					) : null}
-				</>
-			}
-			refusal={
-				<Refusal className="adm-campaign__refusal" id={refusalId}>
-					{refusal}
-				</Refusal>
-			}
-		/>
-	);
-}
-
-function HideConfirm({
-	page,
-	busy,
-	refusal,
-	cancelRef,
-	rowPress,
-	onHide,
-	onCancel
-}: {
-	readonly page: SupporterPageRow;
-	readonly busy: boolean;
-	readonly refusal: string | null;
-	readonly cancelRef: RefObject<HTMLButtonElement | null>;
-	/**
-	 * the id of the row's Hide or Show again. a landed Hide redraws that row with Show again in Hide's
-	 * place, so the press that opened this is gone when it comes down, and focus goes to the one
-	 * standing under the same id then.
-	 */
-	readonly rowPress: string;
-	readonly onHide: (body: FormData) => void;
-	readonly onCancel: () => void;
-}) {
-	const ids = useId();
-	const noteId = `${ids}-note`;
-	const [note, setNote] = useState('');
-	// the note's rule is checked first on Hide campaign, then on every change once it has failed.
-	const [checked, setChecked] = useState(false);
-	const problem = (value: string) => {
-		const read = SUPPORTER_HIDE_INPUT.safeParse({ note: value });
-		return read.success ? null : (read.error.issues[0]?.message ?? null);
-	};
-	const error = checked ? problem(note) : null;
-	// read by the Modal as the card comes down, so it is whichever press stands in the row by then.
-	const rowPressNow = {
-		get current() {
-			return document.getElementById(rowPress);
-		}
-	};
-	return (
 		<form
 			method="post"
 			noValidate
-			onSubmit={(event: FormEvent<HTMLFormElement>) => {
+			onSubmit={(event) => {
 				event.preventDefault();
-				if (busy) return;
+				if (pending || held) return;
 				setChecked(true);
-				if (problem(note) !== null) {
-					document.getElementById(noteId)?.focus();
-					return;
-				}
-				onHide(new FormData(event.currentTarget));
-			}}
-		>
-			<input {...whichForm(SUPPORTER_PAGES_FORMS.hide)} />
-			<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
-			<Modal
-				alert
-				busy={busy}
-				title="Hide this campaign?"
-				commit="Hide campaign"
-				commitProps={{
-					type: 'submit',
-					'aria-busy': busy || undefined,
-					'aria-disabled': busy || undefined
-				}}
-				refusal={<Refusal className="adm-dialog__refusal--ink">{refusal}</Refusal>}
-				cancel="Cancel"
-				cancelProps={{
-					type: 'button',
-					ref: cancelRef,
-					'aria-disabled': busy || undefined,
-					onClick: () => {
-						if (!busy) onCancel();
-					}
-				}}
-				initialFocus={cancelRef}
-				fallbackFocus={rowPressNow}
-				onDismiss={() => {
-					if (!busy) onCancel();
-				}}
-			>
-				<blockquote className="adm-quote">
-					<p>{page.title}</p>
-					<p className="adm-quote__by">{page.supporterName}</p>
-					<p className="adm-quote__by">{formatMinor(page.raisedMinor, page.currency)} raised</p>
-				</blockquote>
-				<p className="adm-prose">
-					Visitors get the same page a mistyped address gets, and it stops taking gifts. The gifts
-					already given stay in your records, and {page.supporterName} can still see it.
-				</p>
-				{page.status === 'ended' ? (
-					<input type="hidden" name="note" value="" />
-				) : (
-					<Field
-						as="textarea"
-						id={noteId}
-						name="note"
-						label="Note for the supporter"
-						optional
-						placeholder="Please replace the photo."
-						value={note}
-						readOnly={busy}
-						error={error}
-						onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-							setNote(event.currentTarget.value)
-						}
-					/>
-				)}
-			</Modal>
-		</form>
-	);
-}
-
-function EndConfirm({
-	page,
-	busy,
-	refusal,
-	cancelRef,
-	endPress,
-	filterBar,
-	rowPress,
-	onEnd,
-	onCancel
-}: {
-	readonly page: SupporterPageRow;
-	readonly busy: boolean;
-	readonly refusal: string | null;
-	readonly cancelRef: RefObject<HTMLButtonElement | null>;
-	readonly endPress: string;
-	readonly filterBar: RefObject<HTMLDivElement | null>;
-	readonly rowPress: string;
-	readonly onEnd: (body: FormData) => void;
-	readonly onCancel: () => void;
-}) {
-	const ids = useId();
-	const messageId = `${ids}-message`;
-	const [message, setMessage] = useState('');
-	// the message's rule is checked first on End campaign, then on every change once it has failed.
-	const [checked, setChecked] = useState(false);
-	const problem = (value: string) => {
-		const read = SUPPORTER_END_INPUT.safeParse({ message: value });
-		return read.success ? null : (read.error.issues[0]?.message ?? null);
-	};
-	const error = checked ? problem(message) : null;
-	// ending a campaign removes the button and, with only live campaigns selected, the row.
-	const fallbackNow = {
-		get current() {
-			return (
-				document.getElementById(endPress) ??
-				document.getElementById(rowPress) ??
-				filterBar.current?.querySelector<HTMLButtonElement>('[data-filter-trigger="status"]') ??
-				null
-			);
-		}
-	};
-	return (
-		<form
-			method="post"
-			noValidate
-			onSubmit={(event: FormEvent<HTMLFormElement>) => {
-				event.preventDefault();
-				if (busy) return;
-				setChecked(true);
-				if (problem(message) !== null) {
+				if (error) {
 					document.getElementById(messageId)?.focus();
 					return;
 				}
-				onEnd(new FormData(event.currentTarget));
+				reviewAction.submit(new FormData(event.currentTarget));
 			}}
 		>
-			<input {...whichForm(SUPPORTER_PAGES_FORMS.end)} />
-			<input type="hidden" name={PAGE_ID_FIELD} value={page.id} />
+			<input {...whichForm(id)} />
 			<Modal
 				alert
-				busy={busy}
-				title="End this campaign?"
-				danger="End campaign"
-				dangerProps={{
-					type: 'submit',
-					'aria-busy': busy || undefined,
-					'aria-disabled': busy || undefined
-				}}
+				busy={pending}
+				title={title}
+				{...(waiting === undefined
+					? { danger: confirm, dangerProps: submitProps }
+					: { commit: confirm, commitProps: submitProps, actions: 'primary-last' as const })}
 				refusal={<Refusal className="adm-dialog__refusal--ink">{refusal}</Refusal>}
 				cancel="Cancel"
 				cancelProps={{
 					type: 'button',
-					ref: cancelRef,
-					'aria-disabled': busy || undefined,
-					onClick: () => {
-						if (!busy) onCancel();
-					}
+					ref: cancel,
+					'aria-disabled': pending || undefined,
+					onClick: dismiss
 				}}
-				initialFocus={cancelRef}
-				fallbackFocus={fallbackNow}
-				onDismiss={() => {
-					if (!busy) onCancel();
-				}}
+				initialFocus={cancel}
+				fallbackFocus={SCREEN_HEADING}
+				onDismiss={dismiss}
 			>
-				<p className="adm-prose">
-					<strong>{page.title}</strong>
-				</p>
-				<p className="adm-prose">
-					This campaign won’t accept any more gifts and can’t be reopened.
-				</p>
-				<p className="adm-prose">We’ll email {page.supporterName}.</p>
-				<Field
-					as="textarea"
-					id={messageId}
-					name="message"
-					label="Message"
-					optional
-					value={message}
-					readOnly={busy}
-					error={error}
-					onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-						setMessage(event.currentTarget.value)
-					}
-				/>
+				{children}
+				{waiting !== undefined && waiting > 0 && (
+					<label className="adm-review-check">
+						<input
+							type="checkbox"
+							name="decline"
+							className="ds-checkbox"
+							checked={declining}
+							disabled={pending}
+							onChange={(event) => setDeclining(event.currentTarget.checked)}
+						/>
+						{waiting === 1
+							? 'Also decline the waiting request'
+							: `Also decline all ${waiting} waiting requests`}
+					</label>
+				)}
+				{showMessage ? (
+					<Field
+						as="textarea"
+						id={messageId}
+						name="message"
+						label={messageLabel}
+						optional
+						value={message}
+						readOnly={pending}
+						error={checked ? error : null}
+						onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+							setMessage(event.currentTarget.value)
+						}
+					/>
+				) : (
+					<input type="hidden" name="message" value="" />
+				)}
+				{blockEmail && (
+					<label className="adm-review-check">
+						<input
+							type="checkbox"
+							name="block"
+							checked={blocking}
+							onChange={(e) => setBlocking(e.target.checked)}
+							className="ds-checkbox"
+							disabled={pending}
+						/>
+						Block campaign requests from {blockEmail}
+					</label>
+				)}
+				{blockEmail && (
+					<p className="adm-review-note">
+						{blocking
+							? 'They won’t be able to send new campaigns or changes until you unblock this address.'
+							: eligibility}
+					</p>
+				)}
 			</Modal>
 		</form>
 	);

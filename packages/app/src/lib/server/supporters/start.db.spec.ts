@@ -11,6 +11,7 @@ import { insertPage } from '$lib/server/pages/page-row.testing';
 import type { EmailMessage } from '$lib/server/email/provider';
 import { createRateLimiter } from '$lib/server/runtime/rate-limiter';
 import {
+	approveLink,
 	emptySupporterTables,
 	fromCaller,
 	pendingPage,
@@ -105,7 +106,7 @@ describe('starting a fundraiser', () => {
 		expect(await pageRow(smart.pageId)).toMatchObject({ goalMinor: null, goalSmart: true });
 	});
 
-	it('takes the page live once its confirm link is opened', async () => {
+	it('submits once without publishing when the supporter confirms', async () => {
 		const { pageId, token } = await pendingPage(db);
 		const opened = await signInWithLink(
 			db,
@@ -117,15 +118,15 @@ describe('starting a fundraiser', () => {
 			ok: true,
 			purpose: 'confirm',
 			page: { id: pageId },
-			published: true
+			review: { status: 'waiting', version: 1, notification: 'first' }
 		});
 		expect(await pageRow(pageId)).toMatchObject({
-			status: 'live',
-			publishedAt: new Date(STARTED_AT.getTime() + 60_000)
+			status: 'pending',
+			publishedAt: null
 		});
 	});
 
-	it('says nothing was published where the page ended before its confirm link was opened', async () => {
+	it('does not submit where the page ended before its confirm link was opened', async () => {
 		const { pageId, token } = await pendingPage(db);
 		await db
 			.update(supporterPage)
@@ -137,11 +138,11 @@ describe('starting a fundraiser', () => {
 			token,
 			new Date(STARTED_AT.getTime() + 60_000)
 		);
-		expect(opened).toMatchObject({ ok: true, page: { id: pageId }, published: false });
+		expect(opened).toMatchObject({ ok: true, page: { id: pageId }, review: null });
 		expect(await pageRow(pageId)).toMatchObject({ status: 'ended', publishedAt: null });
 	});
 
-	it('says nothing was published where staff hid the page before its confirm link was opened', async () => {
+	it('does not submit where staff hid the page before its confirm link was opened', async () => {
 		const { pageId, token } = await pendingPage(db);
 		await db
 			.update(supporterPage)
@@ -153,16 +154,32 @@ describe('starting a fundraiser', () => {
 			token,
 			new Date(STARTED_AT.getTime() + 60_000)
 		);
-		expect(opened).toMatchObject({ ok: true, page: { id: pageId }, published: false });
+		expect(opened).toMatchObject({ ok: true, page: { id: pageId }, review: null });
 	});
 
 	it('keeps one supporter per address and does not rename them', async () => {
-		await pendingPage(db);
+		const { token } = await pendingPage(db);
+		await approveLink(db, token, STARTED_AT);
 		await pendingPage(db, { name: 'Somebody Else', title: 'A second run' });
 		expect(await db.select({ name: supporter.name }).from(supporter)).toEqual([
 			{ name: 'Maya Rivera' }
 		]);
 		expect(await db.select().from(supporterPage)).toHaveLength(2);
+	});
+
+	it('admits only one draft per address even with simultaneous starts and holds the next until review', async () => {
+		const { deps, mailed, settled } = startDeps(db);
+		await Promise.all([
+			startFundraiser(deps, startInput()),
+			startFundraiser(deps, startInput({ title: 'Another campaign' }))
+		]);
+		await settled();
+		expect(mailed).toHaveLength(1);
+		expect(await db.select().from(supporterPage)).toHaveLength(1);
+		const opened = await signInWithLink(db, fromCaller(), mailed[0]?.token ?? '', STARTED_AT);
+		expect(opened).toMatchObject({ ok: true, review: { status: 'waiting' } });
+		expect(await startFundraiser(deps, startInput())).toEqual({ ok: false, reason: 'ineligible' });
+		expect(await db.select().from(form)).toHaveLength(2);
 	});
 
 	it('leaves its settings row off the Forms list', async () => {
@@ -177,7 +194,7 @@ describe('starting a fundraiser', () => {
 		await db.update(page).set({ slug: taken }).where(eq(page.id, campaign));
 
 		const first = await pendingPage(db);
-		const second = await pendingPage(db);
+		const second = await pendingPage(db, { email: 'another@example.org' });
 		expect([first.slug, second.slug]).toEqual([`${taken}-2`, `${taken}-3`]);
 	});
 
@@ -324,7 +341,7 @@ describe('Send it again after a start', () => {
 			new Date(LATER.getTime() + 60_000)
 		);
 
-	it('mails a fresh confirm link that publishes the page, beside the first', async () => {
+	it('mails a fresh confirm link that submits the page, beside the first', async () => {
 		const first = await pendingPage(db);
 		const { answer, mailed } = await resend(first);
 		expect(answer).toBe('sent');
@@ -339,9 +356,9 @@ describe('Send it again after a start', () => {
 			ok: true,
 			purpose: 'confirm',
 			page: { id: first.pageId },
-			published: true
+			review: { status: 'waiting' }
 		});
-		expect(await pageRow(first.pageId)).toMatchObject({ status: 'live' });
+		expect(await pageRow(first.pageId)).toMatchObject({ status: 'pending' });
 	});
 
 	it('leaves the first confirm link working, once, after a resend', async () => {
@@ -351,8 +368,8 @@ describe('Send it again after a start', () => {
 		expect(await open(first.token)).toEqual({ ok: false, reason: 'expired' });
 	});
 
-	it('leaves the confirm link of the supporter’s other pending page working', async () => {
-		const other = await pendingPage(db, { title: 'A second run' });
+	it('leaves another supporter’s confirm link working', async () => {
+		const other = await pendingPage(db, { email: 'other@example.org', title: 'A second run' });
 		const resent = await pendingPage(db);
 		await resend(resent);
 		expect(await open(other.token)).toMatchObject({ ok: true, page: { id: other.pageId } });
@@ -365,13 +382,13 @@ describe('Send it again after a start', () => {
 		expect((await open(mine.token)).ok).toBe(true);
 	});
 
-	it('publishes once when a confirm link is pressed twice at the same moment', async () => {
+	it('submits once when a confirm link is pressed twice at the same moment', async () => {
 		const first = await pendingPage(db);
 		const [a, b] = await Promise.all([open(first.token), open(first.token)]);
 		expect([a.ok, b.ok].sort()).toEqual([false, true]);
 		const opened = a.ok ? a : b;
-		expect(opened).toMatchObject({ ok: true, published: true });
-		expect(await pageRow(first.pageId)).toMatchObject({ status: 'live' });
+		expect(opened).toMatchObject({ ok: true, review: { status: 'waiting' } });
+		expect(await pageRow(first.pageId)).toMatchObject({ status: 'pending' });
 	});
 
 	it('answers an unknown address the same way and mails nobody', async () => {
@@ -380,7 +397,7 @@ describe('Send it again after a start', () => {
 		expect((await open(first.token)).ok).toBe(true);
 	});
 
-	it('mails nothing for a page already live', async () => {
+	it('mails nothing for a page already submitted', async () => {
 		const first = await pendingPage(db);
 		expect((await open(first.token)).ok).toBe(true);
 		expect(await resend(first)).toEqual({ answer: 'sent', mailed: [] });
@@ -401,17 +418,17 @@ describe('Send it again after a start', () => {
 	});
 
 	it('counts each page on its own', async () => {
-		const other = await pendingPage(db, { title: 'A second run' });
+		const other = await pendingPage(db, { email: 'other@example.org', title: 'A second run' });
 		const first = await pendingPage(db);
 		const byPage = createRateLimiter({ limit: 1, period: 3600 });
 		expect((await resend(first, 'maya@example.org', { byPage })).answer).toBe('sent');
 		expect((await resend(first, 'maya@example.org', { byPage })).answer).toEqual({
 			retryAfterSeconds: 3600
 		});
-		const { answer, mailed } = await resend(other, 'maya@example.org', { byPage });
+		const { answer, mailed } = await resend(other, 'other@example.org', { byPage });
 		expect(answer).toBe('sent');
 		expect(mailed).toEqual([
-			{ to: 'maya@example.org', token: expect.any(String), arm: { kind: 'first' } }
+			{ to: 'other@example.org', token: expect.any(String), arm: { kind: 'first' } }
 		]);
 	});
 });

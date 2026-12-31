@@ -45,7 +45,8 @@ export const INTENTS = {
 	requestLink: 'request-link',
 	resend: 'resend',
 	save: 'save',
-	publish: 'publish',
+	submitReview: 'submit-review',
+	withdraw: 'withdraw',
 	end: 'end',
 	signOut: 'sign-out',
 	open: 'open'

@@ -23,7 +23,7 @@ import { usePhotoRefusals } from '../area/use-photo-refusals';
 
 // Create campaign for a supporter already signed in: the public start's boxes
 // (../area/start-form.tsx) without a name and an email, which are the session's. it is answered as
-// that start is, and its page is published from the link mailed to them or from Edit campaign.
+// that start is, and the page can be sent for approval from the emailed link or Edit campaign.
 
 /** the form the press posts, as the route's action parses it. */
 const START = defineForm({ id: NEXT_START_FORM.id, schema: NEXT_START_FORM.schema });

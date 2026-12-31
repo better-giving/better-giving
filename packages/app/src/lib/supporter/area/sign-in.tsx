@@ -1,6 +1,6 @@
 import { getFormProps } from '@conform-to/react';
 import { useEffect, useRef, useState } from 'react';
-import { Form } from 'react-router';
+import { Form, href } from 'react-router';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { NoticeCard } from './cards';
@@ -32,7 +32,7 @@ const clock = (seconds: number) =>
 
 export type CheckEmailProps = {
 	readonly org: SupporterOrg;
-	/** the address the link went to, as the supporter typed it. */
+	/** the address the link was asked for, as the supporter typed it. */
 	readonly email: string;
 	/** `start` after Create campaign, `sign-in` after Email me a link: what the link does. */
 	readonly kind: 'start' | 'sign-in';
@@ -73,8 +73,8 @@ export function CheckEmail({
 				</h1>
 				{kind === 'start' ? (
 					<p>
-						We sent a link to <b>{email}</b>. Open it to publish your page. It works once and
-						expires in an hour.
+						If <b>{email}</b> can start a campaign here, a link is on its way. Open it to confirm
+						and send your campaign for approval. It works once and expires in an hour.
 					</p>
 				) : (
 					<p>
@@ -104,11 +104,14 @@ export function CheckEmail({
 					</a>
 				</Form>
 				<p className="sa-quiet" role="status">
-					{resentAt === null
-						? kind === 'start'
-							? 'Nothing in your inbox? Check your spam folder.'
-							: null
-						: 'Sent again. Any link we sent in the last hour works once.'}
+					{resentAt !== null ? (
+						'If we can send you a link, a new one is on its way. Any link we sent in the last hour works once.'
+					) : kind === 'start' ? (
+						<>
+							Nothing in your inbox? Check your spam folder. If you already started a campaign,{' '}
+							<a href={href('/fundraise/sign-in')}>sign in</a> to see it.
+						</>
+					) : null}
 				</p>
 			</section>
 		</SupporterShell>

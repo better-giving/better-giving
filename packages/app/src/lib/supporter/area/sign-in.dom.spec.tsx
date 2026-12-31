@@ -40,10 +40,11 @@ describe('check your email', () => {
 		expect(document.activeElement).toBe(heading);
 	});
 
-	it('names the address after a start, and says the link opens once for an hour', () => {
+	it('names the address after a start without promising a link, and says one opens once for an hour', () => {
 		const { root } = check();
+		expect(root.textContent).toContain('If maya@example.org can start a campaign here,');
 		expect(one(root, 'b').textContent).toBe('maya@example.org');
-		expect(root.textContent).toContain('Open it to publish your page.');
+		expect(root.textContent).toContain('Open it to confirm and send your campaign for approval.');
 		expect(root.textContent).toContain('It works once and expires in an hour.');
 		expect(one<HTMLAnchorElement>(root, 'a[href="/fundraise"]').textContent).toBe(
 			'Use a different address'
@@ -55,7 +56,7 @@ describe('check your email', () => {
 		expect(root.textContent).toContain(
 			'If maya@example.org has given or started a campaign here, a link is on its way.'
 		);
-		expect(root.textContent).not.toMatch(/publish/);
+		expect(root.textContent).not.toMatch(/approval/);
 	});
 
 	it('posts a resend with the address', async () => {
@@ -96,7 +97,7 @@ describe('check your email', () => {
 			expect(closed(resend(root))).toBe(true);
 			expect(resend(root).textContent).toBe('Send again in 1:00');
 			expect(one(root, '[role="status"]').textContent).toBe(
-				'Sent again. Any link we sent in the last hour works once.'
+				'If we can send you a link, a new one is on its way. Any link we sent in the last hour works once.'
 			);
 			act(() => vi.advanceTimersByTime(18_000));
 			expect(resend(root).textContent).toBe('Send again in 0:42');

@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm';
+import { image } from '$lib/server/db/schema';
 import { data } from 'react-router';
 import { isRateLimited, supporterPhotoRateLimitKey } from '$lib/server/api/rate-limit';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
@@ -57,7 +59,10 @@ export async function action({ context, request }: Route.ActionArgs) {
 	const photo = posted.ok ? await check(db, posted.body.get('file'), 'file') : posted;
 	if (!photo.ok) return data({ error: photo.error }, photo.refusal === 'too-large' ? 413 : 400);
 	try {
-		await db.batch(photo.statements);
+		await db.batch([
+			...photo.statements,
+			db.update(image).set({ supporterOwnerId: signedIn.supporterId }).where(eq(image.id, photo.id))
+		]);
 	} catch (e) {
 		console.error('storing a supporter’s photo failed:', e);
 		return data({ error: 'the photo was not stored; post it again', reason: 'failed' }, 500);

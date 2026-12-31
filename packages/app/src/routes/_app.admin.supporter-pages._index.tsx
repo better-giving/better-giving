@@ -7,5 +7,5 @@ import { href, redirect } from 'react-router';
 // (./admin.supporter-pages.$id.preview.tsx).
 
 export function loader() {
-	throw redirect(href('/admin/campaigns') + '?tab=supporters');
+	throw redirect(`${href('/admin/campaigns')}?tab=supporters`);
 }

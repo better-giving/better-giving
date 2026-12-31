@@ -248,15 +248,15 @@ async function updateSavedProfile(
 	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }
 
-/** Supporters can start campaigns until the deployer turns them off. */
+/** Supporters can start campaigns and send changes until the deployer turns them off. */
 export async function supporterFundraisersEnabled(db: Db): Promise<boolean> {
 	const [row] = await db.select().from(supporterCampaignSettings);
 	return row?.enabled ?? true;
 }
 
 /**
- * the same choice as a condition inside a statement: a write that publishes a campaign is guarded
- * on it.
+ * the same choice as a condition inside a statement: a write that sends a campaign for review is
+ * guarded on it.
  */
 export function supporterFundraisersEnabledSql(db: Db): SQL {
 	return notExists(

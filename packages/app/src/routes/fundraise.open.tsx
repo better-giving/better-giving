@@ -1,37 +1,19 @@
 import { data, href, redirect, redirectDocument } from 'react-router';
-import { INTENTS } from '$lib/supporter/area/forms';
+import { INTENT, INTENTS } from '$lib/supporter/area/forms';
 import { supporterAreaLinks } from '$lib/supporter/area/links';
 import { OpenLink, PublishClosed } from '$lib/supporter/area/open-link';
 import { usePosting } from '$lib/supporter/area/use-posting';
 import { refuseWriteFromAnotherOrigin } from '$lib/server/auth/gate';
-import { redirectWithFlash, SUPPORTER_PUBLISHED_FLASH } from '$lib/server/flash';
-import { supporterFundraisersEnabled } from '$lib/server/org/queries';
+import { d1BytesPort } from '$lib/server/images/bytes';
+import { sendArrival } from '$lib/server/supporters/review-mail';
+import { sendHeld } from '$lib/server/supporters/review-views';
 import { landingPath, readSupporterOrg, toExpiredLink } from '$lib/server/supporters/area';
 import { readOpeningLink, signInWithLink } from '$lib/server/supporters/links';
 import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
-import { database } from '../context';
+import { database, platform } from '../context';
 import type { Route } from './+types/fundraise.open';
 
-// a mailed link opened: `/fundraise/open?token=`. a GET only draws a press naming what the link
-// does, and for a confirm link the page it publishes, read without spending it (`readOpeningLink`
-// in $lib/server/supporters/links.ts): mail scanners fetch the links in a message, and a fetch
-// must neither publish a page nor sign anybody in. the press posts the token here, and the action
-// spends it (`signInWithLink`): it signs the supporter in, and a confirm link takes its page live.
-// a confirm link goes on to that page's edit screen, saying once that it is live where this
-// opening published it, and a sign-in link to their landing screen (My campaigns if they have one,
-// otherwise My gifts). a confirm link whose page is
-// no longer pending publishes nothing, so its press is named as a sign-in's. a link used, expired
-// or unknown goes to the sign-in screen's expired state, from the GET and from the post alike.
-//
-// while the organisation has switched supporter campaigns off, a confirm link whose page is still
-// pending draws, in place of the press, a card saying how long the page is kept, and its post
-// spends nothing and comes back to it: the page stays pending, for the same link or its edit
-// screen to publish once they are on again. a sign-in link, and a confirm link whose page has left
-// pending, opens as ever.
-//
-// `no-store` on every answer: the screen carries the token, and the post's redirect sets the
-// session, which a kept copy would replay.
-
+// a GET may come from a mail scanner. only the explicit confirmation spends the link.
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const token = new URL(request.url).searchParams.get('token') ?? '';
@@ -39,18 +21,30 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	if (link === null) throw unstored(await toExpiredLink(request));
 	const org = await readSupporterOrg(db);
 	const { page } = link;
+	const held = page ? await sendHeld(db, new Date(), page.supporterId, 0) : null;
+	// keep the private photo on this no-store response. the login token never travels in an image URL.
+	const photo = page?.photoId && !held ? await d1BytesPort(db).get(page.photoId) : null;
 	const opening =
-		page !== null && !(await supporterFundraisersEnabled(db))
+		page !== null && held
 			? ({
 					org,
 					closed: true,
+					held,
 					deletedAt: pendingPageDeletedAt(page.startedAt).toISOString()
 				} as const)
 			: ({
 					org,
 					closed: false,
 					purpose: page === null ? 'sign_in' : link.purpose,
-					page: page && { title: page.title, photoId: page.photoId },
+					page: page && {
+						title: page.title,
+						photo: photo
+							? 'data:' +
+								photo.contentType +
+								';base64,' +
+								Buffer.from(photo.bytes).toString('base64')
+							: null
+					},
 					token
 				} as const);
 	return data(opening, { headers: { 'cache-control': 'no-store' } });
@@ -63,7 +57,9 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Response> {
 	refuseWriteFromAnotherOrigin(request);
-	const posted = (await request.formData()).get('token');
+	const body = await request.formData();
+	if (body.get(INTENT) !== INTENTS.open) return unstored(new Response(null, { status: 400 }));
+	const posted = body.get('token');
 	const token = typeof posted === 'string' ? posted : '';
 	const db = context.get(database);
 	const opened =
@@ -77,18 +73,16 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
 				: await toExpiredLink(request)
 		);
 	}
-	const answer =
-		opened.purpose !== 'confirm' || opened.page === null
-			? redirectDocument(await landingPath(db, opened.supporterId), 303)
-			: opened.published
-				? await redirectWithFlash(
-						request,
-						SUPPORTER_PUBLISHED_FLASH,
-						href('/fundraise/pages/:id', { id: opened.page.id }),
-						'published',
-						redirectDocument
-					)
-				: redirectDocument(href('/fundraise/pages/:id', { id: opened.page.id }), 303);
+	if (opened.review?.notification) {
+		const { env, deferred } = context.get(platform);
+		deferred.waitUntil(sendArrival(db, env, opened.review));
+	}
+	const answer = redirectDocument(
+		opened.purpose === 'confirm' && opened.page
+			? href('/fundraise/pages/:id', { id: opened.page.id })
+			: await landingPath(db, opened.supporterId),
+		303
+	);
 	answer.headers.append('Set-Cookie', opened.setCookie);
 	return unstored(answer);
 }
@@ -101,8 +95,11 @@ function unstored(answer: Response): Response {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
-			title:
-				loaderData.closed || loaderData.purpose === 'confirm' ? 'Publish your campaign' : 'Sign in'
+			title: loaderData.closed
+				? 'You can’t send your campaign right now'
+				: loaderData.purpose === 'confirm'
+					? 'Confirm your email'
+					: 'Sign in'
 		}
 	];
 }
@@ -118,6 +115,7 @@ export default function OpenRoute({ loaderData }: Route.ComponentProps) {
 			<PublishClosed
 				org={loaderData.org}
 				deletedAt={loaderData.deletedAt}
+				held={loaderData.held}
 				signInHref={href('/fundraise/sign-in')}
 				donateHref={href('/')}
 			/>

@@ -1,3 +1,4 @@
+import { waitingCount } from '$lib/server/supporters/review';
 import { Shell } from '@better-giving/operator/components/shell/Shell';
 import { ToastProvider } from '@better-giving/operator/components/status/Toasts';
 import { parseRail } from '@better-giving/operator/rail-preference';
@@ -28,10 +29,10 @@ import { UnframedError } from '../unframed-error';
 import type { Route } from './+types/_app';
 
 // the layout every screen behind the login sits under, and where the session gate is mounted for
-// all of them. the routes behind the login outside it are the previews (./preview.$pageId.tsx), a
-// donation form's page (./admin.forms.$id.tsx) and the connector's Allow screen
-// (./admin.connector.allow.tsx), which mount the session gate themselves because this frame would be
-// drawn around them.
+// all of them. the routes behind the login outside it are the previews (./preview.$pageId.tsx and
+// ./admin.supporter-pages.$id.preview.tsx), a donation form's page (./admin.forms.$id.tsx) and the
+// connector's Allow screen (./admin.connector.allow.tsx), which mount the session gate themselves
+// because this frame would be drawn around them.
 //
 // pathless: the `_` prefix keeps the segment out of the URL, so /admin is /admin and this file is
 // what decides that reaching it needs a session. **being under this route is what makes a route
@@ -65,9 +66,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const user = context.get(staff);
 	const deployer = user.id === STAFF_USER_ID;
-	const [state, ownPassword] = await Promise.all([
+	const [state, ownPassword, waiting] = await Promise.all([
 		readSetupState(db, context.get(platform).env),
-		!deployer && hasPasswordCredential(db, user.id)
+		!deployer && hasPasswordCredential(db, user.id),
+		waitingCount(db, new Date())
 	]);
 
 	// the shell's head draws the organization's logo and name: `null` where there is no row or the
@@ -92,6 +94,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	// `railCollapsed` is the rail as the shell's own cookie left it (@better-giving/operator's
 	// rail-preference.ts), so the server draws it that way and the first client render matches.
 	return {
+		waiting,
 		orgName: profile?.legalName ?? null,
 		// the logo at the address the app serves every image from (./image.$id.ts).
 		orgLogo: logo === null ? null : imageSrc(logo),
@@ -104,6 +107,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 type LayoutData = Route.ComponentProps['loaderData'];
+
+/** the rail's groups, with the campaigns waiting for a staff decision counted on the Campaigns row. */
+function railGroups({ deployer, waiting }: LayoutData) {
+	const badge = { count: waiting, label: `${waiting} waiting for approval` };
+	return destinationGroupsFor(deployer).map((group) => ({
+		...group,
+		destinations: group.destinations.map((row) =>
+			row.href === '/admin/campaigns' ? { ...row, badge } : row
+		)
+	}));
+}
 
 /** the shell around `children`, drawn from the layout's own reading. */
 function Frame({ data, children }: { readonly data: LayoutData; readonly children: ReactNode }) {
@@ -121,7 +135,7 @@ function Frame({ data, children }: { readonly data: LayoutData; readonly childre
 			// what the software is rather than printing an empty head.
 			orgName={data.orgName ?? APP_NAME}
 			orgLogo={data.orgLogo ?? undefined}
-			groups={destinationGroupsFor(data.deployer)}
+			groups={railGroups(data)}
 			current={currentDestination(pathname)}
 			staff={data.staff}
 			passwordHref={data.ownPassword ? '/admin/members/password' : undefined}

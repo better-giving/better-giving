@@ -1,45 +1,30 @@
 import { useRef } from 'react';
 import { Form } from 'react-router';
-import { imageSrc } from '$lib/page/image-src';
+
 import { StateCard } from './cards';
-import { longDay, PUBLISH_PRESS } from './copy';
+import { longDay } from './copy';
 import { INTENT, INTENTS } from './forms';
 import { SupporterShell, type SupporterOrg } from './shell';
 
-// the screen a mailed link opens on. the link is spent by its press, never by the visit: a mail
-// scanner fetching the address publishes nothing and signs nobody in.
-//
-// the press posts its token once. a second post finds the token spent and is answered with the
-// expired screen, which then replaces the first post's answer, so a double press would tell a
-// supporter whose page just went live that the link had expired. `opening` alone arrives a render
-// late (the router draws its navigation state in a transition), so the press also remembers the
-// token it sent; every answer to it leaves this screen (routes/fundraise.open.tsx).
-//
-// a confirm link whose page is still waiting is headed by that page's title, over its photo and
-// the press, so the supporter sees what goes public before they publish it.
-//
-// a confirm link opened while the organisation has switched supporter campaigns off is not spent,
-// and draws `PublishClosed` in place of the press.
-
 export type OpenLinkProps = {
 	readonly org: SupporterOrg;
-	/** what the link does: `confirm` publishes a page, `sign_in` signs in. */
+	/** what the link does: `confirm` submits a page, `sign_in` signs in. */
 	readonly purpose: 'confirm' | 'sign_in';
 	/** the link's token, posted back with the press. */
 	readonly token: string;
 	/** while the press is out. */
 	readonly opening: boolean;
-	/** the page a confirm link publishes; null for a sign-in link or a page no longer waiting. */
+	/** the page a confirm link submits; null for a sign-in link or a page it can no longer send. */
 	readonly page?: PublishedPage | null | undefined;
 };
 
-/** what a confirm link's page shows before it is published. */
-export type PublishedPage = { readonly title: string; readonly photoId: string | null };
-
-const PUBLISH_LEDE = 'You’ll be signed in and can still edit it.';
+/** what a confirm link's page shows before it is sent. */
+export type PublishedPage = { readonly title: string; readonly photo: string | null };
 
 export function OpenLink({ org, purpose, token, opening, page = null }: OpenLinkProps) {
 	const confirm = purpose === 'confirm';
+	// the press posts its token once: a second post finds the token spent and is answered with the
+	// expired screen. `opening` arrives a render late, so the press remembers the token it sent.
 	const sent = useRef<string | null>(null);
 	const press = (
 		<Form
@@ -52,31 +37,30 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 			<input type="hidden" name={INTENT} value={INTENTS.open} />
 			<input type="hidden" name="token" value={token} />
 			<button type="submit" className="ds-btn ds-btn-primary" aria-busy={opening || undefined}>
-				{confirm ? PUBLISH_PRESS : 'Continue'}
+				{confirm ? 'Confirm and send for approval' : 'Continue'}
 			</button>
 		</Form>
 	);
 	return (
 		<SupporterShell org={org}>
-			{confirm && page !== null ? (
-				<section className="sa-plane sa-card sa-narrow" aria-labelledby="open-link-heading">
-					<h1 className="sa-h1-sm" id="open-link-heading">
-						{page.title}
-					</h1>
-					{page.photoId === null ? null : (
-						<img className="sa-photo-frame" src={imageSrc(page.photoId)} alt="" />
-					)}
-					<p>{PUBLISH_LEDE}</p>
+			{confirm ? (
+				<section className="sa-narrow sa-confirm">
+					<div>
+						<h1 className="sa-h1-sm">Confirm your email</h1>
+						<p>
+							Confirm your email to send your campaign to {org.name} for approval. It stays hidden
+							until they approve it.
+						</p>
+					</div>
+					{page?.photo ? <img className="sa-photo-frame" src={page.photo} alt="" /> : null}
+					{page ? <h2>{page.title}</h2> : null}
 					{press}
+					<p>You’ll be signed in and can see your status any time. No password needed.</p>
 				</section>
 			) : (
 				<div className="sa-narrow">
-					<StateCard
-						heading="h1"
-						title={confirm ? 'Publish your campaign' : 'Sign in'}
-						action={press}
-					>
-						{confirm ? PUBLISH_LEDE : 'Continue to see your gifts and campaigns.'}
+					<StateCard heading="h1" title="Sign in" action={press}>
+						Continue to see your gifts and campaigns.
 					</StateCard>
 				</div>
 			)}
@@ -84,16 +68,18 @@ export function OpenLink({ org, purpose, token, opening, page = null }: OpenLink
 	);
 }
 
-/** a confirm link whose page can't be published now: the page is kept until `deletedAt`. */
+/** a confirm link whose page can't be sent now: the page is kept until `deletedAt`. */
 export function PublishClosed({
 	org,
+	held,
 	deletedAt,
 	signInHref,
 	donateHref
 }: {
 	readonly org: SupporterOrg;
-	/** ISO 8601: a time on the day the page is kept through while unpublished. */
+	/** ISO 8601: a time on the day the page is kept through while unsent. */
 	readonly deletedAt: string;
+	readonly held: string;
 	/** the way back to it by then, since the link itself runs out sooner. */
 	readonly signInHref: string;
 	/** the way on: the organisation's donation page. */
@@ -104,15 +90,15 @@ export function PublishClosed({
 			<div className="sa-narrow">
 				<StateCard
 					heading="h1"
-					title="You can’t publish your campaign right now"
+					title="You can’t send your campaign right now"
 					action={
 						<a className="ds-btn ds-btn-primary" href={donateHref}>
 							Donate to {org.name}
 						</a>
 					}
 				>
-					It’s saved until {longDay(deletedAt)}. If {org.name} turns supporter campaigns back on
-					before then, <a href={signInHref}>sign in</a> to publish it.
+					{held} Your campaign is saved until {longDay(deletedAt)}. <a href={signInHref}>Sign in</a>{' '}
+					to check your campaign.
 				</StateCard>
 			</div>
 		</SupporterShell>

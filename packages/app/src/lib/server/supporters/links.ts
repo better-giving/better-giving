@@ -17,7 +17,7 @@ import {
 	supporterSignInAddressRateLimitKey,
 	supporterSignInCallerRateLimitKey
 } from '../api/rate-limit';
-import { supporterFundraisersEnabledSql } from '../org/queries';
+import { firstReview, closeEnded, neverSent, type Review } from './review';
 import type { RateLimiter } from '../runtime/rate-limiter';
 import { startSupporterSession } from './session';
 import { hashToken, mintToken } from './token';
@@ -25,8 +25,8 @@ import { hashToken, mintToken } from './token';
 // the one-time links mailed to a supporter: asking for one, minting one, and opening one. a link is
 // stored as its hash, works once, and admits nothing 60 minutes after it was made. a newer link
 // spends no older one: asking needs no session, so a spend would let anyone who knows an address
-// spend the link its supporter is about to press. opening a `confirm` link takes its pending page
-// live and signs the supporter in; a `sign_in` link signs in.
+// spend the link its supporter is about to press. confirming a page sends it for review and signs the
+// supporter in; a `sign_in` link signs in.
 
 /** how long a link works for, from when it was made. */
 export const LINK_LIFETIME_MS = 60 * 60 * 1000;
@@ -195,7 +195,8 @@ async function mailSignInLink(deps: SignInRequestDeps, email: string): Promise<v
  * Send it again after a start: a fresh confirm link for the pending page `pageId`, which the
  * supporter at `email` started, beside the confirm links already mailed for it. answered
  * as `requestSignInLink` is, `sent` for every address and page, and nothing is mailed where the
- * page is not that supporter's or is no longer pending. charged by the caller, then by the page
+ * page is not that supporter's, was already sent for approval, is hidden, or has ended, by hand or
+ * by its end date. charged by the caller, then by the page
  * only where the caller's admitted, before anything is read: the page comes from a ticket a browser
  * can write (./resend-ticket.ts), so the page's bucket alone refuses nobody who names a new one.
  */
@@ -228,6 +229,8 @@ async function mailConfirmLink(
 			and(
 				eq(supporterPage.id, asked.pageId),
 				eq(supporter.email, asked.email),
+				neverSent(deps.db),
+				isNull(supporterPage.hiddenAt),
 				eq(supporterPage.status, 'pending'),
 				or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, deps.now))
 			)
@@ -256,11 +259,7 @@ function opens(tokenHash: string, now: Date): SQL | undefined {
 	);
 }
 
-/**
- * a link that spends: one that `opens`, and is not a `confirm` link whose page is still pending
- * while the organisation has switched supporter campaigns off. that one stays unspent and its page
- * pending, so the same link publishes once they are on again.
- */
+// after the insert, an unsent draft means the request was refused. keep the link usable.
 function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
 	return and(
 		opens(tokenHash, now),
@@ -273,23 +272,27 @@ function spends(db: Db, tokenHash: string, now: Date): SQL | undefined {
 					.where(
 						and(
 							eq(supporterPage.id, supporterLink.supporterPageId),
+							neverSent(db),
+							isNull(supporterPage.hiddenAt),
 							eq(supporterPage.status, 'pending'),
 							or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now))
 						)
 					)
-			),
-			supporterFundraisersEnabledSql(db)
+			)
 		)
 	);
 }
 
 /**
- * what a link is for while it still opens, and for a `confirm` link the page opening it publishes:
- * null where that page is no longer pending, which the opening signs in to and leaves as it is.
+ * what a link is for while it still opens, and for a `confirm` link the page confirming it sends:
+ * null where that page was already sent or hidden, or its end date has passed, which the opening
+ * signs in to and leaves as it is.
  */
 export type OpeningLink = {
 	readonly purpose: SupporterLinkPurpose;
 	readonly page: {
+		readonly id: string;
+		readonly supporterId: string;
 		readonly title: string;
 		readonly photoId: string | null;
 		readonly startedAt: Date;
@@ -300,7 +303,7 @@ export type OpeningLink = {
  * what the link `token` is for while it still opens, or null for one used, expired or unknown,
  * read without spending it: the screen in front of an opening names the press by it, and a mail
  * scanner fetching that screen spends nothing. a `confirm` link names its page's title and photo,
- * since a start attaches to whoever holds the address (./start.ts) and the press publishes what
+ * since a start attaches to whoever holds the address (./start.ts) and the press submits what
  * somebody else may have written.
  */
 export async function readOpeningLink(
@@ -311,6 +314,8 @@ export async function readOpeningLink(
 	const [link] = await db
 		.select({
 			purpose: supporterLink.purpose,
+			id: supporterPage.id,
+			supporterId: supporterLink.supporterId,
 			title: supporterPage.title,
 			photoId: supporterPage.photoId,
 			startedAt: supporterPage.createdAt,
@@ -318,7 +323,14 @@ export async function readOpeningLink(
 			endsAt: supporterPage.endsAt
 		})
 		.from(supporterLink)
-		.leftJoin(supporterPage, eq(supporterPage.id, supporterLink.supporterPageId))
+		.leftJoin(
+			supporterPage,
+			and(
+				eq(supporterPage.id, supporterLink.supporterPageId),
+				neverSent(db),
+				isNull(supporterPage.hiddenAt)
+			)
+		)
 		.where(opens(hashToken(token), now))
 		.limit(1);
 	if (!link) return null;
@@ -326,17 +338,25 @@ export async function readOpeningLink(
 	return {
 		purpose: link.purpose,
 		page:
-			link.title === null || link.startedAt === null || link.status !== 'pending' || expired
+			link.id === null ||
+			link.title === null ||
+			link.startedAt === null ||
+			link.status !== 'pending' ||
+			expired
 				? null
-				: { title: link.title, photoId: link.photoId, startedAt: link.startedAt }
+				: {
+						id: link.id,
+						supporterId: link.supporterId,
+						title: link.title,
+						photoId: link.photoId,
+						startedAt: link.startedAt
+					}
 	};
 }
 
 /**
- * a link opened: signed in, with the `Set-Cookie` value carrying the session, and for a `confirm`
- * link the page it named, now live unless it had already left `pending`. a used, expired or unknown
- * token is one refusal, `expired`, with nothing in it to tell the three apart; `closed` is a confirm
- * link left unspent because supporter campaigns are off (`spends`).
+ * `expired` is one refusal for a used, expired or unknown token. `closed` is a confirm link left
+ * unspent because its page can't be sent now.
  */
 export type OpenedLink =
 	| {
@@ -345,11 +365,7 @@ export type OpenedLink =
 			readonly setCookie: string;
 			readonly purpose: SupporterLinkPurpose;
 			readonly page: { readonly id: string; readonly slug: string } | null;
-			/**
-			 * whether this opening put the page in front of donors: it took it from `pending` to `live`,
-			 * and staff have not hidden it. false for a page ended or hidden before the link was opened.
-			 */
-			readonly published: boolean;
+			readonly review: Review | null;
 	  }
 	| { readonly ok: false; readonly reason: 'expired' | 'closed' };
 
@@ -359,29 +375,30 @@ export async function signInWithLink(
 	token: string,
 	now: Date
 ): Promise<OpenedLink> {
-	const open = spends(db, hashToken(token), now);
+	const hash = hashToken(token);
+	const open = spends(db, hash, now);
 	const unspent = (
 		column: typeof supporterLink.supporterId | typeof supporterLink.supporterPageId
-	) => db.select({ id: column }).from(supporterLink).where(open);
+	) => sql`(${db.select({ id: column }).from(supporterLink).where(opens(hash, now))})`;
 
-	// one batch, and the link is spent last: the publish and the stamp are guarded on the link still
-	// spending, so they land exactly when the spend does, and a second opening lands none of them.
-	const [publish, , spent] = await db.batch([
-		db
-			.update(supporterPage)
-			.set({ status: 'live', publishedAt: now })
-			.where(
-				and(
-					eq(supporterPage.status, 'pending'),
-					or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now)),
-					sql`${supporterPage.id} = (${unspent(supporterLink.supporterPageId)})`
-				)
-			)
-			.returning({ id: supporterPage.id }),
+	// the link is spent last. concurrent presses can submit and start a session only once.
+	const [, submitted, , spent] = await db.batch([
+		closeEnded(db, now, { supporterId: unspent(supporterLink.supporterId) }),
+		firstReview(
+			db,
+			unspent(supporterLink.supporterPageId),
+			unspent(supporterLink.supporterId),
+			now
+		),
 		db
 			.update(supporter)
 			.set({ lastSignInAt: now })
-			.where(sql`${supporter.id} = (${unspent(supporterLink.supporterId)})`),
+			.where(
+				eq(
+					supporter.id,
+					db.select({ id: supporterLink.supporterId }).from(supporterLink).where(open)
+				)
+			),
 		db.update(supporterLink).set({ usedAt: now }).where(open).returning({
 			supporterId: supporterLink.supporterId,
 			purpose: supporterLink.purpose,
@@ -402,8 +419,7 @@ export async function signInWithLink(
 					await db
 						.select({
 							id: supporterPage.id,
-							slug: supporterPage.slug,
-							hiddenAt: supporterPage.hiddenAt
+							slug: supporterPage.slug
 						})
 						.from(supporterPage)
 						.where(eq(supporterPage.id, link.pageId))
@@ -414,6 +430,6 @@ export async function signInWithLink(
 		setCookie: await startSupporterSession(db, request, link.supporterId, now),
 		purpose: link.purpose,
 		page: page === null ? null : { id: page.id, slug: page.slug },
-		published: publish.length > 0 && page?.hiddenAt === null
+		review: submitted[0] ?? null
 	};
 }

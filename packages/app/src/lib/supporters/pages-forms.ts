@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SUPPORTER_END_INPUT, SUPPORTER_HIDE_INPUT } from '$lib/supporters/input';
+import { SUPPORTER_END_INPUT } from '$lib/supporters/input';
 
 // the wire shapes of the Supporter campaigns tab of the Campaigns screen, stated once: the ids and
 // the schemas. the screen ($lib/admin/supporter-pages/) mounts and the action
@@ -14,14 +14,18 @@ export const PAGE_ID_FIELD = 'page_id';
 
 /** the id each form on this screen posts in its `whichForm` box. */
 export const SUPPORTER_PAGES_FORMS = {
-	hide: 'supporter-page-hide',
-	show: 'supporter-page-show',
+	approve: 'supporter-page-approve',
+	decline: 'supporter-page-decline',
+	bulk: 'supporter-page-bulk',
+	unblock: 'supporter-page-unblock',
 	end: 'supporter-page-end'
 } as const;
 
-/** Hide's schema: its optional note and the page's id. */
-export const HIDE_SCHEMA = SUPPORTER_HIDE_INPUT.extend({ [PAGE_ID_FIELD]: z.string() });
-/** Show again's schema: the page's id. */
-export const SHOW_SCHEMA = z.object({ [PAGE_ID_FIELD]: z.string() });
-/** End's schema: its optional message to the supporter and the page's id. */
-export const END_SCHEMA = SUPPORTER_END_INPUT.extend({ [PAGE_ID_FIELD]: z.string() });
+export const APPROVE_SCHEMA = z.object({ review_id: z.string().min(1) });
+export const DECLINE_SCHEMA = SUPPORTER_END_INPUT.extend({
+	...APPROVE_SCHEMA.shape,
+	block: z.boolean().default(false)
+});
+export const BULK_SCHEMA = SUPPORTER_END_INPUT.extend({ ids: z.string().min(1).max(1000) });
+export const UNBLOCK_SCHEMA = z.object({ email: z.string().min(1) });
+export const END_SCHEMA = SUPPORTER_END_INPUT.extend({ [PAGE_ID_FIELD]: z.string().min(1) });

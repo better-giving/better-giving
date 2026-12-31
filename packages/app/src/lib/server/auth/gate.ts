@@ -25,8 +25,9 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * the gate in front of every screen behind the login, as a route `middleware`.
  *
  * it is mounted on the protected layout — `src/routes/_app.tsx` exports it — and on each screen
- * behind the login drawn outside that layout: the previews (`src/routes/preview.$pageId.tsx`), a
- * donation form's page (`src/routes/admin.forms.$id.tsx`) and the connector's Allow screen
+ * behind the login drawn outside that layout: the previews (`src/routes/preview.$pageId.tsx` and
+ * `src/routes/admin.supporter-pages.$id.preview.tsx`), a donation form's page
+ * (`src/routes/admin.forms.$id.tsx`) and the connector's Allow screen
  * (`src/routes/admin.connector.allow.tsx`); never on the root. middleware on the root runs for every
  * route, the payment processor's callback included, and the signature is computed over that
  * request's body exactly as sent (CLAUDE.md).
@@ -35,17 +36,18 @@ type GateNext = Parameters<MiddlewareFunction<Response>>[1];
  * loader written without the check would be served to anyone, and nothing would report it. what
  * decides whether a route is behind this gate is where it sits in the route tree, which
  * `src/routes.spec.ts` holds every route to — every route is under this layout, one of those
- * screens, on the public allow-list with the reason typed beside it, or on the console surface.
+ * screens, or on the public allow-list with the reason typed beside it.
  *
  * it resolves the session once and hands it down with `context.set(staff, …)`, so no loader
  * beneath resolves one of its own. `src/routes.spec.ts` refuses a route under the layout that
- * reaches for `createAuth`, `resolveAuthSecret` or `getSession`.
+ * reaches for `createAuth`, `resolveAuthSecret`, `getSession` or `staffSession`.
  *
- * **this is where the signing key read now falls.** the key is normally a row rather than a
- * secret (./signing-key.ts), so resolving it is one D1 read — and mounting the gate on the layout
- * is what keeps every surface outside it from paying for one: the public api, the processor's
- * callback, the console surface and every 404 resolve no session and read no key. the login pays
- * it because it signs one in.
+ * **this is where the signing key is resolved for the dashboard.** it comes from
+ * `BETTER_AUTH_SECRET`, and only without one from a row, which costs a read (./signing-key.ts).
+ * mounting the gate on the layout keeps the public api, the processor's callback and an address no
+ * route answers from resolving it. the sign-in, join, password and QuickBooks connection routes
+ * resolve their own, and `src/routes/image.$id.ts` asks for a staff session because a photo sent for
+ * review opens to staff.
  */
 export async function staffGate(
 	{ context, request, url }: GateArgs,
@@ -55,43 +57,7 @@ export async function staffGate(
 	// whoever is signed in, because the browser that sends it is the signed-in one.
 	refuseWriteFromAnotherOrigin(request);
 
-	const { env } = context.get(platform);
-	// the request's own handle, seeded above the router (src/request-context.ts) and taken off the
-	// context here like every other surface takes it. built from the binding here instead, this
-	// would be a second module naming `DB` — and the surfaces outside this layout, which is most
-	// of them, would each be a third (CLAUDE.md, src/context.ts).
-	const db = context.get(database);
-	const authEnv = readAuthEnv(env);
-
-	const signingKey = await resolveAuthSecret(db, authEnv);
-	if (!signingKey.ok) {
-		// 500 rather than a redirect to the login: nothing the caller sent is wrong, and a
-		// deployment that cannot sign a cookie cannot sign one at the login either. the key is read
-		// before any session, so the caller is as likely anonymous as staff: the cause, which can
-		// quote the database's own error, goes to the logs, and the response is the shared reply.
-		console.error('the dashboard has no signing key:', signingKey.cause);
-		throw data(SIGNING_KEY_UNREADABLE, { status: 500 });
-	}
-	// the same 500 for the same reason, and before `createAuth`, which throws a bare error on it.
-	requirePin(authEnv);
-
-	// the origin is passed rather than configured: `createAuth` derives the trusted-origin list
-	// and the cookie `Secure` policy from it, so a deployment answers correctly on workers.dev and
-	// on a custom domain without a deploy-time variable naming either.
-	const auth = createAuth(db, authEnv, {
-		secret: signingKey.secret,
-		requestOrigin: url.origin
-	});
-
-	// `returnHeaders` because better-auth rolls the session forward on read — past `updateAge`
-	// (./index.ts) `getSession` writes a fresh expiry and a fresh cookie — and nothing copies that
-	// cookie onto the response for us. dropped, an operator is signed out seven days after signing
-	// in however much they used the app in between.
-	const { headers, response: session } = await auth.api.getSession({
-		headers: request.headers,
-		returnHeaders: true
-	});
-
+	const { auth, headers, session } = await staffSession(context, request, url);
 	if (!session) {
 		// one percent-encoded parameter, so a `?` in the destination cannot read as the login's own
 		// query. what may be returned to is `safeNext`'s decision at the other end (./next.ts),
@@ -194,4 +160,45 @@ export function refuseWriteFromAnotherOrigin(request: Request): void {
 		`\`Sec-Fetch-Site: ${site}\` on a ${request.method}: a write to this deployment's sign-in or dashboard is accepted only from a page on its own origin (\`same-origin\`). submit it from the screen on this deployment that owns it.`,
 		{ status: 403 }
 	);
+}
+
+export async function staffSession(context: GateArgs['context'], request: Request, url: URL) {
+	const { env } = context.get(platform);
+	// the request's own handle, seeded above the router (src/request-context.ts) and taken off the
+	// context here like every other surface takes it. built from the binding here instead, this
+	// would be a second module naming `DB` — and the surfaces outside this layout, which is most
+	// of them, would each be a third (CLAUDE.md, src/context.ts).
+	const db = context.get(database);
+	const authEnv = readAuthEnv(env);
+
+	const signingKey = await resolveAuthSecret(db, authEnv);
+	if (!signingKey.ok) {
+		// 500 rather than a redirect to the login: nothing the caller sent is wrong, and a
+		// deployment that cannot sign a cookie cannot sign one at the login either. the key is read
+		// before any session, so the caller is as likely anonymous as staff: the cause, which can
+		// quote the database's own error, goes to the logs, and the response is the shared reply.
+		console.error('the dashboard has no signing key:', signingKey.cause);
+		throw data(SIGNING_KEY_UNREADABLE, { status: 500 });
+	}
+	// the same 500 for the same reason, and before `createAuth`, which throws a bare error on it.
+	requirePin(authEnv);
+
+	// the origin is passed rather than configured: `createAuth` derives the trusted-origin list
+	// and the cookie `Secure` policy from it, so a deployment answers correctly on workers.dev and
+	// on a custom domain without a deploy-time variable naming either.
+	const auth = createAuth(db, authEnv, {
+		secret: signingKey.secret,
+		requestOrigin: url.origin
+	});
+
+	// `returnHeaders` because better-auth rolls the session forward on read — past `updateAge`
+	// (./index.ts) `getSession` writes a fresh expiry and a fresh cookie — and nothing copies that
+	// cookie onto the response for us. dropped, an operator is signed out seven days after signing
+	// in however much they used the app in between.
+	const { headers, response: session } = await auth.api.getSession({
+		headers: request.headers,
+		returnHeaders: true
+	});
+
+	return { headers, session, auth };
 }

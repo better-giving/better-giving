@@ -166,8 +166,7 @@ export async function readSiteNavAccount(db: Db, request: Request): Promise<Site
 /**
  * whether a visitor who opens a supporter's page at its address is shown it, as
  * ../../../routes/f.$slug.tsx answers: an ended page once it was published, and a live one while
- * the organisation can take a gift through it. never one staff have hidden or its supporter never
- * published.
+ * the organisation can take a gift through it. never one staff have hidden or never approved.
  */
 export async function visitorsCanOpen(
 	db: Db,
@@ -205,8 +204,8 @@ export async function ownPage(
 
 /**
  * the signed-in supporter and their page `id` as an editable post takes it: a 404 thrown where the
- * page is not theirs, and a 303 to the page's ended view where it has ended and has nothing left
- * to edit.
+ * page is not theirs, and a 303 to its edit address where it has ended, whose loader leads on to
+ * the public page, or to My campaigns while staff have hidden it.
  */
 export async function editablePage(
 	db: Db,

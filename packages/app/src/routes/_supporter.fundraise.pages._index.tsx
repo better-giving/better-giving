@@ -2,16 +2,17 @@ import { href } from 'react-router';
 import { CAMPAIGNS_TITLE } from '$lib/supporter/area/copy';
 import { MyCampaigns } from '$lib/supporter/dashboard/campaigns';
 import { endedDayOf, plannedEndDayOf } from '$lib/supporters/end-date';
-import { supporterFundraisersEnabled } from '$lib/server/org/queries';
+import { startHeld, latestReviews } from '$lib/server/supporters/review-views';
 import { signedInSupporter, visitorsCanOpen } from '$lib/server/supporters/area';
 import { listOwnFundraisers } from '$lib/server/supporters/pages';
 import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.pages._index';
 
 // My campaigns: the signed-in supporter's own pages ($lib/server/supporters/pages.ts reads only
-// theirs), which the screen puts in its own order. Create campaign is offered while the
-// organisation takes new pages. a caller with no supporter session goes to the sign-in; a staff
-// session is not one ($lib/server/supporters/session.ts).
+// theirs), which the screen puts in its own order. Create campaign is held, with the reason beside
+// it, while `startHeld` ($lib/server/supporters/review-views.ts) gives one. a caller with no
+// supporter session goes to the sign-in; a staff session is not one
+// ($lib/server/supporters/session.ts).
 
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
@@ -19,8 +20,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const signedIn = await signedInSupporter(db, request);
 	const now = new Date();
 	const nowMs = now.getTime();
-	const [open, pages] = await Promise.all([
-		supporterFundraisersEnabled(db),
+	const [held, reviews, pages] = await Promise.all([
+		startHeld(db, now, signedIn.supporterId),
+		latestReviews(db, signedIn.supporterId),
 		listOwnFundraisers(db, signedIn.supporterId, now)
 	]);
 	// one live page is asked first: that keeps the processors' answers
@@ -29,11 +31,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const live = pages.find((page) => page.status === 'live' && !page.hidden);
 	if (live) await visitorsCanOpen(db, env, request, live, nowMs);
 	return {
-		startHref: open ? href('/fundraise/pages/new') : null,
+		held,
+		startHref: !held ? href('/fundraise/pages/new') : null,
 		pages: await Promise.all(
 			pages.map(async (page) => ({
 				id: page.id,
-				title: page.title,
+				title: page.status === 'pending' ? (reviews.get(page.id)?.title ?? page.title) : page.title,
+				reviewStatus: reviews.get(page.id)?.status ?? null,
 				photoId: page.photoId,
 				status: page.status,
 				hidden: page.hidden,

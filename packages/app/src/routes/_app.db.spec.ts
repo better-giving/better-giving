@@ -12,6 +12,13 @@ import { putLogo } from '$lib/server/org/logo.testing';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { readEnv } from '$lib/server/runtime/env';
 import { specRateLimiters } from '$lib/server/runtime/rate-limiter.testing';
+import {
+	emptySupporterTables,
+	fromCaller,
+	pendingPage
+} from '$lib/server/supporters/fundraiser.testing';
+import { signInWithLink } from '$lib/server/supporters/links';
+import { decideReviews } from '$lib/server/supporters/review';
 import { requestContext } from '../request-context';
 import { mountRoutes, queryDocument, type RouteRequester } from '../route-request.testing';
 import { deployedBindings, signInAsDeployer, signInAsMember } from '../staff-session.testing';
@@ -183,6 +190,23 @@ describe('the identity band', () => {
 	});
 });
 
+describe('the waiting count', () => {
+	it('counts a campaign sent for approval until staff decide on it', async () => {
+		await emptySupporterTables();
+		const now = new Date();
+		const { token } = await pendingPage(db, {}, now);
+		const opened = await signInWithLink(db, fromCaller(), token, now);
+		if (!opened.ok || !opened.review) throw new Error('No submission');
+		const cookie = await signInAsDeployer(db, DEPLOYMENT);
+
+		expect((await drawn(cookie)).loaderData.app).toMatchObject({ waiting: 1 });
+
+		await decideReviews(db, [opened.review.id], 'staff', { kind: 'approve' }, now);
+		expect((await drawn(cookie)).loaderData.app).toMatchObject({ waiting: 0 });
+		await emptySupporterTables();
+	});
+});
+
 describe('who is signed in', () => {
 	it('names the member and their address, and nothing else of the session’s user', async () => {
 		await signInAsDeployer(db, DEPLOYMENT);
@@ -191,6 +215,7 @@ describe('who is signed in', () => {
 		const page = await drawn(member);
 
 		expect(page.loaderData.app).toEqual({
+			waiting: 0,
 			orgName: null,
 			orgLogo: null,
 			staff: { name: 'Nadia Hart', email: 'nadia@riverbanktrust.org' },
