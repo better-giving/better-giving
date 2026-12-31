@@ -477,6 +477,30 @@ it.each([
 	expect(host.querySelector('dialog')).toBeNull();
 });
 
+it.each([
+	[0, '0 supporter campaigns match these filters'],
+	[1, '1 supporter campaign matches these filters'],
+	[3, '3 supporter campaigns match these filters']
+])('announces the filtered match count of %s', (total, words) => {
+	const tab = (filtered: boolean) => (reviewAction: ReviewAction) => (
+		<SupporterTab
+			reviewAction={reviewAction}
+			filtering={tableFiltering([], new URLSearchParams(), () => {})}
+			onLoadMore={async () => null}
+			listedUnder=""
+			tab={{ ...queue, ...(total === 0 && { pages: [], waitingIds: [] }), total, filtered }}
+		/>
+	);
+	const filtered = mount(tab(true));
+	expect(
+		filtered.host.querySelector('.adm-review-table > [role="status"]')?.textContent?.trim()
+	).toBe(words);
+	const unfiltered = mount(tab(false));
+	expect(
+		unfiltered.host.querySelector('.adm-review-table > [role="status"]')?.textContent?.trim()
+	).toBe('');
+});
+
 it('drops the rows loaded past the first batch once a request is decided', async () => {
 	let reread = () => {};
 	const summer = {

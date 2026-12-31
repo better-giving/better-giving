@@ -1,6 +1,6 @@
 import { and, inArray, eq, exists, gt, isNull, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import { END_DATE_PAST, resolveSupporterEndDate } from '../../supporters/end-date';
+import { END_DATE_PAST, plannedEndDayOf, resolveSupporterEndDate } from '../../supporters/end-date';
 import { SEND_LIMIT, resolveSupporterGoal, type SupporterEdit } from '../../supporters/input';
 import { sqliteResultCode } from '../db/rejection';
 import { unheldBeyond } from '../images/free';
@@ -256,7 +256,10 @@ export async function submitReview(
 		day: input.end_date,
 		timeZone: input.time_zone,
 		now: now.getTime(),
-		held: held.previous ? { endsAt: held.previousAt, endsZone: held.previousZone } : held
+		held:
+			held.previous && input.end_date !== plannedEndDayOf(held)
+				? { endsAt: held.previousAt, endsZone: held.previousZone }
+				: held
 	});
 	if (!end.ok || (end.endsAt !== null && end.endsAt <= now))
 		return { ok: false, reason: 'end_date_invalid', error: end.ok ? END_DATE_PAST : end.error };

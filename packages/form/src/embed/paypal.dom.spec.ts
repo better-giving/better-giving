@@ -1092,7 +1092,8 @@ describe('a donor’s gift through PayPal’s window', () => {
 		paypalSession(k).options.onCancel({ orderId: 'o1' });
 		await expect(confirming).resolves.toEqual({
 			kind: 'declined',
-			message: 'PayPal declined the payment. Try again or use another payment method.'
+			message:
+				'PayPal declined the payment. Try again or choose another method if one is available.'
 		});
 	});
 
@@ -1104,7 +1105,7 @@ describe('a donor’s gift through PayPal’s window', () => {
 		latest(k, 'venmo')?.options.onCancel({ orderId: 'o1' });
 		await expect(confirming).resolves.toEqual({
 			kind: 'declined',
-			message: 'Venmo declined the payment. Try again or use another payment method.'
+			message: 'Venmo declined the payment. Try again or choose another method if one is available.'
 		});
 	});
 

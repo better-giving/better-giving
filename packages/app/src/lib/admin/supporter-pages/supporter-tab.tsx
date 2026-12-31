@@ -117,7 +117,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 	// a filter or a decided request starts the list and its selection over. the table itself stays,
 	// or its open filter menu would close at the first tick.
 	const under = JSON.stringify([listedUnder, tab.waitingIds]);
-	const { rows, more } = useLoadMore({
+	const { rows, more, total } = useLoadMore({
 		rows: tab.pages,
 		total: tab.total,
 		next: tab.next,
@@ -189,6 +189,13 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 				</div>
 			)}
 			<div className="adm-review-table">
+				<span role="status" className="ds-sr-only">
+					{tab.filtered
+						? total === 1
+							? '1 supporter campaign matches these filters'
+							: `${total} supporter campaigns match these filters`
+						: ''}
+				</span>
 				<DataTable
 					caption="Supporter campaigns"
 					captionHidden

@@ -1188,9 +1188,9 @@ export const API_ERROR_CODES = [
 	/**
 	 * the processor that settles the chosen rail holds no usable keys on this deployment.
 	 *
-	 * `message` is the donor's and sends them to another payment method, since no retry moves it;
-	 * the value an operator sets is named in `fix`, which no donor's card draws — a variable's name
-	 * there, never its value.
+	 * `message` is the donor's and tells them to choose another method if one is available, since no
+	 * retry moves it; the value an operator sets is named in `fix`, which no donor's card draws — a
+	 * variable's name there, never its value.
 	 */
 	'payments_not_configured',
 	/**

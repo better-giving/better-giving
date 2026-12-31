@@ -61,6 +61,36 @@ it('shows a new end date beside none', () => {
 	expect(marked({ endDate: '2027-01-02' }).rows).toEqual([['End date', ['None'], ['Jan 2, 2027']]]);
 });
 
+it('shows a story row when a link grows over bold text beside it', () => {
+	const href = 'https://pantry.example/race';
+	const story = (linked: readonly ('Race ' | 'map')[]) =>
+		JSON.stringify({
+			type: 'doc',
+			content: [
+				{
+					type: 'paragraph',
+					content: [
+						{
+							type: 'text',
+							text: 'Race ',
+							marks: [
+								{ type: 'bold' },
+								...(linked.includes('Race ') ? [{ type: 'link', attrs: { href } }] : [])
+							]
+						},
+						{
+							type: 'text',
+							text: 'map',
+							marks: [{ type: 'link', attrs: { href } }]
+						}
+					]
+				}
+			]
+		});
+	const changed = marked({ story: story(['Race ', 'map']) }, { ...LIVE, story: story(['map']) });
+	expect(changed.rows).toEqual([['Story', [`Race “map” (${href})`], [`“Race map” (${href})`]]]);
+});
+
 it('shows the live photo beside the proposed one', () => {
 	const changed = marked({ photoId: 'new' }, { ...LIVE, photoId: 'old' });
 	expect(changed.rows).toEqual([['Photo', [], []]]);

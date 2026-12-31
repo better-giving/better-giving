@@ -1883,8 +1883,8 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * exists rather than taking the money twice. `ORDER_ALREADY_CAPTURED` is read as a state
 		 * rather than as a failure for the same reason: PayPal honours a request id for a bounded
 		 * window and a redelivery can arrive after it, so the two mechanisms cover each other. neither
-		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` with no
-		 * capture on it, so the order alone cannot say it was ever asked.
+		 * covers a refused capture, which `refused` does: PayPal leaves that order `APPROVED` and
+		 * may list no capture on it, so the order alone cannot always say it was asked.
 		 *
 		 * the capture is then read through Payments v2 rather than off whatever the order carries
 		 * inline, and that is deliberate at the cost of a round trip: `seller_receivable_breakdown` is
@@ -1926,13 +1926,17 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 					({ order, refused } = await capture(providerTxnId));
 				}
 
-				// the first capture, because this app never partially captures: one order is one gift and
-				// `capture` above asks for the whole of it. a second entry here would mean that stopped
-				// holding, which is a change to this adapter rather than a shape to guess at.
+				// a declined attempt can precede a successful capture on the same order, so the capture
+				// that took the money is the one read, as in `captureOutcome`.
 				//
 				// no capture at all is most of an order's life and never a failure: an order the payer
 				// has not approved, or has abandoned, has none.
-				const id = order.purchaseUnits?.[0]?.payments?.captures?.[0]?.id;
+				const captures =
+					order.purchaseUnits?.flatMap((unit) => unit.payments?.captures ?? []) ?? [];
+				const id = (
+					captures.find((item) => CAPTURE_STATUSES[item.status ?? ''] === 'succeeded') ??
+					captures[0]
+				)?.id;
 				const captured = id ? (await payments.getCapturedPayment({ captureId: id })).result : null;
 
 				const read = settlementOf(order, captured);

@@ -17,6 +17,7 @@ import { PAYPAL_US_FEE_RULES_CHARITY, PAYPAL_US_FEE_RULES_STANDARD } from '../pa
 import { edgeCache } from '../edge-cache.testing';
 import { processorsOf, soleProcessor } from '../payments/processors.testing';
 import type { EmailMessage, EmailProvider } from '../email/provider';
+import { consoleLines } from '../email/console.testing';
 import { CHARIOT_FEE_RULES, NOWPAYMENTS_FEE_RULE } from '../payments/fees';
 import type { readPublishedConfig } from '../forms/published-config';
 import { mintQuote, refusalCode, type QuoteDeps, type QuoteResult } from './quote';
@@ -58,7 +59,7 @@ vi.mock('../forms/published-config', async (original) => {
 
 /** what a donor reads when a processor could not take the gift and the reason is not theirs. */
 const PROCESSOR_FAILED =
-	'We couldn’t complete this gift. Try again, or use another payment method.';
+	'We couldn’t complete this gift. Try again or choose another method if one is available.';
 
 /**
  * that a sentence the card draws carries nothing written for whoever runs the deployment: no
@@ -1532,14 +1533,14 @@ describe('mintQuote() — the processor', () => {
 	});
 
 	// packages/form/src/v1.ts: an operator has a value to set and no retry moves it, so the donor is
-	// sent to another way to pay rather than invited to press again.
-	it('tells the donor of unset credentials to pay another way, and never to try again', async () => {
+	// told to choose another method if one is available rather than invited to press again.
+	it('tells the donor of unset credentials to choose another method if one is available, and never to try again', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
 		const result = await mint(deps({ provider: provider([failure('not_configured')]).port }));
 
 		expect(result.ok || result.message).toBe(
-			'This form can’t take this payment method right now. Use another payment method.'
+			'This form can’t take this payment method right now. Choose another method if one is available.'
 		);
 		// every variable is set and the processor refused the keys, so `fix` names no variable as
 		// unset and says where its answer went.
@@ -2571,10 +2572,18 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 				throw new Error('the socket went away');
 			}
 		};
+		const lines = consoleLines();
 
 		const result = await mint(chariotDeps(chariotProvider().port, { email: broken }), fundGift());
 
 		expect(result.ok && result.quote.paymentToken).toBe(GRANT_ID);
+		const [paid] = await db.select().from(payment);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor didn’t get their grant confirmation: gift ${paid?.donationId}: Error`
+			)
+		});
 	});
 });
 
@@ -2795,6 +2804,7 @@ describe('mintQuote() — a gift sent in crypto', () => {
 				throw new Error('the socket went away');
 			}
 		};
+		const lines = consoleLines();
 
 		const result = await mint(
 			cryptoDeps(nowpaymentsProvider().port, { email: broken }),
@@ -2803,6 +2813,13 @@ describe('mintQuote() — a gift sent in crypto', () => {
 
 		expect(result.ok && result.quote.deposit?.address).toBe(ADDRESS);
 		expect(await db.select().from(payment)).toHaveLength(1);
+		const [paid] = await db.select().from(payment);
+		expect(lines).toContainEqual({
+			method: 'error',
+			line: expect.stringContaining(
+				`A donor didn’t get their crypto payment instructions: gift ${paid?.donationId}: Error`
+			)
+		});
 	});
 
 	/** a slow NOWPayments is no card donor's wait: only a crypto quote reads the coin list. */

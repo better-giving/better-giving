@@ -2275,6 +2275,37 @@ describe('readSettlement', () => {
 		expect(result.ok && result.value.amountMinor).toBe(9700);
 	});
 
+	it('settles the capture that succeeded after a declined one on the same order', async () => {
+		const { calls } = recording([
+			{
+				status: 200,
+				json: {
+					...captured(),
+					status: 'COMPLETED',
+					purchase_units: [
+						{
+							custom_id: CAPTURE.custom_id,
+							amount: { currency_code: 'USD', value: '97.00' },
+							payments: {
+								captures: [
+									{ id: 'DECLINED_CAPTURE', status: 'DECLINED' },
+									{ id: CAPTURE.id, status: 'COMPLETED' }
+								]
+							}
+						}
+					]
+				}
+			},
+			{ status: 200, json: CAPTURE }
+		]);
+
+		const result = await createPaypalProvider(CREDENTIALS).readSettlement('5O190127TN364715T');
+
+		expect(path(apiCall(calls, 1))).toBe(`/v2/payments/captures/${CAPTURE.id}`);
+		expect(result.ok && result.value.status).toBe('succeeded');
+		expect(result.ok && result.value.feeMinor).toBe(311);
+	});
+
 	// PayPal can also answer the capture itself, 2xx, with the capture it declined.
 	it('reads a capture PayPal answered as declined as a failed settlement', async () => {
 		recording([
