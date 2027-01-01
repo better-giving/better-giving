@@ -252,11 +252,10 @@ describe('the donation box in a preview', () => {
 	it.each([false, true])(
 		'shows the ended page past the end date (published %s)',
 		async (published) => {
-			const campaign = await neverPublishedCampaign(defaultCampaign());
 			const endsAt = Date.parse('2027-01-01T04:59:59.999Z');
-			vi.useFakeTimers({ toFake: ['Date'] });
-			vi.setSystemTime(endsAt);
+			vi.useFakeTimers({ toFake: ['Date'], now: endsAt });
 			try {
+				const campaign = await neverPublishedCampaign(defaultCampaign());
 				const content = {
 					...defaultCampaign(),
 					goalMinor: 100_000,

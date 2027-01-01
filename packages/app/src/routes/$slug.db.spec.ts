@@ -359,7 +359,12 @@ describe('the organisation’s logo atop a published campaign', () => {
 });
 
 describe('a published campaign with a goal', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('draws its goal bar with what has settled through it, against the goal, to the day chosen', async () => {
+		clockAt(Date.parse('2026-12-01T12:00:00Z'));
 		const owned = await campaign({
 			content: {
 				...defaultCampaign(),
@@ -596,24 +601,24 @@ function endingCampaign(fixture: Campaign = {}): Promise<string> {
 
 /** the clock every read in the test takes its `now` from. */
 function clockAt(now: number) {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(now);
+	vi.useFakeTimers({ toFake: ['Date'], now });
 }
 
 describe('a published campaign at its end date', () => {
 	afterEach(() => {
-		vi.useRealTimers();
 		vi.restoreAllMocks();
+		vi.useRealTimers();
 	});
 
 	it('draws its page, and serves its donation box, up to its end instant', async () => {
-		const formId = await endingCampaign();
 		clockAt(ENDS_AT - 1);
+		const formId = await endingCampaign();
 		expect((await visit()).data.kind).toBe('page');
 		expect((await giftAnswers(formId)).config.status).toBe(200);
 	});
 
 	it('draws its page when the request came in before its end instant, however long the reads take', async () => {
+		clockAt(ENDS_AT - 1);
 		await endingCampaign();
 		// every read of the clock a millisecond on from the last, the first a millisecond short
 		let reading = ENDS_AT - 1;
@@ -646,9 +651,9 @@ describe('a published campaign at its end date', () => {
 	});
 
 	it('refuses a new gift from its end instant exactly as a campaign End ended', async () => {
+		clockAt(ENDS_AT);
 		const byDate = await endingCampaign();
 		const byEnd = await endedCampaign({ slug: 'ended-by-end' });
-		clockAt(ENDS_AT);
 
 		const answers = await giftAnswers(byDate);
 		expect(answers).toEqual({
@@ -659,8 +664,8 @@ describe('a published campaign at its end date', () => {
 	});
 
 	it('never ends by itself with no end date', async () => {
-		const formId = await campaign();
 		clockAt(Date.parse('2100-01-01T00:00:00Z'));
+		const formId = await campaign();
 		expect((await visit()).data.kind).toBe('page');
 		expect((await giftAnswers(formId)).config.status).toBe(200);
 	});

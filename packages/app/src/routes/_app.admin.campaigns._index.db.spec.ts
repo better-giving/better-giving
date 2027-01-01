@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WHICH_FORM } from '$lib/forms/definition';
 import type { Page } from '$lib/page/catalog';
 import { defaultCampaign } from '$lib/page/defaults';
@@ -177,6 +177,10 @@ describe('the Campaigns list', () => {
 	});
 
 	it('says the day a campaign ends or ended, in the zone it was chosen in, or that none is set', async () => {
+		clockAt(Date.parse('2026-12-01T12:00:00Z'));
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
 		// the end of 31 December 2099 in los angeles, already 1 January in new york and in UTC
 		await campaign('Winter coat drive', 'live', NOW, {
 			endsAt: Date.parse('2100-01-01T08:00:00Z') - 1,
@@ -368,8 +372,7 @@ const ENDING = { endsAt: ENDS_AT, endsZone: 'America/New_York' };
 
 /** the clock the loader takes its `now` from. */
 function clockAt(now: number) {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(now);
+	vi.useFakeTimers({ toFake: ['Date'], now });
 }
 
 describe('a published campaign at its end date', () => {
@@ -378,9 +381,9 @@ describe('a published campaign at its end date', () => {
 	});
 
 	it('is listed live up to its end instant, and ended from it', async () => {
+		clockAt(ENDS_AT - 1);
 		await campaign('Winter coat drive', 'live', NOW, ENDING);
 
-		clockAt(ENDS_AT - 1);
 		expect((await load()).map((row) => row.state)).toEqual(['live']);
 
 		clockAt(ENDS_AT);

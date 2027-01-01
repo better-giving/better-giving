@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	CODE_TTL_MS,
 	CONNECTOR_KEY_SHAPE,
@@ -684,6 +684,10 @@ describe('campaign edits', () => {
 	});
 
 	it('sets the goal, end date and sharing, publishing nothing', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-10-28T12:00:00Z') });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
 		const key = await connect();
 		const id = await made(key);
 
@@ -731,6 +735,10 @@ describe('campaign edits', () => {
 	});
 
 	it('asks for a time zone before it sets a first end date', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-10-28T12:00:00Z') });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
 		const key = await connect();
 		const id = await made(key);
 
