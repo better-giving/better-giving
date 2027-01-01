@@ -64,7 +64,7 @@ export const REQUIRED_ENV_VARS = {
 export function missingRequiredEnv(source: Readonly<Record<string, string | undefined>>): string[] {
 	return Object.entries(REQUIRED_ENV_VARS)
 		.filter(([name]) => (source[name]?.trim() ?? '') === '')
-		.map(([name, purpose]) => `${name} is not set — it is ${purpose}.`);
+		.map(([name, purpose]) => `${name} is missing. Set it to ${purpose}.`);
 }
 
 declare global {

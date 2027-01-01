@@ -394,9 +394,7 @@ describe('the dashboard of a new site', () => {
 		expect(row?.querySelector('button')).toBe(copy);
 		expect(copy?.getAttribute('aria-label')).toBe('Copy blocked');
 		expect(shown?.previousElementSibling).toBe(row);
-		expect(card?.querySelector('[aria-live]')?.textContent).toContain(
-			'The link is shown below this button, to copy by hand.'
-		);
+		expect(card?.querySelector('[aria-live]')?.textContent).toContain('Copy the link below.');
 	});
 
 	it('shows the link under a card’s head, outside its aside row, when its copy press is refused', async () => {

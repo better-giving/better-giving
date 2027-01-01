@@ -987,22 +987,32 @@ describe('the closed choices on the amount step', () => {
 		expect(scroll.scrollTop).toBe(0);
 	});
 
-	it('keeps keyboard focus in the drawer until Escape returns to the dedication button', async () => {
-		const root = shadow(await mount(CHOICE));
-		const opener = root.getElementById('add-tribute');
-		if (!opener) throw new Error('no dedication button');
-		opener.click();
-		expect(root.activeElement).toBe(root.getElementById('tribute-honoree'));
-		const close = root.querySelector<HTMLButtonElement>('[aria-label="Close"]');
-		root.getElementById('gift-save')?.focus();
-		await userEvent.keyboard('{Tab}');
-		expect(root.activeElement).toBe(close);
-		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-		expect(root.activeElement).toBe(root.getElementById('gift-save'));
-		await userEvent.keyboard('{Escape}');
-		expect(root.activeElement).toBe(opener);
-		expect(opener.textContent).toBe('Dedicate this gift');
-	});
+	it.each([
+		{ width: '480px', first: 'gift-back', last: 'gift-save' },
+		{ width: '375px', first: 'gift-save', last: 'gift-back' }
+	])(
+		'keeps focus in the dedication drawer and follows its actions at $width',
+		async ({ width, first, last }) => {
+			const host = await mount(CHOICE);
+			host.style.inlineSize = width;
+			const root = shadow(host);
+			const opener = root.getElementById('add-tribute');
+			if (!opener) throw new Error('no dedication button');
+			opener.click();
+			expect(root.activeElement).toBe(root.getElementById('tribute-honoree'));
+			const close = root.querySelector<HTMLButtonElement>('[aria-label="Close"]');
+			root.getElementById(first)?.focus();
+			await userEvent.keyboard('{Tab}');
+			expect(root.activeElement).toBe(root.getElementById(last));
+			await userEvent.keyboard('{Tab}');
+			expect(root.activeElement).toBe(close);
+			await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+			expect(root.activeElement).toBe(root.getElementById(last));
+			await userEvent.keyboard('{Escape}');
+			expect(root.activeElement).toBe(opener);
+			expect(opener.textContent).toBe('Dedicate this gift');
+		}
+	);
 
 	it('names each box for what it asks rather than for the option it rests on', async () => {
 		const host = await mount(CHOICE);

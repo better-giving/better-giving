@@ -362,7 +362,6 @@
 		font-size: var(--admin-hint-size);
 		line-height: var(--admin-hint-lh);
 		color: var(--admin-ink-muted);
-		max-inline-size: var(--admin-measure-prose);
 	}
 
 	.adm-caption {

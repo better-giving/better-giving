@@ -432,7 +432,7 @@
 							state.siteUrl
 						),
 						__(
-							'Create a form under Donation forms in Better Giving.',
+							'In Better Giving, open Donation forms and create a form or set an existing form to Active.',
 							'better-giving-donation-form'
 						)
 					),

@@ -89,7 +89,7 @@ function returning(org: string): Words {
 	return {
 		subject: `Sign in to ${org}`,
 		opening: 'Open the link below to see your gifts and campaigns.',
-		closing: 'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
+		closing: 'If you didn’t request this link, ignore this email. Don’t share the link.'
 	};
 }
 
@@ -98,7 +98,7 @@ function returning(org: string): Words {
  * asked for. whole hours read as hours, anything else as minutes.
  */
 function expiry(lifetimeMs: number): string {
-	return `This link works once and expires in ${duration(lifetimeMs)}. If it has run out, ask for a new one at:`;
+	return `This link works once and expires in ${duration(lifetimeMs)}. If it expires, open the address below to request a new link.`;
 }
 
 const MINUTE_MS = 60 * 1000;

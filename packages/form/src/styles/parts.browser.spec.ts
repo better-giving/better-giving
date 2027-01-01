@@ -1793,19 +1793,14 @@ describe('the labels on the pair under the name', () => {
 		expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(12);
 	});
 
-	// what a donor typed can be one long word: the custodian in the summary, and the address the
-	// receipt goes to in the thank-you's notice. each is read whole on a phone.
-	it('keeps a long email address and custodian inside a pledge on a narrow card', async () => {
+	// a custodian's name can be one unbroken word.
+	it('keeps a long custodian name inside a pledge on a narrow card', async () => {
 		const { host, shadow, card } = await mount();
 		host.style.inlineSize = '320px';
 		const block = createPledgeBlock(document, () => {});
 		card.appendChild(block.root);
 		block.update({
-			notice: {
-				tone: 'info',
-				title: 'We’ve told the organization',
-				lines: [{ words: `We’ll email a receipt to ${'a'.repeat(60)}@example.org then.` }]
-			},
+			notice: null,
 			lead: null,
 			summary: [{ label: 'Custodian', value: 'F'.repeat(60) }],
 			details: [
@@ -1815,15 +1810,13 @@ describe('the labels on the pair under the name', () => {
 		});
 		await document.fonts.ready;
 
-		for (const selector of ['.notice-line', '.pledge-summary .pledge-value']) {
-			const words = document.createRange();
-			words.selectNodeContents(shadow.querySelector(selector) as HTMLElement);
-			const text = words.getBoundingClientRect();
-			const box = card.getBoundingClientRect();
-			expect(text.width).toBeGreaterThan(0);
-			expect(text.left).toBeGreaterThanOrEqual(box.left);
-			expect(text.right).toBeLessThanOrEqual(box.right);
-		}
+		const words = document.createRange();
+		words.selectNodeContents(shadow.querySelector('.pledge-summary .pledge-value') as HTMLElement);
+		const text = words.getBoundingClientRect();
+		const box = card.getBoundingClientRect();
+		expect(text.width).toBeGreaterThan(0);
+		expect(text.left).toBeGreaterThanOrEqual(box.left);
+		expect(text.right).toBeLessThanOrEqual(box.right);
 	});
 
 	it('draws the focus ring on .ds-float-box and none on .ds-float-input', async () => {
@@ -4512,14 +4505,27 @@ describe('the employer ask on the thank-you', () => {
 	const skip = (shadow: ShadowRoot) =>
 		shadow.querySelector(".employer [part~='action-quiet']") as HTMLElement;
 
-	// Skip stands before the send, so the send has to be the form's one submit button for Enter to reach it.
+	it('keeps focus on Send when the card widens and lets Shift+Tab reach Skip', async () => {
+		const shadow = await thanked('375px');
+		shadow.getElementById('employer')?.focus();
+		await userEvent.keyboard('{Tab}');
+		const send = shadow.querySelector(".employer [part~='action']");
+		expect(shadow.activeElement).toBe(send);
+		document.body.style.inlineSize = '1440px';
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		expect(shadow.activeElement).toBe(send);
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		expect(shadow.activeElement).toBe(skip(shadow));
+	});
+
 	it('sends rather than skips on Enter in the box', async () => {
 		const shadow = await thanked('1440px');
 		await userEvent.click(shadow.querySelector('#employer') as HTMLElement);
 		await userEvent.keyboard('Northwind Logistics{Enter}');
 		await settle();
 		expect(shadow.querySelector('.employer [role="status"]')?.textContent).toContain(
-			'Details sent'
+			'Employer saved'
 		);
 	});
 

@@ -4438,12 +4438,8 @@ export const checkoutMachine = setup({
 				/**
 				 * the read did not settle it either, and the flow stops here.
 				 *
-				 * no event leaves this state. what became of the intent is settled server-side: the
-				 * Stripe webhook at `src/routes/api.stripe.webhook.ts` posts the gift and
-				 * sends the donor's receipt on `succeeded`, through
-				 * `src/lib/server/donations/settle.ts`. so the donor is told the answer is coming by
-				 * email rather than left holding a control that asks a question already being
-				 * answered elsewhere.
+				 * a webhook can still settle the gift (packages/app/src/lib/server/donations/settle.ts).
+				 * another payment risks a duplicate.
 				 */
 				unresolved: {}
 			}

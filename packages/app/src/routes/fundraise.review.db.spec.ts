@@ -336,7 +336,7 @@ it('blocks an address on decline, then allows editing after unblock and stops af
 	).toBe(409);
 	expect(await campaign.send(1)).toBe(303);
 	expect((await campaign.decide(staff, await campaign.current(), {})).status).toBe(200);
-	expect(mailed.at(-1)?.text).toContain('1 send left');
+	expect(mailed.at(-1)?.text).toContain('1 submission left');
 	expect(mailed.at(-1)?.text).toContain(ORIGIN + campaign.path);
 	expect(mailed.at(-1)?.text).not.toContain(message);
 	expect(mailed.at(-1)?.text).not.toContain('sent you this message');

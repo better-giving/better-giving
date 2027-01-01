@@ -494,9 +494,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		return refusal(
 			form,
 			'form_not_published',
-			`Form \`${redactPublicId(form.id)}\` is inactive, so it serves no donation form.`,
-			'Open Donation forms in /admin, choose this form, set its status to Active and save. Until then the ' +
-				'snippet is there so the site can be set up ahead of publishing.'
+			`Form \`${redactPublicId(form.id)}\` is inactive.`,
+			'In /admin, open Donation forms and select View next to this form. Complete any required setup shown there. Set the status to Active and save. ' +
+				'You can copy the embed code before activation.'
 		);
 	}
 
@@ -504,9 +504,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		return refusal(
 			form,
 			'form_retired',
-			`Form \`${redactPublicId(form.id)}\` has status \`archived\` and was retired.`,
-			'A retired form cannot be published again. Create a new form under Forms in /admin and ' +
-				'replace the snippet on the site with the new one.'
+			`Form \`${redactPublicId(form.id)}\` is archived.`,
+			'In /admin, open Donation forms, create a new form and ' +
+				'replace the old embed code on your site with the new code.'
 		);
 	}
 

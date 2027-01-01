@@ -4,7 +4,7 @@ import { MarkedText } from '@better-giving/operator/marked-text.react';
 import type { Box } from '../use-admin-form';
 import { SHARE_MESSAGE_MAX } from '$lib/page/catalog';
 import { useId, useState } from 'react';
-import { PROGRAM_MODE_LABELS, PROGRAM_MODES } from '$lib/forms/program-modes';
+import { programChoices, PROGRAM_MODE_LABELS, PROGRAM_MODES } from '$lib/forms/program-modes';
 type ProgramOption = { readonly value: string; readonly label: string };
 
 const MODE_OPTIONS: readonly ProgramOption[] = PROGRAM_MODES.map((mode) => ({
@@ -12,13 +12,7 @@ const MODE_OPTIONS: readonly ProgramOption[] = PROGRAM_MODES.map((mode) => ({
 	label: mode === 'choice' ? 'Donor chooses a program' : PROGRAM_MODE_LABELS[mode]
 }));
 
-const NO_PROGRAM = MODE_OPTIONS.filter(({ value }) => value === 'none');
-
-/**
- * where a gift goes and, while that is one program, which: two selects side by side. the program
- * id is sent even when the select is absent because every box a form states must arrive
- * ($lib/server/conform.ts), as $lib/admin/forms/program-fields.tsx keeps it.
- */
+/** $lib/server/conform.ts requires both fields even when the program picker is hidden. */
 export function ProgramPair({
 	mode: modeBox,
 	program,
@@ -33,7 +27,16 @@ export function ProgramPair({
 	const [mode, setMode] = useState(modeBox.defaultValue ?? 'none');
 	const marked = (said: string | undefined) =>
 		said === undefined ? undefined : <MarkedText text={said} />;
-	const noPrograms = programs.length === 0 && !retired;
+	if (!programs.length && !retired && (modeBox.defaultValue ?? 'none') === 'none') {
+		return (
+			<>
+				<input type="hidden" name={modeBox.name} value="none" />
+				<input type="hidden" name={program.name} value="" />
+			</>
+		);
+	}
+	const { modes, sole } = programChoices(MODE_OPTIONS, programs, retired, modeBox.defaultValue);
+
 	return (
 		<div className="adm-pair adm-pair--side">
 			<SelectWithNote
@@ -41,12 +44,18 @@ export function ProgramPair({
 				name={modeBox.name}
 				label="Where a gift goes"
 				defaultValue={modeBox.defaultValue}
-				options={noPrograms ? NO_PROGRAM : MODE_OPTIONS}
+				options={modes}
 				onValueChange={setMode}
-				error={marked(modeBox.errors?.[0])}
+				error={marked(
+					modeBox.errors?.[0] ?? (sole && mode === 'pinned' ? program.errors?.[0] : undefined)
+				)}
 			/>
-			{mode !== 'pinned' ? (
-				<input type="hidden" name={program.name} value="" />
+			{mode !== 'pinned' || sole ? (
+				<input
+					type="hidden"
+					name={program.name}
+					value={mode === 'pinned' && sole ? sole.value : ''}
+				/>
 			) : (
 				<SelectWithNote
 					id={program.id}

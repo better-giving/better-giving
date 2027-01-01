@@ -71,12 +71,12 @@ const ANCHOR_STYLE: CSSProperties = { color: LINK, textDecorationLine: 'none' };
 
 /** what the message says about the link, in the one wording both arms use. */
 function expiryLine(expiresAt: Date): string {
-	return `This link works once, and expires on ${formatDate(expiresAt)}. If it has run out, ask whoever invited you to send another.`;
+	return `This single-use link expires on ${formatDate(expiresAt)}. If it expires, ask the person who invited you for a new link.`;
 }
 
 /** the invitation, and what it is for, in the one wording both arms use. */
 function openingLine(org: string): string {
-	return `You have been invited to help manage donations for ${org}. Open the link below to choose a password and sign in.`;
+	return `You’re invited to help manage donations for ${org}.`;
 }
 
 /**
@@ -85,4 +85,5 @@ function openingLine(org: string): string {
  * somebody who was not expecting this was named by a colleague who can reach their mailbox, so the
  * useful thing to do is ask that colleague rather than to wonder. the link expires either way.
  */
-const CLOSING = 'If you were not expecting this, ask the person who invited you.';
+const CLOSING =
+	'If you weren’t expecting an invitation, check with the sender before opening the link.';

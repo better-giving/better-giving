@@ -130,7 +130,7 @@ describe('public messages, listed', () => {
 		).toBe('Public messages');
 		expect(host.querySelector('table')).toBeNull();
 		expect(host.querySelector('.adm-empty')?.textContent).toBe(
-			'No donor has chosen to show a note yet. A note appears here when a donor ticks Show my note on the gift form.'
+			'No donors have shared a public note yet.'
 		);
 	});
 

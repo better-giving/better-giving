@@ -124,19 +124,25 @@ describe('My gifts', () => {
 	it('shows the centred empty state with the signed-in email and Donate link when there are no gifts', () => {
 		const { root } = mountGifts({ gifts: [], hasAnyGifts: false, filters: [] });
 		expect(root.textContent).toContain('No gifts yet');
-		expect(root.textContent).toContain('Gifts you give with jordan@example.org show up here.');
+		expect(root.textContent).toContain('Signed in as jordan@example.org.');
 		const donate = one<HTMLAnchorElement>(root, '.ds-page-state a');
 		expect(donate.textContent).toBe('Donate');
 		expect(donate.getAttribute('href')).toBe('/');
 		expect(root.querySelector('table')).toBeNull();
-		expect(root.textContent).not.toContain('Export CSV');
+		expect(root.querySelector('a[href^="/fundraise/gifts/export"]')).toBeNull();
+	});
+
+	it('exports all gifts when no filters are selected', () => {
+		const { root } = mountGifts({}, { entry: '/fundraise/gifts' });
+		const link = one<HTMLAnchorElement>(root, 'a[href="/fundraise/gifts/export"]');
+		expect(link.textContent).toBe('Export all gifts as CSV');
 	});
 
 	it('renders rows with status badges, coins under Method, partial refund under Amount, and Export CSV', () => {
 		const { root } = mountGifts({}, { entry: '/fundraise/gifts?status=completed' });
 		const exportLink = one<HTMLAnchorElement>(root, 'a[href^="/fundraise/gifts/export"]');
 		expect(exportLink.getAttribute('href')).toBe('/fundraise/gifts/export?status=completed');
-		expect(exportLink.textContent).toContain('Export CSV');
+		expect(exportLink.textContent).toContain('Export all matching gifts as CSV');
 
 		const rows = [...root.querySelectorAll<HTMLTableRowElement>('tbody tr')];
 		expect(rows).toHaveLength(4);

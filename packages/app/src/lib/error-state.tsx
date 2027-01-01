@@ -22,7 +22,7 @@ interface ErrorWords {
 
 const REFUSED: ErrorWords = {
 	title: 'This request was refused',
-	body: 'Nothing more is known about why. Go back and try again.'
+	body: 'Return to the previous page and try again.'
 };
 
 const isRefusal = (status: number) => status >= 400 && status < 500;
@@ -37,20 +37,19 @@ function wordsFor(status: number, donor: boolean): ErrorWords {
 		if (isRefusal(status)) return REFUSED;
 		return {
 			title: 'This page couldn’t load',
-			body: 'Please try again in a moment.'
+			body: 'Try again in a moment.'
 		};
 	}
-	if (status === 404)
-		return { title: 'Page not found', body: 'We couldn’t find what you’re looking for.' };
+	if (status === 404) return { title: 'Page not found', body: 'Check the address for a typo.' };
 	if (status === 403)
 		return {
 			title: 'Access denied',
-			body: 'You don’t have permission to access this resource.'
+			body: 'Check that you’re signed in with the right account.'
 		};
 	if (isRefusal(status)) return REFUSED;
 	return {
-		title: 'Something went wrong',
-		body: `Please try again. ${LOGS_SAY_WHY}`
+		title: 'This page couldn’t load',
+		body: LOGS_SAY_WHY
 	};
 }
 
@@ -96,7 +95,7 @@ export function ErrorState({
 	// router already has ($lib/admin/button-navigates.dom.spec.tsx).
 	const back = donor ? undefined : (
 		<Button as={Link} to="/admin" variant="primary">
-			Go back
+			Go to dashboard
 		</Button>
 	);
 	const said = <MarkedText text={message || body} />;

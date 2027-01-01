@@ -241,10 +241,7 @@ export function PublicMessages({
 		return (
 			<Column wide>
 				<PageHeading title={SCREEN_TITLE} crumbs={crumbs} link={RouterLink} />
-				<EmptyState>
-					No donor has chosen to show a note yet. A note appears here when a donor ticks Show my
-					note on the gift form.
-				</EmptyState>
+				<EmptyState>No donors have shared a public note yet.</EmptyState>
 			</Column>
 		);
 	}

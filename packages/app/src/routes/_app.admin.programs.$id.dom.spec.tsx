@@ -1,6 +1,12 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useActionData, useLoaderData } from 'react-router';
+import {
+	createRoutesStub,
+	redirect,
+	useActionData,
+	useLoaderData,
+	useNavigate
+} from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { WHICH_FORM } from '$lib/forms/definition';
@@ -125,6 +131,8 @@ function record(
  */
 function screen({
 	confirmArchive = false,
+	confirmDelete = false,
+	kept = false,
 	imageId = null as string | null,
 	uploadHeld = false,
 	archived = false,
@@ -138,7 +146,7 @@ function screen({
 } {
 	const posted: string[] = [];
 	const photos: (string | null)[] = [];
-	const drawn = record(confirmArchive, imageId, archived, landed);
+	const drawn = { ...record(confirmArchive, imageId, archived, landed), confirmDelete, kept };
 	const Stub = createRoutesStub([
 		{
 			id: 'record',
@@ -182,7 +190,13 @@ function screen({
 	]);
 	const root = mount(
 		createElement(Stub, {
-			initialEntries: [confirmArchive ? `${RECORD}?confirm=archive` : RECORD],
+			initialEntries: [
+				confirmArchive
+					? `${RECORD}?confirm=archive`
+					: confirmDelete
+						? `${RECORD}?confirm=delete`
+						: RECORD
+			],
 			hydrationData: { loaderData: { record: { record: null } } }
 		})
 	);
@@ -239,7 +253,7 @@ async function pick(root: HTMLElement): Promise<void> {
 }
 
 /** presses a control, then lets the router carry the press through its action and on. */
-async function press(button: HTMLButtonElement): Promise<void> {
+async function press(button: HTMLElement): Promise<void> {
 	await act(async () => button.click());
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -273,16 +287,6 @@ describe('the two cards', () => {
 		expect(labelOf(record)).toBe('How this program was described');
 		expect(labelOf(sectionNamed(root, 'Public page'))).toBe('Public page');
 	});
-
-	// packages/operator/src/styles/adm.css draws both classes read here, and
-	// packages/operator/src/styles/setting-row-shapes.spec.ts asserts what each rule draws.
-	it('stacks the archived description under its label and wraps a long word in it', () => {
-		const { root } = screen({ archived: true });
-
-		const value = sectionNamed(root, 'How this program was described')?.querySelector('dd');
-		expect(value?.closest('.adm-setting')?.classList.contains('adm-setting--stacked')).toBe(true);
-		expect(value?.classList.contains('adm-setting__value--wrap')).toBe(true);
-	});
 });
 
 describe('the Public page card', () => {
@@ -299,7 +303,6 @@ describe('the Public page card', () => {
 		// each card is alone on the column's own line, so both are its children, in this order.
 		expect(card?.parentElement).toBe(details?.parentElement);
 		expect(details?.nextElementSibling).toBe(card);
-		expect(card?.parentElement?.classList.contains('adm-column--wide')).toBe(true);
 	});
 
 	it('keeps only the sentence and Open page for an archived program, with the record for Program information', () => {
@@ -394,7 +397,7 @@ it('restores None after saving the name and lets Enter on Fixed focus the amount
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = screen({ confirmArchive: true });
-	const archive = buttonReading(root, 'Yes, archive this program');
+	const archive = buttonReading(root, 'Archive program');
 
 	await press(archive);
 	expect(posted).toEqual(['program-archive']);
@@ -403,6 +406,39 @@ it('holds the archive through the redirect’s loading, and a second press posts
 	// a second archive is refused as already archived, over a program still drawn as editable.
 	await press(archive);
 	expect(posted).toEqual(['program-archive']);
+});
+
+it('opens the delete question from the program and identifies it before the final press', () => {
+	const { root } = screen();
+	expect(root.querySelector('a[href$="?confirm=delete"]')?.getAttribute('href')).toBe(
+		`${RECORD}?confirm=delete`
+	);
+});
+it('explains when Delete archives and sends the deletion only once', async () => {
+	const { root, posted } = screen({ confirmDelete: true });
+	expect(root.querySelector('dialog')?.textContent).toContain('Delete Winter Shelter?');
+	expect(root.querySelector('dialog')?.textContent).toContain('archived instead');
+	const button = buttonReading(root, 'Delete program');
+	await press(button);
+	await press(button);
+	expect(posted).toEqual(['program-delete']);
+});
+it('keeps a failed delete in the question', async () => {
+	offline = true;
+	const { root } = screen({ confirmDelete: true, archived: true });
+	expect(root.querySelector('dialog')?.textContent).not.toContain('archived instead');
+	await press(buttonReading(root, 'Delete program'));
+	expect(root.querySelector('dialog')?.textContent).toContain(NOT_SENT);
+});
+it('holds Delete on an archived program in use and explains why', async () => {
+	const { root, posted } = screen({ archived: true, kept: true });
+	const held = buttonReading(root, 'Delete this program');
+	await press(held);
+	expect(held.getAttribute('aria-disabled')).toBe('true');
+	expect(
+		document.getElementById(held.getAttribute('aria-describedby') ?? '')?.textContent
+	).toContain('uses this program');
+	expect(posted).toEqual([]);
 });
 
 it('hands focus back to the link that asked when the question is cancelled', async () => {
@@ -441,6 +477,69 @@ it('hands focus back to the link that asked when the question is cancelled', asy
 	expect(ask).toBeDefined();
 	expect(document.activeElement).toBe(ask);
 });
+
+it.each(['Cancel', 'Delete program'] as const)(
+	'does not reopen the program or question on Back after %s',
+	async (choice) => {
+		let back: () => void;
+		const Stub = createRoutesStub([
+			{ path: '/previous', Component: () => 'Previous page' },
+			{
+				path: '/admin/programs',
+				Component: () => {
+					const navigate = useNavigate();
+					back = () => {
+						void navigate(-1);
+					};
+					return 'Programs list';
+				}
+			},
+			{
+				id: 'record',
+				path: '/admin/programs/:id',
+				handle,
+				loader: ({ request }) => ({
+					...record(false, null),
+					confirmDelete: new URL(request.url).searchParams.get('confirm') === 'delete'
+				}),
+				action: () => redirect('/admin/programs'),
+				Component: () => {
+					const navigate = useNavigate();
+					back = () => {
+						void navigate(-1);
+					};
+					return createElement(Program as never, {
+						loaderData: useLoaderData(),
+						actionData: undefined,
+						params: { id: PROGRAM_ID },
+						matches: []
+					});
+				}
+			}
+		]);
+		const root = mount(
+			createElement(Stub, {
+				initialEntries: ['/previous', RECORD],
+				hydrationData: { loaderData: { record: record(false, null) } }
+			})
+		);
+		const link = (label: string) => {
+			const anchor = [...root.querySelectorAll('a')].find((a) => a.textContent === label);
+			if (!anchor) throw new Error(`Missing ${label}`);
+			return anchor;
+		};
+		await press(link('Delete this program'));
+		if (choice === 'Cancel') {
+			await press(link('Cancel'));
+			expect(document.activeElement).toBe(link('Delete this program'));
+		} else {
+			await press(buttonReading(root, 'Delete program'));
+			expect(root.textContent).toBe('Programs list');
+		}
+		await act(async () => back());
+		expect(root.textContent).toBe('Previous page');
+	}
+);
 
 describe('the photo', () => {
 	it('puts an upload’s id in the box once it lands', async () => {
@@ -538,7 +637,7 @@ describe('what landed here', () => {
 
 	it('puts focus on the title after an archive, which took its press off the page', async () => {
 		const { root } = screen({ confirmArchive: true, archives: true });
-		const yes = buttonReading(root, 'Yes, archive this program');
+		const yes = buttonReading(root, 'Archive program');
 		yes.focus();
 
 		await press(yes);

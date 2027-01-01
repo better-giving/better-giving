@@ -97,7 +97,7 @@ describe('receipt.template — what every receipt carries', () => {
 				'Donor: Ada Lovelace',
 				'Amount: 100.00 USD',
 				'No goods or services were provided to you in exchange for this contribution. ' +
-					'Please keep this receipt with your tax records.'
+					'Keep this receipt with your tax records.'
 			]);
 		}
 	});
@@ -318,7 +318,7 @@ describe('receipt.template — the goods-or-services statement', () => {
 		}
 	])('closes on its sentence when $branch', async ({ goods, says }) => {
 		for (const lines of await arms({ goodsOrServices: goods })) {
-			expect(lines.at(-1)).toBe(`${says} Please keep this receipt with your tax records.`);
+			expect(lines.at(-1)).toBe(`${says} Keep this receipt with your tax records.`);
 			expect(lines.join('\n')).not.toContain('Estimated fair market value');
 		}
 	});
@@ -332,7 +332,7 @@ describe('receipt.template — the goods-or-services statement', () => {
 			expect(lines.slice(lines.indexOf('Total: 51.81 USD') + 1)).toEqual([
 				'You received in exchange: two gala tickets',
 				'Estimated fair market value: 40.00 USD',
-				'Please keep this receipt with your tax records.'
+				'Keep this receipt with your tax records.'
 			]);
 		}
 	});
@@ -477,7 +477,7 @@ describe('receipt.template — a gift given from an IRA (QCD)', () => {
 				'We received this gift from your IRA custodian on your behalf.',
 				'Amount: 100.00 USD',
 				'No goods or services were provided in return for this gift. ' +
-					'Please keep this receipt with your tax records.'
+					'Keep this receipt with your tax records.'
 			]);
 		}
 	});

@@ -276,7 +276,7 @@ type Loaded = {
 	archived: boolean;
 	editor: EditorBoxes | null;
 	values: FormInputValues;
-	snippet: string | null;
+	snippet: { runtime: string; element: string } | null;
 	readiness: FormReadinessLine[] | null;
 	sites: { site: string; forms: string[] }[];
 	ownSite: string;
@@ -443,13 +443,17 @@ async function post(
 	id: string,
 	fields: Record<string, string | string[]>,
 	vars: Record<string, string> = READY,
-	{ version, cookie = session }: { version?: string; cookie?: string } = {}
+	{
+		version,
+		cookie = session,
+		query = ''
+	}: { version?: string; cookie?: string; query?: string } = {}
 ): Promise<{ redirect?: Redirected; failure?: Failure; status?: number; sentence?: string }> {
 	// only the deployer sends a named site input, even when empty.
 	const submitted =
 		form === ORIGINS_FORM && cookie === session ? { new_site: '', ...fields } : fields;
 	const response = await request(
-		new Request(`${ORIGIN}/admin/forms/${id}`, {
+		new Request(`${ORIGIN}/admin/forms/${id}${query}`, {
 			method: 'POST',
 			headers: { cookie },
 			body: bodyOf(form, version ?? (await drawnNow(id)), submitted)
@@ -847,7 +851,7 @@ describe('/admin/forms/[id] load', () => {
 		['a deployment set up with nothing', NOTHING_SET]
 	] as const)('hands the snippet over on %s', async (_case, vars) => {
 		const loaded = await runLoad({ vars });
-		expect(loaded.snippet).toContain(`form="${FORM_ID}"`);
+		expect(loaded.snippet?.element).toContain(`form="${FORM_ID}"`);
 		// and the editor is drawn in full beside it: configuring a form was never gated on the keys.
 		expect(loaded.values.name).toBe('General Fund');
 	});
@@ -1220,6 +1224,26 @@ describe('/admin/forms/[id] — a card saves on its own', () => {
 		}
 	});
 
+	it.each([SETTINGS_FORM, ORIGINS_FORM, ARCHIVE_FORM])(
+		'retains only the selected status on return from %s',
+		async (form) => {
+			const { redirect } = await post(
+				form,
+				FORM_ID,
+				form === ARCHIVE_FORM ? {} : submission(form),
+				READY,
+				{ query: '?status=inactive&confirm=archive&other=skip' }
+			);
+			expect(redirect?.location).toBe(`${EDITOR_PATH}?status=inactive`);
+		}
+	);
+	it('drops unknown list filters on return to the record', async () => {
+		const { redirect } = await post(SETTINGS_FORM, FORM_ID, submission(SETTINGS_FORM), READY, {
+			query: '?status=other&next=/admin'
+		});
+		expect(redirect?.location).toBe(EDITOR_PATH);
+	});
+
 	it('tells a save once, and nothing at all on the reload after it', async () => {
 		// the reason the marker is not in the address: a reload would confirm a save that happened
 		// once, and a bookmark would confirm one from days ago. the clearing rides on the response
@@ -1425,7 +1449,7 @@ describe('/admin/forms/[id] — Active while a blocker stands', () => {
 		// take nothing. the snippet is still handed over: configuring a form is not gated on keys.
 		const loaded = await runLoad({ vars: NOTHING_SET });
 		expect(loaded.liveOffered).toBe(false);
-		expect(loaded.snippet).toContain(`form="${FORM_ID}"`);
+		expect(loaded.snippet?.element).toContain(`form="${FORM_ID}"`);
 	});
 
 	it('keeps Active offered on a form that is already Active while a blocker stands', async () => {
@@ -1617,7 +1641,7 @@ describe('/admin/forms/[id] — the sites field', () => {
 		const vars = { ...READY, BETTER_AUTH_URL: 'https://donate.example.org' };
 		const { ownSite, snippet } = await runLoad({ vars });
 		expect(ownSite).toBe('https://donate.example.org');
-		expect(snippet).toContain('src="https://donate.example.org/embed.js"');
+		expect(snippet?.runtime).toContain('src="https://donate.example.org/embed.js"');
 
 		const { redirect } = await post(
 			ORIGINS_FORM,

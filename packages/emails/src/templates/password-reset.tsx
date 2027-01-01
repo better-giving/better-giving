@@ -74,11 +74,11 @@ const ANCHOR_STYLE: CSSProperties = { color: LINK, textDecorationLine: 'none' };
  * sitting it was asked for, and a timestamp would be read as a deadline to diarise.
  */
 const EXPIRY =
-	'This link works once, and expires an hour after it was sent. If it has run out, ask for another from the sign-in page.';
+	'This link works once and expires an hour after we sent it. If it expires, request a new link on the sign-in page.';
 
 /** why the mail arrived, and what to do with the link, in the one wording both arms use. */
 function openingLine(org: string): string {
-	return `Somebody asked to reset the password for your ${org} account. Open the link below to choose a new one.`;
+	return `Use this link to choose a new password for ${org}.`;
 }
 
 /**

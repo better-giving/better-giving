@@ -100,7 +100,7 @@ export function MyGifts({
 				<PageState
 					variant="empty"
 					title="No gifts yet"
-					body={`Gifts you give with ${email} show up here.`}
+					body={`Signed in as ${email}.`}
 					action={
 						<a className="ds-btn ds-btn-primary adm-btn" href="/">
 							Donate
@@ -124,7 +124,7 @@ export function MyGifts({
 					count > 0 ? (
 						<a className="ds-btn ds-btn-secondary adm-btn" href={exportHref}>
 							<Mark name="arrow-down-to-line" />
-							Export CSV
+							{exportKeys ? 'Export all matching gifts as CSV' : 'Export all gifts as CSV'}
 						</a>
 					) : undefined
 				}

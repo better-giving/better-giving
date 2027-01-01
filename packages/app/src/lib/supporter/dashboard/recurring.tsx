@@ -216,7 +216,7 @@ export function RecurringGifts({ email, orgName, tab, plans }: RecurringGiftsPro
 				<PageState
 					variant="empty"
 					title="No recurring gifts yet"
-					body={`Monthly and yearly gifts you give with ${email} show up here.`}
+					body={`Signed in as ${email}.`}
 					action={
 						<a className="ds-btn ds-btn-primary adm-btn" href="/">
 							Donate

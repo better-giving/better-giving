@@ -200,17 +200,43 @@ it('offers the archived program a form is still pinned to, and says it is retire
 	expect(options(root, PROGRAM).at(-1)?.textContent).toBe('No longer offered: Gala appeal');
 });
 
-it('says where a program is made when there is none to choose', () => {
-	const root = group({ mode: 'pinned', programs: [] });
-
-	// the list is the blank line alone, and the sentence is the errand rather than a refusal:
-	// nothing has been pressed and a deployment with no causes is an ordinary state.
-	expect(options(root, PROGRAM).map((option) => option.value)).toEqual(['']);
-	const described = select(root, PROGRAM).getAttribute('aria-describedby');
-	expect(described).toBe(`${PROGRAM}-hint`);
-	expect(root.querySelector(`[id="${PROGRAM}-hint"]`)?.textContent).toBe(
-		'Add a program under Programs first.'
+it.each([false, true])('submits the only program directly, archived %s', async (archived) => {
+	const program = { value: 'prg_water', label: 'Clean water' };
+	const root = group(
+		archived ? { programs: [], retired: program, mode: 'pinned' } : { programs: [program] }
 	);
+	if (!archived) await choose(root, 'pinned');
+	expect(options(root, MODE).find((option) => option.value === 'pinned')?.textContent).toBe(
+		archived ? 'Archived program Clean water' : 'Clean water'
+	);
+	expect(root.querySelector('select[name="program_id"]')).toBeNull();
+	expect(submitted(root)).toEqual([
+		['program_mode', 'pinned'],
+		['program_id', 'prg_water']
+	]);
+	await choose(root, 'none');
+	expect(submitted(root)).toEqual([
+		['program_mode', 'none'],
+		['program_id', '']
+	]);
+});
+
+it('sends both program fields without offering a choice when no program exists', () => {
+	const root = group({ programs: [] });
+	expect(root.querySelector('select')).toBeNull();
+	expect(submitted(root)).toEqual([
+		['program_mode', 'none'],
+		['program_id', '']
+	]);
+});
+
+it('keeps an existing donor choice without offering a new pin when the last program retires', () => {
+	const root = group({ programs: [], mode: 'choice' });
+	expect(options(root, MODE).map((o) => o.value)).toEqual(['none', 'choice']);
+	expect(submitted(root)).toEqual([
+		['program_mode', 'choice'],
+		['program_id', '']
+	]);
 });
 
 it('says a refusal under the box it belongs to, and marks that box alone', () => {

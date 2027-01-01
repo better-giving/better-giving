@@ -89,12 +89,6 @@ export const box = (...sides: number[]) =>
 // every one is a token, checked, converted or passed whole, and the name says the job rather than
 // the step. what each is for is at its own line where the choice was not the obvious one.
 
-/** the ground the document is read on, the plane its body sits on, and the one a block on that
- * plane sits on. */
-export const PAGE_BG = hexColour(ADMIN_TOKENS['--admin-page']);
-/** a mail's body is one group, and one group is one plane: the system's plane step on the page's,
- * with the step-6 edge every operator plane draws and no shadow. a receipt draws no plane and takes
- * this step as its whole ground. */
 export const PLANE_BG = hexColour(ADMIN_TOKENS['--admin-surface']);
 /** a record block's ground, with no rule around it. */
 export const PANEL_BG = hexColour(ADMIN_TOKENS['--admin-surface-sunken']);
@@ -156,8 +150,8 @@ export const MEASURE = pxFromLength(ADMIN_TOKENS['--admin-measure-dialog']);
 
 // ---- the receipt's own sizes ---------------------------------------------------------------
 //
-// a receipt is a plain sheet rather than a plane, so it is as wide as mail is usually set. its
-// lines are pixel heights, because Outlook for Windows sets a unitless one looser than it says.
+// the wider sheet fits the amounts beside their labels. line heights are in pixels
+// because outlook for windows sets unitless ones looser than specified.
 
 /** the sheet, its side gutters included. */
 export const RECEIPT_MEASURE = 600;

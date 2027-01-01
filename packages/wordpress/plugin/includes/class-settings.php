@@ -267,7 +267,7 @@ class Better_Giving_Settings {
 					);
 					?>
 				</p>
-				<p><?php echo esc_html__( 'Create a form under Donation forms in Better Giving.', 'better-giving-donation-form' ); ?></p>
+				<p><?php echo esc_html__( 'In Better Giving, open Donation forms and create a form or set an existing form to Active.', 'better-giving-donation-form' ); ?></p>
 			</div>
 			<?php
 			return;

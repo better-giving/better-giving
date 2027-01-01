@@ -1,4 +1,4 @@
-import { formSnippet } from '@better-giving/form/embed/snippet';
+import { elementSnippet, runtimeSnippet } from '@better-giving/form/embed/snippet';
 import type { FormConfig } from '@better-giving/form/v1';
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
@@ -6,7 +6,7 @@ import {
 	SaveButton,
 	type SaveButtonState
 } from '@better-giving/operator/components/controls/SaveButton';
-import { CodeChip, CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
+import { CodeChip, CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { SelectWithNote } from '@better-giving/operator/components/forms/SelectWithNote';
 import { Groups, Section } from '@better-giving/operator/components/shell/Layout';
@@ -39,6 +39,7 @@ import { FormGivingFields } from '$lib/admin/forms/giving-fields';
 import { FormOriginsFields } from '$lib/admin/forms/origins-fields';
 import { FormProgramFields } from '$lib/admin/forms/program-fields';
 import { FormsReadiness } from '$lib/admin/forms/readiness';
+import { heldFor } from '$lib/admin/held-press';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { operatorLinks } from '$lib/admin/operator-links';
 import {
@@ -112,9 +113,12 @@ import {
 	parseFormOrigins,
 	parseFormSettings
 } from '$lib/server/forms/form-input';
+import { FORM_FILTERS } from '$lib/server/forms/list-filters';
+import { filterSearch } from '$lib/table-filters';
 import { readFormPreview } from '$lib/server/forms/preview';
 import {
 	archiveForm,
+	disableForm,
 	type FormSave,
 	type ProgramSave,
 	readForm,
@@ -147,9 +151,9 @@ import type { Route } from './+types/admin.forms.$id';
 // `queries.ts`; the only job here is turning a request into the first and a failure into a
 // sentence.
 //
-// **three submissions and one `action`, which is the whole of what react router gives a route.** the
+// **four submissions and one `action`, which is the whole of what react router gives a route.** the
 // settings are one card and one write, all of it or none. the sites are a card and a write of their
-// own, since saving them also registers them for Apple Pay and Google Pay. what tells the three apart is
+// own, since saving them also registers them for Apple Pay and Google Pay. what tells them apart is
 // the box `whichForm` writes into each `<form>` (`$lib/server/conform.ts`'s header).
 //
 // what a donor may pay by and how often a gift may repeat are the site's, chosen on /admin/payments,
@@ -165,6 +169,7 @@ import type { Route } from './+types/admin.forms.$id';
  * matches every result by id, and each a `const` the action's switch narrows on.
  */
 const SETTINGS_FORM_ID = 'form-edit-settings';
+const DISABLE_FORM_ID = 'form-disable';
 const ARCHIVE_FORM_ID = 'form-archive';
 
 const FORM_EDIT_SETTINGS = defineForm({ id: SETTINGS_FORM_ID, schema: FORM_SETTINGS_INPUT });
@@ -177,13 +182,15 @@ const FORM_EDIT_ORIGINS_MEMBER = defineForm({
 	id: ORIGINS_FORM_ID,
 	schema: FORM_ORIGINS_MEMBER_INPUT
 });
+const FORM_DISABLE = defineForm({ id: DISABLE_FORM_ID, schema: z.object({}) });
 const FORM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) });
 
-const SCREEN_FORMS = [SETTINGS_FORM_ID, ORIGINS_FORM_ID, ARCHIVE_FORM_ID] as const;
+const SCREEN_FORMS = [SETTINGS_FORM_ID, ORIGINS_FORM_ID, ARCHIVE_FORM_ID, DISABLE_FORM_ID] as const;
 
 const SAVED_SECTIONS = ['settings', 'origins'] as const;
 
-/** the marker an archive leaves, outside `SAVED_SECTIONS` so it is never told as a save. */
+/** keeping these markers outside `SAVED_SECTIONS` prevents a save toast on disable or archive. */
+const DISABLED = 'disabled';
 const ARCHIVED = 'archived';
 
 /** the marker the list's create leaves on the form it made. */
@@ -389,6 +396,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const values = formInputValuesFrom(record);
 
 	const { env } = context.get(platform);
+	// the embed script must use the address pinned by BETTER_AUTH_URL even on another host.
 	const ownSite = publishedOrigin(url, readPin(readAuthEnv(env)));
 
 	// an archived form takes no gift on any site, so it draws neither the preview, the snippet nor
@@ -401,11 +409,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			]);
 	const lines = formsReadiness(org, readConfigEnv(env));
 
+	// read the marker last so a failed load leaves it for the next visit.
 	const landed = await takeFlash(request, SAVED_FLASH);
 
 	return data(
 		{
 			id: record.id,
+			under: filterSearch(url.searchParams, FORM_FILTERS).toString(),
 			name: record.name,
 			orgName: org?.legalName || null,
 			orgColour: org?.brandColour ?? null,
@@ -416,7 +426,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			archived,
 			editor: archived ? null : editorBoxes(values),
 			values,
-			snippet: archived ? null : formSnippet(ownSite, record.id),
+			// sites can install the snippet before payment setup is complete.
+			snippet: archived
+				? null
+				: { runtime: runtimeSnippet(ownSite), element: elementSnippet(record.id) },
 			readiness: archived ? null : lines,
 			sites,
 			// the deployment's own address, shown as a fixed chip: a form loads
@@ -439,6 +452,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			deployer: context.get(staff).id === STAFF_USER_ID,
 			saved: savedSection(landed?.marker ?? null, SAVED_SECTIONS),
 			created: landed?.marker === CREATED,
+			disabledJustNow: landed?.marker === DISABLED,
+			confirmDisable: record.status === 'live' && url.searchParams.get('confirm') === 'disable',
 			archivedJustNow: landed?.marker === ARCHIVED,
 			confirmArchive: !archived && url.searchParams.get('confirm') === 'archive',
 			version: record.updatedAt.getTime()
@@ -455,6 +470,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
  */
 export async function action(args: Route.ActionArgs) {
 	const body = await args.request.formData();
+	const destination = screen(
+		args.params.id,
+		filterSearch(args.url.searchParams, FORM_FILTERS).toString()
+	);
 
 	switch (submittedForm(body, SCREEN_FORMS)) {
 		case SETTINGS_FORM_ID:
@@ -463,6 +482,8 @@ export async function action(args: Route.ActionArgs) {
 			return saveOrigins(args, body);
 		case ARCHIVE_FORM_ID:
 			return archive(args);
+		case DISABLE_FORM_ID:
+			return disable(args);
 	}
 
 	// the arms are declared inside the action rather than beside it, and it is not a style
@@ -572,7 +593,7 @@ export async function action(args: Route.ActionArgs) {
 
 		// POST-redirect-GET, so a reload does not re-post: the body in the browser's reload buffer
 		// carries the version this write moved past, so a re-post would be refused as stale.
-		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'settings');
+		return redirectWithFlash(request, SAVED_FLASH, destination, 'settings');
 	}
 
 	/**
@@ -628,7 +649,7 @@ export async function action(args: Route.ActionArgs) {
 		}
 		// the sites are saved whatever the processor says: `levelFormWallets` logs what did not land.
 		await levelFormWallets(env, db, request.url);
-		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'origins');
+		return redirectWithFlash(request, SAVED_FLASH, destination, 'origins');
 	}
 
 	/**
@@ -661,13 +682,37 @@ export async function action(args: Route.ActionArgs) {
 		}
 		if (!archived) return invalid(400, unread(FORM_ARCHIVE, ARCHIVE_GONE));
 
-		return redirectWithFlash(request, SAVED_FLASH, screen(id), ARCHIVED);
+		return redirectWithFlash(request, SAVED_FLASH, destination, ARCHIVED);
+	}
+	async function disable({ context, params, request }: Route.ActionArgs) {
+		const id = params.id;
+		let disabled: Awaited<ReturnType<typeof disableForm>>;
+		try {
+			disabled = await disableForm(context.get(database), id);
+		} catch (e) {
+			console.error('disabling a donation form failed:', e);
+			return invalid(
+				500,
+				unread(FORM_DISABLE, 'Reload the page to check the status before trying again.')
+			);
+		}
+		if (typeof disabled === 'object')
+			return invalid(404, unread(FORM_DISABLE, pageOwnedRefusal(disabled.ownedBy)));
+		if (disabled === 'gone')
+			return invalid(
+				400,
+				unread(FORM_DISABLE, 'This form was archived or no longer exists. Reload the page.')
+			);
+		return redirectWithFlash(request, SAVED_FLASH, destination, DISABLED);
 	}
 }
 
 /** where every write on this screen sends the browser back to. */
-function screen(id: string): string {
-	return href('/admin/forms/:id', { id });
+function screen(id: string, under: string, intent?: 'archive' | 'disable'): string {
+	const query = new URLSearchParams(under);
+	if (intent) query.set('confirm', intent);
+	const path = href('/admin/forms/:id', { id });
+	return query.size ? `${path}?${query}` : path;
 }
 
 /** the page, under the toasts ./_app.tsx would have drawn over it. */
@@ -680,13 +725,9 @@ export default function DonationForm(props: Route.ComponentProps) {
 }
 
 function FormPage({ loaderData, actionData }: Route.ComponentProps) {
-	const { archived, archivedJustNow, created, editor, id, name, saved, snippet, status } =
-		loaderData;
+	const { archived, archivedJustNow, created, editor, name, saved, status } = loaderData;
 
 	useLandedToast(loaderData, saved !== null ? 'Form updated' : created ? 'Form created' : null);
-
-	// the form's own colour as its field holds it, which the preview beside it is drawn in before a save.
-	const [colour, setColour] = useState(editor?.settingsBoxes.brand_colour ?? '');
 
 	// whether the archive's own outcome is on the screen. dropped the moment a later attempt comes
 	// back rejected: a confirmation sitting above a failure reads as one confused sentence.
@@ -702,7 +743,8 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 	const notice = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		if (announcing) notice.current?.focus();
-	}, [announcing]);
+		if (loaderData.disabledJustNow) document.querySelector<HTMLElement>('h1')?.focus();
+	}, [announcing, loaderData.disabledJustNow]);
 
 	// what a refused archive said. one node and two places: it belongs inside the dialog the press was
 	// made on, and a form archived from somewhere else has no dialog left for it to stand in.
@@ -716,6 +758,12 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 	// whether the question is on the screen, which is what decides where that refusal is read.
 	const asking = !archived && loaderData.confirmArchive;
 
+	const disableRefusal = formRefusal(FORM_DISABLE, actionData);
+	const notDisabled = disableRefusal ? (
+		<Banner tone="blocker" word="Not disabled">
+			<MarkedText text={disableRefusal} />
+		</Banner>
+	) : null;
 	const standing = formStatusWord(status, loaderData.giftsBlocked);
 
 	// a move to another page and no press on this one, which reports at its own control.
@@ -726,15 +774,20 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 		<main className="adm-formedit">
 			<RouteProgress busy={bound !== undefined && bound.pathname !== pathname} />
 			<div>
-				<Link className="adm-formedit__back" to={href('/admin/forms')}>
+				<Link
+					className="adm-formedit__back"
+					to={{ pathname: href('/admin/forms'), search: loaderData.under }}
+				>
 					<Mark name="chevron-left" />
 					Forms
 				</Link>
 				<div className="adm-formedit__tag">
 					<Mark name="tag" />
-					<h1>{name}</h1>
-					{/* the settings card says it on a form that can still be changed. */}
-					{archived ? <StatusWord tone={standing.tone}>{standing.word}</StatusWord> : null}
+					<h1 tabIndex={-1}>{name}</h1>
+					{/* the status picker labels a form that can be activated. */}
+					{status !== 'draft' || !loaderData.liveOffered ? (
+						<StatusWord tone={standing.tone}>{standing.word}</StatusWord>
+					) : null}
 				</div>
 			</div>
 
@@ -748,6 +801,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 			{/* while the question is asked, its refusal is read inside it: the dialog is a modal, so a
 			    banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
+			{loaderData.confirmDisable ? null : notDisabled}
 			{/* a refused save's reason, where the form was archived meanwhile and its Save is gone. */}
 			{editor === null ? (
 				<NotSaved
@@ -777,52 +831,21 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 				</div>
 			</Section>
 
-			{/* settings, snippet, preview, archive: the order one column reads in, and the order a
+			{/* settings, snippet, preview, form actions: the order one column reads in, and the order a
 			    keyboard meets them in at every width. */}
 			<div className="adm-formedit__columns">
-				<div className="adm-formedit__settings">
-					{editor === null ? (
+				{editor === null ? (
+					<div className="adm-formedit__settings">
 						<StoredRecord data={loaderData} />
-					) : (
-						<Editor
-							key={loaderData.id}
-							data={loaderData}
-							editor={editor}
-							actionData={actionData}
-							onColour={setColour}
-						/>
-					)}
-				</div>
-
-				{snippet === null ? null : (
-					<div className="adm-formedit__site">
-						<section className="adm-formedit__snippet" aria-labelledby={SNIPPET_ID}>
-							<h2 id={SNIPPET_ID}>Copy snippet below and paste into your website</h2>
-							<CodeSlab label="Snippet" record={name} content={snippet} copyable />
-							<p className="adm-hint">
-								For another form on the same page, add only its{' '}
-								<CodeChip>&lt;bg-donate-form&gt;</CodeChip> line.
-							</p>
-						</section>
-
-						{loaderData.preview === null ? null : (
-							<Preview
-								preview={loaderData.preview}
-								colour={colour || (loaderData.orgColour ?? '')}
-								disabled={status !== 'live'}
-								blocked={loaderData.giftsBlocked}
-								deployer={loaderData.deployer}
-							/>
-						)}
 					</div>
-				)}
-
-				{archived ? null : (
-					<ArchiveSection
-						id={id}
-						name={name}
-						confirming={loaderData.confirmArchive}
-						refusal={notArchived}
+				) : (
+					<Editor
+						key={loaderData.id}
+						data={loaderData}
+						editor={editor}
+						actionData={actionData}
+						disableRefusal={notDisabled}
+						archiveRefusal={notArchived}
 					/>
 				)}
 			</div>
@@ -953,13 +976,11 @@ function formRefusal(
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
 }
 
-/** the statuses the box offers. Active comes off while `liveOffered` withholds it. */
-function statusOptions(live: boolean) {
-	return EDITABLE_FORM_STATUSES.filter((status) => live || status !== 'live').map((status) => ({
-		value: status,
-		label: FORM_STATUS_LABELS[status]
-	}));
-}
+/** the statuses the box offers. the picker appears only when both are available. */
+const statusOptions = EDITABLE_FORM_STATUSES.map((status) => ({
+	value: status,
+	label: FORM_STATUS_LABELS[status]
+}));
 
 /**
  * the settings and the sites, each its own `<form>` with its own card. the ways to give save with the
@@ -969,14 +990,16 @@ function Editor({
 	data,
 	editor,
 	actionData,
-	onColour
+	archiveRefusal,
+	disableRefusal
 }: {
+	readonly disableRefusal: ReactNode;
 	readonly data: Route.ComponentProps['loaderData'];
 	readonly editor: NonNullable<Route.ComponentProps['loaderData']['editor']>;
 	readonly actionData: AdminActionData;
-	/** told the form's own colour each time it changes, empty where it has none. */
-	readonly onColour: (colour: string) => void;
+	readonly archiveRefusal: ReactNode;
 }) {
+	const { id, name, snippet, status, under } = data;
 	const [settingsForm, settings] = useAdminForm(FORM_EDIT_SETTINGS, actionData, {
 		defaultValue: editor.settingsBoxes
 	});
@@ -984,7 +1007,7 @@ function Editor({
 		defaultValue: editor.originsBoxes
 	});
 
-	// the link in a form's snippet dialog on the forms list lands on the sites. the router scrolls to a
+	// the link in the snippet lands on the sites. the router scrolls to a
 	// fragment and leaves focus on `<body>`, so the field takes it, or the heading where a member has
 	// nothing to pick and no field is drawn. a frame later, because strict mode's second mount restarts
 	// the picker, which then ignores the keyboard under a focus it took before that.
@@ -1020,6 +1043,7 @@ function Editor({
 	const held: Record<string, unknown> = settingsForm.value ?? {};
 	const seed = editor.settingsBoxes;
 	const text = (box: unknown) => (typeof box === 'string' ? box : '');
+	// the preview follows the unsaved colour in the field.
 	const colour = text(held.brand_colour);
 	const [givingChanged, setGivingChanged] = useState(false);
 	const givesBack =
@@ -1049,7 +1073,7 @@ function Editor({
 			),
 		pending: submitting === FORM_EDIT_SETTINGS.id
 	});
-	useEffect(() => onColour(colour), [colour, onColour]);
+
 	const originsSave = useSaveState({
 		landed: false,
 		changed: originsChanged(editor.originsBoxes, originsForm.value),
@@ -1057,137 +1081,193 @@ function Editor({
 	});
 
 	const nameError = settings.name.errors?.[0];
+	const unresolved = writing || !settingsSave.disabled || !originsSave.disabled;
 	const statusError = settings.status.errors?.[0];
 
 	return (
 		<>
-			{/* no `action` attribute, so each posts to the address the operator is standing on and
+			<div className="adm-formedit__settings">
+				{/* no `action` attribute, so each posts to the address the operator is standing on and
 			    leaves whatever is in its query alone. */}
-			<Form method="post" {...getFormProps(settingsForm)}>
-				<input {...whichForm(FORM_EDIT_SETTINGS.id)} />
-				<input {...recordVersion(data.version)} />
-				<h2 className="adm-vh">Settings</h2>
-				{/* the ways list is drawn as a table where it has room, and a table never stands in a
+				<Form method="post" preventScrollReset {...getFormProps(settingsForm)}>
+					<input {...whichForm(FORM_EDIT_SETTINGS.id)} />
+					<input {...recordVersion(data.version)} />
+					<h2 className="adm-vh">Settings</h2>
+					{/* the ways list is drawn as a table where it has room, and a table never stands in a
 				    card, so it stands on the page over the settings card it saves with. */}
-				{data.giving === null ? null : (
-					<FormWaysToGive
-						giving={data.giving}
-						givesBack={givesBack}
-						error={settings.ways_to_give.errors?.[0]}
-						answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
-						onChanged={setGivingChanged}
-						onTakesBenefit={setTakesBenefit}
-						onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
-					/>
-				)}
-				<Section card>
-					<Groups>
-						<FormGivingFields
-							boxes={{ min_minor: settings.min_minor, max_minor: settings.max_minor }}
-							amounts={{
-								id: settings.suggested_amounts.id,
-								errors: settings.suggested_amounts.errors,
-								rows: settings.suggested_amounts.getFieldList(),
-								label: (index) => labelBox(settings.amount_labels, index),
-								add: insertWhenValid(
-									settingsForm,
-									FORM_EDIT_SETTINGS,
-									settings.suggested_amounts.name
-								),
-								remove: (index) =>
-									settingsForm.remove.getButtonProps({
-										name: settings.suggested_amounts.name,
-										index
-									})
-							}}
-							currency={data.currency}
-							benefit={{
-								benefit_description: settings.benefit_description,
-								benefit_value_minor: settings.benefit_value_minor
-							}}
-							benefitLock={benefitLocked ? benefitLock(offered, data.deployer) : undefined}
+					{data.giving === null ? null : (
+						<FormWaysToGive
+							giving={data.giving}
+							givesBack={givesBack}
+							error={settings.ways_to_give.errors?.[0]}
+							answer={resultFor(FORM_EDIT_SETTINGS, actionData)}
+							onChanged={setGivingChanged}
+							onTakesBenefit={setTakesBenefit}
+							onAnswered={() => settingsForm.validate({ name: settings.ways_to_give.name })}
 						/>
-						<FormAppealFields
-							boxes={{
-								goal_minor: settings.goal_minor,
-								landing_url: settings.landing_url,
-								brand_colour: settings.brand_colour
-							}}
-							currency={data.currency}
-							orgColour={data.orgColour}
-						/>
-						<FormProgramFields
-							boxes={{ program_mode: settings.program_mode, program_id: settings.program_id }}
-							programs={data.programs}
-							retired={data.retiredProgram}
-						/>
-						<SelectWithNote
-							id={settings.status.id}
-							name={settings.status.name}
-							label={FORM_FIELD_LABELS.status}
-							defaultValue={settings.status.defaultValue}
-							options={statusOptions(data.liveOffered)}
-							hint={
-								data.liveOffered
-									? undefined
-									: 'Active is unavailable until the items above are done.'
-							}
-							error={statusError === undefined ? undefined : <MarkedText text={statusError} />}
-						/>
-						<Field
-							label="Tag"
-							required
-							hint="A meaningful label to help you identify this form."
-							placeholder="e.g. in mywebsite.com"
-							{...boxProps(settings.name)}
-							error={nameError === undefined ? undefined : <MarkedText text={nameError} />}
-						/>
-					</Groups>
-					<CardSave
-						form={FORM_EDIT_SETTINGS}
-						actionData={actionData}
-						state={buttonState(settingsSave)}
-						disabled={writing}
-					/>
-				</Section>
-			</Form>
-
-			<Form method="post" {...getFormProps(originsForm)} ref={originsCard}>
-				<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
-				<input {...recordVersion(data.version)} />
-				<Section card>
-					<h2>Advanced Settings</h2>
-					<FormOriginsFields
-						box={{
-							id: origins.allowed_origins.id,
-							name: origins.allowed_origins.name,
-							errors: origins.allowed_origins.errors,
-							selected: selectedSites(origins.allowed_origins.initialValue)
-						}}
-						// a member picks from the sites a form already uses; only the deployer adds one.
-						newSite={
-							data.deployer
-								? {
-										id: origins.new_site.id,
-										name: origins.new_site.name,
-										errors: origins.new_site.errors,
-										initialValue: origins.new_site.initialValue
-									}
-								: null
-						}
-						sites={data.sites}
-						ownSite={data.ownSite}
-						footer={
-							<CardSave
-								form={FORM_EDIT_ORIGINS}
-								actionData={actionData}
-								state={buttonState(originsSave)}
-								disabled={writing}
+					)}
+					<Section card>
+						<Groups>
+							<FormGivingFields
+								boxes={{ min_minor: settings.min_minor, max_minor: settings.max_minor }}
+								amounts={{
+									id: settings.suggested_amounts.id,
+									errors: settings.suggested_amounts.errors,
+									rows: settings.suggested_amounts.getFieldList(),
+									label: (index) => labelBox(settings.amount_labels, index),
+									add: insertWhenValid(
+										settingsForm,
+										FORM_EDIT_SETTINGS,
+										settings.suggested_amounts.name
+									),
+									remove: (index) =>
+										settingsForm.remove.getButtonProps({
+											name: settings.suggested_amounts.name,
+											index
+										})
+								}}
+								currency={data.currency}
+								benefit={{
+									benefit_description: settings.benefit_description,
+									benefit_value_minor: settings.benefit_value_minor
+								}}
+								benefitLock={benefitLocked ? benefitLock(offered, data.deployer) : undefined}
 							/>
-						}
+							<FormAppealFields
+								boxes={{
+									goal_minor: settings.goal_minor,
+									landing_url: settings.landing_url,
+									brand_colour: settings.brand_colour
+								}}
+								currency={data.currency}
+								orgColour={data.orgColour}
+							/>
+							<FormProgramFields
+								boxes={{ program_mode: settings.program_mode, program_id: settings.program_id }}
+								programs={data.programs}
+								retired={data.retiredProgram}
+							/>
+							{data.status === 'live' || !data.liveOffered ? (
+								<>
+									<input type="hidden" name={settings.status.name} value={data.status} />
+									{!data.liveOffered ? (
+										<p className="adm-hint">Complete the setup above to make this form active.</p>
+									) : null}
+								</>
+							) : (
+								<SelectWithNote
+									id={settings.status.id}
+									name={settings.status.name}
+									label={FORM_FIELD_LABELS.status}
+									defaultValue={settings.status.defaultValue}
+									options={statusOptions}
+									error={statusError === undefined ? undefined : <MarkedText text={statusError} />}
+								/>
+							)}
+							<Field
+								label="Tag"
+								required
+								{...boxProps(settings.name)}
+								error={nameError === undefined ? undefined : <MarkedText text={nameError} />}
+							/>
+						</Groups>
+						<CardSave
+							form={FORM_EDIT_SETTINGS}
+							actionData={actionData}
+							state={buttonState(settingsSave)}
+							disabled={writing}
+						/>
+					</Section>
+				</Form>
+
+				<Form method="post" preventScrollReset {...getFormProps(originsForm)} ref={originsCard}>
+					<input {...whichForm(FORM_EDIT_ORIGINS.id)} />
+					<input {...recordVersion(data.version)} />
+					<Section card>
+						<h2>Advanced Settings</h2>
+						<FormOriginsFields
+							box={{
+								id: origins.allowed_origins.id,
+								name: origins.allowed_origins.name,
+								errors: origins.allowed_origins.errors,
+								selected: selectedSites(origins.allowed_origins.initialValue)
+							}}
+							// a member picks from the sites a form already uses; only the deployer adds one.
+							newSite={
+								data.deployer
+									? {
+											id: origins.new_site.id,
+											name: origins.new_site.name,
+											errors: origins.new_site.errors,
+											initialValue: origins.new_site.initialValue
+										}
+									: null
+							}
+							sites={data.sites}
+							ownSite={data.ownSite}
+							footer={
+								<CardSave
+									form={FORM_EDIT_ORIGINS}
+									actionData={actionData}
+									state={buttonState(originsSave)}
+									disabled={writing}
+								/>
+							}
+						/>
+					</Section>
+				</Form>
+			</div>
+			{snippet === null ? null : (
+				<div className="adm-formedit__site">
+					<section className="adm-formedit__snippet" aria-labelledby={SNIPPET_ID}>
+						<h2 id={SNIPPET_ID}>Embed this form</h2>
+						<p className="adm-prose">
+							<Link to={`${screen(id, under)}#${ORIGINS_FORM_ID}`}>Review allowed sites</Link>
+						</p>
+						<p className="adm-prose">
+							Add this once per page, just before <InlineCode>&lt;/body&gt;</InlineCode>.
+						</p>
+						{/* the labels distinguish the two copy buttons for a screen reader. */}
+						<CodeSlab label="script" record={name} content={snippet.runtime} copyable />
+						<p className="adm-prose">
+							Put this where the form should appear. Each additional form needs only this part.
+						</p>
+						<CodeSlab label="element" record={name} content={snippet.element} copyable />
+					</section>
+
+					{data.preview === null ? null : (
+						<Preview
+							preview={data.preview}
+							colour={colour || (data.orgColour ?? '')}
+							disabled={status !== 'live'}
+							blocked={data.giftsBlocked}
+							deployer={data.deployer}
+						/>
+					)}
+				</div>
+			)}
+
+			<div className="adm-actions">
+				{status === 'live' ? (
+					<FormAction
+						intent="disable"
+						id={id}
+						name={name}
+						under={under}
+						confirming={data.confirmDisable}
+						refusal={disableRefusal}
+						held={unresolved}
 					/>
-				</Section>
-			</Form>
+				) : null}
+				<FormAction
+					intent="archive"
+					id={id}
+					name={name}
+					under={under}
+					confirming={data.confirmArchive}
+					refusal={archiveRefusal}
+				/>
+			</div>
 		</>
 	);
 }
@@ -1440,11 +1520,8 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 }
 
 /**
- * retiring a form, in two steps.
- *
- * archiving cannot be undone from here, so the first step is a link and the state it puts the
- * screen into is a state of the URL — which is what makes it shareable, reloadable and reachable
- * with the browser's own Back.
+ * the link makes the question reloadable without a write. opening and closing it
+ * replace the same history entry so the browser's back button skips it.
  *
  * the second step is a dialog, which is what every destructive confirmation on an operator surface
  * takes — `.adm-dialog__surface` in packages/operator/src/styles/adm.css states it.
@@ -1454,7 +1531,10 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
  * holds controls and never a `form`, and a submit belongs to the form enclosing it whether or not
  * the element is painted in the top layer.
  */
-function ArchiveSection({
+function FormAction({
+	intent,
+	under,
+	held = false,
 	id,
 	name,
 	confirming,
@@ -1462,21 +1542,29 @@ function ArchiveSection({
 }: {
 	readonly id: string;
 	readonly name: string;
+	readonly intent: 'archive' | 'disable';
+	readonly under: string;
+	readonly held?: boolean;
 	readonly confirming: boolean;
 	/** what the last press was refused with, or nothing where there was no press. */
 	readonly refusal: ReactNode;
 }) {
 	const navigate = useNavigate();
+	const record = screen(id, under);
+	const disabling = intent === 'disable';
+	const verb = disabling ? 'Disable' : 'Archive';
+	const form = disabling ? FORM_DISABLE : FORM_ARCHIVE;
+	const heldId = `${form.id}-held`;
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
 	// phase is refused as already archived, and that refusal is not revalidated, so it would stand
 	// above a form still drawn as editable.
 	const navigation = useNavigation();
 	const here = useFormAction();
-	const archiving =
+	const posting =
 		navigation.state !== 'idle' &&
 		navigation.formAction === here &&
-		navigation.formData?.get(WHICH_FORM) === FORM_ARCHIVE.id;
+		navigation.formData?.get(WHICH_FORM) === form.id;
 
 	// where the answer lands when the question is left. moving focus in is the card's own and is not
 	// written here; handing it back cannot be the card's, because the link that asked is off the
@@ -1505,16 +1593,16 @@ function ArchiveSection({
 	return (
 		<div className="adm-formedit__archive">
 			{confirming ? (
-				<Form method="post">
-					<input {...whichForm(FORM_ARCHIVE.id)} />
+				<Form method="post" replace>
+					<input {...whichForm(form.id)} />
 					<Modal
-						title={`Archive ${name}?`}
-						danger="Yes, archive this form"
+						title={`${verb} ${name}?`}
+						danger={`${verb} form`}
 						dangerProps={{
-							'aria-disabled': archiving,
-							'aria-busy': archiving,
+							'aria-disabled': posting,
+							'aria-busy': posting,
 							onClick: (event) => {
-								if (archiving) event.preventDefault();
+								if (posting) event.preventDefault();
 							}
 						}}
 						refusal={refusal}
@@ -1523,18 +1611,33 @@ function ArchiveSection({
 						// library pairs a danger control with, and states no `variant` of its own to get
 						// it.
 						cancel="Cancel"
-						cancelProps={{ as: Link, to: screen(id), preventScrollReset: true }}
+						cancelProps={{ as: Link, to: record, replace: true, preventScrollReset: true }}
 						// Escape and a press on the ground mean what the way out means, and the state
 						// they are dismissing is on the address rather than in this component.
-						onDismiss={() => navigate(screen(id), { preventScrollReset: true })}
+						onDismiss={() => navigate(record, { replace: true, preventScrollReset: true })}
 					>
-						<p className="adm-prose">
-							Archiving takes this form off the donation forms list and stops it taking gifts on
-							every site its snippet is on. The gifts it has taken stay in the books. This cannot be
-							undone.
-						</p>
+						{disabling ? (
+							<p className="adm-prose">
+								This form will stop accepting donations on every site that uses it. You can make it
+								active again.
+							</p>
+						) : (
+							<p className="adm-prose">
+								This form leaves the list and stops accepting gifts on every site that uses it. Past
+								gifts stay in the books. You can’t undo this.
+							</p>
+						)}
 					</Modal>
 				</Form>
+			) : held ? (
+				<>
+					<p className="adm-hint" id={heldId}>
+						Save or undo your changes before disabling this form.
+					</p>
+					<Button type="button" variant="quiet" {...heldFor(heldId)}>
+						Disable this form
+					</Button>
+				</>
 			) : (
 				// a link dressed as a button, because it writes nothing: it asks.
 				<Button
@@ -1542,9 +1645,10 @@ function ArchiveSection({
 					variant="quiet"
 					preventScrollReset
 					ref={ask}
-					to={`${screen(id)}?confirm=archive`}
+					replace
+					to={screen(id, under, intent)}
 				>
-					Archive this form
+					{verb} this form
 				</Button>
 			)}
 		</div>

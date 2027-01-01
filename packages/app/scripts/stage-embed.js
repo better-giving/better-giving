@@ -55,7 +55,7 @@ function assertOneRuntime(dir, blame) {
 		runtimeAssetPath(names);
 	} catch (error) {
 		const said = error instanceof Error ? error.message : String(error);
-		throw new Error(`${blame} — ${said}`, { cause: error });
+		throw new Error(`${blame}: ${said}`, { cause: error });
 	}
 }
 
@@ -63,9 +63,7 @@ export function main(root = process.cwd()) {
 	const dist = join(root, DIST);
 	if (!existsSync(dist)) {
 		throw new Error(
-			`${DIST} does not exist, so there is nothing to stage into ${STATIC}. Run the form's own ` +
-				'build first — `pnpm run build:embed` (which `pnpm run build` already does before this ' +
-				'step) — and check what it printed rather than what this script says.'
+			`Cannot stage the form in ${STATIC}. Run \`pnpm run build:embed\` in packages/app to create ${DIST}.`
 		);
 	}
 

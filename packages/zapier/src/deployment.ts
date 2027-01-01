@@ -9,7 +9,7 @@ export function deploymentUrl(z: ZObject, bundle: Bundle, path: string): string 
 	const origin = URL.canParse(address) ? new URL(address) : null;
 	if (origin?.protocol !== 'https:') {
 		throw new z.errors.Error(
-			`The deployment address ${JSON.stringify(address)} is not an https:// address. Reconnect with the address your deployment answers on, such as https://give.example.org.`,
+			`The deployment address ${JSON.stringify(address)} must be a valid HTTPS URL. Reconnect with your Better Giving site address, such as https://give.example.org.`,
 			'InvalidAddress'
 		);
 	}

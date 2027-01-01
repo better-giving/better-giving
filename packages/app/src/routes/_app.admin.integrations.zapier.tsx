@@ -94,10 +94,10 @@ const REPLACE_FORM = defineForm({
 
 /** what each refusal `makeZapierKey` and `replaceZapierKey` can answer with says, under the key. */
 const REFUSED = {
-	key_exists: 'A key was already made, so no second one was. Replace it to get a key you can copy.',
-	no_key: 'There was no key to replace, so nothing changed. Generate one.',
+	key_exists: 'A key already exists. Replace it to get a new key you can copy.',
+	no_key: 'There’s no key to replace. Generate a key first.',
 	conflict:
-		'The key this page showed was already replaced, so nothing changed. The key shown now is the current one: replace it to get a key you can copy.'
+		'Someone already replaced this key. Check which key your Zaps use before replacing it again.'
 } as const;
 
 /** how long the oldest event still owed may wait before the page says your Zaps are behind. */
@@ -220,9 +220,9 @@ export default function Zapier({ loaderData, actionData }: Route.ComponentProps)
 	const made = actionData && 'made' in actionData ? actionData.made : undefined;
 	const [shown, done] = useShownOnce(made?.key);
 
-	// the key row's press — Generate or Replace key, whichever stands — handed to both dialogs as
+	// the key row's press — Generate key or Replace key, whichever stands — handed to both dialogs as
 	// `fallbackFocus` and focused when a refusal lands. a refusal commits before the read that follows
-	// it, and that read can swap Generate for Replace key under the focus, so the effect runs again
+	// it, and that read can swap Generate key for Replace key under the focus, so the effect runs again
 	// once the key the page shows has changed and focuses whichever press stands then.
 	const press = useRef<HTMLElement>(null);
 	const refused = pressRefusal(actionData);
@@ -279,7 +279,7 @@ const reconnect = (n: number) =>
 
 /**
  * the key as a page may show it — its head and tail, never the key — with Replace key, which asks
- * first, beside it; and Generate where there is none.
+ * first, beside it; and Generate key where there is none.
  *
  * the refusal is a sibling of both and never inside either: a refused make is read again into the
  * key's own row, and a refusal drawn again there would be said twice by a screen reader.
@@ -298,7 +298,10 @@ function KeyRow({
 	// answer lands is a second make, which is refused.
 	const making =
 		navigation.state !== 'idle' && navigation.formData?.get(WHICH_FORM) === MAKE_FORM.id;
-	const describedBy = refused === undefined ? undefined : KEY_REFUSED;
+	const describedBy =
+		[held === null && 'zapier-key-notice', refused !== undefined && KEY_REFUSED]
+			.filter(Boolean)
+			.join(' ') || undefined;
 	const hold = (node: HTMLElement | null) => {
 		press.current = node;
 	};
@@ -308,7 +311,7 @@ function KeyRow({
 			{held === null ? (
 				<Form method="post" preventScrollReset className="adm-grouped">
 					<input {...whichForm(MAKE_FORM.id)} />
-					<p>{KEY_LABEL}</p>
+					<p id="zapier-key-notice">You’ll see the full key only once.</p>
 					<div className="adm-actions">
 						<Button
 							ref={hold}
@@ -321,7 +324,7 @@ function KeyRow({
 								if (making) event.preventDefault();
 							}}
 						>
-							{making ? 'Generating...' : 'Generate'}
+							{making ? 'Generating…' : 'Generate key'}
 						</Button>
 					</div>
 				</Form>
@@ -352,7 +355,7 @@ function KeyRow({
 	);
 }
 
-const KEY_LABEL = 'API key to use with Better Giving Zapier Integration';
+const KEY_LABEL = 'Zapier key';
 
 const KEY_REFUSED = 'zapier-key-err';
 
@@ -394,7 +397,7 @@ function ReplaceCard({
 			<input type="hidden" name="key_id" value={held.id} />
 			<Modal
 				title="Replace the Zapier key?"
-				danger="Yes, replace"
+				danger="Replace key"
 				dangerProps={{
 					type: 'submit',
 					// the press's own `formaction`, which react router reads before the form's.

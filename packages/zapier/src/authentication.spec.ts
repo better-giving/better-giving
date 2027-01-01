@@ -33,7 +33,7 @@ describe('authentication', () => {
 			authData: { address: 'http://give.example.org', key: KEY }
 		});
 
-		await expect(tested).rejects.toThrow(/give\.example\.org.*is not an https:\/\//);
+		await expect(tested).rejects.toThrow(/give\.example\.org.*must be a valid HTTPS URL/);
 	});
 
 	it.each([
@@ -44,7 +44,9 @@ describe('authentication', () => {
 
 		const tested = appTester(authentication.test, { authData: { address: ADDRESS, key: KEY } });
 
-		await expect(tested).rejects.toThrow(/give\.example\.org.*is not a Better Giving deployment/);
+		await expect(tested).rejects.toThrow(
+			/give\.example\.org.*did not return a Better Giving account/
+		);
 	});
 
 	it('marks the connection expired when the deployment refuses the key, with its fix', async () => {

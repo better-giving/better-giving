@@ -121,7 +121,7 @@ it('offers a refused request the way to the dashboard', async () => {
 
 	const ways = [...root.querySelectorAll('a, button')];
 	expect(ways.map((way) => [way.textContent, way.getAttribute('href')])).toEqual([
-		['Go back', '/admin']
+		['Go to dashboard', '/admin']
 	]);
 });
 
@@ -140,9 +140,9 @@ it('draws a missing address with the way to the dashboard', async () => {
 
 	expect(code(root)).toBe('404');
 	expect(root.querySelector('h1')?.textContent).toBe('Page not found');
-	expect(root.textContent).toContain('We couldn’t find what you’re looking for.');
+	expect(root.textContent).toContain('Check the address for a typo.');
 	const way = root.querySelector('a');
-	expect([way?.textContent, way?.getAttribute('href')]).toEqual(['Go back', '/admin']);
+	expect([way?.textContent, way?.getAttribute('href')]).toEqual(['Go to dashboard', '/admin']);
 });
 
 it('focuses the title again when a second missing address replaces the first', async () => {
@@ -182,7 +182,7 @@ it('draws a thrown error that is no response as the deployment failing', async (
 	const root = await boundaryOver(new Error('the database is not answering'));
 
 	expect(code(root)).toBe('500');
-	expect(root.querySelector('h1')?.textContent).toBe('Something went wrong');
+	expect(root.querySelector('h1')?.textContent).toBe('This page couldn’t load');
 	expect(root.textContent).not.toContain('the database is not answering');
 	expect([...root.querySelectorAll('a, button')].map((way) => way.textContent)).toEqual([
 		'Try again'
@@ -194,21 +194,21 @@ it('says a page is not the reader’s to open when a 403 carries no sentence', a
 
 	expect(code(root)).toBe('403');
 	expect(root.querySelector('h1')?.textContent).toBe('Access denied');
-	expect(root.textContent).toContain('You don’t have permission to access this resource.');
+	expect(root.textContent).toContain('Check that you’re signed in with the right account.');
 });
 
-it('says nothing more is known when another refusal carries no sentence', async () => {
+it('offers a next step when another refusal carries no sentence', async () => {
 	const root = await boundaryOver(data({ field: 'amount' }, { status: 400 }));
 
 	expect(root.querySelector('h1')?.textContent).toBe('This request was refused');
-	expect(root.textContent).toContain('Nothing more is known about why. Go back and try again.');
+	expect(root.textContent).toContain('Return to the previous page and try again.');
 });
 
 it('names the log and the command that reads it when a failure carries no sentence', async () => {
 	const root = await boundaryOver(new Error('the database is not answering'));
 
 	expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-		'Please try again. The app’s log has the cause:'
+		'The app’s log has the cause:'
 	);
 	expect(root.querySelector('code')?.textContent).toBe('docker compose logs app');
 });
@@ -221,7 +221,7 @@ it.each([
 		data('`amount` is not a number.', { status: 400 }),
 		'This request was refused'
 	],
-	['a failure', new Error('the database is not answering'), 'Something went wrong']
+	['a failure', new Error('the database is not answering'), 'This page couldn’t load']
 ])('titles the document after %s', async (_face, thrown, title) => {
 	await boundaryOver(thrown);
 
@@ -271,10 +271,10 @@ describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
 	});
 
 	/** the fallback sentence names no way out the donor page does not draw. */
-	it('tells a donor only to go back when a refusal carries no sentence', async () => {
+	it('offers a donor a way to retry without directing them to the dashboard', async () => {
 		const root = await boundaryOver(data({ field: 'amount' }, { status: 403 }), donorPage);
 
-		expect(root.textContent).toContain('Nothing more is known about why. Go back and try again.');
+		expect(root.textContent).toContain('Return to the previous page and try again.');
 	});
 });
 
@@ -282,7 +282,7 @@ describe.each(DONOR_PAGES)('on the donor page $at', (donorPage) => {
 it('draws a 5xx response as the deployment failing, with its sentence', async () => {
 	const root = await boundaryOver(data('`BETTER_AUTH_URL` is not set.', { status: 503 }));
 
-	expect(root.querySelector('h1')?.textContent).toBe('Something went wrong');
+	expect(root.querySelector('h1')?.textContent).toBe('This page couldn’t load');
 	expect(root.textContent).toContain('BETTER_AUTH_URL is not set.');
 });
 
@@ -296,7 +296,7 @@ it.each(DONOR_PAGES)(
 		);
 
 		expect(root.querySelector('h1')?.textContent).toBe('This page couldn’t load');
-		expect(root.textContent).toContain('Please try again in a moment.');
+		expect(root.textContent).toContain('Try again in a moment.');
 		expect(root.textContent).not.toContain('BETTER_AUTH_URL');
 		expect(root.textContent).not.toContain('deployment');
 		expect(root.querySelectorAll('a, button')).toHaveLength(0);

@@ -2368,7 +2368,7 @@ describe('mintQuote() — a gift from a donor-advised fund', () => {
 		expect([before, after].some((day) => facts.includes(`Gift date: ${day}`))).toBe(true);
 		expect(action).toContain('Ada Okafor');
 		expect(action).toContain('ada@example.org');
-		expect(action).toContain('Export CSV');
+		expect(action).toContain('Export all gifts as CSV');
 	});
 
 	it('tells no operator anything when Chariot answered that it created no grant', async () => {

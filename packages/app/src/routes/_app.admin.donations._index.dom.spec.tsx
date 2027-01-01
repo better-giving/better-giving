@@ -137,7 +137,7 @@ function cell(root: HTMLElement, label: string): string {
 	expect(at, `no column headed ${label}`).toBeGreaterThanOrEqual(0);
 	const row = root.querySelector('tbody tr');
 	const held = at === 0 ? row?.querySelector('th') : row?.querySelectorAll('td')[at - 1];
-	return held?.textContent ?? '';
+	return (label === 'Date' ? held?.querySelector('time') : held)?.textContent ?? '';
 }
 
 it('draws the match’s word with the employer the donor named under it', () => {
@@ -173,7 +173,7 @@ it('keeps Add donation as the only heading link outside More', () => {
 });
 
 it.each([
-	['Export CSV', 0, null],
+	['Export all matching gifts as CSV', 0, null],
 	['Export for QuickBooks Online or Xero', 1, 'Accounting export'],
 	['Public messages', 2, 'Public messages']
 ] as const)('opens %s from More', async (label, index, destination) => {
@@ -222,17 +222,20 @@ it('says in the table that there are no gifts yet, with no second Add donation',
 });
 
 it('exports the gifts under the filters the table stands on, and where there is no gift yet', () => {
-	const exported = (root: HTMLElement) =>
+	const exported = (root: HTMLElement, label: string) =>
 		[...root.querySelectorAll('a')]
-			.filter((link) => link.textContent === 'Export CSV')
+			.filter((link) => link.textContent === label)
 			.map((link) => link.getAttribute('href'));
 	const file = '/admin/donations/export/gifts';
 
-	expect(exported(screen([gift()]))).toEqual([file]);
-	expect(exported(screen([gift()], `${SCREEN}?status=completed&match=bogus`))).toEqual([
-		`${file}?status=completed`
-	]);
-	expect(exported(screen([]))).toEqual([file]);
+	expect(exported(screen([gift()]), 'Export all gifts as CSV')).toEqual([file]);
+	expect(
+		exported(
+			screen([gift()], `${SCREEN}?status=completed&match=bogus`),
+			'Export all matching gifts as CSV'
+		)
+	).toEqual([`${file}?status=completed`]);
+	expect(exported(screen([]), 'Export all gifts as CSV')).toEqual([file]);
 });
 
 it('exports the new selection while the matching rows are still loading', async () => {
@@ -445,7 +448,7 @@ describe('the day a gift was received', () => {
 		const headers = [...root.querySelectorAll('thead th')].map((th) => th.textContent);
 		const donor = headers.indexOf('Donor') - 1;
 		return [...root.querySelectorAll('tbody tr')].map((tr) => [
-			tr.querySelector('th')?.textContent,
+			tr.querySelector('th time')?.textContent,
 			tr.querySelectorAll('td')[donor]?.textContent
 		]);
 	};

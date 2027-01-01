@@ -335,9 +335,7 @@ describe('the details step’s problem edge', () => {
 		expect(card.find('#email-problem').hidden).toBe(true);
 	});
 
-	// a donor who typed into a box and left it wrong has finished with it, and is told so as the
-	// caret leaves, before any press.
-	it('is drawn on a box the donor typed into and left wrong', async () => {
+	it('keeps a partial email unmarked on Tab until Continue', async () => {
 		const card = await atDetailsStep();
 		const email = card.find('#email') as HTMLInputElement;
 		email.focus();
@@ -345,12 +343,10 @@ describe('the details step’s problem edge', () => {
 		await userEvent.keyboard('{Tab}');
 		await painted(email);
 
-		expect(edgeOf(email)).toBe(dangerOf(card));
-		expect(card.find('#email-problem').hidden).toBe(false);
-		expect(card.find('#email-problem').textContent).toBe(
-			'Enter an email address like name@example.org'
-		);
-		expect(card.find('#first-name-problem').hidden).toBe(true);
+		expect(edgeOf(email)).not.toBe(dangerOf(card));
+		expect(card.find('#email-problem').hidden).toBe(true);
+		proceed(card);
+		expect(card.find('#email-problem').textContent).toBe('use an address like name@example.org');
 	});
 
 	// and Continue asks for every box at once, the ones nobody reached included.
@@ -362,8 +358,8 @@ describe('the details step’s problem edge', () => {
 		await painted(...boxes);
 
 		for (const box of boxes) expect(edgeOf(box), box.id).toBe(dangerOf(card));
-		expect(card.find('#email-problem').textContent).toBe('Enter your email address');
-		expect(card.find('#first-name-problem').textContent).toBe('Enter your first name');
+		expect(card.find('#email-problem').textContent).toBe('required');
+		expect(card.find('#first-name-problem').textContent).toBe('required');
 	});
 
 	// the mark is the border and the ring is the registry's outline outside it, so the one cannot take

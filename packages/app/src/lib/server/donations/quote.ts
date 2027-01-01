@@ -1127,7 +1127,7 @@ async function mintGrant(
 						`Donations in your dashboard for a donor-advised fund gift from ${displayName} for the ` +
 						'gift amount above, with the gift date above or a later one. ' +
 						(primaryEmail === null ? '' : `The donor’s email is \`${primaryEmail}\`. `) +
-						'Donations shows the newest gifts; use Export CSV for older ones. Record the gift yourself only if it isn’t there.'
+						'For older gifts, clear the filters in Donations and choose Export all gifts as CSV under More actions. Record the gift yourself only if you can’t find it.'
 				})
 			);
 		}

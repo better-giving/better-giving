@@ -145,10 +145,11 @@ describe('the columns', () => {
 		]);
 	});
 
-	it('links the donor to the gift’s own screen', () => {
-		const link = cell(screen(), 'Donor').querySelector('a');
+	it('opens the gift by date and identifies the donor', () => {
+		const link = cell(screen(), 'Date').querySelector('a');
 
-		expect(link?.textContent).toBe('Maya Reyes');
+		expect(link?.textContent).toBe('View');
+		expect(link?.getAttribute('aria-label')).toContain('Maya Reyes');
 		expect(link?.getAttribute('href')).toBe(
 			'/admin/donations/019fb300-0000-7000-8000-000000000001'
 		);

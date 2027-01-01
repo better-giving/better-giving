@@ -272,7 +272,7 @@ describe('the waiting card', () => {
 });
 
 const ALREADY_RECEIVED =
-	'This gift was already marked received, so nothing was recorded again. Reload the page to see it in the list.';
+	'This gift was already marked received. Reload the page to see it in the list.';
 /** the action as the route answers a press on a pledge already received. */
 const alreadyReceived = (waiting: Waiting): [Waiting, unknown] => [
 	waiting,

@@ -1,6 +1,6 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, useActionData, useLocation } from 'react-router';
+import { createRoutesStub, useActionData } from 'react-router';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { UNREACHED } from '$lib/admin/unreached';
@@ -44,37 +44,32 @@ const WELLS: Row = {
 	id: 'prg_wells',
 	name: 'Riverbank wells',
 	imageId: PHOTO,
-	status: 'active',
-	kept: false
+	status: 'active'
 };
 const LEGACY: Row = {
 	id: 'prg_legacy',
 	name: 'Legacy appeal',
 	imageId: null,
-	status: 'archived',
-	kept: false
+	status: 'archived'
 };
 
 /**
  * the screen over whatever the loader hands it, and the body of each press it sends. a press is never
  * answered, so it stays in flight, unless `refused` is what the action says to it or `offline` keeps
- * it from the server. `address` is where the reader stands, which starts on the question when there
- * is one.
+ * it from the server.
  */
 function screen(over: Partial<Loaded> = {}, refused?: string, { offline = false } = {}) {
 	const posted: Record<string, string>[] = [];
-	let address = '';
+
 	const Stub = createRoutesStub([
 		{
 			path: '/admin/programs',
 			Component: () => {
-				const { pathname, search } = useLocation();
-				address = pathname + search;
 				return createElement(Programs as never, {
 					loaderData: {
 						programs: [WELLS, LEGACY],
 						newId: NEW_ID,
-						deleting: null,
+
 						landed: null,
 						...over
 					} satisfies Loaded,
@@ -104,9 +99,8 @@ function screen(over: Partial<Loaded> = {}, refused?: string, { offline = false 
 		},
 		{ path: '/admin/programs/:id', Component: () => null }
 	]);
-	const query = over.deleting ? `?delete=${over.deleting.id}` : '';
-	const root = mount(createElement(Stub, { initialEntries: [`/admin/programs${query}`] }));
-	return { root, posted, address: () => address };
+	const root = mount(createElement(Stub, { initialEntries: ['/admin/programs'] }));
+	return { root, posted };
 }
 
 /** a control anywhere in the document, since the dialog may stand outside the screen's root. */
@@ -124,8 +118,6 @@ async function press(control: HTMLElement): Promise<void> {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 }
-
-const dialog = () => document.querySelector('dialog');
 
 describe('Create program', () => {
 	it('stands in the page heading, on an empty list and a populated one alike', () => {
@@ -168,28 +160,10 @@ describe('the rows', () => {
 		expect(legacy?.querySelector('.ds-avatar svg')).not.toBeNull();
 	});
 
-	it('offers Delete, which asks first, and Edit, the one way into the editor', () => {
-		const { root } = screen({ programs: [WELLS] });
-		expect(root.querySelector('.adm-record h2')?.textContent).toBe('Riverbank wells');
-		expect(named('Delete Riverbank wells').getAttribute('href')).toBe(
-			'/admin/programs?delete=prg_wells'
-		);
-		expect(named('Edit Riverbank wells').getAttribute('href')).toBe('/admin/programs/prg_wells');
-		expect(root.querySelectorAll('a[href="/admin/programs/prg_wells"]')).toHaveLength(1);
-	});
-
-	it('holds Delete on an archived one still in use, and says why', async () => {
-		const { address } = screen({ programs: [WELLS, { ...LEGACY, kept: true }] });
-		const held = named('Delete Legacy appeal');
-
-		held.focus();
-		await press(held);
-
-		expect(address()).toBe('/admin/programs');
-		expect(document.activeElement).toBe(held);
-		expect(document.getElementById(held.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'A gift, form or campaign uses this program.'
-		);
+	it('opens each program by name', () => {
+		screen();
+		for (const row of [WELLS, LEGACY])
+			expect(named(`View ${row.name}`).getAttribute('href')).toBe(`/admin/programs/${row.id}`);
 	});
 
 	it('marks the archived ones alone', () => {
@@ -202,55 +176,8 @@ describe('the rows', () => {
 	it('says there are none yet on an empty list', () => {
 		const { root } = screen({ programs: [] });
 		expect(root.querySelector('h2')?.textContent).toBe('No programs yet');
-		expect(root.textContent).toContain('Programs you add will show up here.');
+		expect(root.querySelector('button[type="submit"]')?.textContent).toContain('Create program');
 		expect(root.querySelector('.adm-record')).toBeNull();
-	});
-});
-
-describe('the delete’s question', () => {
-	it('names the program and says one in use is archived instead', () => {
-		screen({ deleting: WELLS });
-		expect(dialog()?.textContent).toContain('Delete Riverbank wells?');
-		expect(dialog()?.textContent).toContain(
-			'If a gift, form or campaign uses it, it’s archived instead.'
-		);
-	});
-
-	it('says nothing of one in use for an archived one, whose Delete is offered only while unused', () => {
-		screen({ deleting: LEGACY });
-		expect(dialog()?.textContent).toContain('This can’t be undone.');
-		expect(dialog()?.textContent).not.toContain('uses it');
-	});
-
-	it('sends the delete once, however often it is pressed', async () => {
-		const { posted } = screen({ deleting: WELLS });
-		const button = named('Delete program');
-		await press(button);
-		await press(button);
-		expect(posted).toEqual([{ [WHICH_FORM]: 'program-delete', program_id: 'prg_wells' }]);
-	});
-
-	it('takes the question off the address on Cancel and on Escape', async () => {
-		const { address } = screen({ deleting: WELLS });
-		expect(address()).toBe('/admin/programs?delete=prg_wells');
-		expect(named('Cancel').getAttribute('href')).toBe('/admin/programs');
-		await act(async () => {
-			dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }));
-		});
-		expect(address()).toBe('/admin/programs');
-	});
-
-	it('keeps the question up with the reason when nothing was deleted', async () => {
-		screen({ deleting: LEGACY }, 'It stays archived.');
-		await press(named('Delete program'));
-		expect(dialog()?.textContent).toContain('Not deleted');
-		expect(dialog()?.textContent).toContain('It stays archived.');
-	});
-
-	it('keeps the question up when the press never reached the server', async () => {
-		screen({ deleting: WELLS }, undefined, { offline: true });
-		await press(named('Delete program'));
-		expect(dialog()?.textContent).toContain(UNREACHED);
 	});
 });
 

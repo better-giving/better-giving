@@ -189,7 +189,7 @@ function RevokePress({ connection }: { readonly connection: Connection }) {
 	);
 }
 
-const ACT = 'Yes, revoke';
+const ACT = 'Revoke access';
 
 /**
  * the question over the list, in the top layer: a revoke ends the connection at once and nothing

@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { NEW_FORM } from '$lib/forms/new-form';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client, run, stmt } from '$lib/server/db/database.testing';
-import { redirectWithFlash, SAVED_FLASH, takeFlash } from '$lib/server/flash';
+import { SAVED_FLASH, takeFlash } from '$lib/server/flash';
 import { parseFormInput } from '$lib/server/forms/form-input';
 import {
 	archiveForm,
@@ -25,11 +25,13 @@ import {
 	signInAsMember,
 	withFlash
 } from '../webhook-routes.testing';
+import { mountRoutes } from '../route-request.testing';
+import * as editor from './admin.forms.$id';
 import * as forms from './_app.admin.forms._index';
 import * as more from './_app.admin.forms.more';
 
 // /admin/forms through the protected layout against the real database: the rows it lists, a batch at
-// a time, and the snippet it hands out, and the two writes its dialogs post. which gifts count as raised is
+// a time, then the snippet and Disable on the record it opens. which gifts count as raised is
 // `$lib/server/ledger/gift-net-raised.db.spec.ts`'s.
 
 const LIST = '/admin/forms';
@@ -118,11 +120,7 @@ type Loaded = {
 	filters: { param: string; column: string; options: { value: string; label: string }[] }[];
 	only: string | null;
 	giftsBlocked: boolean;
-	embedding: { id: string; name: string; runtime: string; element: string } | null;
 	creating: { newId: string; programs: { value: string; label: string }[] } | null;
-	disabling: { id: string; name: string } | null;
-	undisabled: { id: string; inactive: boolean; refusal: string } | null;
-	landed: { id: string } | null;
 };
 type Refused = {
 	form: {
@@ -141,9 +139,9 @@ async function load(
 	return (await answer.json()) as Loaded;
 }
 
-const create = (over: Record<string, string> = {}, cookie = session) =>
+const create = (over: Record<string, string> = {}, cookie = session, query = '?new') =>
 	screenAt.post(
-		`${LIST}?new`,
+		`${LIST}${query}`,
 		cookie,
 		formBody({
 			__form_id__: 'form-create',
@@ -154,8 +152,22 @@ const create = (over: Record<string, string> = {}, cookie = session) =>
 		})
 	);
 
-const disable = (id: string, search = `?disable=${id}`, cookie = session) =>
-	screenAt.post(`${LIST}${search}`, cookie, formBody({ __form_id__: 'form-disable', form_id: id }));
+const onRecord = mountRoutes([{ path: 'admin/forms/:id', module: editor }]);
+function openRecord(path: string, cookie = session, env = READY) {
+	return onRecord(new Request(`${ORIGIN}${path}`, { headers: { cookie } }), {
+		env
+	});
+}
+function disable(id: string, cookie = session, query = '?confirm=disable') {
+	return onRecord(
+		new Request(`${ORIGIN}${LIST}/${id}${query}`, {
+			method: 'POST',
+			headers: { cookie },
+			body: formBody({ __form_id__: 'form-disable' })
+		}),
+		{ env: READY }
+	);
+}
 
 /** `during` with the `form` table out of reach, so every read and write of it fails. */
 async function withoutForms<T>(during: () => Promise<T>): Promise<T> {
@@ -277,35 +289,19 @@ describe('the snippet', () => {
 	it('is two blocks naming the form and the address it is read at, or the pinned one', async () => {
 		const id = await made();
 
-		expect((await load()).embedding).toBeNull();
-		expect((await load(`?embed=${id}`)).embedding).toEqual({
-			id,
-			name: 'General Fund',
-			runtime: `<script src="${ORIGIN}/embed.js" async></script>\n${PRE_UPGRADE_RESERVATION}`,
-			element: `<bg-donate-form form="${id}"></bg-donate-form>`
+		expect(await (await openRecord(`${LIST}/${id}`)).json()).toMatchObject({
+			snippet: {
+				runtime: `<script src="${ORIGIN}/embed.js" async></script>\n${PRE_UPGRADE_RESERVATION}`,
+				element: `<bg-donate-form form="${id}"></bg-donate-form>`
+			}
 		});
-		const pinned = await load(`?embed=${id}`, session, {
+		const pinned = await openRecord(`${LIST}/${id}`, session, {
+			...READY,
 			BETTER_AUTH_URL: 'https://donate.example.org'
+		} as Env);
+		expect(await pinned.json()).toMatchObject({
+			snippet: { runtime: expect.stringContaining('src="https://donate.example.org/embed.js"') }
 		});
-		expect(pinned.embedding?.runtime).toContain('src="https://donate.example.org/embed.js"');
-	});
-
-	it.each([
-		['no key is set', { STRIPE_PUBLISHABLE_KEY: undefined, STRIPE_SECRET_KEY: undefined }],
-		['a secret key is in the publishable slot', { STRIPE_PUBLISHABLE_KEY: 'sk_test_wrongslot' }],
-		['a signing secret is in the key slot', { STRIPE_SECRET_KEY: 'whsec_wrongslot' }]
-	])('is handed over while %s', async (_, slots) => {
-		const id = await made();
-		expect((await load(`?embed=${id}`, session, slots)).embedding?.id).toBe(id);
-	});
-
-	it('is of a form on this list alone: none for one that is archived, a page’s or unknown', async () => {
-		const archived = await made({ status: 'live' });
-		await archiveForm(db, archived);
-		const { formId } = await ensureDonationPage(db);
-		for (const id of ['', 'frm_nosuchform', archived, formId]) {
-			expect((await load(`?embed=${id}`)).embedding, id || '(empty)').toBeNull();
-		}
 	});
 });
 
@@ -346,10 +342,14 @@ describe('Create form', () => {
 		await program(WATER);
 		const newId = (await load('?new')).creating?.newId ?? '';
 
-		const answer = await create({ program_id: WATER, new_id: newId });
+		const answer = await create(
+			{ program_id: WATER, new_id: newId },
+			session,
+			'?status=active&new&index'
+		);
 
 		expect(answer.status).toBe(303);
-		expect(answer.headers.get('location')).toBe(`${LIST}/${newId}`);
+		expect(answer.headers.get('location')).toBe(`${LIST}/${newId}?status=active`);
 		// the editor says the form was created off this marker.
 		const opened = new Request(`${ORIGIN}${LIST}/${newId}`, {
 			headers: { cookie: withFlash(session, answer) }
@@ -403,43 +403,31 @@ describe('Create form', () => {
 });
 
 describe('Disable', () => {
-	it('is asked about an active form of this list, and says why about any other', async () => {
-		const active = await made({ status: 'live' });
-		const inactive = await made();
-		const archived = await made({ status: 'live' });
-		await archiveForm(db, archived);
-		const { formId } = await ensureDonationPage(db);
-
-		expect(await load(`?disable=${active}`)).toMatchObject({
-			disabling: { id: active, name: 'General Fund' },
-			undisabled: null
-		});
-		expect((await readForm(db, active))?.status).toBe('live');
-		const gone = 'this form has been archived, or it no longer exists.';
-		for (const [id, why] of [
-			[inactive, 'this form is already inactive.'],
-			[formId, 'belongs to your Home page'],
-			[archived, gone],
-			['frm_nosuchform', gone]
-		] as const) {
-			expect(await load(`?disable=${id}`), id).toMatchObject({
-				disabling: null,
-				undisabled: { id, inactive: id === inactive, refusal: expect.stringContaining(why) }
-			});
-		}
-	});
-
-	it('answers on the list under the filter it was pressed from, and says so once', async () => {
+	it('asks only on a live form, then lands back on it with the new status', async () => {
 		const id = await made({ status: 'live' });
-
-		const answer = await disable(id, `?status=active&disable=${id}`);
-
+		const record = `${LIST}/${id}?status=active`;
+		expect(await (await openRecord(record)).json()).toMatchObject({
+			confirmDisable: false,
+			under: 'status=active'
+		});
+		const question = '?status=active&confirm=disable';
+		expect(await (await openRecord(`${LIST}/${id}${question}`)).json()).toMatchObject({
+			confirmDisable: true
+		});
+		const answer = await disable(id, session, question);
 		expect(answer.status).toBe(303);
-		expect(answer.headers.get('location')).toBe(`${LIST}?status=active`);
-		expect((await readForm(db, id))?.status).toBe('draft');
-
-		const landed = await screenAt.get(`${LIST}?status=active`, withFlash(session, answer));
-		expect(((await landed.json()) as Loaded).landed).toEqual({ id });
+		const location = answer.headers.get('location');
+		expect(location).toBe(record);
+		if (!location) throw new Error('Disable supplied no destination');
+		const landed = await openRecord(location, withFlash(session, answer));
+		expect(await landed.json()).toMatchObject({
+			status: 'draft',
+			confirmDisable: false,
+			disabledJustNow: true
+		});
+		expect(await (await openRecord(`${LIST}/${id}${question}`)).json()).toMatchObject({
+			confirmDisable: false
+		});
 		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*max-age=0/i);
 	});
 
@@ -458,7 +446,7 @@ describe('Disable', () => {
 
 		for (const id of ['frm_nosuchform', archived]) {
 			const result = await refusal(await disable(id), 400);
-			expect(result.error?.['']?.[0], id).toContain('Nothing was disabled');
+			expect(result.error?.['']?.[0], id).toContain('archived or no longer exists');
 		}
 		const owned = await refusal(await disable(formId), 404);
 		expect(owned.error?.['']?.[0]).toContain('belongs to your Home page');
@@ -468,25 +456,27 @@ describe('Disable', () => {
 	it('says so when the write fails, and leaves the form active', async () => {
 		const id = await made({ status: 'live' });
 		const result = await refusal(await withoutForms(() => disable(id)), 500);
-		expect(result.error?.['']?.[0]).toContain('nothing was changed');
+		expect(result.error?.['']?.[0]).toContain('check the status before trying again');
 		expect((await readForm(db, id))?.status).toBe('live');
 	});
 
-	it('keeps the marker for the next load when the list can’t be read', async () => {
+	it('keeps the marker for the next load when the record can’t be read', async () => {
 		const id = await made({ status: 'live' });
 		const cookie = withFlash(session, await disable(id));
 
-		const failed = await withoutForms(() => screenAt.get(LIST, cookie));
+		const failed = await withoutForms(() => openRecord(`${LIST}/${id}`, cookie));
 
 		expect(failed.status).toBe(500);
 		expect(failed.headers.getSetCookie().join()).not.toContain('admin_saved');
-		expect((await load('', cookie)).landed).toEqual({ id });
+		expect(await (await openRecord(`${LIST}/${id}`, cookie)).json()).toMatchObject({
+			disabledJustNow: true
+		});
 	});
 });
 
 it('sends a create and a disable with no session to sign in, and writes nothing', async () => {
 	const id = await made({ status: 'live' });
-	for (const answer of [await create({}, ''), await disable(id, undefined, '')]) {
+	for (const answer of [await create({}, ''), await disable(id, '')]) {
 		expect(answer.headers.get('location')).toMatch(/^\/login/);
 	}
 	expect((await readForms(db)).map((form) => [form.id, form.status])).toEqual([[id, 'live']]);
@@ -497,18 +487,6 @@ it('lets a member create a form and disable it', async () => {
 	expect((await load('?new', member)).creating).not.toBeNull();
 	expect((await create({}, member)).status).toBe(303);
 	expect((await readForm(db, NEW_ID))?.status).toBe('live');
-	expect((await disable(NEW_ID, undefined, member)).status).toBe(303);
+	expect((await disable(NEW_ID, member)).status).toBe(303);
 	expect((await readForm(db, NEW_ID))?.status).toBe('draft');
-});
-
-it('leaves a marker the editor is waiting on where it is', async () => {
-	const sent = await redirectWithFlash(
-		new Request(`${ORIGIN}${LIST}`),
-		SAVED_FLASH,
-		`${LIST}/${NEW_ID}`,
-		'created'
-	);
-	const answer = await screenAt.get(LIST, withFlash(session, sent));
-	expect(((await answer.json()) as Loaded).landed).toBeNull();
-	expect(answer.headers.getSetCookie().join()).not.toContain('admin_saved');
 });

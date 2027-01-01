@@ -51,16 +51,14 @@ type Loaded = {
 		name: string;
 		imageId: string | null;
 		status: string;
-		kept: boolean;
 	}[];
 	newId: string;
-	deleting: { id: string } | null;
 	landed: { outcome: string; id: string | null } | null;
 };
 
-function visit({ flash = '', query = '' } = {}): Promise<Response> {
+function visit({ flash = '' } = {}): Promise<Response> {
 	const cookie = [session, flash].filter((value) => value !== '').join('; ');
-	return request(new Request(`${ORIGIN}${LIST}${query}`, { headers: { cookie } }), {
+	return request(new Request(`${ORIGIN}${LIST}`, { headers: { cookie } }), {
 		env: bindings
 	});
 }
@@ -82,7 +80,24 @@ function post(form: string, fields: Record<string, string>): Promise<Response> {
 }
 
 const create = (id: string) => post('program-create', { new_id: id });
-const remove = (id: string) => post('program-delete', { program_id: id });
+const programs = mountRoutes([
+	{ path: undefined, module: layout },
+	{ path: 'admin/programs/:id', module: editor }
+]);
+function record(id: string, query = '', body?: FormData) {
+	return programs(
+		new Request(`${ORIGIN}${LIST}/${id}${query}`, {
+			headers: { cookie: session },
+			...(body ? { method: 'POST', body } : {})
+		}),
+		{ env: bindings }
+	);
+}
+function remove(id: string) {
+	const body = new FormData();
+	body.set(WHICH_FORM, 'program-delete');
+	return record(id, '?confirm=delete', body);
+}
 
 /** the cookie pair a redirect handed the browser, ready to send back on the next request. */
 const flashOf = (response: Response) => response.headers.get('Set-Cookie')?.split(';')[0] ?? '';
@@ -128,33 +143,27 @@ describe('/admin/programs load', () => {
 		await run(stmt('update program set image_id = ? where id = ?', photo, WATER));
 
 		expect((await load()).programs).toEqual([
-			{ id: WATER, name: 'Clean Water', imageId: photo, status: 'active', kept: false },
-			{ id: 'prg_appeal00000001', name: 'Appeal', imageId: null, status: 'active', kept: false },
-			{ id: 'prg_gala0000000001', name: 'Gala', imageId: null, status: 'archived', kept: false }
+			{ id: WATER, name: 'Clean Water', imageId: photo, status: 'active' },
+			{ id: 'prg_appeal00000001', name: 'Appeal', imageId: null, status: 'active' },
+			{ id: 'prg_gala0000000001', name: 'Gala', imageId: null, status: 'archived' }
 		]);
 	});
 
-	it('asks about a delete only at the address naming a program on the list', async () => {
-		await insertProgram({ id: WATER, name: 'Clean Water' });
-		expect((await load()).deleting).toBeNull();
-		expect((await load({ query: `?delete=${WATER}` })).deleting).toMatchObject({ id: WATER });
-		expect((await load({ query: '?delete=prg_nosuchcause01' })).deleting).toBeNull();
-	});
-
-	it('marks an archived one still in use, and asks about no delete of it', async () => {
+	it('offers deletion on an active record in use, but holds it once archived', async () => {
 		await insertProgram({ id: WATER, name: 'Clean Water', archived: true });
-		await insertProgram({ id: 'prg_appeal00000001', name: 'Appeal' });
+		const appeal = 'prg_appeal00000001';
+		await insertProgram({ id: appeal, name: 'Appeal' });
 		await campaignFor(WATER);
-		await campaignFor('prg_appeal00000001');
-
-		const loaded = await load({ query: `?delete=${WATER}` });
-
-		// an active one in use can still be deleted, which archives it.
-		expect(loaded.programs.map(({ id, kept }) => [id, kept])).toEqual([
-			['prg_appeal00000001', false],
-			[WATER, true]
-		]);
-		expect(loaded.deleting).toBeNull();
+		await campaignFor(appeal);
+		expect(await (await record(WATER, '?confirm=delete')).json()).toMatchObject({
+			kept: true,
+			confirmDelete: false
+		});
+		expect(await (await record(appeal)).json()).toMatchObject({ confirmDelete: false });
+		expect(await (await record(appeal, '?confirm=delete')).json()).toMatchObject({
+			kept: false,
+			confirmDelete: true
+		});
 	});
 });
 
@@ -167,10 +176,6 @@ describe('/admin/programs create', () => {
 		expect(response.headers.get('Location')).toBe(`${LIST}/${made?.id}`);
 
 		// the editor is told what led to it, for its toast
-		const programs = mountRoutes([
-			{ path: undefined, module: layout },
-			{ path: 'admin/programs/:id', module: editor }
-		]);
 		const opened = await programs(
 			new Request(`${ORIGIN}${LIST}/${made?.id}`, {
 				headers: { cookie: `${session}; ${flashOf(response)}` }
@@ -205,7 +210,7 @@ describe('/admin/programs create', () => {
 	});
 });
 
-describe('/admin/programs delete', () => {
+describe('/admin/programs/:id delete', () => {
 	it('deletes a program nothing uses, and says so once back on the list', async () => {
 		await insertProgram({ id: WATER, name: 'Clean Water' });
 		const response = await remove(WATER);
@@ -219,9 +224,9 @@ describe('/admin/programs delete', () => {
 		expect(landed.headers.getSetCookie().join()).toMatch(/admin_saved=;.*Max-Age=0/);
 	});
 
-	it('archives one put to use after the list was drawn, and names its row', async () => {
+	it('archives one put to use after the record was drawn, and names its row', async () => {
 		await insertProgram({ id: WATER, name: 'Clean Water' });
-		await load({ query: `?delete=${WATER}` });
+		await record(WATER, '?confirm=delete');
 		await campaignFor(WATER);
 
 		const response = await remove(WATER);
@@ -239,7 +244,7 @@ describe('/admin/programs delete', () => {
 		const response = await remove(WATER);
 		expect(response.status).toBe(409);
 		expect(await refusal(response)).toBe(
-			'A gift, form or campaign uses this program, so it stays archived.'
+			'A gift, pledge, form or campaign uses this program, so it stays archived.'
 		);
 	});
 
@@ -247,9 +252,7 @@ describe('/admin/programs delete', () => {
 		await insertProgram({ id: WATER, name: 'Clean Water' });
 		const response = await refusing('delete', () => remove(WATER));
 		expect(response.status).toBe(500);
-		expect(await refusal(response)).toBe(
-			'Deleting this program failed and nothing was changed. Try again.'
-		);
+		expect(await refusal(response)).toBe('Reload the program list before trying again.');
 		expect(await readProgram(db, WATER)).toMatchObject({ status: 'active' });
 	});
 

@@ -624,11 +624,8 @@ function processingNote(method: PaymentMethod | undefined): string {
 			return 'This transfer has not settled yet.';
 		case 'fund':
 			return 'Your fund has not paid this grant yet.';
-		// the server captures behind this screen, so nothing here may say whether it has.
-		case 'window':
-			return '';
 		default:
-			return 'This payment has not settled yet.';
+			return '';
 	}
 }
 
@@ -647,19 +644,18 @@ function processingTotalLabel(method: PaymentMethod | undefined): string {
 	}
 }
 
-function processingBody(org: string, method: PaymentMethod | undefined): string {
-	const told = `${org} has been told your gift is coming.`;
+function processingBody(method: PaymentMethod | undefined): string {
 	const waiting = waitingOn(method);
 	switch (waiting.kind) {
 		case 'bank':
-			return `Bank transfers usually take 4 to 5 business days to settle. ${told}`;
+			return 'Bank transfers usually take 4 to 5 business days to settle.';
 		case 'window':
-			return `${waiting.name} has your approval. ${told}`;
+			return `${waiting.name} has your approval.`;
 		case 'fund':
-			return `Your fund has your grant request and pays it directly. ${told}`;
+			return 'Your fund will pay the grant directly if it approves your request.';
 		case 'issuer':
 		case 'unknown':
-			return `This payment has not finished clearing. ${told}`;
+			return 'This payment has not settled yet.';
 	}
 }
 
@@ -669,8 +665,8 @@ function processingBody(org: string, method: PaymentMethod | undefined): string 
  * every rail's version claims as little as the bank's did: nothing here knows the charge landed, so
  * nothing here says a receipt is on its way.
  */
-function indeterminateBody(org: string, method: PaymentMethod | undefined): string {
-	const rest = `${org} will email you when it goes through. Nothing here will charge you a second time.`;
+function indeterminateBody(method: PaymentMethod | undefined): string {
+	const rest = 'Check with the organization before trying again to avoid a duplicate gift.';
 	const waiting = waitingOn(method);
 	switch (waiting.kind) {
 		case 'bank':
@@ -833,11 +829,6 @@ const PROGRAM_STOPPED_SCREEN: Takeover = {
  * saying what to do with the new reference once the pledge was saved again, and the thank-you once a
  * told press reached the organisation. the thank-you keeps the details and the emailed instructions,
  * since a transfer can need them again after the donor has said it is asked for.
- *
- * the thank-you's notice names the address the receipt goes to, which is the pledge's own
- * (`Pledge.receiptTo` in ./v1.ts): the receipt is sent when staff mark the gift received, whatever
- * the deployment's `receipts` says about a charged gift's. a pledge with a blank address promises
- * no receipt, and the notice is the arrival line alone.
  */
 function pledgedScreen(
 	state: State & { readonly step: 'pledged' },
@@ -856,14 +847,10 @@ function pledgedScreen(
 		const counts = {
 			words: `Your gift counts when ${stock ? 'the shares arrive' : 'it arrives'}.`
 		};
-		const receiptTo = pledge.receiptTo.trim();
 		const told: PledgeNotice = {
 			tone: 'info',
 			title: 'We’ve told the organization',
-			lines:
-				receiptTo === ''
-					? [counts]
-					: [counts, { words: `We’ll email a receipt to ${receiptTo} then.` }]
+			lines: [counts]
 		};
 		return {
 			...BLANK,
@@ -1031,39 +1018,36 @@ function depositScreen(
 /**
  * what the thank-you says over a refused employer ask, by why it stands refused. an unanswered write
  * was called off without knowing whether the deployment saved it, so it is not said to have failed.
- * the blank sentence is the gift page's (`EMPLOYER_BLANK` in packages/app/src/routes/gift.$token.tsx).
  */
 const EMPLOYER_REFUSAL: Readonly<Record<NonNullable<EmployerAsk['refusal']>, string>> = {
 	refused: 'Your employer was not saved. Try again, or skip this.',
 	unconfirmed: 'We couldn’t confirm your employer was saved. Try again, or skip this.',
-	blank: 'Enter your employer’s name.'
+	blank: 'required'
 };
 
 /**
  * the thank-you's employer ask in the words a donor reads, or `null` on a thank-you without one.
  *
- * the sent line names the address the details went to and never the employer: what the donor typed
- * goes to the deployment and is drawn nowhere on a page this card is a guest on.
+ * the employer endpoint confirms the save before mail delivery (packages/app/src/lib/server/matching/pack.ts).
  */
 function employerAskScreen(ask: EmployerAsk | undefined): EmployerAskScreen | null {
 	if (ask === undefined) return null;
 	const closed =
 		ask.phase === 'sent'
 			? {
-					doneHeading: 'Details sent',
-					doneBody: `We’ve emailed what you need to ask your employer to match your gift to ${ask.email}. They are also on your gift page.`
+					doneHeading: 'Employer saved',
+					doneBody: `Check ${ask.email} for matching instructions or find them on your gift page.`
 				}
 			: ask.phase === 'skipped'
 				? {
 						doneHeading: 'Employer matching',
-						doneBody:
-							'If your employer matches gifts, what you need to ask for it is on your gift page. The link is in your receipt.'
+						doneBody: 'Your gift page has the details to request a match.'
 					}
 				: { doneHeading: '', doneBody: '' };
 	return {
 		phase: ask.phase,
 		heading: 'Does your employer match gifts?',
-		hint: 'Many do. Tell us where you work and we’ll email you what their form asks for.',
+		hint: 'Request matching instructions by email.',
 		label: 'Employer',
 		send: 'Send me the details',
 		skip: 'Skip',
@@ -1098,7 +1082,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				// as the figure having moved.
 				heading: 'The total changed',
 				receipt: 'charged',
-				totalLabel: 'Charged today',
+				totalLabel: 'To be charged',
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
 				// always announced, with both figures, in words the card does not draw. this screen renders
 				// only where the figure moved, so its existence is the news and there is no match left for
@@ -1118,7 +1102,7 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				...BLANK,
 				heading: 'Authorize this payment',
 				receipt: 'charged',
-				totalLabel: 'Charged today',
+				totalLabel: 'To be charged',
 				receiptNote: recurring(state.quote.totalMinor, state.fv.frequency),
 				// the provider's own wording, verbatim. it authorizes a debit, which makes it a legal
 				// instrument, and paraphrasing one on the org's behalf is not something this project
@@ -1142,23 +1126,14 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				receipt: 'pending',
 				totalLabel: processingTotalLabel(state.method),
 				receiptNote: processingNote(state.method),
-				body: processingBody(org, state.method)
+				body: processingBody(state.method)
 			};
 
-		case 'indeterminate':
-			// an ending with nothing to press, and the copy claims nothing. the flow is here because
-			// a confirmation went unanswered, so the money may already have moved and may not — the
-			// webhook settles which (`src/routes/api.stripe.webhook.ts`). nothing here knows the
-			// charge landed, so nothing here says a receipt is on its way.
-			return {
-				...BLANK,
-				// and the heading is weaker than `success`'s for the reason the body is. "Thank you"
-				// over an outcome nobody read is a completion the donor is entitled to believe, and
-				// the only correction they would ever get is an email that may never come.
-				heading: 'Still confirming your gift',
-				body: indeterminateBody(org, state.method),
-				announce: 'Your gift has been sent for confirmation.'
-			};
+		case 'indeterminate': {
+			// even the last status check can fail. a thank-you here would imply payment.
+			const body = indeterminateBody(state.method);
+			return { ...BLANK, heading: 'Gift status unknown', body, announce: body };
+		}
 
 		case 'awaitingVerification':
 			return {
@@ -1226,32 +1201,15 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 			// with an ask, the thank-you is said once: the ask's refusals are said as they land
 			// (`employerAsk` in `createCard` below), and the row the caret lands on as it closes says
 			// how it closed.
-			const said = (thanks: string) =>
-				employer === null ? { announce: thanks } : { announce: '', arrival: thanks };
-			if (state.method === 'crypto') {
-				return {
-					...BLANK,
-					employer,
-					heading: 'Thank you',
-					body:
-						config.receipts === true
-							? `Your gift arrived. A receipt is on its way to your email. ${org} has your gift.`
-							: `Your gift arrived. ${org} has your gift.`,
-					...said('Your gift arrived.'),
-					secondary: asking ? null : { label: 'Back to start' }
-				};
-			}
+			const crypto = state.method === 'crypto';
+			const body = crypto ? 'Your gift arrived.' : 'Your gift went through.';
 			return {
 				...BLANK,
 				heading: 'Thank you',
-				receipt: 'charged',
-				totalLabel: 'Charged today',
-				receiptNote: '',
-				body:
-					config.receipts === true
-						? `A receipt is on its way to your email. ${org} has your gift.`
-						: `${org} has your gift.`,
-				...said('Your gift went through.'),
+				receipt: crypto ? 'none' : 'charged',
+				totalLabel: crypto ? BLANK.totalLabel : 'Charged today',
+				body,
+				...(employer === null ? { announce: body } : { announce: '', arrival: body }),
 				// the quiet control rather than the primary the two recovery screens use. this donor
 				// is owed no act — a gift was made — and a loud control over a thank-you asks for
 				// one. it is the only ending that offers this: every other one either has money in
@@ -1305,12 +1263,12 @@ function takeoverFor(state: State, config: FormConfig, money: (minor: number) =>
 				? {
 						...BLANK,
 						heading: 'Finishing your gift',
-						body: 'We are checking what happened with your payment. This takes a moment.'
+						body: 'Keep this page open while we check the payment status.'
 					}
 				: {
 						...BLANK,
 						heading: 'Confirming your gift…',
-						body: 'Please do not close this page.'
+						body: 'Keep this page open.'
 					};
 
 		// the three the card renders as a numbered step rather than as a takeover.
@@ -1344,16 +1302,12 @@ function missingDecisions(api: DomApi): readonly AmountDecision[] {
  */
 type DetailsField = {
 	readonly key: PayerField;
+	readonly label: HTMLLabelElement;
 	field: HTMLInputElement | HTMLSelectElement;
 	readonly message: HTMLElement;
 	readonly problemId: string;
 	readonly wording: (validity: ValidityState) => string;
 };
-
-// a refusal is spoken as the sentence the card shows, with no field name in front. every sentence
-// is an imperative that names its own field ("Enter your email address"), so a run of them says
-// which box is which without a prefix, and a prefix would say the field twice (WCAG 3.3.1). a
-// sentence that did not name its field would need the label said before it.
 
 /**
  * the words on the fee control, which are also its whole accessible name.
@@ -1654,36 +1608,18 @@ export function createCard(
 	/**
 	 * whether a press has already asked the amount step for a decision it did not have.
 	 *
-	 * it lasts as long as the donor stays on the step and no longer, which is the rule `attempted`
+	 * it lasts as long as the donor stays on the step and no longer, which is the rule `refusedDetails`
 	 * and `pressed` below keep; `update` is where it is put back.
 	 */
 	let asked = false;
 	/** a press on the amount step is held for the coin's price (`continueHeld` in ./checkout.machine.ts). */
 	let heldForPrice = false;
-	/**
-	 * whether a press has already asked the details step for a field it did not have.
-	 *
-	 * the step says nothing until a donor presses Continue, and this is what holds that: it gates
-	 * the sentences, the part tokens and the aria state below, so an untouched card marks nothing.
-	 * blur alone is not the moment — a donor tabbing past an empty field on the way to the next one
-	 * is not a donor who has finished with it. a box the donor typed into and then left is the one
-	 * exception, `left` below. it lasts as long as the donor stays on the step and no longer;
-	 * `updateDetails` is where it is put back.
-	 */
-	let attempted = false;
-	/**
-	 * the details boxes a donor typed into, and of those the ones the caret has since left.
-	 *
-	 * a box typed into and left is one the donor has finished with, so it says what is wrong with it
-	 * as the caret leaves rather than waiting for the press — the one box, and never the boxes beside
-	 * it nobody has reached. both are put back with `attempted`.
-	 */
-	const typedInto = new Set<PayerField>();
-	const left = new Set<PayerField>();
+	/** tabbing through a field is not a submission. only a failed continue marks it for rechecks. */
+	const refusedDetails = new Set<PayerField>();
 	/**
 	 * the same, for the one thing the review step can refuse a press for.
 	 *
-	 * separate from the flag above because the two steps are refused on different presses: a donor
+	 * separate from the fields above because the two steps are refused on different presses: a donor
 	 * who was marked on the details step and walked forward must not find the payment box marked
 	 * before they have pressed anything on the step it is on.
 	 */
@@ -2411,6 +2347,22 @@ export function createCard(
 		return { field, message, check: () => show(reason()), reset: () => show('') };
 	}
 
+	// tab order follows the container query. moving only the unfocused button
+	// preserves focus when the card crosses the breakpoint.
+	function orderActions(group: Element | null): void {
+		if (!group) return;
+		const primary = group.querySelector('button[part~="action"]');
+		const secondary = group.querySelector('button[part~="action-quiet"]');
+		if (!primary || !secondary) return;
+		const primaryFirst =
+			view?.getComputedStyle(group).getPropertyValue('--_primary-first').trim() === '1';
+		const first = primaryFirst ? primary : secondary;
+		const last = primaryFirst ? secondary : primary;
+		if (first.nextElementSibling === last) return;
+		if (first.matches(':focus')) group.appendChild(last);
+		else group.insertBefore(first, last);
+	}
+
 	let scrollObserver: ResizeObserver | undefined;
 	// keep the draft in the controls so only Save and Remove change the gift.
 	function editor(
@@ -2482,8 +2434,12 @@ export function createCard(
 				}
 			});
 			scroll.scrollTop = 0;
+			orderActions(footer);
 			if (doc.defaultView?.ResizeObserver) {
-				scrollObserver = new doc.defaultView.ResizeObserver(overflow);
+				scrollObserver = new doc.defaultView.ResizeObserver(() => {
+					orderActions(footer);
+					overflow();
+				});
 				for (const node of [scroll, ...contents]) scrollObserver.observe(node);
 			}
 			overflow();
@@ -3314,15 +3270,7 @@ export function createCard(
 		} else {
 			field.classList.add(REGISTRY_CLASS.field);
 		}
-		field.addEventListener('input', () => {
-			typedInto.add(key);
-			read(now()).onChange(field.value);
-		});
-		field.addEventListener('blur', () => {
-			if (!typedInto.has(key)) return;
-			left.add(key);
-			updateDetails(now());
-		});
+		field.addEventListener('input', () => read(now()).onChange(field.value));
 		// the sentence, drawn under the box on every row the card has, tied to it by `aria-describedby`
 		// and `aria-errormessage` while shown so that it is read out with the field rather than found
 		// by looking for it. under a grouped box it carries `.ds-field-err` beside `.message`, the
@@ -3343,7 +3291,7 @@ export function createCard(
 				: { part: part('label'), for: field.id },
 			[labelText]
 		);
-		detailsFields.push({ key, field, message, problemId, wording });
+		detailsFields.push({ key, label, field, message, problemId, wording });
 		if (floating) {
 			const box = make(doc, 'div', { class: 'ds-float-box' }, [field, label]);
 			return make(doc, 'div', { class: 'ds-group-item' }, [box, message]);
@@ -3359,10 +3307,7 @@ export function createCard(
 		'Email',
 		'email',
 		(api) => api.emailField,
-		(validity) =>
-			validity.valueMissing
-				? 'Enter your email address'
-				: 'Enter an email address like name@example.org',
+		(validity) => (validity.valueMissing ? 'required' : 'use an address like name@example.org'),
 		{ floating: false }
 	);
 	// the pair is one ask, drawn with the registry's `input-group-css` 2-column pair grid
@@ -3382,7 +3327,7 @@ export function createCard(
 				'First name',
 				'given-name',
 				(api) => api.firstNameField,
-				() => 'Enter your first name',
+				() => 'required',
 				{ floating: true }
 			),
 			textField(
@@ -3391,7 +3336,7 @@ export function createCard(
 				'Last name',
 				'family-name',
 				(api) => api.lastNameField,
-				() => 'Enter your last name',
+				() => 'required',
 				{ floating: true }
 			)
 		])
@@ -3413,16 +3358,7 @@ export function createCard(
 	let postalLabel: HTMLLabelElement | null = null;
 
 	if (askAddress) {
-		countryCombobox = createCountryCombobox(doc, 'country', 'Country', {
-			onTyped: () => {
-				typedInto.add('country');
-			},
-			onBlur: () => {
-				if (!typedInto.has('country')) return;
-				left.add('country');
-				updateDetails(now());
-			}
-		});
+		countryCombobox = createCountryCombobox(doc, 'country', 'Country');
 		const countryProblem = make(doc, 'p', {
 			class: 'ds-field-err message',
 			id: 'country-problem',
@@ -3430,10 +3366,11 @@ export function createCard(
 		});
 		detailsFields.push({
 			key: 'country',
+			label: countryCombobox.label,
 			field: countryCombobox.input,
 			message: countryProblem,
 			problemId: 'country-problem',
-			wording: () => 'Choose a country from the list'
+			wording: () => 'choose from the list'
 		});
 		const countryItem = make(doc, 'div', { class: 'ds-group-item' }, [
 			countryCombobox.box,
@@ -3449,7 +3386,7 @@ export function createCard(
 			'Street',
 			'street-address',
 			(api) => api.streetField,
-			() => 'Enter your street address',
+			() => 'required',
 			{ floating: true }
 		);
 
@@ -3460,7 +3397,7 @@ export function createCard(
 			'City',
 			'address-level2',
 			(api) => api.cityField,
-			() => 'Enter your city',
+			() => 'required',
 			{ floating: true }
 		);
 
@@ -3490,24 +3427,8 @@ export function createCard(
 		});
 		const stateSelectEl = stateSelect;
 		const stateInputEl = stateInput;
-		stateSelectEl.addEventListener('change', () => {
-			typedInto.add('state');
-			now().stateField.onChange(stateSelectEl.value);
-		});
-		stateSelectEl.addEventListener('blur', () => {
-			if (!typedInto.has('state')) return;
-			left.add('state');
-			updateDetails(now());
-		});
-		stateInputEl.addEventListener('input', () => {
-			typedInto.add('state');
-			now().stateField.onChange(stateInputEl.value);
-		});
-		stateInputEl.addEventListener('blur', () => {
-			if (!typedInto.has('state')) return;
-			left.add('state');
-			updateDetails(now());
-		});
+		stateSelectEl.addEventListener('change', () => now().stateField.onChange(stateSelectEl.value));
+		stateInputEl.addEventListener('input', () => now().stateField.onChange(stateInputEl.value));
 		stateLabel = make(
 			doc,
 			'label',
@@ -3521,11 +3442,11 @@ export function createCard(
 		});
 		stateEntry = {
 			key: 'state',
+			label: stateLabel,
 			field: stateInput,
 			message: stateProblem,
 			problemId: 'state-problem',
-			wording: () =>
-				stateIsUs === true ? 'Select a state' : 'Use at most 100 characters for your state'
+			wording: () => (stateIsUs === true ? 'required' : 'use at most 100 characters')
 		};
 		detailsFields.push(stateEntry);
 		stateBox = make(doc, 'div', { class: 'ds-float-box' }, [stateInput, stateLabel]);
@@ -3538,7 +3459,7 @@ export function createCard(
 			'Postal code',
 			'postal-code',
 			(api) => api.postalCodeField,
-			() => (stateIsUs === true ? 'Enter your ZIP code' : 'Enter your postal code'),
+			() => 'required',
 			{ floating: true }
 		);
 		postalLabel = postalItem.querySelector('label');
@@ -3603,8 +3524,7 @@ export function createCard(
 		const us = isUnitedStates(api.countryField.value);
 		if (stateIsUs !== us) {
 			stateIsUs = us;
-			typedInto.delete('state');
-			left.delete('state');
+			refusedDetails.delete('state');
 			if (us) {
 				stateBox.replaceChildren(stateSelect, stateLabel, stateChevron);
 				stateLabel.removeAttribute('data-required');
@@ -3659,7 +3579,7 @@ export function createCard(
 		// for its token stays on this step busy, and is no refusal.
 		if (pressedOn !== 'details' || after.step !== 'details') return;
 		if (now().continueButton['aria-busy']) return;
-		attempted = true;
+		for (const key of after.missing) refusedDetails.add(key);
 		const target = firstDetailsProblem(after.missing);
 		// which channel this refusal has, asked before the caret is moved rather than after. where
 		// the caret is already on the field the press would send it to, `focus()` announces nothing
@@ -4344,10 +4264,16 @@ export function createCard(
 	 */
 	let repositioning = 0;
 	const view = doc.defaultView;
+	// a sidebar can change the card's width without resizing the window.
+	const employerActions = employerAsk.root.querySelector('.employer-actions');
+	const employerOrder = view?.ResizeObserver
+		? new view.ResizeObserver(() => orderActions(employerActions))
+		: undefined;
 	const rewrapped = (): void => {
-		if (view === null || repositioning !== 0 || amountStep.offsetParent === null) return;
+		if (view === null || repositioning !== 0) return;
 		repositioning = view.requestAnimationFrame(() => {
 			repositioning = 0;
+			if (amountStep.offsetParent === null) return;
 			if (chooses) placeThumb(true);
 			placeFigure();
 			fitTiles();
@@ -4505,10 +4431,15 @@ export function createCard(
 				(method === undefined ? undefined : REVIEW_HEADINGS[method]) ?? REVIEW
 			);
 		}
+		const wasHidden = employerAsk.root.hidden;
 		employerAsk.update(screen.employer, {
 			value: api.employerField.value,
 			busy: api.sendEmployerButton['aria-busy']
 		});
+		if (wasHidden && !employerAsk.root.hidden) {
+			orderActions(employerActions);
+			employerOrder?.observe(root);
+		} else if (!wasHidden && employerAsk.root.hidden) employerOrder?.disconnect();
 
 		// the press is forgotten on the way off the step, the way `updateDetails` and `updatePayment`
 		// below forget theirs: asking is a thing a press does, and returning to a step is not a press.
@@ -4763,7 +4694,9 @@ export function createCard(
 		// the retitled heading last: a screen's own sentence and the wait's both say more than its
 		// heading does. it, a Copy's outcome and every `News` are `held` past the patch that said them.
 		const standing = screen.announce !== '' ? screen.announce : askedFor;
-		const askRefusal = screen.employer?.refusal ?? '';
+		const askRefusal = screen.employer?.boxRefused
+			? `${screen.employer.label} ${screen.employer.refusal}`
+			: (screen.employer?.refusal ?? '');
 		const news: News | null =
 			unmoved && missingFields !== ''
 				? { words: missingFields, restating: 'fields' }
@@ -4864,7 +4797,8 @@ export function createCard(
 	 * token alone, so what is red on the card is what this function called missing.
 	 *
 	 * one refusal, one channel, and this returns the words for the channel that is not the caret:
-	 * every sentence the press was refused for, as the card shows it, joined. each field carries its own by `aria-describedby` and announces it on arrival, so a
+	 * the summary names each field because the live region stands apart from the labels.
+	 * each field carries its own error by `aria-describedby` and announces it on arrival, so a
 	 * press that moves the caret has said the refusal already — and `update` above puts these words
 	 * on the region only for a press that moved no caret, which is the press with nothing else to
 	 * say them. the Continue handler is
@@ -4884,17 +4818,12 @@ export function createCard(
 		// the press is forgotten on the way off the step, so a donor who was refused, went Back and
 		// came round again meets the card they left rather than the marks from last time. asking is
 		// a thing a press does, and returning to a step is not a press.
-		if (api.state.step !== 'details') {
-			attempted = false;
-			typedInto.clear();
-			left.clear();
-		}
+		if (api.state.step !== 'details') refusedDetails.clear();
 		const asking = api.state.step === 'details' ? api.state : null;
 
 		const said: string[] = [];
 		for (const entry of detailsFields) {
-			const wrong =
-				(attempted || left.has(entry.key)) && (asking?.missing.includes(entry.key) ?? false);
+			const wrong = refusedDetails.has(entry.key) && (asking?.missing.includes(entry.key) ?? false);
 			const words = wrong ? entry.wording(entry.field.validity) : '';
 			setText(entry.message, words);
 			setHidden(entry.message, !wrong);
@@ -4902,12 +4831,10 @@ export function createCard(
 			toggleAttribute(entry.field, 'aria-invalid', wrong ? 'true' : null);
 			toggleAttribute(entry.field, 'aria-describedby', wrong ? entry.problemId : null);
 			toggleAttribute(entry.field, 'aria-errormessage', wrong ? entry.problemId : null);
-			if (words !== '') said.push(words);
+			if (words !== '') said.push(`${entry.label.textContent} ${words}`);
 		}
-		// in the order the fields are asked in, which is the order they are laid out in and the order
-		// the caret walks them — `detailsFields` is filled as the rows are built. a semicolon between
-		// them because each already holds a colon, and a comma would run one field into the next.
-		return said.join('; ');
+		// detailsFields follows the same order as the inputs in the document.
+		return said.join(', ');
 	}
 
 	/**
@@ -5449,6 +5376,7 @@ export function createCard(
 
 			countryCombobox?.stop();
 			unitPanel.stop();
+			employerOrder?.disconnect();
 			view?.removeEventListener('resize', rewrapped);
 			if (repositioning !== 0) view?.cancelAnimationFrame(repositioning);
 			repositioning = 0;

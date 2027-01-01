@@ -538,15 +538,15 @@ function RecurringDonations({ card }: { readonly card: Card }) {
 			</StatusLedger>
 			{card.recurring === 'archived' ? (
 				<p className="adm-prose adm-prose--full">
-					Recurring gifts can’t be collected until you unarchive the item they’re collected against,
-					in the {card.label} dashboard under Product catalog.
+					To collect recurring gifts, unarchive the product under Product catalog in your{' '}
+					{card.label} dashboard.
 				</p>
 			) : null}
 			{absent ? (
 				<>
 					<p className="adm-prose adm-prose--full">
-						Donors can only make one-time gifts until this is set up. The button adds one item to
-						your {card.label} account, which recurring gifts are collected against.
+						Setting up recurring gifts adds a product to your {card.label} account. Until then,
+						donors can only make one-time gifts through {card.label}.
 					</p>
 					<fetcher.Form method="post">
 						<input {...whichForm(RECURRING_FORM.id)} />

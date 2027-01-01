@@ -291,13 +291,13 @@ describe('the Home page edit page', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('sends gifts to the one program picked', async () => {
+	it.each([1, 2])('sends gifts to the selected program with %i available', async (count) => {
 		drawn.seeds.settings = {
 			...drawn.seeds.settings,
 			programs: [
 				{ value: 'prg_coats', label: 'Winter coats' },
 				{ value: 'prg_meals', label: 'Hot meals' }
-			]
+			].slice(-count)
 		};
 		await screen();
 		const pick = (name: string, value: string) =>
@@ -309,7 +309,8 @@ describe('the Home page edit page', () => {
 			});
 
 		await pick('program_mode', 'pinned');
-		await pick('program_id', 'prg_meals');
+		if (count === 2) await pick('program_id', 'prg_meals');
+		else expect(document.querySelector('select[name=program_id]')).toBeNull();
 		await act(async () => button('Save changes').click());
 		await settle();
 

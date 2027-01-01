@@ -602,7 +602,7 @@ function DeleteCard({
 			<input {...whichForm(DELETE_FORM.id)} />
 			<Modal
 				title="Delete this destination?"
-				danger="Yes, delete"
+				danger="Delete destination"
 				dangerProps={{
 					type: 'submit',
 					formAction: screen(id),
@@ -618,8 +618,8 @@ function DeleteCard({
 				fallbackFocus={fallbackFocus}
 			>
 				<p className="adm-prose">
-					Nothing more is queued for <InlineCode>{title}</InlineCode>, and events waiting to be sent
-					to it are dropped. A delivery already on its way may still arrive in the next two minutes.
+					We’ll stop sending events to <InlineCode>{title}</InlineCode> and discard any waiting
+					events. Deliveries already on the way may still arrive in the next two minutes.
 				</p>
 			</Modal>
 		</Form>

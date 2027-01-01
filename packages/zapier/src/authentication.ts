@@ -12,7 +12,7 @@ async function test(z: ZObject, bundle: Bundle): Promise<Me> {
 	// any site can answer 200; a deployment's answer carries `organisation`.
 	if (!isMe(response.data)) {
 		throw new z.errors.Error(
-			`${JSON.stringify(bundle.authData.address)} is not a Better Giving deployment: it did not answer as one. Reconnect with the address your deployment answers on.`,
+			`The site at ${JSON.stringify(bundle.authData.address)} did not return a Better Giving account. Reconnect with the site address shown under Zapier in your Better Giving dashboard.`,
 			'NotADeployment'
 		);
 	}
@@ -37,7 +37,7 @@ export default {
 			label: 'Deployment address',
 			type: 'string',
 			required: true,
-			helpText: 'Where your Better Giving deployment answers, such as `https://give.example.org`.'
+			helpText: 'Use your Better Giving site’s HTTPS address, such as `https://give.example.org`.'
 		},
 		{
 			key: 'key',
@@ -45,7 +45,7 @@ export default {
 			type: 'password',
 			required: true,
 			helpText:
-				'The key made on your Better Giving dashboard, on the Zapier page under Integrations. It starts with `bgz_`.'
+				'Paste your saved `bgz_` key. For your first connection, open Zapier under Integrations in Better Giving. Select Generate key and copy the full key before closing the dialog.'
 		}
 	],
 	test,

@@ -21,7 +21,7 @@ export default function ShellPageHeadingPreview() {
 					</Button>
 				}
 				more={[
-					{ label: 'Export CSV', href: '/admin/donations/export/gifts' },
+					{ label: 'Export all gifts as CSV', href: '/admin/donations/export/gifts' },
 					{
 						label: 'Export for QuickBooks Online or Xero',
 						href: '/admin/donations/export',

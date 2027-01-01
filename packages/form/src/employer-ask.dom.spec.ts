@@ -138,7 +138,7 @@ it('marks the send busy while its write is in flight', () => {
 	expect(send.getAttribute('part')).toBe('action busy');
 });
 
-it('states a refused write under the box, tied to it, and reports each refusal as it lands', () => {
+it('ties a refused write to Send, and reports each refusal as it lands', () => {
 	// the card's region says it (`announce` in ./views.ts); a second refusal is the same words, so the
 	// block reports each one and the card says it again.
 	const { block, handlers, find } = mount();
@@ -149,13 +149,15 @@ it('states a refused write under the box, tied to it, and reports each refusal a
 	const message = find('.message');
 	expect(message.hidden).toBe(false);
 	expect(message.textContent).toBe('Your employer was not saved.');
-	expect(find('input').getAttribute('aria-describedby')).toBe(`employer-hint ${message.id}`);
+	expect(find('input').getAttribute('aria-describedby')).toBe('employer-hint');
+	expect(find('[part~="action"]').getAttribute('aria-describedby')).toBe(message.id);
 	expect(find('input').hasAttribute('aria-invalid')).toBe(false);
 	expect(message.hasAttribute('role')).toBe(false);
 	expect(handlers.refused).toHaveBeenCalledTimes(1);
 
 	block.update({ ...SCREEN, phase: 'sending' }, { value: 'Northwind', busy: true });
 	expect(message.hidden).toBe(true);
+	expect(find('[part~="action"]').hasAttribute('aria-describedby')).toBe(false);
 	block.update(refused, { value: 'Northwind', busy: false });
 	expect(handlers.refused).toHaveBeenCalledTimes(2);
 });
@@ -165,12 +167,12 @@ it('marks the box over a blank press, puts the caret in it, and lets it go once 
 	block.update(SCREEN, CONTROLS);
 	const field = find<HTMLInputElement>('input');
 	const send = find<HTMLButtonElement>('[part~="action"]');
-	const blank = { ...SCREEN, refusal: 'Enter your employer’s name.', boxRefused: true };
+	const blank = { ...SCREEN, refusal: 'required', boxRefused: true };
 	send.focus();
 	send.click();
 	block.update(blank, CONTROLS);
 
-	expect(find('.message').textContent).toBe('Enter your employer’s name.');
+	expect(find('.message').textContent).toBe('required');
 	expect(field.getAttribute('aria-invalid')).toBe('true');
 	expect(field.getAttribute('aria-describedby')).toBe(`employer-hint ${find('.message').id}`);
 	expect(document.activeElement).toBe(field);
@@ -192,7 +194,7 @@ it('reads a press off the box the donor left, not off the last paint', () => {
 	// typed into a box still drawn refused, then Send before the card is patched again: the press is
 	// a write, and the caret stays on the button that made it.
 	const { block, handlers, find } = mount();
-	const blank = { ...SCREEN, refusal: 'Enter your employer’s name.', boxRefused: true };
+	const blank = { ...SCREEN, refusal: 'required', boxRefused: true };
 	block.update(blank, CONTROLS);
 	const field = find<HTMLInputElement>('input');
 	const send = find<HTMLButtonElement>('[part~="action"]');

@@ -360,7 +360,7 @@ function CopyPress({
 		<CopyControl
 			text={url}
 			wording={name}
-			wayOut="The link is shown below this button, to copy by hand."
+			wayOut="Copy the link below."
 			onBlocked={onBlocked}
 			copied="Link copied"
 		/>

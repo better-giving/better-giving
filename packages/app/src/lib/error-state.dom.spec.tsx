@@ -53,7 +53,7 @@ describe('ErrorState', () => {
 	it.each([
 		[404, 'Page not found'],
 		[403, 'Access denied'],
-		[500, 'Something went wrong']
+		[500, 'This page couldn’t load']
 	])('focuses the %s’s title as it is drawn', async (status, title) => {
 		await mount(status);
 		const active = document.activeElement;

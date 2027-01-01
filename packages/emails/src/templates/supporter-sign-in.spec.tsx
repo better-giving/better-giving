@@ -23,7 +23,7 @@ function rendered(overrides: Partial<SupporterSignInData> = {}) {
 }
 
 const EXPIRY =
-	'This link works once and expires in an hour. If it has run out, ask for a new one at:';
+	'This link works once and expires in an hour. If it expires, open the address below to request a new link.';
 
 describe('supporterSignIn.template, first time', () => {
 	it('asks the supporter to confirm their address to submit', async () => {
@@ -116,7 +116,7 @@ describe('supporterSignIn.template, returning', () => {
 			expect(arm).toContain('Open the link below to see your gifts and campaigns.');
 			expect(arm).toContain(EXPIRY);
 			expect(arm).toContain(
-				'If you didn’t ask for this, ignore this message. Nobody can sign in without the link.'
+				'If you didn’t request this link, ignore this email. Don’t share the link.'
 			);
 			expect(arm).not.toContain('approval');
 		}

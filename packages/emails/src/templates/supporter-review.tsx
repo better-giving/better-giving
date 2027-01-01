@@ -143,7 +143,8 @@ export function decision(data: Decision) {
 					: 'Donors can give now.'
 				: `Your page opens once ${orgName} can take gifts online.`)
 		: `${greeting + orgName} declined ${what}${message ? ' and sent you this message:' : '.'}`;
-	const next = remaining === 1 ? 'You have 1 send left.' : `You have ${remaining} sends left.`;
+	const next =
+		remaining === 1 ? 'You have 1 submission left.' : `You have ${remaining} submissions left.`;
 	return letter(
 		data,
 		subject,
@@ -155,12 +156,12 @@ export function decision(data: Decision) {
 				: []
 			: [
 					edit ? 'Your page hasn’t changed.' : 'Your page is still hidden.',
-					...(remaining ? [`You can edit it and send it again. ${next}`] : [])
+					...(remaining ? [`Edit your page and resubmit it for approval. ${next}`] : [])
 				],
 		orgName,
 		message,
 		approved && remaining
-			? `You can still edit your page. Changes show once ${orgName} approves them.`
+			? `You can still edit your page. Changes appear once ${orgName} approves them.`
 			: undefined
 	);
 }

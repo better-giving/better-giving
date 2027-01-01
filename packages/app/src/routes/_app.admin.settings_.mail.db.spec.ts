@@ -193,9 +193,7 @@ describe('sending a test email', () => {
 		expect(response.status).toBe(400);
 		const answer = (await response.clone().json()) as TestSent;
 		expect(answer.testSend).toBeUndefined();
-		expect((await refusal(response)).to).toEqual([
-			'That is not an address this deployment can send to. Nothing was sent.'
-		]);
+		expect((await refusal(response)).to).toEqual(['use one address like maya@example.org']);
 	});
 });
 

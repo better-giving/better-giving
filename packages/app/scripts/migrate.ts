@@ -14,7 +14,9 @@ import { applyMigrations, readMigrations } from '../src/lib/server/db/migrate.ts
 
 const url = process.env.DATABASE_URL;
 if (!url) {
-	console.error('DATABASE_URL is not set — it names the database file, as a file: URL.');
+	console.error(
+		'DATABASE_URL is not set. Example of a local database URL\nDATABASE_URL=file:local.db'
+	);
 	process.exit(1);
 }
 

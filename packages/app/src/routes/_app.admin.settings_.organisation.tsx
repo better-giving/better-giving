@@ -443,7 +443,7 @@ function BlockCard({
 			<FormRefusal errors={form.errors} />
 		) : null;
 	return (
-		<section className="ds-card adm-fullhints" aria-labelledby={titleIdOf(form)}>
+		<section className="ds-card" aria-labelledby={titleIdOf(form)}>
 			<Form method="post" preventScrollReset className="ds-card-body adm-stack" {...formProps}>
 				<h2 className="adm-cardtitle" id={titleIdOf(form)}>
 					{title}
