@@ -494,6 +494,46 @@ describe('readPublishedConfig', () => {
 			});
 		});
 
+		it('omits unnamed programs from a choice form until staff name them', async () => {
+			await run(
+				stmt(
+					`insert into program (id, name, created_at, updated_at) values (?, ?, 0, 0)`,
+					'019fb100-0000-7000-8000-0000000000aa',
+					'New Program'
+				)
+			);
+			await run(stmt(`update form set program_mode = 'choice' where id = ?`, FORM_ID));
+			const withNamed = await readPublishedConfig(db, FORM_ID, STRIPE, READY, BOTH_RAILS, NO_COINS);
+			expect(withNamed.ok).toBe(true);
+			if (!withNamed.ok) return;
+			expect(withNamed.config.program).toEqual({
+				mode: 'choice',
+				options: [
+					{ id: CLEAN, name: 'Clean water' },
+					{ id: MEALS, name: 'School meals' }
+				]
+			});
+
+			await run(
+				stmt(
+					`update program set status = 'archived', archived_at = 0 where id in (?, ?)`,
+					CLEAN,
+					MEALS
+				)
+			);
+			const unnamedOnly = await readPublishedConfig(
+				db,
+				FORM_ID,
+				STRIPE,
+				READY,
+				BOTH_RAILS,
+				NO_COINS
+			);
+			expect(unnamedOnly.ok).toBe(true);
+			if (!unnamedOnly.ok) return;
+			expect(unnamedOnly.config).not.toHaveProperty('program');
+		});
+
 		it('omits the key on a choice with every cause retired', async () => {
 			await run(stmt(`update program set status = 'archived', archived_at = 0`));
 			await run(stmt(`update form set program_mode = 'choice' where id = ?`, FORM_ID));

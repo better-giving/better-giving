@@ -6,7 +6,9 @@ import { createDb, type Db } from '../db/client';
 import { rejectionCode } from '../db/rejection.testing';
 import { form, page, program } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
-import { ensureDonationPage } from './donation-page';
+import { uuidv7 } from 'uuidv7';
+import { createNewProgram } from '../programs/queries';
+import { ensureDonationPage, followedProgram } from './donation-page';
 import {
 	saveDonationPageGeneral,
 	saveDonationPageGiving,
@@ -123,6 +125,40 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
 			programMode: 'pinned',
 			programId: food?.id
+		});
+	});
+
+	it('ignores unnamed programs from createNewProgram until staff name them', async () => {
+		const first = uuidv7();
+		const second = uuidv7();
+		await createNewProgram(db, first);
+		await createNewProgram(db, second);
+
+		// direct calls to followedProgram apply the same unnamed-program rule.
+		expect(
+			followedProgram([
+				{ id: first, name: 'New Program' },
+				{ id: second, name: 'New Program 2' }
+			])
+		).toEqual({ programMode: 'none', programId: null });
+
+		const made = await ensureDonationPage(db);
+		expect(await ownedProgram(made.formId)).toEqual({ programMode: 'none', programId: null });
+
+		await activePrograms('Food bank');
+		const [food] = await db
+			.select({ id: program.id })
+			.from(program)
+			.where(eq(program.name, 'Food bank'));
+		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
+			programMode: 'pinned',
+			programId: food?.id
+		});
+
+		await db.update(program).set({ name: 'Shelter' }).where(eq(program.id, first));
+		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
+			programMode: 'choice',
+			programId: null
 		});
 	});
 

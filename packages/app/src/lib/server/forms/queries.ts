@@ -3,6 +3,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
+import { isNamedProgram } from '../programs/queries';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
 import type { Page as PageDocument } from '../../page/catalog';
@@ -441,11 +442,11 @@ function toColumns(input: ParsedForm) {
  */
 async function offersProgram(db: Db, id: string): Promise<boolean> {
 	const [found] = await db
-		.select({ id: program.id })
+		.select({ name: program.name })
 		.from(program)
 		.where(and(eq(program.id, id), isNull(program.archivedAt)))
 		.limit(1);
-	return found !== undefined;
+	return found !== undefined && isNamedProgram(found);
 }
 
 /**

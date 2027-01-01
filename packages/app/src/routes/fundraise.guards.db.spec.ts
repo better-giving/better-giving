@@ -1289,7 +1289,9 @@ describe('a supporter’s photo', () => {
 			.where(eq(supporterReview.status, 'waiting'));
 		if (!waiting) throw new Error('No review');
 		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
-		expect((await read()).headers.get('cache-control')).toContain('public');
+		const live = await read();
+		expect(live.status).toBe(200);
+		expect(live.headers.get('cache-control')).toBe('no-store');
 		await lastWork.settled();
 	});
 
@@ -1315,7 +1317,65 @@ describe('a supporter’s photo', () => {
 		const [waiting] = await db.select().from(supporterReview);
 		if (!waiting) throw new Error('No review');
 		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
-		expect((await read()).headers.get('cache-control')).toContain('public');
+		const live = await read();
+		expect(live.status).toBe(200);
+		expect(live.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('refuses a hidden campaign photo to visitors at once while keeping it open to staff and the owner', async () => {
+		const { browser, pageId } = await liveFundraiser(db, mailed);
+		const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };
+		const read = (cookie = '') =>
+			call(imageRoute.loader, request(`/image/${id}`, { cookie }), { id });
+		const staff = await signInAsMember(db);
+		const other = await liveFundraiser(db, mailed, { ...STARTED, email: 'sam@example.org' });
+		const submitted = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({ ...EDITED, intent: 'submit-review', photo_id: id, version: '1' })
+			}),
+			{ id: pageId }
+		);
+		expect(submitted.status).toBe(303);
+		const [waiting] = await db
+			.select()
+			.from(supporterReview)
+			.where(eq(supporterReview.status, 'waiting'));
+		if (!waiting) throw new Error('No review');
+		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
+		// a visitor reads the live photo first; no cached copy may survive once the page is hidden.
+		const before = await read();
+		expect(before.status).toBe(200);
+		expect(before.headers.get('cache-control')).toBe('no-store');
+		await lastWork.settled();
+
+		await db
+			.update(supporterPage)
+			.set({ hiddenAt: new Date() })
+			.where(eq(supporterPage.id, pageId));
+		// drop the review row's photo reference too so staff access is proven from the hidden page itself.
+		await db
+			.update(supporterReview)
+			.set({ photoId: null })
+			.where(eq(supporterReview.pageId, pageId));
+
+		const visitor = await read();
+		expect(visitor.status).toBe(404);
+		expect(visitor.headers.get('cache-control')).toBe('no-store');
+		expect((await read(other.browser.header())).status).toBe(404);
+		const staffView = await read(staff);
+		expect(staffView.status).toBe(200);
+		expect(staffView.headers.get('cache-control')).toBe('private, no-store');
+		const ownerView = await read(browser.header());
+		expect(ownerView.status).toBe(200);
+		expect(ownerView.headers.get('cache-control')).toBe('private, no-store');
+
+		// if another live non-hidden page still holds the same photo, visitors can still open it.
+		await db.update(supporterPage).set({ photoId: id }).where(eq(supporterPage.id, other.pageId));
+		const shared = await read();
+		expect(shared.status).toBe(200);
+		expect(shared.headers.get('cache-control')).toBe('no-store');
 	});
 
 	it.each(['declined', 'withdrawn'] as const)(

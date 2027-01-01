@@ -39,11 +39,13 @@ export interface ImageAddress {
 export interface ServeOptions {
 	/**
 	 * asked on a miss only, once, before the bytes are read: a `Response` is the answer, with nothing
-	 * read and nothing kept, `null` lets the read go ahead, and `'private'` lets it go ahead answered
-	 * `private, no-store` and never kept. the place to charge a meter that protects D1, since a hit
-	 * never reaches D1 and never reaches this.
+	 * read and nothing kept, `null` lets the read go ahead cacheable and kept, `'no-store'` lets it
+	 * go ahead answered `no-store` and never kept (for approved supporter campaign photos that a
+	 * database `hidden_at` update can take down immediately), and `'private'` lets it go ahead
+	 * answered `private, no-store` and never kept. the place to charge a meter that protects D1,
+	 * since a hit never reaches D1 and never reaches this.
 	 */
-	readonly beforeRead?: () => Promise<Response | 'private' | null>;
+	readonly beforeRead?: () => Promise<Response | 'private' | 'no-store' | null>;
 }
 
 const CACHE_PATH = '/__image/';
@@ -66,22 +68,29 @@ export async function servedImage(
 
 	const instead = await options.beforeRead?.();
 	if (instead instanceof Response) return instead;
-	const privatePhoto = instead === 'private';
+	const cacheControl =
+		instead === 'private'
+			? 'private, no-store'
+			: instead === 'no-store'
+				? 'no-store'
+				: 'public, max-age=31536000, immutable';
+	const cacheable = instead === null || instead === undefined;
 
 	const stored = await port.get(address.id);
 	if (stored === null) return new Response(null, { status: 404 });
 
 	// copied because a body must be ArrayBuffer-backed and the port promises only `Uint8Array`.
 	const response = new Response(new Uint8Array(stored.bytes), {
-		// a year and immutable because the bytes under an id never change. `nosniff` holds the
-		// browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
+		// a year and immutable for cacheable photos because the bytes under an id never change;
+		// supporter campaign photos are never cached so hiding a page stops public reads at once.
+		// `nosniff` holds the browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
 		headers: {
 			'content-type': stored.contentType,
-			'cache-control': privatePhoto ? 'private, no-store' : 'public, max-age=31536000, immutable',
+			'cache-control': cacheControl,
 			'x-content-type-options': 'nosniff',
 			'content-disposition': 'inline'
 		}
 	});
-	if (!privatePhoto) deferred.waitUntil(responseCache.put(key, response.clone()));
+	if (cacheable) deferred.waitUntil(responseCache.put(key, response.clone()));
 	return response;
 }

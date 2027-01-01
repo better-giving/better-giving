@@ -3745,6 +3745,7 @@ describe('readApproval', () => {
 
 	it.each([
 		['APPROVAL_PENDING', 'unapproved'],
+		['APPROVED', 'unapproved'],
 		['ACTIVE', 'approved']
 	])('reads a subscription that is %s as %s', async (status, state) => {
 		const { calls, read } = approvalOf(

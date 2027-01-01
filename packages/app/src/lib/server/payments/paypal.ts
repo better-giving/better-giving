@@ -1974,9 +1974,13 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * whether the donor approved the order or the subscription a window was opened on.
 		 *
 		 * the order is asked for first; PayPal answers a subscription's id there 404, and the id is then
-		 * read as a subscription. only the states PayPal gives before the payer approves, and an order
-		 * it voided, are `unapproved`; every other one is `approved`, a state this app does not know
-		 * included, because the form offers a second payment on `unapproved`.
+		 * read as a subscription. for an order, only the states PayPal gives before the payer approves
+		 * and an order it voided are `unapproved`; `APPROVED` stays `approved` because a one-off order
+		 * in `APPROVED` can still be captured. for a subscription, `APPROVAL_PENDING` and `APPROVED`
+		 * are `unapproved`: `createRecurringGift` sends `user_action: SUBSCRIBE_NOW`, and a
+		 * subscription left in `APPROVED` after the payer closes PayPal's window early never activates
+		 * and PayPal refuses `/activate` on it. every other state is `approved`, a state this app does
+		 * not know included, because the form offers a second payment on `unapproved`.
 		 *
 		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
 		 * did approve, and saying only that would leave the donor on a screen that says the gift is
@@ -2000,9 +2004,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 				const outcome = order === undefined ? null : captureOutcome(order);
 				if (outcome === 'failed') return { ok: true, value: 'declined' };
 				if (outcome === 'succeeded') return { ok: true, value: 'collected' };
+				const unapproved = order === undefined ? UNAPPROVED_SUBSCRIPTION : UNAPPROVED_ORDER;
 				return {
 					ok: true,
-					value: UNAPPROVED.includes(status ?? '') ? 'unapproved' : 'approved'
+					value: unapproved.includes(status ?? '') ? 'unapproved' : 'approved'
 				};
 			} catch (error) {
 				return classify(error);
@@ -2428,11 +2433,10 @@ const PLAN_INTERVALS: Readonly<Record<RecurringInterval, IntervalUnit>> = Object
  * the two that are a reading rather than a translation:
  *
  *   `APPROVED` is `pending` and not `active`. the donor pressed the button in PayPal's window and
- *   nothing has been collected: `APPROVED` is the state a subscription created to wait for an
- *   activate call holds, and `createRecurringGift` creates none that way — it sends
- *   `user_action: SUBSCRIBE_NOW`, which has PayPal activate the subscription on approval. either
- *   way ../donations/collect.ts opens the commitment's row from the first charge rather than from
- *   approval.
+ *   nothing has been collected: `createRecurringGift` sends `user_action: SUBSCRIBE_NOW`, and a
+ *   subscription still in `APPROVED` has not been activated (such as when the donor closes PayPal's
+ *   window right after agreeing). either way ../donations/collect.ts opens the commitment's row
+ *   from the first charge rather than from approval.
  *
  *   `SUSPENDED` is `lapsed` and not `ended`. PayPal suspends a commitment when its failed cycles
  *   reach the plan's threshold (https://developer.paypal.com/subscriptions/payment-failure-retry),
@@ -2452,18 +2456,20 @@ const RECURRING_STATES: Readonly<Record<string, RecurringGiftState>> = Object.fr
 });
 
 /**
- * the order and subscription states in which the payer has approved nothing that can be collected:
- * `CREATED` and `PAYER_ACTION_REQUIRED` stand before an order's approval and `VOIDED` after it was
- * called off, and `APPROVAL_PENDING` stands before a subscription's
- * (https://developer.paypal.com/docs/api/orders/v2/#orders_get,
- * https://developer.paypal.com/docs/api/subscriptions/v1/#subscriptions_get).
+ * the order states in which the payer has approved nothing that can be collected: `CREATED` and
+ * `PAYER_ACTION_REQUIRED` stand before approval and `VOIDED` after it was called off
+ * (https://developer.paypal.com/docs/api/orders/v2/#orders_get). `APPROVED` is not here because a
+ * one-off order in `APPROVED` can still be captured.
  */
-const UNAPPROVED: readonly string[] = [
-	'CREATED',
-	'PAYER_ACTION_REQUIRED',
-	'VOIDED',
-	'APPROVAL_PENDING'
-];
+const UNAPPROVED_ORDER: readonly string[] = ['CREATED', 'PAYER_ACTION_REQUIRED', 'VOIDED'];
+
+/**
+ * the subscription states in which no active commitment exists yet: `APPROVAL_PENDING` stands
+ * before approval, and `APPROVED` is where a `SUBSCRIBE_NOW` subscription stalls without billing
+ * when the payer closes PayPal's window before PayPal finishes activating it
+ * (https://developer.paypal.com/docs/api/subscriptions/v1/#subscriptions_get).
+ */
+const UNAPPROVED_SUBSCRIPTION: readonly string[] = ['APPROVAL_PENDING', 'APPROVED'];
 
 function recurringState(status: string | undefined): RecurringGiftState {
 	return RECURRING_STATES[status ?? ''] ?? 'pending';

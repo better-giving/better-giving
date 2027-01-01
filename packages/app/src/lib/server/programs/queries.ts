@@ -123,17 +123,19 @@ export async function readPrograms(db: Db): Promise<ProgramRecord[]> {
 /**
  * the causes a form may pin to or offer a donor, by name.
  *
- * archived rows are out, and that is the difference from `readPrograms`: what this answers is
- * what may be chosen now, and a retired cause is exactly what may not. the filter is
- * `archived_at` rather than `status` because `archiveProgram` writes both in one statement and
- * the timestamp is the one that cannot be reached by any other write.
+ * archived rows and causes still under the placeholder name `createNewProgram` gave them are out,
+ * and that is the difference from `readPrograms`: what this answers is what may be chosen now, so
+ * neither a retired cause nor a press of Create program reaches donors before staff name it. the
+ * archive filter is `archived_at` rather than `status` because `archiveProgram` writes both in one
+ * statement and the timestamp is the one that cannot be reached by any other write.
  */
 export async function readActivePrograms(db: Db): Promise<ProgramOption[]> {
-	return db
+	const rows = await db
 		.select(PROGRAM_OPTION_COLUMNS)
 		.from(program)
 		.where(isNull(program.archivedAt))
 		.orderBy(asc(program.name));
+	return rows.filter(isNamedProgram);
 }
 
 /**
@@ -149,7 +151,7 @@ export async function readListedPrograms(
 		.from(program)
 		.where(isNull(program.archivedAt))
 		.orderBy(desc(program.createdAt), desc(program.id));
-	return rows.filter((row) => !UNNAMED.test(row.name));
+	return rows.filter(isNamedProgram);
 }
 
 /**
@@ -171,6 +173,15 @@ const NEW_NAME = 'New Program';
 
 /** that name, numbered or not. */
 const UNNAMED = new RegExp(`^${NEW_NAME}( \\d+)?$`);
+
+/**
+ * whether staff have given `row` a name of its own, rather than the placeholder name
+ * `createNewProgram` gave it. shared by `readListedPrograms`, `readActivePrograms`,
+ * `followedProgram` (../pages/donation-page.ts), and `offersProgram` (../forms/queries.ts).
+ */
+export function isNamedProgram(row: Pick<Program, 'name'>): boolean {
+	return !UNNAMED.test(row.name);
+}
 
 /** how many times a create picks its name again after losing it to another create. */
 const NAME_ATTEMPTS = 5;
