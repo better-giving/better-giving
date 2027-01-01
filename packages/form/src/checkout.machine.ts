@@ -2889,8 +2889,8 @@ export const checkoutMachine = setup({
 		 * above is the whole of why the report is held rather than dropped.
 		 *
 		 * a second report replaces the first. the fix each carries names what an operator changes
-		 * (`createChallenge` in ./embed/challenge.ts writes them), and the later reading is the
-		 * better one.
+		 * (`createChallenge` in ./embed/challenge.ts and `createAltchaChallenge` in ./embed/altcha.ts
+		 * write them), and the later reading is the better one.
 		 */
 		CHALLENGE_UNAVAILABLE: {
 			actions: assign({ heldChallenge: ({ event }) => event.failure })

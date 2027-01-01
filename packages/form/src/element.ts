@@ -409,20 +409,19 @@ export type FormRuntime = {
 	 * challenge token on every quote (`QuoteRequest.altchaPayload` in ./v1.ts). this is where that
 	 * token comes from, so a form with no caller for it is a form no donation can be completed on.
 	 *
-	 * `mount` is the node the widget draws in, passed rather than found for the reason `checkout`'s
-	 * is. unlike that one it is inside the shadow root: a challenge widget completes a mount there
-	 * and paints, which is the comparison `#start` below records. a runtime is still handed a node
-	 * and never a tree to search, so neither side depends on which it is.
+	 * `mount` is the node a challenge may draw into, passed rather than found for the reason
+	 * `checkout`'s is. unlike that one it sits inside the shadow root, and a runtime is still handed
+	 * a node and never a tree to search, so neither side depends on which it is.
 	 *
-	 * `onToken` is every token the widget mints, not just the first — one expires after five
-	 * minutes and the widget replaces it on its own, so the last one to arrive is the one a press
-	 * spends. `onUnavailable` is the challenge saying it will never mint one at all, at most once,
-	 * carrying the sentence a donor reads and the fix whoever runs the deployment needs. Both are
-	 * callbacks because both answer whenever the provider's script gets around to it.
+	 * `onToken` is every solved payload the challenge hands over, not just the first — an ALTCHA
+	 * challenge expires after 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts) and the adapter solves a fresh one before then, so
+	 * the last one to arrive is the one a press spends. `onUnavailable` is the challenge saying it
+	 * will never produce one at all, carrying the sentence a donor reads and the fix whoever runs
+	 * the deployment needs. Both are callbacks because both answer asynchronously.
 	 *
-	 * a configuration naming no challenge is a runtime that draws nothing and reports nothing — the
-	 * decision belongs beside the vendor rather than here, and the endpoint refuses that deployment
-	 * either way.
+	 * a configuration missing its challenge URL reports `onUnavailable` immediately (`createChallenge`
+	 * in ./embed/challenge.ts).
 	 *
 	 * `onInteractive` is the widget entering interactive mode and leaving it. a press held for a
 	 * token while the widget is asking for the donor is where `FormChallenge.redraw` is called.

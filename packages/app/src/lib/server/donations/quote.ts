@@ -303,8 +303,8 @@ export type QuoteDeps = {
 	/**
 	 * the challenge check, injected for the same reason and required rather than defaulted.
 	 *
-	 * a default would make a spec that forgot to pass one reach Cloudflare over the network from
-	 * inside the test runner, which is a test that passes or fails on somebody else's uptime.
+	 * a default would let a caller or spec silently fall back to an ephemeral ALTCHA instance or
+	 * bypass the deployment's spend store.
 	 */
 	readonly verifyChallenge: (check: ChallengeCheck) => Promise<ChallengeResult>;
 	/**
@@ -656,8 +656,8 @@ async function challengeRefusal(
  *
  * every refusal a donor can meet without a read runs first, then the three that need one — the rail
  * being on, the ticker being listed and the page's cause being usable — and only then the
- * challenge, so a token is never spent on a refusal those could make. a save refused after it
- * (`pledge_id_taken`, or a write that failed) has spent the token. a database fault in those reads
+ * challenge, so a solution is never spent on a refusal those could make. a save refused after it
+ * (`pledge_id_taken`, or a write that failed) has spent the solution. a database fault in those reads
  * throws, and `mintQuote` answers that as `pledgeNotSaved` below; `savePledge` never throws, and a
  * save that failed is answered the same way here.
  */

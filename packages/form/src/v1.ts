@@ -1184,15 +1184,15 @@ export const API_ERROR_CODES = [
 	 * the anti-abuse challenge did not clear, so nothing was charged.
 	 *
 	 * a member of its own because it is the one refusal with a specific action behind it that only
-	 * the donation form can take: reset the widget and send the token it mints next. a token is
-	 * valid once and for five minutes, so the ordinary way here is a donor who filled the form
-	 * slowly rather than anything adversarial — which makes this the most common non-success on the
-	 * whole surface, and the one where a generic message costs a real gift.
+	 * the donation form can take: reset the challenge and send the payload it solves next. an ALTCHA
+	 * challenge is single-use and lasts 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts), so the ordinary way here is a donor who filled the
+	 * form slowly rather than anything adversarial — which makes this the most common non-success on
+	 * the whole surface, and the one where a generic message costs a real gift.
 	 *
-	 * it does not cover the challenge service being unreachable, or this deployment holding no
-	 * challenge credentials. neither of those is fixed by a fresh token: the first is an outage and
-	 * the second is a value an operator sets, so both answer 503 with no code at all, the way every
-	 * other unfinished-deployment and outage answer on this surface does.
+	 * it does not cover the spend store being unreachable. that is not fixed by a fresh solution: it
+	 * is an outage, so it answers 503 with no code at all, the way every other outage answer on this
+	 * surface does.
 	 */
 	'challenge_failed',
 	/**

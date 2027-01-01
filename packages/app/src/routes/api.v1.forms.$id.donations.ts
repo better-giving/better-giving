@@ -211,7 +211,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
  *   one a benefit rules out, since the page was opened. the body's fix is in the integrator's own
  *   code; the other's is a reload.
  * - 403, the challenge did not clear. it is not 401 — nothing about this surface is authenticated,
- *   and there is no credential to present. the donation form's answer is a fresh token, which is
+ *   and there is no credential to present. the donation form's answer is a fresh solution, which is
  *   what the `challenge_failed` code exists to tell it.
  * - 404 / 410 / 409, the form: an id this deployment never had, one permanently retired, or one
  *   whose own stored state stops it. as the config route argues at length. a `pageProgramId` that
@@ -239,7 +239,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
  *   wrong, no caller can act on it, and retrying fails identically until a row is restored by hand.
  * - 503, this deployment is not finished or something it depends on is not answering. the
  *   organisation's details, a processor's keys, a recurring gift it cannot honour, the challenge
- *   service, the processor. 4xx would blame the caller for a value they very likely cannot see, and
+ *   spend store, the processor. 4xx would blame the caller for a value they very likely cannot see, and
  *   monitoring that treats 5xx as an outage is right to: a donation form that cannot take a gift is
  *   one.
  *

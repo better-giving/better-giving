@@ -103,9 +103,9 @@ export default function StatusStatusLinePreview() {
 				/>
 				<StatusLine
 					labelAs="span"
-					label="Bot protection"
+					label="Employer matching"
 					word="Off"
-					note="Spam check is off. Donations still work."
+					note="Donors are not asked for an employer on the thank-you screen."
 				/>
 				<StatusLine
 					labelAs="span"

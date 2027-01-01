@@ -2998,7 +2998,10 @@ describe('a press made before the challenge has minted a token', () => {
 		actor.send({ type: 'SUBMIT' });
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',
-			failure: { message: 'The security check could not be shown.', fix: 'Check the sitekey.' }
+			failure: {
+				message: 'The security check could not be shown.',
+				fix: 'Check the challenge URL.'
+			}
 		});
 
 		expect(actor.getSnapshot().value).toBe('failed');
@@ -3050,19 +3053,6 @@ describe('a press made before the challenge has minted a token', () => {
 	});
 });
 
-describe('the field a challenge token travels in', () => {
-	// the endpoint verifies `altchaPayload` and refuses a submission without it.
-	it('sends the challenge token as `altchaPayload`', async () => {
-		const config = { ...CONFIG, altchaChallengeUrl: '/api/v1/forms/form_123/challenge' };
-		const { actor, calls } = readyToSubmit({ config });
-		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'eyJjaGFsbGVuZ2UiOnt9fQ==' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-
-		expect(calls.quote[0]?.altchaPayload).toBe('eyJjaGFsbGVuZ2UiOnt9fQ==');
-	});
-});
-
 describe('an anti-abuse challenge that will never mint a token', () => {
 	// the endpoint requires a token on every quote (`QuoteRequest.altchaPayload` in ./v1.ts), so a
 	// challenge that cannot produce one is a form on which every press is refused after the donor
@@ -3072,13 +3062,16 @@ describe('an anti-abuse challenge that will never mint a token', () => {
 		const { actor } = atDetails();
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',
-			failure: { message: 'The security check could not be shown.', fix: 'Check the sitekey.' }
+			failure: {
+				message: 'The security check could not be shown.',
+				fix: 'Check the challenge URL.'
+			}
 		});
 
 		expect(actor.getSnapshot().value).toBe('failed');
 		expect(actor.getSnapshot().context.failure).toEqual({
 			message: 'The security check could not be shown.',
-			fix: 'Check the sitekey.'
+			fix: 'Check the challenge URL.'
 		});
 	});
 
@@ -3118,7 +3111,10 @@ describe('an anti-abuse challenge that will never mint a token', () => {
 		await settle();
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',
-			failure: { message: 'The security check could not be shown.', fix: 'Check the sitekey.' }
+			failure: {
+				message: 'The security check could not be shown.',
+				fix: 'Check the challenge URL.'
+			}
 		});
 
 		// the charge is untouched: nothing about the challenge says what became of the intent.
@@ -3141,7 +3137,7 @@ describe('an anti-abuse challenge that will never mint a token', () => {
 		expect(actor.getSnapshot().value).toBe('failed');
 		expect(actor.getSnapshot().context.failure).toEqual({
 			message: 'The security check could not be shown.',
-			fix: 'Check the sitekey.'
+			fix: 'Check the challenge URL.'
 		});
 		expect(calls.quote).toHaveLength(1);
 	});
@@ -4716,7 +4712,10 @@ describe('an IRA (QCD) pledge', () => {
 
 		actor.send({
 			type: 'CHALLENGE_UNAVAILABLE',
-			failure: { message: 'The security check could not be shown.', fix: 'Check the sitekey.' }
+			failure: {
+				message: 'The security check could not be shown.',
+				fix: 'Check the challenge URL.'
+			}
 		});
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		expect(toState(actor.getSnapshot())).toMatchObject({

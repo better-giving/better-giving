@@ -23,20 +23,27 @@ export function ChallengeBox({
 	const mount = useRef<HTMLDivElement>(null);
 	const widget = useRef<ReturnType<typeof createChallenge> | null>(null);
 	const [token, setToken] = useState('');
+	const challengeUrl = config.altchaChallengeUrl;
+	// keyed on the URL string so a fresh config object from loader revalidation does not restart
+	// the check.
 	useEffect(() => {
 		const node = mount.current;
 		if (node === null) return;
 		// `createChallenge` reads `altchaChallengeUrl` off a served config
 		// (packages/form/src/embed/challenge.ts).
-		const started = createChallenge(config as FormConfig, node, setToken, () => setToken(''), {
-			configUrl: node.ownerDocument.URL
-		});
+		const started = createChallenge(
+			{ altchaChallengeUrl: challengeUrl } as FormConfig,
+			node,
+			setToken,
+			() => setToken(''),
+			{ configUrl: node.ownerDocument.URL }
+		);
 		widget.current = started;
 		return () => {
 			started.stop();
 			widget.current = null;
 		};
-	}, [config]);
+	}, [challengeUrl]);
 	useEffect(() => {
 		if (answer === undefined) return;
 		setToken('');

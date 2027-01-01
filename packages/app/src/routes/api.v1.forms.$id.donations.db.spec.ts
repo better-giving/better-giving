@@ -62,7 +62,7 @@ const ALLOWED = 'https://acme.org';
  */
 const OWN = 'https://give.example.workers.dev';
 
-/** a deployment whose Stripe pair is set and agrees, and which has no challenge secret. */
+/** a deployment whose Stripe pair is set and agrees. */
 const STRIPE = {
 	STRIPE_SECRET_KEY: 'sk_test_abc',
 	STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',

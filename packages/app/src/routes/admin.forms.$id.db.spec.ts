@@ -233,7 +233,7 @@ const READY: Record<string, string> = {
 	MAIL_FROM: 'donations@hopefoundation.org'
 };
 
-/** a deployment set up with nothing: no keys, no mail, no spam protection. */
+/** a deployment set up with nothing: no processor keys, no mail. */
 const NOTHING_SET: Record<string, string> = Object.fromEntries(
 	Object.keys(READY).map((name) => [name, ''])
 );

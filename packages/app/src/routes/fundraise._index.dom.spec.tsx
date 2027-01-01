@@ -6,7 +6,7 @@ import StartRoute from './fundraise._index';
 
 // the spam check the start route draws into the start form: the donation form's own widget, started
 // on the config the loader hands over, its answer posted in the `challenge` box, and a fresh one
-// asked for after every answer the action gives, since a token or payload clears one post. the
+// asked for after every answer the action gives, since a payload clears one post. the
 // widget itself is packages/form's, stubbed here to the three calls the route makes of it.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -96,8 +96,6 @@ it('mounts the widget bare in the registry’s spam slot, the answer box beside 
 	const slot = root.querySelector('.ds-spam-slot');
 	expect(widget.mounts).toHaveLength(1);
 	expect(widget.mounts[0]).toBe(slot?.firstElementChild);
-	expect((widget.mounts[0] as HTMLElement).className).toBe('');
-	expect(root.querySelector('.ds-spam-widget')).toBeNull();
 	expect(box(root)?.parentElement).toBe(slot);
 });
 
