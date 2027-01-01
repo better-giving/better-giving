@@ -98,14 +98,14 @@ describe('a submitted form', () => {
 		// an unticked checkbox submits no key, which is the browser's spelling of `false` exactly as
 		// an emptied list is its spelling of `[]`. a boolean has two values and absence is one of
 		// them, unlike an enum, which stands in as a member nobody chose.
-		const withToggle = z.object({ name: z.string(), turnstile_added: z.boolean().default(false) });
+		const withToggle = z.object({ name: z.string(), receipts_enabled: z.boolean().default(false) });
 		const body = new FormData();
 		body.set('name', 'Spring appeal');
 
 		const form = parseForm(body, defineForm({ id: 'a-toggle', schema: withToggle }));
 
 		expect(form.ok).toBe(true);
-		expect(form.ok && form.value.turnstile_added).toBe(false);
+		expect(form.ok && form.value.receipts_enabled).toBe(false);
 	});
 
 	it('names the boxes that did not arrive in the deployment’s logs as well', () => {

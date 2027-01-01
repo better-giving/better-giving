@@ -524,13 +524,11 @@ export type FormConfig = {
 	 * ./config.ts). absent, every rail asks for email and name alone.
 	 */
 	readonly askDonorAddress?: boolean;
-	readonly turnstileSiteKey?: string;
 	/**
-	 * where a fresh ALTCHA challenge is read from, on a deployment whose spam check is ALTCHA.
+	 * where a fresh ALTCHA challenge is read from.
 	 *
-	 * a path, resolved against the address this config was read from. a deployment serves exactly
-	 * one of this and `turnstileSiteKey`, and this is the one a deployment holding no Turnstile pair
-	 * serves; `createChallenge` in ./embed/challenge.ts is what reads which.
+	 * a path, resolved against the address this config was read from; `createChallenge` in
+	 * ./embed/challenge.ts reads and solves it.
 	 */
 	readonly altchaChallengeUrl?: string;
 	readonly monthlyAsk?: MonthlyAsk;
@@ -577,7 +575,7 @@ export type FormConfig = {
 	 * on this response rather than on an endpoint of its own. which coins an account takes is a
 	 * capability, and the served config is already edge-cached as one (CLAUDE.md → *Storage*), so the
 	 * list arrives with the boot the form makes anyway. a separate read under `/api/v1` would owe
-	 * CORS, rate limiting, Turnstile and server-side bounds (CLAUDE.md → *Bans*) for data this
+	 * CORS, rate limiting, spam check and server-side bounds (AGENTS.md → *Routes*) for data this
 	 * response already carries.
 	 *
 	 * a coin's minimum and price cap are not here and never will be: both are numbers that move with
@@ -948,32 +946,13 @@ export type QuoteRequest = {
 	readonly tributeNotifyEmail?: string;
 	readonly tributeNotifyMessage?: string;
 	/**
-	 * the Turnstile token the page collected.
+	 * the solved ALTCHA challenge, as the base64 payload ALTCHA's own widget submits.
 	 *
 	 * optional on the wire and required by the endpoint on every quote, with no branch on anything
-	 * the request or the served config carries. CLAUDE.md puts Turnstile on every `/api/v1`
-	 * endpoint, which is public, unauthenticated and payment-initiating, and a check that switched
-	 * itself off on the deployments that never finished configuring it would be a hole rather than
-	 * a default — so the requirement is unconditional and it is the endpoint's, because a
-	 * client-side check bounds nobody who is not using the client.
-	 *
-	 * `turnstileSiteKey` on `FormConfig` above is therefore which check to run and never whether
-	 * to run one: a deployment serves it or `altchaChallengeUrl`, and the endpoint verifies the
-	 * field its served config names — this one or `altchaPayload` below. an absent token is the
-	 * submission's and is refused `challenge_failed`, which a fresh challenge fixes.
-	 *
-	 * the field is on the contract from the first version because adding it later would be a
-	 * request shape a published snippet does not send. it stays optional here for the same reason
-	 * every other addition to this file is: narrowing a shipped field is the breaking change this
-	 * file exists to prevent.
-	 */
-	readonly turnstileToken?: string;
-	/**
-	 * the solved ALTCHA challenge, as the base64 payload ALTCHA's own widget submits, on a
-	 * deployment whose served config names `altchaChallengeUrl`.
-	 *
-	 * one challenge clears one submission, so it is spent the way a Turnstile token is. a request
-	 * carries this or `turnstileToken`, whichever check the served config names, and never both.
+	 * the request or the served config carries. `/api/v1` is public, unauthenticated and
+	 * payment-initiating, so the requirement is unconditional and it is the endpoint's: a client-side
+	 * check bounds nobody who is not using the client. one challenge clears one submission; an absent
+	 * or spent payload is refused `challenge_failed`, which a fresh challenge fixes.
 	 */
 	readonly altchaPayload?: string;
 	/**

@@ -101,18 +101,11 @@ it('mounts the widget bare in the registry’s spam slot, the answer box beside 
 	expect(box(root)?.parentElement).toBe(slot);
 });
 
-it.each([
-	[CHALLENGE, 'ALTCHA', 'https://altcha.org/'],
-	[
-		{ turnstileSiteKey: '1x00000000000000000000AA' },
-		'Cloudflare Turnstile',
-		'https://www.cloudflare.com/products/turnstile/'
-	]
-] as const)('names the check’s provider alone in the slot (%o)', (challenge, name, url) => {
-	const root = screen(undefined, challenge as never);
+it('names ALTCHA as the check’s provider in the slot', () => {
+	const root = screen(undefined, CHALLENGE);
 	const line = root.querySelector('.ds-spam-slot > .ds-spam-check-by');
-	expect(line?.textContent).toBe(`Protected by ${name}`);
-	expect(line?.querySelector('a')?.getAttribute('href')).toBe(url);
+	expect(line?.textContent).toBe('Protected by ALTCHA');
+	expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://altcha.org/');
 });
 
 it('asks the widget for a fresh answer once the action has answered', () => {

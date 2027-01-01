@@ -254,7 +254,7 @@ describe('an ALTCHA challenge that cannot be read', () => {
 
 describe('an ALTCHA payload kept live', () => {
 	// a challenge lasts twenty minutes, and a donor who leaves the tab open past that still presses
-	// with a payload the endpoint accepts — the job `refresh-expired` does for a Turnstile token.
+	// with a payload the endpoint accepts.
 	it('solves a fresh challenge shortly before the one it holds expires', async () => {
 		const expiresAt = Math.floor(Date.now() / 1000) + 20 * 60;
 		const { asked, fetch } = endpoint([

@@ -23,7 +23,6 @@ One install serves one organisation. The profile below is that organisation's. A
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_API_URL`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_CHARITY_RATE_APPROVED` | [PayPal](#paypal) |
 | `CHARIOT_API_KEY`, `CHARIOT_CONNECT_ID`, `CHARIOT_API_URL`, `CHARIOT_WEBHOOK_SECRET` | [Chariot](#chariot) |
 | `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_OUTCOME_CURRENCY` | [NOWPayments](#nowpayments) |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional. [The spam check](#the-spam-check) |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_API_URL` | Optional. [QuickBooks](#quickbooks) |
 | `QUICKBOOKS_REDIRECT_URI`, `QUICKBOOKS_SITE_LABEL` | Optional, set together. A shared return address ([QuickBooks](#quickbooks)) |
 
@@ -140,7 +139,7 @@ A donor giving stock picks it from the ticker list the deployment stores, so the
 
 ## The spam check
 
-A donation form solves a self-hosted proof of work (ALTCHA) before a gift is sent, and needs no account. To use Cloudflare Turnstile instead, create a widget at dash.cloudflare.com → Turnstile and set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. With only one set, ALTCHA stays the check. The widget's hostname list names the deployment's own hostname and every site listed on a donation form. A host the widget does not list renders the form and refuses every gift, because Cloudflare will not issue a challenge pass on an unauthorised host. The page that embeds the form also needs Turnstile's CSP entries ([Embed a form](embed.md)).
+A donation form and the supporter campaign start form solve a self-hosted proof of work (ALTCHA) before submitting, and need no account or extra configuration. The browser fetches a single-use challenge from your deployment's own origin and solves it locally without adding any third-party script or CSP entry ([Embed a form](embed.md)).
 
 ## QuickBooks
 

@@ -34,7 +34,6 @@ Every table below is in the deployment's own database (`packages/app/src/lib/ser
 - **Zapier and webhooks.** If you connect them, gift events carry the donor's name and email address to the hook address you set.
 - **QuickBooks.** If you connect it, each donor's name and email address go to your QuickBooks company with their gifts.
 - **Claude and ChatGPT.** If you connect one, what it asks for goes through Better Giving's connector to the assistant. That can include donors' names, email addresses and gifts.
-- **Cloudflare Turnstile.** If you set its keys, the browser of a donor, or of someone starting a supporter campaign, loads it, and the server sends Cloudflare that person's IP address with each check.
 - **YouTube.** If a page shows a video, a donor's browser contacts YouTube when they press play. The server asks YouTube for a video's details when you add it, and sends no donor data.
 
 ## Where it lives, and backups

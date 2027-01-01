@@ -103,7 +103,7 @@ function settle(): Promise<void> {
 /** the donor at the review step with everything a typed rail needs already filled in. */
 const readyToSubmit = (send: (event: never) => void, method?: PaymentMethod) => {
 	reviewed(send, method);
-	send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' } as never);
+	send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' } as never);
 };
 
 /** the same donor before the challenge has minted a token, on the rail the first step picked. */
@@ -247,7 +247,7 @@ describe('the state projection', () => {
 					lastName: 'Lovelace'
 				} as never);
 				send({ type: 'CONTINUE' } as never);
-				send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' } as never);
+				send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' } as never);
 				send({ type: 'SUBMIT' } as never);
 			},
 			{
@@ -737,7 +737,7 @@ describe('the crypto projection', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		if (token) h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		if (token) h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		h.actor.send({ type: 'CONTINUE' });
 		return h;
 	}
@@ -1093,7 +1093,7 @@ describe('what the donor gives, projected', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();

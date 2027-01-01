@@ -30,9 +30,8 @@ export const SIGN_IN_FORM = defineForm({
 });
 
 /**
- * the hidden box a start's spam check posts its answer in — a Turnstile token or an ALTCHA payload,
- * whichever the deployment runs. no schema states it: the check reads it, and never the form's
- * parse.
+ * the hidden box a start's spam check posts its ALTCHA payload in. no schema states it: the check
+ * reads it, and never the form's parse.
  */
 export const CHALLENGE_FIELD = 'challenge';
 

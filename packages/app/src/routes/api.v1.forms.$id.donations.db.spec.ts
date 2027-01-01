@@ -39,9 +39,8 @@ const env = readEnv({}, specRateLimiters());
 // that is a property of the fixtures rather than of a stub.
 //
 // this route builds its own payment provider and passes the real spam check, which is the point —
-// those two lines are what a spec injecting both would never exercise. so the deployment these
-// cases describe holds no Turnstile pair, which makes ALTCHA the check, and a body carrying no
-// `altchaPayload` is refused by it without opening a connection, so no submission gets past it to
+// those two lines are what a spec injecting both would never exercise. a body carrying no
+// `altchaPayload` is refused by ALTCHA without opening a connection, so no submission gets past it to
 // the processor. what that buys is the whole route wired as it deploys: the body read once, the form
 // row read, the headers built from it, the status chosen.
 // ---------------------------------------------------------------------------
@@ -177,7 +176,6 @@ const body = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	firstName: 'Ada',
 	lastName: 'Okafor',
 	consentedToContact: false,
-	turnstileToken: 'tok',
 	...over
 });
 
@@ -665,11 +663,9 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 	it('answers 403 naming the ALTCHA challenge where no proof of work came with the gift', async () => {
 		const response = await post();
 
-		// no Turnstile pair on this deployment, so ALTCHA is the check and a fresh solve fixes it.
 		expect(response.status).toBe(403);
 		const answered = (await response.json()) as Record<string, unknown>;
 		expect(answered.error).toBe('challenge_failed');
-		expect(answered.message).not.toContain('TURNSTILE_');
 		expect(answered.fix).toContain('`altchaPayload`');
 	});
 
@@ -690,7 +686,6 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 		// `challenge_unavailable` publishes no code (`refusalCode` in $lib/server/donations/quote.ts).
 		expect(answered.error).toBeUndefined();
 		expect(answered.fix).toContain('ALTCHA');
-		expect(answered.fix).not.toContain('Turnstile');
 		// the store's error is for the log; none of it reaches the donor.
 		expect(JSON.stringify(answered)).not.toContain('spend store unreachable');
 		expect(logged.mock.calls.flat().join(' ')).toContain('spend store unreachable');
@@ -700,7 +695,6 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 		const response = await post();
 
 		const answered = JSON.stringify(await response.json());
-		expect(answered).not.toContain('TURNSTILE_SECRET_KEY');
 		expect(answered).not.toContain('STRIPE_SECRET_KEY');
 	});
 });
@@ -708,8 +702,8 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 /**
  * this endpoint's own bucket, tighter than the surface bucket the layout charges above it.
  *
- * the surface limit bounds a caller against one database read; what a submission costs is a read, a
- * Turnstile verification and a payment intent minted at the processor, so this route carries a
+ * the surface limit bounds a caller against one database read; what a submission costs is a read, an
+ * ALTCHA verification and a payment intent minted at the processor, so this route carries a
  * limit of its own — sixty a minute against the surface's six hundred (`RATE_LIMITS` in
  * $lib/server/runtime/rate-limiter.ts). the spec env
  * holds the same ordering with smaller numbers (`SPEC_RATE_LIMITS` in $lib/server/runtime/rate-limiter.testing.ts), which is what
@@ -1031,22 +1025,25 @@ describe('POST /api/v1/forms/:id/donations — the capability it does not gate o
 	});
 });
 
+async function solvedAltcha(): Promise<string> {
+	const issued = await env.ALTCHA.challenge();
+	const solution = await solveChallenge({ challenge: issued, deriveKey });
+	return btoa(JSON.stringify({ challenge: issued, solution }));
+}
+
 /**
- * the two refusals a donor-advised fund answers with, the only cases in this file that go past the
- * challenge.
+ * the two refusals a donor-advised fund answers with, past a real solved ALTCHA challenge.
  *
- * the route builds the real Chariot adapter and the real `verifyTurnstile`, so both are reached
- * through a scripted `fetch` rather than an injected port: siteverify honours the token on the
- * form's own site, and Create Grant answers what Chariot answers. `SPEC_RATE_LIMITS` in $lib/server/runtime/rate-limiter.testing.ts
- * sets `unstubGlobals`, so the stub is gone before the next case.
+ * the route builds the real Chariot adapter and runs `env.ALTCHA.verify`, so Create Grant is
+ * reached through a scripted `fetch` rather than an injected port. `SPEC_RATE_LIMITS` in
+ * $lib/server/runtime/rate-limiter.testing.ts sets `unstubGlobals`, so the stub is gone before the
+ * next case.
  */
 describe('POST /api/v1/forms/:id/donations — a fund gift the fund refuses', () => {
 	const CHARIOT = {
 		CHARIOT_API_KEY: 'notarealchariotkey',
 		CHARIOT_CONNECT_ID: 'notarealconnectid',
-		CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret',
-		TURNSTILE_SITE_KEY: '0xSITE',
-		TURNSTILE_SECRET_KEY: '0xSECRET'
+		CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret'
 	};
 	const fundGift = {
 		method: 'daf',
@@ -1057,9 +1054,6 @@ describe('POST /api/v1/forms/:id/donations — a fund gift the fund refuses', ()
 	function chariotAnswers(grant: Response): void {
 		vi.stubGlobal('fetch', async (input: Request | string | URL, init?: RequestInit) => {
 			const request = input instanceof Request ? input : new Request(String(input), init);
-			if (request.url.startsWith('https://challenges.cloudflare.com/')) {
-				return Response.json({ success: true, hostname: new URL(ALLOWED).hostname });
-			}
 			if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/grants')) {
 				return grant.clone();
 			}
@@ -1070,7 +1064,10 @@ describe('POST /api/v1/forms/:id/donations — a fund gift the fund refuses', ()
 	it('answers 409 for an approval the fund no longer holds', async () => {
 		chariotAnswers(Response.json({ title: 'Gone' }, { status: 410 }));
 
-		const response = await post(fundGift, { vars: CHARIOT });
+		const response = await post(
+			{ ...fundGift, altchaPayload: await solvedAltcha() },
+			{ vars: CHARIOT }
+		);
 
 		expect(response.status).toBe(409);
 		expect(await response.json()).toMatchObject({ error: 'daf_authorization_expired' });
@@ -1085,26 +1082,24 @@ describe('POST /api/v1/forms/:id/donations — a fund gift the fund refuses', ()
 			)
 		);
 
-		const response = await post(fundGift, { vars: CHARIOT });
+		const response = await post(
+			{ ...fundGift, altchaPayload: await solvedAltcha() },
+			{ vars: CHARIOT }
+		);
 
 		expect(response.status).toBe(422);
 		expect(await response.json()).toMatchObject({ error: 'daf_grant_declined' });
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 	});
 
-	// the same gift on a deployment holding no Turnstile pair: past the challenge on a solved ALTCHA
-	// payload, and refused by it on that payload a second time.
 	it('takes a solved ALTCHA challenge once, and refuses it the second time', async () => {
 		chariotAnswers(Response.json({ title: 'Gone' }, { status: 410 }));
-		const { TURNSTILE_SITE_KEY: _, TURNSTILE_SECRET_KEY: __, ...noTurnstile } = CHARIOT;
-		const issued = await env.ALTCHA.challenge();
-		const solution = await solveChallenge({ challenge: issued, deriveKey });
-		const altchaPayload = btoa(JSON.stringify({ challenge: issued, solution }));
+		const altchaPayload = await solvedAltcha();
 
-		const taken = await post({ ...fundGift, altchaPayload }, { vars: noTurnstile });
+		const taken = await post({ ...fundGift, altchaPayload }, { vars: CHARIOT });
 		expect(taken.status).toBe(409);
 
-		const replayed = await post({ ...fundGift, altchaPayload }, { vars: noTurnstile });
+		const replayed = await post({ ...fundGift, altchaPayload }, { vars: CHARIOT });
 		expect(replayed.status).toBe(403);
 		expect(await replayed.json()).toMatchObject({ error: 'challenge_failed' });
 	});
@@ -1119,9 +1114,7 @@ describe('POST /api/v1/forms/:id/donations — a crypto gift NOWPayments will no
 	const NOWPAYMENTS = {
 		NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
 		NOWPAYMENTS_OUTCOME_CURRENCY: 'btc',
-		NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret',
-		TURNSTILE_SITE_KEY: '0xSITE',
-		TURNSTILE_SECRET_KEY: '0xSECRET'
+		NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
 	};
 	const BTC = {
 		code: 'BTC',
@@ -1142,9 +1135,6 @@ describe('POST /api/v1/forms/:id/donations — a crypto gift NOWPayments will no
 	function stubAccount(pricing: (path: string) => Response | undefined = () => undefined) {
 		vi.stubGlobal('fetch', async (input: Request | string | URL, init?: RequestInit) => {
 			const request = input instanceof Request ? input : new Request(String(input), init);
-			if (request.url.startsWith('https://challenges.cloudflare.com/')) {
-				return Response.json({ success: true, hostname: new URL(ALLOWED).hostname });
-			}
 			const path = new URL(request.url).pathname;
 			if (path === '/v1/merchant/coins') return Response.json({ selectedCurrencies: ['BTC'] });
 			if (path === '/v1/full-currencies') return Response.json({ currencies: [BTC] });
@@ -1156,7 +1146,10 @@ describe('POST /api/v1/forms/:id/donations — a crypto gift NOWPayments will no
 		stubAccount();
 
 		try {
-			const response = await post({ method: 'crypto', coin: 'doge' }, { vars: NOWPAYMENTS });
+			const response = await post(
+				{ method: 'crypto', coin: 'doge', altchaPayload: await solvedAltcha() },
+				{ vars: NOWPAYMENTS }
+			);
 
 			expect(response.status).toBe(422);
 			const answered = (await response.json()) as Record<string, unknown>;
@@ -1179,7 +1172,10 @@ describe('POST /api/v1/forms/:id/donations — a crypto gift NOWPayments will no
 		});
 
 		try {
-			const response = await post({ method: 'crypto', coin: 'btc' }, { vars: NOWPAYMENTS });
+			const response = await post(
+				{ method: 'crypto', coin: 'btc', altchaPayload: await solvedAltcha() },
+				{ vars: NOWPAYMENTS }
+			);
 
 			expect(response.status).toBe(422);
 			expect(await response.json()).toMatchObject({
@@ -1208,7 +1204,10 @@ describe('POST /api/v1/forms/:id/donations — a crypto gift NOWPayments will no
 		});
 
 		try {
-			const response = await post({ method: 'crypto', coin: 'btc' }, { vars: NOWPAYMENTS });
+			const response = await post(
+				{ method: 'crypto', coin: 'btc', altchaPayload: await solvedAltcha() },
+				{ vars: NOWPAYMENTS }
+			);
 
 			expect(response.status).toBe(422);
 			const answered = await response.json();

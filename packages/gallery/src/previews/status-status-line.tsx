@@ -105,7 +105,7 @@ export default function StatusStatusLinePreview() {
 					labelAs="span"
 					label="Bot protection"
 					word="Off"
-					note="Turnstile is not configured. Donations still work."
+					note="Spam check is off. Donations still work."
 				/>
 				<StatusLine
 					labelAs="span"

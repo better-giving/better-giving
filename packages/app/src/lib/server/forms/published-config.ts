@@ -18,7 +18,6 @@ import {
 	inChosenOrder
 } from '../../forms/giving-choice';
 import { OFFERED_PAYMENT_METHODS } from '../../forms/offered-rails';
-import { challengeKind } from '../api/challenge';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import { mailDelivers } from '../email/delivers';
 import type { Db } from '../db/client';
@@ -663,7 +662,6 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		);
 	}
 
-	const challenge = challengeKind(sources.env);
 	const program = servedProgram(sources.program);
 	const coins = sources.coins ?? [];
 	const here = railsHere({
@@ -759,14 +757,9 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		orgLegalName: legalName,
 		ein: taxId,
 		deductibilityStatement,
-		// exactly one of the two, by the check the donation endpoint will ask for
-		// (`challengeKind` in ../api/challenge.ts). a sitekey without its secret is not served:
-		// a widget whose token nothing here can verify is a form that fails at the last step.
-		...(challenge === 'turnstile'
-			? { turnstileSiteKey: (sources.env.TURNSTILE_SITE_KEY ?? '').trim() }
-			: { altchaChallengeUrl: `/api/v1/forms/${encodeURIComponent(form.id)}/challenge` }),
-		// omitted rather than sent empty, the same call the sitekey above takes: the field is
-		// optional on the contract and `readFormConfig` drops what `servedProgram` drops.
+		altchaChallengeUrl: `/api/v1/forms/${encodeURIComponent(form.id)}/challenge`,
+		// omitted rather than sent empty: the field is optional on the contract and
+		// `readFormConfig` drops what `servedProgram` drops.
 		...(program === null ? {} : { program }),
 		// omitted rather than sent empty, and only beside the rail that reads it.
 		...(paymentMethods.includes('crypto') ? { coins } : {}),

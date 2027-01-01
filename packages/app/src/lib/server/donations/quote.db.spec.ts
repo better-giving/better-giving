@@ -1,7 +1,7 @@
 import { eq, is, isNotNull, sql } from 'drizzle-orm';
 import { SQLiteSelectBase } from 'drizzle-orm/sqlite-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { TurnstileCheck, TurnstileResult } from '../api/turnstile';
+import type { ChallengeCheck, ChallengeResult } from '../api/challenge';
 import { createDb, type Db } from '../db/client';
 import { contact, donation, entryGroup, giftMatch, lineItem, payment } from '../db/schema';
 import type {
@@ -80,16 +80,14 @@ const ALLOWED = 'https://acme.org';
 const STRIPE_ENV = {
 	STRIPE_SECRET_KEY: 'sk_test_abc',
 	STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',
-	STRIPE_WEBHOOK_SECRET: 'whsec_abc',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	STRIPE_WEBHOOK_SECRET: 'whsec_abc'
 };
 
 /** a deployment configured for PayPal and nothing else. its client id is the browser half too. */
 const PAYPAL_ENV = {
 	PAYPAL_CLIENT_ID: 'notarealclientid',
 	PAYPAL_CLIENT_SECRET: 'notarealclientsecret',
-	PAYPAL_WEBHOOK_ID: 'WH-notareallistener',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	PAYPAL_WEBHOOK_ID: 'WH-notareallistener'
 };
 
 let db: Db;
@@ -304,8 +302,7 @@ function paypalProvider(
 const CHARIOT_ENV = {
 	CHARIOT_API_KEY: 'notarealchariotkey',
 	CHARIOT_CONNECT_ID: 'notarealconnectid',
-	CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	CHARIOT_WEBHOOK_SECRET: 'notarealsigningsecret'
 };
 const GRANT_ID = '1e60800e-849b-43d1-870e-57afc8d75473';
 const grant = (): PaymentResult<Intent> => ({
@@ -347,8 +344,7 @@ function chariotProvider(
 const NOWPAYMENTS_ENV = {
 	NOWPAYMENTS_API_KEY: 'notarealnowpaymentskey',
 	NOWPAYMENTS_OUTCOME_CURRENCY: 'usdttrc20',
-	NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	NOWPAYMENTS_IPN_SECRET: 'notarealipnsecret'
 };
 const PAYMENT_ID = '5745459419';
 const ADDRESS = 'rNoTaReAlAdDrEsSfOrThIsSpEcXxXxXx';
@@ -422,9 +418,9 @@ function mailer() {
 }
 
 /** a challenge check that answers as scripted, and records what it was handed. */
-function challenge(result: TurnstileResult = { ok: true }) {
-	const checks: TurnstileCheck[] = [];
-	const verify = async (check: TurnstileCheck): Promise<TurnstileResult> => {
+function challenge(result: ChallengeResult = { ok: true }) {
+	const checks: ChallengeCheck[] = [];
+	const verify = async (check: ChallengeCheck): Promise<ChallengeResult> => {
 		checks.push(check);
 		return result;
 	};
@@ -449,7 +445,7 @@ const body = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	firstName: 'Ada',
 	lastName: 'Okafor',
 	consentedToContact: false,
-	turnstileToken: 'tok',
+	altchaPayload: 'payload',
 	...over
 });
 
@@ -1380,45 +1376,19 @@ describe('mintQuote() — a repeating gift', () => {
 });
 
 describe('mintQuote() — the challenge', () => {
-	it('hands the check the form’s sites and this deployment’s own host', async () => {
+	it('hands the check the submission’s ALTCHA payload', async () => {
 		const checked = challenge();
 
 		await mint(deps({ verifyChallenge: checked.verify }));
 
-		// `allowed_origins` are whole origins and Cloudflare reports a bare host. the deployment's
-		// own host is on every form: every form served here loads on the donation page this
-		// deployment answers on its own address, and that page is stored on no form.
-		expect(checked.checks[0]?.allowedHostnames).toEqual(['acme.org', 'give.example.workers.dev']);
-		expect(checked.checks[0]?.token).toBe('tok');
-		expect(checked.checks[0]?.secretKey).toBe('0xSECRET');
+		expect(checked.checks).toEqual([{ altchaPayload: 'payload' }]);
 	});
 
-	it('accepts this deployment’s own host for a form ticked onto no site at all', async () => {
-		await run(stmt('update form set allowed_origins = ? where id = ?', '[]', FORM_ID));
-		const checked = challenge();
-
-		// an organisation with no website of its own has exactly one acceptable host, and it is the
-		// deployment's own — so the list is never empty and such a form can still be given to.
-		await mint(deps({ verifyChallenge: checked.verify }), {}, null);
-
-		expect(checked.checks[0]?.allowedHostnames).toEqual(['give.example.workers.dev']);
-	});
-
-	it('takes the deployment’s own host off the request url and not off `Origin`', async () => {
-		const checked = challenge();
-
-		// the header is the caller's to write and is an attribution signal only (CLAUDE.md); the url
-		// is the host this server answered on, which is the whole reason nothing is stored.
-		await mint(deps({ verifyChallenge: checked.verify }), {}, 'https://spoofed.test');
-
-		expect(checked.checks[0]?.allowedHostnames).toEqual(['acme.org', 'give.example.workers.dev']);
-	});
-
-	it('refuses a rejected token with the code a donation form can act on', async () => {
+	it('refuses a rejected payload with the code a donation form can act on', async () => {
 		const refused = challenge({
 			ok: false,
 			reason: 'rejected',
-			detail: 'that token is spent',
+			detail: 'that solution is spent',
 			operatorFix: null
 		});
 
@@ -1428,54 +1398,55 @@ describe('mintQuote() — the challenge', () => {
 		expect(refusalCode('challenge_failed')).toBe('challenge_failed');
 	});
 
-	it.each(['misconfigured', 'unavailable'] as const)(
-		'refuses a %s challenge as an outage rather than as the donor’s fault',
-		async (reason) => {
-			const refused = challenge({
-				ok: false,
-				reason,
-				detail: 'no challenge could be made',
-				operatorFix: reason === 'misconfigured' ? 'set TURNSTILE_SECRET_KEY' : null
-			});
-
-			const result = await mint(deps({ verifyChallenge: refused.verify }));
-
-			// a fresh token fixes neither, so telling a donor to solve another one would be a loop.
-			expect(result.ok || result.reason).toBe('challenge_unavailable');
-			expect(refusalCode('challenge_unavailable')).toBeNull();
-		}
-	);
-
-	// `detail` is the check's sentence for the log — a transport's raw error, or the deployment
-	// holding no keys — and the card draws `message`.
-	it.each(['misconfigured', 'unavailable'] as const)(
-		'tells the donor of a %s challenge in the app’s own words, and the log the cause',
-		async (reason) => {
-			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-			const said = 'The Turnstile check could not reach Cloudflare (TypeError: fetch failed).';
-			const refused = challenge({ ok: false, reason, detail: said, operatorFix: null });
-
-			const result = await mint(deps({ verifyChallenge: refused.verify }));
-
-			const message = result.ok ? '' : result.message;
-			expectDonorWords(message);
-			expect(message).not.toContain('Turnstile');
-			expect(logged.mock.calls.flat().join(' ')).toContain(said);
-		}
-	);
-
-	it('keeps the operator’s sentence out of the body', async () => {
+	it('refuses an unavailable challenge as an outage rather than as the donor’s fault', async () => {
 		const refused = challenge({
 			ok: false,
-			reason: 'misconfigured',
-			detail: 'This deployment cannot verify a challenge.',
-			operatorFix: 'TURNSTILE_SECRET_KEY is not set. Add it to `.env`, then recreate the app.'
+			reason: 'unavailable',
+			detail: 'no challenge could be checked',
+			operatorFix: null
 		});
 
 		const result = await mint(deps({ verifyChallenge: refused.verify }));
 
-		expect(result.ok || result.message).not.toContain('TURNSTILE_SECRET_KEY');
-		expect(result.ok || result.fix).not.toContain('TURNSTILE_SECRET_KEY');
+		// a fresh solution fixes nothing, so telling a donor to solve another one would be a loop.
+		expect(result.ok || result.reason).toBe('challenge_unavailable');
+		expect(refusalCode('challenge_unavailable')).toBeNull();
+	});
+
+	// `detail` is the check's sentence for the log — a spend store error — and the card draws `message`.
+	it('tells the donor of an unavailable challenge in the app’s own words, and the log the cause', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const said = 'The ALTCHA spend store did not answer (Error: database locked).';
+		const refused = challenge({
+			ok: false,
+			reason: 'unavailable',
+			detail: said,
+			operatorFix: null
+		});
+
+		const result = await mint(deps({ verifyChallenge: refused.verify }));
+
+		const message = result.ok ? '' : result.message;
+		expectDonorWords(message);
+		expect(message).not.toContain('database locked');
+		expect(logged.mock.calls.flat().join(' ')).toContain(said);
+	});
+
+	it('keeps the operator’s sentence out of the body', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const fix = 'Check the shared ALTCHA spend store binding and recreate the app.';
+		const refused = challenge({
+			ok: false,
+			reason: 'unavailable',
+			detail: 'This deployment cannot verify a challenge.',
+			operatorFix: fix
+		});
+
+		const result = await mint(deps({ verifyChallenge: refused.verify }));
+
+		expect(result.ok || result.message).not.toContain(fix);
+		expect(result.ok || result.fix).not.toContain(fix);
+		expect(logged.mock.calls.flat().join(' ')).toContain(fix);
 	});
 
 	it('mints no intent for a token it refused', async () => {
@@ -2881,10 +2852,8 @@ describe('mintQuote() — contributionMinor rejected', () => {
 
 /**
  * a gift from a donor-facing page, which mounts the form element on this deployment's own origin
- * against its own settings row: no `allowed_origins` names it, so the request's
- * own host is what the challenge accepts (`acceptableHostnames` in ./quote.ts), and the gift is
- * attributed to no site (`attributedOrigin`). one case per frame a donor-facing page mounts the
- * form in.
+ * against its own settings row: no `allowed_origins` names it, and the gift is attributed to no site
+ * (`attributedOrigin`). one case per frame a donor-facing page mounts the form in.
  */
 describe('mintQuote() — a gift from a donor-facing page on this deployment’s own origin', () => {
 	const OWN = 'https://give.example.workers.dev';
@@ -2988,7 +2957,6 @@ describe('mintQuote() — a gift from a donor-facing page on this deployment’s
 			const result = await mint(deps({ verifyChallenge: checked.verify }), over, OWN);
 
 			expect(result.ok).toBe(true);
-			expect(checked.checks[0]?.allowedHostnames).toEqual(['give.example.workers.dev']);
 			const gifts = await db
 				.select({ formId: donation.formId, origin: donation.origin, programId: donation.programId })
 				.from(donation);

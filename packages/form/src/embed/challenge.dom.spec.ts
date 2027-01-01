@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Failure } from '../checkout.machine';
 import type { FormConfig } from '../v1';
+import { UNCHALLENGEABLE } from './altcha';
 import { createChallenge } from './challenge';
-import type { TurnstileLike } from './turnstile';
 
-// the dom pool, because the Turnstile half draws into a node. which check runs is the whole of
-// what this module decides, so each case asserts which provider was asked and nothing about what
-// either then did — ./altcha.spec.ts and ./turnstile.dom.spec.ts hold that.
+// what this seam decides: resolving the served ALTCHA challenge address against the config URL,
+// or reporting the form unchallengeable when no address is served. ./altcha.spec.ts holds the
+// fetch, retry, solve and refresh behavior.
 
 const CONFIG: FormConfig = {
 	formId: 'frm_a8x2k9',
@@ -41,65 +42,64 @@ const CONFIG: FormConfig = {
 
 const CONFIG_URL = 'https://give.example.org/api/v1/forms/frm_a8x2k9/config';
 
-function providers() {
+function seam() {
 	const asked: string[] = [];
-	const loads: string[] = [];
-	const turnstile: TurnstileLike = { render: () => 'w1', reset: () => {}, remove: () => {} };
-	const seam = {
-		turnstile: {
-			load: async () => {
-				loads.push('turnstile');
-				return turnstile;
-			}
-		},
-		altcha: {
-			fetch: ((input: RequestInfo | URL) => {
-				asked.push(String(input));
-				return new Promise<Response>(() => {});
-			}) as typeof fetch
-		}
+	const altcha = {
+		fetch: ((input: RequestInfo | URL) => {
+			asked.push(String(input));
+			return new Promise<Response>(() => {});
+		}) as typeof fetch
 	};
-	return { asked, loads, seam };
+	return { asked, seam: { altcha } };
 }
 
-describe('which check a config names', () => {
+describe('creating the form challenge', () => {
 	it('reads the ALTCHA challenge from the served path, resolved against the config’s address', async () => {
-		const { asked, loads, seam } = providers();
+		const { asked, seam: challengeSeam } = seam();
 		const config = { ...CONFIG, altchaChallengeUrl: '/api/v1/forms/frm_a8x2k9/challenge' };
+		const failures: Failure[] = [];
 
 		createChallenge(
 			config,
 			document.createElement('div'),
 			() => {},
-			() => {},
+			(failure) => failures.push(failure),
 			{
 				configUrl: CONFIG_URL,
-				seam
+				seam: challengeSeam
 			}
 		);
 		await Promise.resolve();
 
 		expect(asked).toEqual(['https://give.example.org/api/v1/forms/frm_a8x2k9/challenge']);
-		expect(loads).toEqual([]);
+		expect(failures).toEqual([]);
 	});
 
-	it('draws the Turnstile widget where the config serves a sitekey', async () => {
-		const { asked, loads, seam } = providers();
-		const config = { ...CONFIG, turnstileSiteKey: '0x4AAAAAAABBBB' };
+	it.each([
+		['missing', undefined],
+		['blank', '   ']
+	])('reports unavailable without fetching when altchaChallengeUrl is %s', async (_, value) => {
+		const { asked, seam: challengeSeam } = seam();
+		const config = value === undefined ? CONFIG : { ...CONFIG, altchaChallengeUrl: value };
+		const failures: Failure[] = [];
 
-		createChallenge(
+		const challenge = createChallenge(
 			config,
 			document.createElement('div'),
 			() => {},
-			() => {},
+			(failure) => failures.push(failure),
 			{
 				configUrl: CONFIG_URL,
-				seam
+				seam: challengeSeam
 			}
 		);
 		await Promise.resolve();
 
-		expect(loads).toEqual(['turnstile']);
 		expect(asked).toEqual([]);
+		expect(failures).toHaveLength(1);
+		expect(failures[0]?.message).toBe(UNCHALLENGEABLE);
+		expect(failures[0]?.fix).toContain('altchaChallengeUrl');
+		challenge.reset();
+		challenge.stop();
 	});
 });

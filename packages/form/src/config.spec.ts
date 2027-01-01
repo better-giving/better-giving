@@ -132,15 +132,6 @@ describe('reading a usable response', () => {
 		});
 	});
 
-	it('keeps an optional field only when it is readable', () => {
-		const config = readFormConfig({ ...RESPONSE, turnstileSiteKey: '0x4AAA' });
-
-		expect(config?.turnstileSiteKey).toBe('0x4AAA');
-		expect(readFormConfig(withField('turnstileSiteKey', '  '))).not.toHaveProperty(
-			'turnstileSiteKey'
-		);
-	});
-
 	it('keeps the ALTCHA challenge address exactly as served, and drops an empty one', () => {
 		const config = readFormConfig({
 			...RESPONSE,

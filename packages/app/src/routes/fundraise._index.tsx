@@ -41,7 +41,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 		open,
 		held,
 		off: !enabled,
-		challenge: open ? challengeConfig(context.get(platform).env) : null
+		challenge: open ? challengeConfig() : null
 	};
 }
 

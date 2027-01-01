@@ -19,7 +19,7 @@ import { giftLinkOrigin } from '$lib/server/matching/links';
 //
 // it lives outside `/api/v1` on purpose, and the difference is not filing. that surface is the
 // embedded donation form's — it answers browsers on sites this deployment cannot see, so every
-// request there carries CORS from the form's `allowed_origins`, a Turnstile token and a rate limit
+// request there carries CORS from the form's `allowed_origins`, an ALTCHA payload and a rate limit
 // keyed on the caller's address, and the rate limit is a `middleware` on the layout those routes
 // nest under (./api.v1.ts). none of that applies here: there is no origin to echo because there is
 // no page, no challenge to solve because there is no visitor, and no form id in the path at all.

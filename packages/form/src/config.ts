@@ -524,7 +524,6 @@ export function readFormConfig(value: unknown): FormConfig | null {
 
 	const methodFrequencies = frequenciesByMethod(source.methodFrequencies, frequencies);
 
-	const turnstileSiteKey = text(source.turnstileSiteKey);
 	const altchaChallengeUrl = text(source.altchaChallengeUrl);
 	const raising = goal(source.goal);
 	const landingUrl = httpsUrl(source.landingUrl);
@@ -564,7 +563,6 @@ export function readFormConfig(value: unknown): FormConfig | null {
 		...(landingUrl === null ? {} : { landingUrl }),
 		...(brandColour !== null && HEX_COLOUR.test(brandColour) ? { brandColour } : {}),
 		...cause,
-		...(turnstileSiteKey === null ? {} : { turnstileSiteKey }),
 		...(altchaChallengeUrl === null ? {} : { altchaChallengeUrl }),
 		...(payableCoins.length === 0 ? {} : { coins: payableCoins }),
 		...sponsored

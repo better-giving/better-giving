@@ -719,8 +719,7 @@ async function giftAnswers(formId: string, amountMinor = 5_000) {
 				email: 'ada@example.org',
 				firstName: 'Ada',
 				lastName: 'Okafor',
-				consentedToContact: false,
-				turnstileToken: 'tok'
+				consentedToContact: false
 			})
 		}),
 		{ env: stripeEnv }

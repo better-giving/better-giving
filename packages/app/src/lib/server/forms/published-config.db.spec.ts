@@ -347,14 +347,14 @@ describe('readPublishedConfig', () => {
 		const result = await readPublishedConfig(
 			db,
 			FORM_ID,
-			{ ...env, ...STRIPE, TURNSTILE_SITE_KEY: client },
+			{ ...env, ...STRIPE, PAYPAL_API_URL: client },
 			READY,
 			BOTH_RAILS,
 			NO_COINS
 		);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.config).not.toHaveProperty('turnstileSiteKey');
+		expect(result.config.providers).toEqual([{ name: 'stripe', publishableKey: 'pk_test_abc' }]);
 	});
 
 	/**

@@ -481,8 +481,7 @@ describe('the donor page', () => {
 			'https://*.js.stripe.com',
 			'https://www.paypal.com',
 			'https://c.paypal.com',
-			'https://cdn.givechariot.com',
-			'https://challenges.cloudflare.com'
+			'https://cdn.givechariot.com'
 		]);
 		expect(policy.get('connect-src')).toEqual([
 			"'self'",
@@ -499,7 +498,6 @@ describe('the donor page', () => {
 			'https://history.paypal.com',
 			'https://account.venmo.com',
 			'https://secure.dafpay.com',
-			'https://challenges.cloudflare.com',
 			'https://www.youtube-nocookie.com'
 		]);
 		expect(policy.get('img-src')).toEqual([
@@ -783,47 +781,18 @@ describe('a program’s page', () => {
 	});
 });
 
-/** the source turnstile's script and frame load from, and no other policy names. */
-const TURNSTILE = 'https://challenges.cloudflare.com';
-
-/** a deployment whose spam check is turnstile: both keys set, as `challengeKind` reads them. */
-const TURNSTILE_KEYS = {
-	TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
-	TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA'
-};
-
 describe('the start of a fundraiser', () => {
-	it('loads turnstile where it is the check, and nothing else the donor page allows', async () => {
-		const response = await send('/fundraise', undefined, TURNSTILE_KEYS);
+	it('loads nothing from another origin and draws the chosen photo’s `blob:` preview', async () => {
+		const response = await send('/fundraise');
 		expect(response.status).toBe(200);
 		const policy = directives(response.headers.get('content-security-policy'));
 		const nonce = policyNonce(policy);
-		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`, TURNSTILE]);
-		expect(policy.get('frame-src')).toEqual([TURNSTILE]);
+		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`]);
+		expect(policy.has('frame-src')).toBe(false);
 		expect(policy.has('connect-src')).toBe(false);
+		expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
 		expect(response.headers.get('referrer-policy')).toBe('same-origin');
 		await expectLocked(response, policy, nonce);
-	});
-
-	it('loads nothing from another origin where ALTCHA is the check', async () => {
-		const policy = directives(
-			(
-				await send('/fundraise', undefined, {
-					TURNSTILE_SITE_KEY: TURNSTILE_KEYS.TURNSTILE_SITE_KEY
-				})
-			).headers.get('content-security-policy')
-		);
-		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${policyNonce(policy)}'`]);
-		expect(policy.has('frame-src')).toBe(false);
-	});
-
-	it('draws the chosen photo’s `blob:` preview, whichever the check', async () => {
-		for (const vars of [{}, TURNSTILE_KEYS]) {
-			const policy = directives(
-				(await send('/fundraise', undefined, vars)).headers.get('content-security-policy')
-			);
-			expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
-		}
 	});
 });
 
@@ -847,15 +816,15 @@ describe('a screen of the supporter’s dashboard', () => {
 	});
 	afterAll(emptySupporterTables);
 
-	// Create campaign, one move away with no new document, is the screen that draws the check.
-	it('draws the chosen photo’s `blob:` preview, and loads turnstile for the check the dashboard draws', async () => {
-		const response = await send(path, { headers: { cookie } }, TURNSTILE_KEYS);
+	// Create campaign, one move away with no new document, draws the same photo and ALTCHA check.
+	it('draws the chosen photo’s `blob:` preview and loads no third-party script or frame', async () => {
+		const response = await send(path, { headers: { cookie } });
 		expect(response.status).toBe(200);
 		const policy = directives(response.headers.get('content-security-policy'));
 		const nonce = policyNonce(policy);
 		expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
-		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`, TURNSTILE]);
-		expect(policy.get('frame-src')).toEqual([TURNSTILE]);
+		expect(policy.get('script-src')).toEqual(["'self'", `'nonce-${nonce}'`]);
+		expect(policy.has('frame-src')).toBe(false);
 		expect(policy.has('connect-src')).toBe(false);
 		expect(response.headers.get('referrer-policy')).toBe('same-origin');
 		await expectLocked(response, policy, nonce);
@@ -863,8 +832,8 @@ describe('a screen of the supporter’s dashboard', () => {
 });
 
 describe('the chat’s photo link', () => {
-	it('draws the chosen photo’s `blob:` preview, and loads turnstile nowhere', async () => {
-		const response = await send('/photo/expired-token', undefined, TURNSTILE_KEYS);
+	it('draws the chosen photo’s `blob:` preview and loads no third-party script or frame', async () => {
+		const response = await send('/photo/expired-token');
 		expect(response.status).toBe(200);
 		const policy = directives(response.headers.get('content-security-policy'));
 		const nonce = policyNonce(policy);

@@ -3,7 +3,7 @@
 // this file is one of several in a folder whose charter is what the public surface needs, rather
 // than only what every route there shares. two of them are shared by every route — who may read an
 // answer (./cors.ts) and who may ask for one (./rate-limit.ts) — and one is owed by fewer:
-// ./turnstile.ts is the check a submission that initiates a payment carries, which the config
+// ./challenge.ts is the check a submission that initiates a payment carries, which the config
 // endpoint has no token for and does not make.
 //
 // it is a folder rather than a file on each route because a decision made twice is a second place

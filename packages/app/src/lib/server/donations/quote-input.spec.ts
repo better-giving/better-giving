@@ -81,20 +81,6 @@ describe('parseQuoteRequest() — a submission that is fine', () => {
 		expect(result.ok && result.value.donor.primaryEmail).toBe('ada@example.org');
 	});
 
-	it('carries the challenge token through untouched', () => {
-		const result = parseQuoteRequest(body({ turnstileToken: '  tok  ' }), CONFIG);
-
-		// unmodified: trimming is the challenge module's own business, and a token altered on the
-		// way through is a token Cloudflare will not recognise.
-		expect(result.ok && result.value.turnstileToken).toBe('  tok  ');
-	});
-
-	it('accepts a body with no token, so the challenge is what refuses it', () => {
-		const result = parseQuoteRequest(body(), CONFIG);
-
-		expect(result.ok && result.value.turnstileToken).toBeUndefined();
-	});
-
 	it('carries the proof of work through untouched', () => {
 		const result = parseQuoteRequest(body({ altchaPayload: 'eyJ9' }), CONFIG);
 

@@ -48,9 +48,8 @@ import { type GiftFormReserve, giftFormReserve } from './reserve';
 // ladder: an account approved for no rail refuses here for the same reason the endpoint does. the
 // preview reads a row not live yet as if it were. the gift itself goes through
 // `/api/v1/forms/:id/donations` like any form's, same-origin, and this deployment's own origin is
-// accepted off that request (`corsHeaders` in ../api/cors.ts, `acceptableHostnames` in
-// ../donations/quote.ts) — a donor page is on no form's `allowed_origins`, so removing a site never
-// takes one down.
+// accepted off that request (`corsHeaders` in ../api/cors.ts) — a donor page is on no form's
+// `allowed_origins`, so removing a site never takes one down.
 //
 // the stored document is read under ./document.ts's policy. one the rule now refuses draws the
 // plain page — the donation box alone — so a page broken by a narrowed rule still takes gifts while

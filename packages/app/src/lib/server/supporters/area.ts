@@ -111,26 +111,14 @@ export function linkMailer(db: Db, env: Env): SendLink {
 
 /**
  * the spam check a donation submission runs (`verifyChallenge` in ../api/challenge.ts), over what a
- * start posted in `CHALLENGE_FIELD` ($lib/supporter/area/forms.ts), solved on this deployment's own host.
+ * start posted in `CHALLENGE_FIELD` ($lib/supporter/area/forms.ts).
  */
 export function startChallenge(
 	env: Env,
-	request: Request,
 	posted: FormDataEntryValue | null
 ): () => Promise<ChallengeResult> {
 	const answer = typeof posted === 'string' && posted !== '' ? posted : undefined;
-	return () =>
-		verifyChallenge(
-			{
-				secretKey: env.TURNSTILE_SECRET_KEY,
-				siteKey: env.TURNSTILE_SITE_KEY,
-				token: answer,
-				altchaPayload: answer,
-				allowedHostnames: [new URL(request.url).hostname],
-				request
-			},
-			env.ALTCHA
-		);
+	return () => verifyChallenge({ altchaPayload: answer }, env.ALTCHA);
 }
 
 /** the signed-in supporter, or the 303 to the sign-in a guarded supporter route answers with. */

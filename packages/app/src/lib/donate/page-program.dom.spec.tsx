@@ -69,7 +69,7 @@ const NO_PROGRAM: FormConfig = {
 	orgLegalName: 'Northside Neighbors',
 	ein: '84-2913377',
 	deductibilityStatement: 'Northside Neighbors is a 501(c)(3).',
-	turnstileSiteKey: '1x00000000000000000000AA'
+	altchaChallengeUrl: '/api/v1/forms/frm_1/challenge'
 };
 
 const CONFIG: FormConfig = { ...NO_PROGRAM, program: { mode: 'choice', options: PROGRAMS } };

@@ -25,8 +25,6 @@ Pasting into a CMS content block: put the rule in the theme stylesheet and paste
 
 The form is refused until the Organization page has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
 
-If the deployment uses Turnstile, the widget's hostname list has to include this site. A host the widget does not list renders the form and then refuses every gift ([the spam check](configuration.md#the-spam-check)).
-
 A child carrying `slot="loading"` (`<p slot="loading">Loading…</p>`, or a block of your own) shows until the form's configuration is read. It renders before the element upgrades and is kept afterwards, over the form's own skeleton. Write the attribute on your own element, not a literal `<slot>` tag: a pasted `<slot>` shows its contents before the upgrade and disappears at it.
 
 ## Listen to the form
@@ -59,7 +57,7 @@ Events and their details grow: ignore a `bg-donate:*` event you do not know, a `
 
 The form needs these directives. The one most often missing is your own deployment.
 
-Which vendor lines you need follows the processors your deployment holds: the Stripe lines for cards, the PayPal lines for PayPal or Venmo, the Chariot lines for a donor-advised fund, the NOWPayments line for crypto, the `challenges.cloudflare.com` lines when both Turnstile keys are set. A deployment holding more than one needs each. Naming all of them is harmless on a deployment that uses one.
+Which vendor lines you need follows the processors your deployment holds: the Stripe lines for cards, the PayPal lines for PayPal or Venmo, the Chariot lines for a donor-advised fund, and the NOWPayments line for crypto. A deployment holding more than one needs each. Naming all of them is harmless on a deployment that uses one.
 
 Write `<your deployment origin>` as the origin the snippet's `src` points at, scheme and host, no path.
 
@@ -70,7 +68,6 @@ script-src   <your deployment origin>
              https://js.stripe.com https://*.js.stripe.com
              https://www.paypal.com https://c.paypal.com
              https://cdn.givechariot.com
-             https://challenges.cloudflare.com
 
 connect-src  <your deployment origin>
              https://api.stripe.com
@@ -83,7 +80,6 @@ frame-src    https://js.stripe.com https://*.js.stripe.com
              https://www.paypal.com
              https://history.paypal.com https://account.venmo.com
              https://secure.dafpay.com
-             https://challenges.cloudflare.com
 
 img-src      'self' data:
              https://*.link.com
@@ -109,7 +105,7 @@ style-src    'unsafe-inline'
 
 `connect-src https://api-m.paypal.com` is the one with the widest blast radius. The form asks PayPal which methods this donor is eligible for before it draws anything, so a blocked read is no PayPal buttons at all, on every page load.
 
-The spam check uses the deployment origin already in `connect-src` when the deployment has no Turnstile key pair: the form reads a puzzle from your deployment and solves it in the donor's browser. A deployment holding a Turnstile pair needs the two `https://challenges.cloudflare.com` lines.
+The spam check uses the deployment origin already in `connect-src`: the form reads an ALTCHA challenge from your deployment and solves it in the donor's browser with no extra CSP entries.
 
 Chariot's lines are the fund option's alone. Chariot's button loads from `https://cdn.givechariot.com`, writes its fonts and inline `<style>` into your page, and draws the fund's window in a frame on `https://secure.dafpay.com` or in a popup. Leave one out and the donor-advised fund option fails on that page while every other way to give keeps working.
 
@@ -120,7 +116,7 @@ Two more, if either applies:
 - A nonce-based policy works if the nonce is on the snippet's own tag: `<script src="…/embed.js" nonce="…" async>`. It propagates to the injected runtime and to every vendor script after it, PayPal's included, and PayPal carries the nonce on to the pieces it loads in turn. With no nonce on the pasted tag, nothing propagates and the runtime never loads.
 - A cross-origin-isolated page cannot run this form. Stripe does not support cross-origin isolated sites: with `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` together, the form mounts and never becomes usable. `Cross-Origin-Opener-Policy: same-origin` on its own is enough to break the PayPal rail. PayPal drives its approval window through the handle the popup keeps on your page, that header cuts the handle, and the form reads the window as gone. The donor is looking at PayPal's real login screen while the form has already decided they walked away.
 
-Vendor lists: Stripe's [integration security guide](https://docs.stripe.com/security/guide) and Cloudflare's [Turnstile CSP reference](https://developers.cloudflare.com/turnstile/reference/content-security-policy/).
+Vendor reference: Stripe's [integration security guide](https://docs.stripe.com/security/guide).
 
 ## Theme the form
 

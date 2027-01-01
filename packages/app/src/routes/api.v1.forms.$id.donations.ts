@@ -42,8 +42,8 @@ import type { Route } from './+types/api.v1.forms.$id.donations';
 //                   refusal handed back without the row is one a cross-origin page never sees.
 //                   an unusable `pageProgramId` is answered with no row, exactly as an
 //                   unknown form, and the program page that sends one reads it same-origin.
-//   spam check    — inside `mintQuote`, before anything is minted at the processor: Turnstile where
-//                   both its keys are set, ALTCHA otherwise ($lib/server/api/challenge.ts).
+//   spam check    — inside `mintQuote`, before anything is minted at the processor: ALTCHA
+//                   ($lib/server/api/challenge.ts).
 //   amount bounds — inside `mintQuote`, re-read from the form record. the amount in the body is an
 //                   input to look up, never a figure to charge.
 //

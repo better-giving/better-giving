@@ -46,8 +46,7 @@ const STRIPE_ENV = {
 
 const MINT_ENV = {
 	...STRIPE_ENV,
-	CHARIOT_API_KEY: 'chr_test_1',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	CHARIOT_API_KEY: 'chr_test_1'
 };
 
 const STOCK_DETAILS = {

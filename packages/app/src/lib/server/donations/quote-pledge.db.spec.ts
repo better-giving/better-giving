@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type Db } from '../db/client';
 import { sqliteResultCode } from '../db/rejection';
-import type { TurnstileCheck, TurnstileResult } from '../api/turnstile';
+import type { ChallengeCheck, ChallengeResult } from '../api/challenge';
 import type { EmailProvider } from '../email/provider';
 import { campaignRaised } from '../pages/goal';
 import { enablePledgeRail } from '../payments/pledge-rails';
@@ -32,8 +32,7 @@ const PLEDGE_ID = '0b5f7a52-3d1e-4c8a-9f2b-6e4d1c0a7b93';
 const NO_MAIL = {
 	STRIPE_SECRET_KEY: 'sk_test_abc',
 	STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',
-	STRIPE_WEBHOOK_SECRET: 'whsec_abc',
-	TURNSTILE_SECRET_KEY: '0xSECRET'
+	STRIPE_WEBHOOK_SECRET: 'whsec_abc'
 };
 
 const ENV = {
@@ -142,9 +141,9 @@ function recordingRefusal(reached: string[]): PaymentProvider {
 }
 
 function deps(
-	result: TurnstileResult = { ok: true }
-): QuoteDeps & { checks: TurnstileCheck[]; reached: string[] } {
-	const checks: TurnstileCheck[] = [];
+	result: ChallengeResult = { ok: true }
+): QuoteDeps & { checks: ChallengeCheck[]; reached: string[] } {
+	const checks: ChallengeCheck[] = [];
 	const reached: string[] = [];
 	const email: EmailProvider = {
 		async send() {
@@ -172,8 +171,7 @@ const donor = {
 	email: 'maya.okafor@example.org',
 	firstName: 'Maya',
 	lastName: 'Okafor',
-	consentedToContact: false,
-	turnstileToken: 'tok'
+	consentedToContact: false
 };
 
 const stock = (over: Record<string, unknown> = {}) => ({

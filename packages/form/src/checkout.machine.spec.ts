@@ -293,7 +293,7 @@ function atDetails(options: HarnessOptions = {}) {
  */
 function readyToSubmit(options: HarnessOptions = {}) {
 	const h = reviewed(options);
-	h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+	h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 	return h;
 }
 
@@ -825,7 +825,7 @@ describe('a flow the page opens preset', () => {
 			lastName: 'Lovelace'
 		});
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -882,7 +882,7 @@ describe('a flow the page opens preset', () => {
 			lastName: 'Lovelace'
 		});
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -994,7 +994,7 @@ describe('the details step', () => {
 			lastName: 'Lovelace'
 		});
 		off.actor.send({ type: 'CONTINUE' });
-		off.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_off' });
+		off.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_off' });
 		off.actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(off.calls.quote[0]).not.toHaveProperty('donorAddress');
@@ -1012,7 +1012,7 @@ describe('the details step', () => {
 			postalCode: ' 78701 '
 		});
 		us.actor.send({ type: 'CONTINUE' });
-		us.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_us' });
+		us.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_us' });
 		us.actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(us.calls.quote[0]?.donorAddress).toEqual({
@@ -1055,7 +1055,7 @@ describe('the details step', () => {
 			state: ' ',
 			postalCode: 'M5H 2N2'
 		});
-		stock.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_stock' });
+		stock.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_stock' });
 		stock.actor.send({ type: 'PLEDGE_STOCK', ticker: 'AAPL', shares: '10' });
 		await settle();
 		expect(stock.calls.pledge[0]?.donorAddress).toEqual({
@@ -1176,7 +1176,7 @@ describe('the press that spends the money', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace',
 			consentedToContact: false,
-			turnstileToken: 'tk_ready'
+			altchaPayload: 'tk_ready'
 		});
 	});
 
@@ -1361,7 +1361,7 @@ describe('the press that spends the money', () => {
 		actor.send({ type: 'SET_PROGRAM', programId: 'prg_school' });
 		expect(actor.getSnapshot().context.draft.programId).toBe('prg_school');
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote[0]).toMatchObject({ programId: 'prg_school' });
@@ -1411,7 +1411,7 @@ describe('the press that spends the money', () => {
 
 		actor.send({ type: 'RETRY' });
 		// the first send spent the challenge token, so the press needs the next one the widget mints.
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -1597,7 +1597,7 @@ describe('a press over fields the donor has not finished', () => {
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		// the challenge resets on the way out of the attempt, and mints the token the next spends.
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -2123,7 +2123,7 @@ describe('backing out of the correction screen', () => {
 			expect(actor.getSnapshot().context.quote).toBeNull();
 
 			actor.send({ type: 'GO_TO_STEP', step: 'give' });
-			actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+			actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 			actor.send({ type: 'SUBMIT' });
 			await settle();
 			actor.send({ type: 'CONFIRM' });
@@ -2189,7 +2189,7 @@ describe('a retried gift', () => {
 		// anything: the gift and the details were both decided before the refusal.
 		actor.send({ type: 'RETRY' });
 		expect(actor.getSnapshot().value).toBe('give');
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.confirm).toHaveLength(2);
@@ -2248,7 +2248,7 @@ const EVERY_EVENT: readonly CheckoutEvent[] = Object.values({
 	SET_CONTRIBUTION: { type: 'SET_CONTRIBUTION', amountMinor: 1000 },
 	COMMIT_CONTRIBUTION: { type: 'COMMIT_CONTRIBUTION' },
 	SET_CONSENT: { type: 'SET_CONSENT', consented: true },
-	SET_TURNSTILE_TOKEN: { type: 'SET_TURNSTILE_TOKEN', token: 'tk_x' },
+	SET_CHALLENGE_TOKEN: { type: 'SET_CHALLENGE_TOKEN', token: 'tk_x' },
 	SET_CHALLENGE_INTERACTIVE: { type: 'SET_CHALLENGE_INTERACTIVE', interactive: true },
 	SUBMIT: { type: 'SUBMIT' },
 	OPEN_FUND: { type: 'OPEN_FUND' },
@@ -2720,7 +2720,7 @@ describe('a method the processor says this donor cannot use', () => {
 		expect(h.actor.getSnapshot().value).toBe('holding');
 
 		h.actor.send(NO_VENMO);
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		await settle();
 		expect(reviewing(h)).toEqual(['give', 'card']);
 		expect(h.calls.quote).toHaveLength(0);
@@ -2961,16 +2961,16 @@ describe('a press made before the challenge has minted a token', () => {
 		expect(actor.getSnapshot().matches('holding')).toBe(true);
 		expect(calls.quote).toHaveLength(0);
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_late' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_late' });
 		await settle();
 
 		expect(calls.quote).toHaveLength(1);
-		expect(calls.quote[0]?.turnstileToken).toBe('tk_late');
+		expect(calls.quote[0]?.altchaPayload).toBe('tk_late');
 	});
 
 	it('sends at once where a token is already held', async () => {
 		const { actor, calls } = reviewed();
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_x' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_x' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -2982,7 +2982,7 @@ describe('a press made before the challenge has minted a token', () => {
 		const { actor, calls } = reviewed({
 			quote: () => Promise.reject(Object.assign(new Error('x'), { code: 'challenge_failed' }))
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_spent' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_spent' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		actor.send({ type: 'RETRY' });
@@ -3019,10 +3019,10 @@ describe('a press made before the challenge has minted a token', () => {
 		expect(actor.getSnapshot().value).toBe('holding');
 		expect(actor.getSnapshot().context.challengeInteractive).toBe(true);
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_solved' });
 		await settle();
 
-		expect(calls.quote[0]?.turnstileToken).toBe('tk_solved');
+		expect(calls.quote[0]?.altchaPayload).toBe('tk_solved');
 		expect(actor.getSnapshot().context.challengeInteractive).toBe(false);
 	});
 
@@ -3051,32 +3051,20 @@ describe('a press made before the challenge has minted a token', () => {
 });
 
 describe('the field a challenge token travels in', () => {
-	it('sends it as `turnstileToken` where the config serves a sitekey', async () => {
-		const { actor, calls } = readyToSubmit({ config: { ...CONFIG, turnstileSiteKey: '0x4AAA' } });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_x' });
-		actor.send({ type: 'SUBMIT' });
-		await settle();
-
-		expect(calls.quote[0]?.turnstileToken).toBe('tk_x');
-		expect(calls.quote[0]).not.toHaveProperty('altchaPayload');
-	});
-
-	// the endpoint verifies the field its own check reads and refuses the submission without it, so
-	// a solved payload sent under the other name is a gift refused `challenge_failed`.
-	it('sends it as `altchaPayload` where the config serves an ALTCHA challenge address', async () => {
+	// the endpoint verifies `altchaPayload` and refuses a submission without it.
+	it('sends the challenge token as `altchaPayload`', async () => {
 		const config = { ...CONFIG, altchaChallengeUrl: '/api/v1/forms/form_123/challenge' };
 		const { actor, calls } = readyToSubmit({ config });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'eyJjaGFsbGVuZ2UiOnt9fQ==' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'eyJjaGFsbGVuZ2UiOnt9fQ==' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
 		expect(calls.quote[0]?.altchaPayload).toBe('eyJjaGFsbGVuZ2UiOnt9fQ==');
-		expect(calls.quote[0]).not.toHaveProperty('turnstileToken');
 	});
 });
 
 describe('an anti-abuse challenge that will never mint a token', () => {
-	// the endpoint requires a token on every quote (`QuoteRequest.turnstileToken` in ./v1.ts), so a
+	// the endpoint requires a token on every quote (`QuoteRequest.altchaPayload` in ./v1.ts), so a
 	// challenge that cannot produce one is a form on which every press is refused after the donor
 	// has filled the whole thing in. it ends where the payment surface's own report ends, and for
 	// the same reason: nothing is authorized yet, so "this cannot be completed" is the whole truth.
@@ -3276,7 +3264,7 @@ describe('a gift from a donor-advised fund', () => {
 				unanswered: true
 			});
 		const { actor, calls } = onFundRail({ quote: () => answer() });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'first' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'first' });
 		actor.send({ type: 'OPEN_FUND' });
 		actor.send({ type: 'FUND_APPROVED', authorizationId: 'wfs_1', authorizedMinor: 2600 });
 		await settle();
@@ -3287,13 +3275,13 @@ describe('a gift from a donor-advised fund', () => {
 		await settle();
 		expect(calls.quote).toHaveLength(1);
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'second' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'second' });
 		await settle();
 		expect(calls.quote).toHaveLength(2);
 		expect(calls.quote[1]).toMatchObject({
 			authorizationId: 'wfs_1',
 			authorizedMinor: 2600,
-			turnstileToken: 'second'
+			altchaPayload: 'second'
 		});
 		expect(actor.getSnapshot().matches('processing')).toBe(true);
 	});
@@ -3301,7 +3289,7 @@ describe('a gift from a donor-advised fund', () => {
 	it('keeps the approval through a send that timed out', async () => {
 		let answer: () => Promise<Quote> = neverAnswers;
 		const { actor, calls, clock } = onFundRail({ quote: () => answer() });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'first' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'first' });
 		actor.send({ type: 'OPEN_FUND' });
 		actor.send({ type: 'FUND_APPROVED', authorizationId: 'wfs_1', authorizedMinor: 2600 });
 		clock.advance(PORT_TIMEOUT_MS);
@@ -3309,7 +3297,7 @@ describe('a gift from a donor-advised fund', () => {
 		expect(actor.getSnapshot().value).toBe('failed');
 
 		answer = () => Promise.resolve(GRANT);
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'second' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'second' });
 		actor.send({ type: 'RETRY' });
 		await settle();
 		expect(calls.quote[1]?.authorizationId).toBe('wfs_1');
@@ -3507,13 +3495,13 @@ describe('a gift from a donor-advised fund', () => {
 	// it on its own — so the one the request carries is the last to arrive before the window closed.
 	it('sends the challenge token that arrived while the fund’s window was open', async () => {
 		const { actor, calls } = onFundRail({ quote: () => Promise.resolve(GRANT) });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'before' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'before' });
 		actor.send({ type: 'OPEN_FUND' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'after' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'after' });
 		actor.send({ type: 'FUND_APPROVED', authorizationId: 'wfs_1', authorizedMinor: 2600 });
 		await settle();
 
-		expect(calls.quote[0]?.turnstileToken).toBe('after');
+		expect(calls.quote[0]?.altchaPayload).toBe('after');
 	});
 
 	// what the fund's window is opened with: the total the donor was shown and the receipt's fields,
@@ -3606,7 +3594,7 @@ describe('a crypto gift', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		return h;
 	}
 
@@ -3694,7 +3682,7 @@ describe('a crypto gift', () => {
 			method: 'crypto',
 			coin: 'usdttrc20'
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -3808,7 +3796,7 @@ describe('a crypto gift', () => {
 			const h = await refusedWith('below_minimum', { minAmountMinor: 1200 });
 			await retyped(h, '50');
 			h.actor.send({ type: 'CONTINUE' });
-			h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+			h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 			h.actor.send({ type: 'CONTINUE' });
 			h.actor.send({ type: 'SUBMIT' });
 
@@ -3842,7 +3830,7 @@ describe('a crypto gift', () => {
 			expect(h.actor.getSnapshot().context.coinRefusal).toBeNull();
 			await retyped(h, '0.001');
 			h.actor.send({ type: 'CONTINUE' });
-			h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_next' });
+			h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_next' });
 			h.actor.send({ type: 'CONTINUE' });
 			h.actor.send({ type: 'SUBMIT' });
 
@@ -4351,7 +4339,7 @@ describe('an IRA (QCD) pledge', () => {
 				lastName: 'Lovelace',
 				consentedToContact: false,
 				programId: 'prg_water',
-				turnstileToken: 'tk_ready'
+				altchaPayload: 'tk_ready'
 			}
 		]);
 		expect(toState(actor.getSnapshot())).toMatchObject({
@@ -4372,7 +4360,7 @@ describe('an IRA (QCD) pledge', () => {
 
 		answer = async () => IRA_PLEDGE;
 		actor.send({ type: 'RETRY' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -4386,7 +4374,7 @@ describe('an IRA (QCD) pledge', () => {
 		const press = (custodian: string, token: string) => {
 			actor.send({ type: 'RETRY' });
 			actor.send({ type: 'SET_CUSTODIAN', custodian });
-			actor.send({ type: 'SET_TURNSTILE_TOKEN', token });
+			actor.send({ type: 'SET_CHALLENGE_TOKEN', token });
 			actor.send({ type: 'SUBMIT' });
 		};
 		actor.send({ type: 'SET_CUSTODIAN', custodian: 'Fidelity Investments' });
@@ -4441,10 +4429,10 @@ describe('an IRA (QCD) pledge', () => {
 		await settle();
 		expect(calls.pledge).toHaveLength(1);
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		await settle();
 
-		expect(calls.pledge.map((request) => [request.pledgeId, request.turnstileToken])).toEqual([
+		expect(calls.pledge.map((request) => [request.pledgeId, request.altchaPayload])).toEqual([
 			['pledge-1', 'tk_ready'],
 			['pledge-2', 'tk_again']
 		]);
@@ -4462,7 +4450,7 @@ describe('an IRA (QCD) pledge', () => {
 		actor.send({ type: 'SET_CUSTODIAN', custodian: 'Fidelity Investments' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_2' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_2' });
 		await settle();
 
 		expect(calls.pledge).toHaveLength(2);
@@ -4474,7 +4462,7 @@ describe('an IRA (QCD) pledge', () => {
 		// the id the refusal minted is the request's now, on every later send of it.
 		answer = () => Promise.reject(new TypeError('Failed to fetch'));
 		actor.send({ type: 'RETRY' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_3' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_3' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.pledge.map((request) => request.pledgeId)).toEqual([
@@ -4613,13 +4601,13 @@ describe('an IRA (QCD) pledge', () => {
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'telling' });
 		expect(calls.pledge).toHaveLength(1);
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		await settle();
 
 		expect(calls.pledge[1]).toEqual({
 			...calls.pledge[0],
 			pledgeId: 'pledge-2',
-			turnstileToken: 'tk_again'
+			altchaPayload: 'tk_again'
 		});
 		expect(calls.told).toEqual([{ formId: 'frm_a8x2k9', pledgeId: 'pledge-1' }]);
 		expect(toState(actor.getSnapshot())).toMatchObject({
@@ -4650,7 +4638,7 @@ describe('an IRA (QCD) pledge', () => {
 		await settle();
 
 		save = () => Promise.reject(new TypeError('Failed to fetch'));
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_2' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_2' });
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		await settle();
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'pending', refused: true });
@@ -4663,7 +4651,7 @@ describe('an IRA (QCD) pledge', () => {
 		expect(calls.pledge).toHaveLength(2);
 
 		save = async () => savedUnder('pledge-2');
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_3' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_3' });
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		await settle();
 		// every send of the lost pledge names the one id its refusal minted.
@@ -4694,12 +4682,9 @@ describe('an IRA (QCD) pledge', () => {
 		clock.advance(PORT_TIMEOUT_MS * 3);
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'telling' });
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_solved' });
 		await settle();
-		expect(calls.pledge.map((request) => request.turnstileToken)).toEqual([
-			'tk_ready',
-			'tk_solved'
-		]);
+		expect(calls.pledge.map((request) => request.altchaPayload)).toEqual(['tk_ready', 'tk_solved']);
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'pending', resave: 'done' });
 	});
 
@@ -4759,7 +4744,7 @@ describe('an IRA (QCD) pledge', () => {
 		});
 		const press = async (token: string) => {
 			actor.send({ type: 'TELL_ORGANIZATION' });
-			actor.send({ type: 'SET_TURNSTILE_TOKEN', token });
+			actor.send({ type: 'SET_CHALLENGE_TOKEN', token });
 			await settle();
 		};
 		actor.send({ type: 'TELL_ORGANIZATION' });
@@ -4767,7 +4752,7 @@ describe('an IRA (QCD) pledge', () => {
 
 		await press('tk_2');
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'telling' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_3' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_3' });
 		await settle();
 		expect(calls.pledge.map((request) => request.pledgeId)).toEqual([
 			'pledge-1',
@@ -4783,7 +4768,7 @@ describe('an IRA (QCD) pledge', () => {
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		await settle();
 		await press('tk_4');
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_5' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_5' });
 		await settle();
 		expect(calls.pledge).toHaveLength(5);
 		expect(toState(actor.getSnapshot())).toMatchObject({
@@ -4806,14 +4791,14 @@ describe('an IRA (QCD) pledge', () => {
 			...IRA_PLEDGE,
 			pledge: { ...IRA_PLEDGE.pledge, id: 'pledge-other' } as NonNullable<Quote['pledge']>
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_2' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_2' });
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		await settle();
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'pending', refused: true });
 		expect(toState(actor.getSnapshot())).toMatchObject({ pledge: IRA_PLEDGE.pledge });
 
 		save = neverAnswers;
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_3' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_3' });
 		actor.send({ type: 'TELL_ORGANIZATION' });
 		clock.advance(PORT_TIMEOUT_MS);
 		expect(toState(actor.getSnapshot())).toMatchObject({ phase: 'pending', refused: true });
@@ -4866,7 +4851,7 @@ describe('a stock pledge', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		return h;
 	}
 
@@ -4888,7 +4873,7 @@ describe('a stock pledge', () => {
 				firstName: 'Ada',
 				lastName: 'Lovelace',
 				consentedToContact: false,
-				turnstileToken: 'tk_ready'
+				altchaPayload: 'tk_ready'
 			}
 		]);
 		expect(toState(actor.getSnapshot())).toMatchObject({
@@ -4929,7 +4914,7 @@ describe('a stock pledge', () => {
 		actor.subscribe((snapshot) => steps.push(toState(snapshot).step));
 		answer = async () => STOCK_PLEDGE;
 		actor.send({ type: 'RETRY' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		await settle();
 
 		expect(steps).not.toContain('give');
@@ -5144,7 +5129,7 @@ describe('what the donor gives', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
@@ -5259,7 +5244,7 @@ describe('what the donor gives', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'CONTINUE' });
 		expect(actor.getSnapshot().value).toBe('give');
 		actor.send({ type: 'TOGGLE_FEE_COVERAGE' });
@@ -5423,7 +5408,7 @@ describe('what the donor gives', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		return h;
 	}
 
@@ -5476,13 +5461,13 @@ describe('what the donor gives', () => {
 		answer = async () => BTC_QUOTE;
 		actor.send({ type: 'RETRY' });
 		expect(actor.getSnapshot().value).toBe('give');
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
 		expect(calls.quote).toMatchObject([
 			{ method: 'crypto', coin: 'btc' },
-			{ method: 'crypto', coin: 'btc', turnstileToken: 'tk_again' }
+			{ method: 'crypto', coin: 'btc', altchaPayload: 'tk_again' }
 		]);
 		expect(actor.getSnapshot().matches('awaitingDeposit')).toBe(true);
 	});
@@ -5569,7 +5554,7 @@ describe('what the donor gives', () => {
 			firstName: 'Ada',
 			lastName: 'Lovelace'
 		});
-		h.actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		h.actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		return h;
 	}
 
@@ -5618,24 +5603,24 @@ describe('what the donor gives', () => {
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'SET_METHOD', method: 'card' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
 		expect(calls.pledge).toHaveLength(1);
-		expect(calls.quote).toMatchObject([{ method: 'card', turnstileToken: 'tk_again' }]);
+		expect(calls.quote).toMatchObject([{ method: 'card', altchaPayload: 'tk_again' }]);
 	});
 
 	// the payment box is mounted for the card's life and reports on its own schedule: a report while
 	// a stock press waits on its token is the rail the box shows, and never the press's own.
 	it('saves the held stock press, not a card gift, when the payment box reports a rail meanwhile', async () => {
 		const { actor, calls } = stockDetails();
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_ready' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_ready' });
 		actor.send({ type: 'CONTINUE' });
 		await settle();
 		actor.send({ type: 'RETRY' });
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		await settle();
 
 		expect(calls.quote).toEqual([]);
@@ -5654,7 +5639,7 @@ describe('what the donor gives', () => {
 		await settle();
 		expect(actor.getSnapshot().value).toBe('failed');
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_again' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_again' });
 		actor.send({ type: 'RETRY' });
 		await settle();
 
@@ -5685,7 +5670,7 @@ describe('what the donor gives', () => {
 
 		actor.send({ type: 'SET_CONTACT', email: 'ada@example.org', firstName: 'Augusta' });
 		actor.send({ type: 'SET_CONSENT', consented: true });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_solved' });
 		await settle();
 
 		expect(calls.pledge).toMatchObject([
@@ -6068,7 +6053,7 @@ describe('the contribution row', () => {
 		expect(actor.getSnapshot().context.contribution).toBe(held.contribution);
 		expect(actor.getSnapshot().context.estimate).toBe(held.estimate);
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk_solved' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk_solved' });
 		await settle();
 		expect(calls.quote).toMatchObject([{ amountMinor: 2500, contributionMinor: 250 }]);
 	});
@@ -6240,7 +6225,7 @@ describe('the method picked on the first step', () => {
 		const context = {
 			...actor.getSnapshot().context,
 			challengeInteractive: interactive,
-			turnstileToken: token,
+			challengeToken: token,
 			sentToken: sent
 		};
 
@@ -6324,7 +6309,7 @@ describe('the method picked on the first step', () => {
 		actor.send({ type: 'CONTINUE' });
 		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk' });
 
 		// 1.5% + 25 grossed up on 20.00: (2000 + 25) / 0.985 rounds up to 2056.
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 56, totalMinor: 2056 });
@@ -6353,7 +6338,7 @@ describe('the method picked on the first step', () => {
 		// 0.8% on $25.00 grossed up: (2500) / 0.992 rounds up to 2521.
 		expect(actor.getSnapshot().context.estimate).toEqual({ feeMinor: 21, totalMinor: 2521 });
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 		expect(calls.quote[0]).toMatchObject({ method: 'ach' });
@@ -6392,7 +6377,7 @@ describe('the method picked on the first step', () => {
 			pickedMethod: 'stock'
 		});
 
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk' });
 		actor.send({ type: 'SUBMIT' });
 		await settle();
 
@@ -6495,7 +6480,7 @@ describe('a gift in a currency with limits of its own', () => {
 	function toReview(actor: Actor): void {
 		actor.send({ type: 'SET_CONTACT', email: 'a@example.org', firstName: 'A', lastName: 'B' });
 		actor.send({ type: 'CONTINUE' });
-		actor.send({ type: 'SET_TURNSTILE_TOKEN', token: 'tk' });
+		actor.send({ type: 'SET_CHALLENGE_TOKEN', token: 'tk' });
 	}
 
 	it('opens on the currency named, at its smallest suggested amount', () => {

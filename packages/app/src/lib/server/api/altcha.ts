@@ -1,6 +1,5 @@
-// the proof of work `/api/v1` owes a submission on a deployment holding no Turnstile pair: ALTCHA,
-// self-hosted, issued and verified in this process with no account anywhere (./challenge.ts picks
-// which check runs).
+// the proof of work `/api/v1` owes a submission: ALTCHA, self-hosted, issued and verified in this
+// process with no account anywhere (./challenge.ts).
 //
 // one instance per process, built at start beside the rate limiters (../runtime/env.ts) and never at
 // module scope. `createAltcha()` with no options signs with a secret random per process and keeps

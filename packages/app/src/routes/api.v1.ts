@@ -13,7 +13,7 @@ import type { Route } from './+types/api.v1';
 // bucket again.
 //
 // this surface is public, unauthenticated and payment-initiating, and CLAUDE.md names four things
-// an endpoint here owes: CORS from the form's own `allowed_origins`, rate limiting, Turnstile, and
+// an endpoint here owes: CORS from the form's own `allowed_origins`, rate limiting, the spam check, and
 // amount bounds re-read from the form record. the limit is the one that is the same question for
 // every route, so it is the one that lives here. the other three are decided against the form the
 // request named or the body it carried, so each endpoint owes its own.

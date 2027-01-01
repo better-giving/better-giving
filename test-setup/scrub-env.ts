@@ -9,7 +9,6 @@ const SCRUB_PREFIXES = [
 	'CHARIOT_',
 	'QUICKBOOKS_',
 	'SMTP_',
-	'TURNSTILE_',
 	'CONNECTOR_'
 ] as const;
 

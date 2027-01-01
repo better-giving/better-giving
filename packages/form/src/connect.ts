@@ -748,15 +748,15 @@ export type CheckoutApi<
 	 */
 	readonly stepButtons: readonly T['button'][];
 	/**
-	 * the bot-check token, handed in by whatever mounts the widget.
+	 * the anti-abuse challenge token, handed in by whatever runs the check.
 	 *
-	 * not a prop getter, because there is no element here to normalize — the provider's script
-	 * renders its own and hands back a string. `/api/v1` is public, unauthenticated and
+	 * not a prop getter, because there is no element here to normalize — the challenge runs
+	 * independently and hands back a string. `/api/v1` is public, unauthenticated and
 	 * payment-initiating, so this is the path by which the token the endpoint requires reaches
 	 * the request; a layout that never calls it produces quotes the server is entitled to
 	 * refuse.
 	 */
-	readonly setTurnstileToken: (token: string) => void;
+	readonly setChallengeToken: (token: string) => void;
 };
 
 /**
@@ -1726,6 +1726,6 @@ export function connect<
 			})
 		),
 
-		setTurnstileToken: (token: string) => send({ type: 'SET_TURNSTILE_TOKEN', token })
+		setChallengeToken: (token: string) => send({ type: 'SET_CHALLENGE_TOKEN', token })
 	};
 }

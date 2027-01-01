@@ -18,7 +18,12 @@ import { sharesText } from '../../donations/shares';
 import { majorText } from '../../forms/amounts';
 import { benefitOf, takesBenefit } from '../../forms/benefit';
 import { choiceTakes, type GivingChoice } from '../../forms/giving-choice';
-import { type ChallengeCheck, type ChallengeResult, challengeKind } from '../api/challenge';
+import {
+	CHALLENGE_RETRY_FIX,
+	CHALLENGE_UNAVAILABLE_FIX,
+	type ChallengeCheck,
+	type ChallengeResult
+} from '../api/challenge';
 import type { Db } from '../db/client';
 import { donation, mintGiftMatchToken, payment, type PledgeMethod } from '../db/schema';
 import { mailDelivers } from '../email/delivers';
@@ -162,15 +167,15 @@ export const QUOTE_REFUSALS = [
 	 * sent is wrong, and a single gift on the same rail still goes through.
 	 */
 	'frequency_unsupported',
-	/** the token or the proof of work did not clear. a fresh challenge is the answer. */
+	/** the proof of work did not clear. a fresh challenge is the answer. */
 	'challenge_failed',
 	/**
-	 * the challenge could not be made at all — Cloudflare refused the Turnstile secret or did not
-	 * answer, or ALTCHA's spend store could not say whether a solution was already used.
+	 * the challenge could not be checked — ALTCHA's spend store could not say whether a solution
+	 * was already used.
 	 *
-	 * separate from `challenge_failed` because no new token fixes either one, and telling a donor to
-	 * solve another challenge would put them in a loop. `TurnstileResult`'s own split is what this
-	 * carries through (../api/turnstile.ts): its `operatorFix` is written for the deployment's log.
+	 * separate from `challenge_failed` because no fresh challenge fixes it, and telling a donor to
+	 * solve another one would put them in a loop. `ChallengeResult`'s own split is what this carries
+	 * through (../api/challenge.ts): its `operatorFix` is written for the deployment's log.
 	 */
 	'challenge_unavailable',
 	/** the processor refused, shed load, or did not answer. */
@@ -395,7 +400,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 	// a stock or IRA (QCD) gift is a pledge saved rather than a payment minted, and its own branch:
 	// the same ladder above it and the same challenge inside it, and no processor anywhere.
 	if (pledging) {
-		return mintPledge(deps, config, form, choice, attempt, origin).catch((error: unknown) => {
+		return mintPledge(deps, config, form, choice, attempt).catch((error: unknown) => {
 			console.error('a pledge could not be saved:', error);
 			return pledgeNotSaved(form);
 		});
@@ -428,7 +433,7 @@ export async function mintQuote(deps: QuoteDeps, attempt: QuoteAttempt): Promise
 		);
 	}
 
-	const challenged = await challengeRefusal(deps, form, submission, attempt, origin);
+	const challenged = await challengeRefusal(deps, form, submission);
 	if (challenged !== null) return challenged;
 
 	// a donor-advised fund gift has been authorized in the fund's window already, so its figures
@@ -621,49 +626,26 @@ async function unusablePageProgram(
 }
 
 /**
- * the anti-abuse challenge on the submission's token, or `null` where it cleared — run before
- * anything is minted or saved, on every rail.
+ * the anti-abuse challenge on the submission's ALTCHA payload, or `null` where it cleared — run
+ * before anything is minted or saved, on every rail.
  */
 async function challengeRefusal(
 	deps: QuoteDeps,
 	form: FormRecord,
-	presented: Pick<Giver, 'turnstileToken' | 'altchaPayload'>,
-	attempt: QuoteAttempt,
-	origin: string
+	presented: Pick<Giver, 'altchaPayload'>
 ): Promise<QuoteResult | null> {
-	const challenge = await deps.verifyChallenge({
-		secretKey: readTurnstileSecret(deps.env),
-		siteKey: readTurnstileSiteKey(deps.env),
-		token: presented.turnstileToken,
-		altchaPayload: presented.altchaPayload,
-		allowedHostnames: acceptableHostnames(form.allowedOrigins, origin),
-		request: attempt.request
-	});
+	const challenge = await deps.verifyChallenge({ altchaPayload: presented.altchaPayload });
 	if (challenge.ok) return null;
 	if (challenge.operatorFix !== null) {
-		// the one sentence on this path written for whoever runs the deployment rather than for
-		// whoever sent the request. it names a deploy-time variable, so it goes to the log and
-		// never into the body — see `TurnstileResult` in ../api/turnstile.ts.
+		// written for whoever runs the deployment, never echoed into the donor-facing body.
 		console.error('a donation was refused by the challenge check:', challenge.operatorFix);
 	}
 	if (challenge.reason === 'rejected') {
-		// the donor's own token, so its words are theirs to read.
-		return refuse(
-			form,
-			'challenge_failed',
-			challenge.detail,
-			CHALLENGE_RETRY_FIX[challengeKind(readTurnstileKeys(deps.env))]
-		);
+		return refuse(form, 'challenge_failed', challenge.detail, CHALLENGE_RETRY_FIX);
 	}
-	// a transport's raw error, a deployment holding no keys, or a spend store's error: staff's to
-	// read, not the donor's.
+	// a spend store's error: staff's to read, not the donor's.
 	console.error('a donation could not be checked for a challenge:', challenge.detail);
-	return refuse(
-		form,
-		'challenge_unavailable',
-		CHALLENGE_UNAVAILABLE,
-		CHALLENGE_UNAVAILABLE_FIX[challengeKind(readTurnstileKeys(deps.env))]
-	);
+	return refuse(form, 'challenge_unavailable', CHALLENGE_UNAVAILABLE, CHALLENGE_UNAVAILABLE_FIX);
 }
 
 /**
@@ -684,8 +666,7 @@ async function mintPledge(
 	config: FormConfig,
 	form: FormRecord,
 	choice: GivingChoice | null,
-	attempt: QuoteAttempt,
-	origin: string
+	attempt: QuoteAttempt
 ): Promise<QuoteResult> {
 	const parsed = parsePledgeRequest(attempt.body, config);
 	if (!parsed.ok) {
@@ -718,7 +699,7 @@ async function mintPledge(
 	const unusable = await unusablePageProgram(deps.db, form, attempt, giver.pageProgramId);
 	if (unusable !== null) return unusable;
 
-	const challenged = await challengeRefusal(deps, form, giver, attempt, origin);
+	const challenged = await challengeRefusal(deps, form, giver);
 	if (challenged !== null) return challenged;
 
 	const initials = orgInitials(config.orgLegalName);
@@ -1498,41 +1479,6 @@ function leastGiftCharging(
 }
 
 /**
- * the bare hostnames a challenge for this form may have been solved on: the sites it is allowed to
- * be embedded on, and this deployment's own host.
- *
- * this deployment's own host is accepted on every form and is not something an operator selects —
- * every form served here loads on this deployment's own donation page, which is stored on no form.
- * it comes off the request rather than off anything stored: the host a request arrived on is one
- * this server answers on. so a form with no external sites still has an acceptable host and can
- * be given to, which is what lets an organisation with no website of its own finish setting up and
- * take a gift, and the list is never empty.
- */
-function acceptableHostnames(allowedOrigins: readonly string[], ownOrigin: string): string[] {
-	return hostnamesOf([...allowedOrigins, ownOrigin]);
-}
-
-/**
- * the bare hostnames a list of whole origins names.
- *
- * the origins a form is allowed to be embedded on are stored whole — `https://example.org`, scheme
- * and all — while Cloudflare reports a bare host. an entry that is not a URL contributes nothing
- * rather than being passed through: the literal `null` an opaque origin sends is the case that
- * actually occurs, and no hostname Cloudflare reports can equal it.
- */
-function hostnamesOf(origins: readonly string[]): string[] {
-	const hostnames: string[] = [];
-	for (const origin of origins) {
-		try {
-			hostnames.push(new URL(origin).hostname);
-		} catch {
-			// not a URL, so it names no host. see above.
-		}
-	}
-	return hostnames;
-}
-
-/**
  * the `Origin` header, kept only where the form names it.
  *
  * `donation.origin` is documented as the validated header captured server-side, and this is the
@@ -1558,56 +1504,6 @@ function postsCrypto(body: unknown): boolean {
 	return (
 		typeof body === 'object' && body !== null && (body as { method?: unknown }).method === 'crypto'
 	);
-}
-
-/** what a donor's page does about a refused challenge, by the check that refused it. */
-const CHALLENGE_RETRY_FIX = {
-	turnstile:
-		'Reset the Turnstile widget and send the token it produces next as `turnstileToken`. ' +
-		'A token is valid once and for five minutes.',
-	altcha:
-		'Solve a fresh challenge from `GET /api/v1/forms/{formId}/challenge` and send its payload ' +
-		'as `altchaPayload`. A challenge clears one submission.'
-} as const;
-
-/** both Turnstile keys off the platform env, for `challengeKind`. */
-function readTurnstileKeys(env: unknown) {
-	return {
-		TURNSTILE_SITE_KEY: readTurnstileSiteKey(env),
-		TURNSTILE_SECRET_KEY: readTurnstileSecret(env)
-	};
-}
-
-/** what a caller does about a check that could not be made, by the check that could not make it. */
-const CHALLENGE_UNAVAILABLE_FIX = {
-	turnstile:
-		'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
-		'persists, this deployment’s Turnstile keys need checking, and the cause is in its logs.',
-	altcha:
-		'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
-		'persists, the store this deployment records spent ALTCHA solutions in is not answering, and ' +
-		'the cause is in its logs.'
-} as const;
-
-/** `TURNSTILE_SECRET_KEY` off the platform env, without narrowing anything else out of it. */
-function readTurnstileSecret(env: unknown): string | undefined {
-	if (typeof env !== 'object' || env === null) return undefined;
-	const value = (env as Record<string, unknown>).TURNSTILE_SECRET_KEY;
-	return typeof value === 'string' ? value : undefined;
-}
-
-/**
- * `TURNSTILE_SITE_KEY` off the same env, read for the same reason and never sent anywhere.
- *
- * the public half of the pair, and it is handed to the check so that a deployment which serves no
- * widget is told so as `challenge_unavailable` rather than telling a donor their token failed —
- * see `TurnstileCheck.siteKey` in ../api/turnstile.ts. it is the same value
- * ../forms/published-config.ts copies into the served config.
- */
-function readTurnstileSiteKey(env: unknown): string | undefined {
-	if (typeof env !== 'object' || env === null) return undefined;
-	const value = (env as Record<string, unknown>).TURNSTILE_SITE_KEY;
-	return typeof value === 'string' ? value : undefined;
 }
 
 /**
@@ -1743,9 +1639,9 @@ const GRANT_NOT_RECORDED =
 	'before approving it again, because a second approval makes a second grant.';
 
 /**
- * what the donor reads when the anti-abuse check could not be made at all: the challenge service
- * did not answer, or refused this deployment's keys. a fresh token fixes neither, and any
- * other payment method meets the same check, so the one thing offered is a later try.
+ * what the donor reads when the anti-abuse check could not be made at all: the spend store did not
+ * answer. a fresh challenge fixes nothing, and any other payment method meets the same check, so
+ * the one thing offered is a later try.
  */
 const CHALLENGE_UNAVAILABLE =
 	'We couldn’t complete this gift, and nothing was charged. Try again in a moment.';

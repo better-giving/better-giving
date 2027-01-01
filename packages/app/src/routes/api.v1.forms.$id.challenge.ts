@@ -1,12 +1,10 @@
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
-import { challengeKind } from '$lib/server/api/challenge';
 import { readFormOrigins } from '$lib/server/forms/queries';
 import { database, platform } from '../context';
 import type { Route } from './+types/api.v1.forms.$id.challenge';
 
-// a fresh ALTCHA challenge for the donation form to solve before it submits, on a deployment whose
-// spam check is ALTCHA ($lib/server/api/challenge.ts). the served config names this address as
-// `altchaChallengeUrl` exactly when it is the check.
+// a fresh ALTCHA challenge for the donation form to solve before it submits
+// ($lib/server/api/altcha.ts). the served config names this address as `altchaChallengeUrl`.
 //
 // a resource route: `GET`, `HEAD` and `OPTIONS` reach the loader, and react router answers every
 // other method 405 itself. the surface's rate limit is the layout's (./api.v1.ts). CORS is owed for
@@ -24,18 +22,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs): Pr
 
 	if (request.method === 'OPTIONS') return preflightResponse(request, origins, GRANT);
 
-	const headers = corsHeaders(request, origins);
-	if (challengeKind(env) === 'turnstile') {
-		return Response.json(
-			{
-				message:
-					'This deployment checks submissions with Turnstile, so it issues no ALTCHA challenge.',
-				fix: 'Render the Turnstile widget from `turnstileSiteKey` in the form’s config.'
-			},
-			{ status: 404, headers }
-		);
-	}
-	return Response.json(await env.ALTCHA.challenge(), { headers });
+	return Response.json(await env.ALTCHA.challenge(), { headers: corsHeaders(request, origins) });
 }
 
 const GRANT = { methods: 'GET, OPTIONS', headers: null, maxAge: '600' } as const;

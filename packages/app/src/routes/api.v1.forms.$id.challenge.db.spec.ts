@@ -72,17 +72,6 @@ describe('GET /api/v1/forms/:id/challenge', () => {
 
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 	});
-
-	it('issues nothing where Turnstile is the check', async () => {
-		const turnstile = readEnv(
-			{ TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
-			specRateLimiters()
-		);
-		const response = await surfaceRoutes(get({ origin: ALLOWED }), { env: turnstile });
-
-		expect(response.status).toBe(404);
-		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
-	});
 });
 
 describe('OPTIONS /api/v1/forms/:id/challenge', () => {

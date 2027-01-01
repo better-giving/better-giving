@@ -31,7 +31,7 @@ const SUBMISSION = {
 	firstName: 'Ada',
 	lastName: 'Lovelace',
 	consentedToContact: false,
-	turnstileToken: 'tok'
+	altchaPayload: 'tok'
 } as const;
 
 type Refusal = { readonly message: string; readonly fix?: string };
@@ -80,7 +80,7 @@ describe('minting a quote', () => {
 		expect(init.credentials).toBe('omit');
 		expect(JSON.parse(String(init.body))).toMatchObject({
 			amountMinor: 2500,
-			turnstileToken: 'tok'
+			altchaPayload: 'tok'
 		});
 	});
 
@@ -110,8 +110,8 @@ describe('minting a quote', () => {
 			json(
 				{
 					error: 'challenge_failed',
-					message: 'Cloudflare did not accept this Turnstile token.',
-					fix: 'Reset the widget and send the token it produces next.'
+					message: 'The security check did not accept this ALTCHA payload.',
+					fix: 'Solve a fresh challenge and send the payload it produces next.'
 				},
 				403
 			)
@@ -119,8 +119,8 @@ describe('minting a quote', () => {
 
 		const failure = await refusal(createQuote(DEPLOYMENT)(SUBMISSION));
 
-		expect(failure.message).toContain('Turnstile');
-		expect(failure.fix).toContain('Reset the widget');
+		expect(failure.message).toContain('ALTCHA');
+		expect(failure.fix).toContain('fresh challenge');
 	});
 
 	// the code is what a flow switches on where the words cannot say which screen: an expired fund

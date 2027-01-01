@@ -145,10 +145,6 @@ export interface ConfigEnv {
 	 * delivering.
 	 */
 	readonly MAIL_FROM?: string;
-	/** the Turnstile widget's public sitekey, rendered into the donation form. */
-	readonly TURNSTILE_SITE_KEY?: string;
-	/** the Turnstile secret used server-side to verify a token. */
-	readonly TURNSTILE_SECRET_KEY?: string;
 }
 
 /**
@@ -200,8 +196,6 @@ export const CONFIG_VAR_NAMES = [
 	'SMTP_USERNAME',
 	'SMTP_PASSWORD',
 	'MAIL_FROM',
-	'TURNSTILE_SITE_KEY',
-	'TURNSTILE_SECRET_KEY',
 	'STRIPE_SECRET_KEY',
 	'STRIPE_PUBLISHABLE_KEY',
 	'STRIPE_WEBHOOK_SECRET',
