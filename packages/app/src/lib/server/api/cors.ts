@@ -35,8 +35,7 @@
  *   was found. every form served here loads on this deployment's own donation page, which is not a
  *   site anyone can remove and is stored on no form — a page an operator can remove is a page they
  *   can break. the request is the source of truth rather than anything stored: the host a request
- *   arrived on is one this worker answers on. the challenge check reads it the same way
- *   (`acceptableHostnames` in ../donations/quote.ts).
+ *   arrived on is one this worker answers on.
  *
  * three callers get no header at all, and they are not the same case:
  *

@@ -30,7 +30,7 @@ pnpm dev              # http://localhost:5321
 | `pnpm run form`    | the donation form against fixtures      | 5324        |
 | `pnpm run emails`  | the mail templates                      | 5327        |
 
-**Form dev page**: fixtures answer the config read, payment surface and Turnstile stubbed, with no network. State lives in the query string, so a card worth showing somebody is a link.
+**Form dev page**: fixtures answer the config read, payment surface and spam check stubbed, with no network. State lives in the query string, so a card worth showing somebody is a link.
 
 **Gallery**: real components against the real stylesheets. A component's preview lands in the same change as the component: `packages/gallery/src/previews/` is globbed, so registration is the file existing.
 

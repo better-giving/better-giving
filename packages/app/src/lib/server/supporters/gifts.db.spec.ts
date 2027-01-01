@@ -65,8 +65,7 @@ function submit(formId: string) {
 			env: {
 				STRIPE_SECRET_KEY: 'sk_test_abc',
 				STRIPE_PUBLISHABLE_KEY: 'pk_test_abc',
-				STRIPE_WEBHOOK_SECRET: 'whsec_abc',
-				TURNSTILE_SECRET_KEY: '0xSECRET'
+				STRIPE_WEBHOOK_SECRET: 'whsec_abc'
 			},
 			processors: soleProcessor({
 				...refusing('stripe', 'unsupported', 'not part of a single gift'),
@@ -94,8 +93,7 @@ function submit(formId: string) {
 				email: 'ada@example.org',
 				firstName: 'Ada',
 				lastName: 'Okafor',
-				consentedToContact: false,
-				turnstileToken: 'tok'
+				consentedToContact: false
 			},
 			request: new Request(`https://give.example/api/v1/forms/${formId}/donations`, {
 				method: 'POST'

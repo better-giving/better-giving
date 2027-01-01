@@ -112,9 +112,7 @@ export type ParsedQuoteRequest = {
 	 * page's, are database questions, answered by `mintQuote` in ./quote.ts before anything is minted.
 	 */
 	readonly pageProgramId: string | undefined;
-	/** whatever was presented as a challenge token, checked by nothing here. */
-	readonly turnstileToken: string | undefined;
-	/** whatever was presented as a solved ALTCHA challenge, checked by nothing here either. */
+	/** whatever was presented as a solved ALTCHA challenge, checked by nothing here. */
 	readonly altchaPayload: string | undefined;
 	/**
 	 * what the fund's window handed back, on a donor-advised fund gift and on no other rail.
@@ -145,7 +143,6 @@ export type Giver = Pick<
 	| 'tribute'
 	| 'programId'
 	| 'pageProgramId'
-	| 'turnstileToken'
 	| 'altchaPayload'
 >;
 
@@ -825,18 +822,11 @@ const PAGE_PROGRAM_ID_FIX =
 	'not a program’s own.';
 
 /**
- * the challenge token, carried and never touched.
+ * the solved proof of work, carried and never touched.
  *
- * no trim: a token altered on the way through is a token Cloudflare will not recognise, and
- * whether it is one at all is the challenge module's answer rather than this one's.
+ * no trim: a payload altered on the way through will not verify, and whether it is valid is the
+ * challenge module's answer rather than this one's.
  */
-const TURNSTILE_TOKEN = z
-	.string({
-		error: (issue) => `\`turnstileToken\` is ${describe(issue.input)}, which is not a string.`
-	})
-	.optional();
-
-/** the solved proof of work, carried and never touched for the same reason as the token above. */
 const ALTCHA_PAYLOAD = z
 	.string({
 		error: (issue) => `\`altchaPayload\` is ${describe(issue.input)}, which is not a string.`
@@ -996,14 +986,6 @@ function parseGiver(
 			: ({ ok: true, value: undefined } as const);
 	if (!program.ok) return program;
 
-	const turnstileToken = TURNSTILE_TOKEN.safeParse(posted.turnstileToken);
-	if (!turnstileToken.success) {
-		return refusal(
-			first(turnstileToken.error),
-			'Send the token the Turnstile widget produced, unmodified.'
-		);
-	}
-
 	const altchaPayload = ALTCHA_PAYLOAD.safeParse(posted.altchaPayload);
 	if (!altchaPayload.success) {
 		return refusal(
@@ -1060,7 +1042,6 @@ function parseGiver(
 			tribute: tribute.value,
 			programId: program.value,
 			pageProgramId: pageProgram.data,
-			turnstileToken: turnstileToken.data,
 			altchaPayload: altchaPayload.data
 		}
 	};

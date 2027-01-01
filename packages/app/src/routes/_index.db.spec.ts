@@ -928,8 +928,7 @@ describe('/ after the editor’s presses', () => {
 					email: 'ada@example.org',
 					firstName: 'Ada',
 					lastName: 'Okafor',
-					consentedToContact: false,
-					turnstileToken: 'tok'
+					consentedToContact: false
 				})
 			}),
 			{ env: envWith(STRIPE) }
@@ -1013,8 +1012,7 @@ describe('/ after the editor’s presses', () => {
 
 	it('checks a gift against the settings / serves, before a save and after it', async () => {
 		// $50 is inside the opening $1–$10,000 and under the saved $200; $15,000 the other way round.
-		// a gift inside the bounds goes on to the spam check, which refuses it: this env sets no
-		// turnstile keys, so the check is ALTCHA, and the gift carries no solution.
+		// a gift inside the bounds goes on to the spam check, which refuses it with no solution.
 		const passedBounds = { status: 403, message: expect.stringContaining('`altchaPayload`') };
 		const outside = (amount: number, range: string) => ({
 			status: 400,

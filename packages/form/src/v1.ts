@@ -524,13 +524,11 @@ export type FormConfig = {
 	 * ./config.ts). absent, every rail asks for email and name alone.
 	 */
 	readonly askDonorAddress?: boolean;
-	readonly turnstileSiteKey?: string;
 	/**
-	 * where a fresh ALTCHA challenge is read from, on a deployment whose spam check is ALTCHA.
+	 * where a fresh ALTCHA challenge is read from.
 	 *
-	 * a path, resolved against the address this config was read from. a deployment serves exactly
-	 * one of this and `turnstileSiteKey`, and this is the one a deployment holding no Turnstile pair
-	 * serves; `createChallenge` in ./embed/challenge.ts is what reads which.
+	 * a path, resolved against the address this config was read from; `createChallenge` in
+	 * ./embed/challenge.ts reads and solves it.
 	 */
 	readonly altchaChallengeUrl?: string;
 	readonly monthlyAsk?: MonthlyAsk;
@@ -577,7 +575,7 @@ export type FormConfig = {
 	 * on this response rather than on an endpoint of its own. which coins an account takes is a
 	 * capability, and the served config is already edge-cached as one (CLAUDE.md → *Storage*), so the
 	 * list arrives with the boot the form makes anyway. a separate read under `/api/v1` would owe
-	 * CORS, rate limiting, Turnstile and server-side bounds (CLAUDE.md → *Bans*) for data this
+	 * CORS, rate limiting, spam check and server-side bounds (AGENTS.md → *Routes*) for data this
 	 * response already carries.
 	 *
 	 * a coin's minimum and price cap are not here and never will be: both are numbers that move with
@@ -948,32 +946,13 @@ export type QuoteRequest = {
 	readonly tributeNotifyEmail?: string;
 	readonly tributeNotifyMessage?: string;
 	/**
-	 * the Turnstile token the page collected.
+	 * the solved ALTCHA challenge, as the base64 payload ALTCHA's own widget submits.
 	 *
 	 * optional on the wire and required by the endpoint on every quote, with no branch on anything
-	 * the request or the served config carries. CLAUDE.md puts Turnstile on every `/api/v1`
-	 * endpoint, which is public, unauthenticated and payment-initiating, and a check that switched
-	 * itself off on the deployments that never finished configuring it would be a hole rather than
-	 * a default — so the requirement is unconditional and it is the endpoint's, because a
-	 * client-side check bounds nobody who is not using the client.
-	 *
-	 * `turnstileSiteKey` on `FormConfig` above is therefore which check to run and never whether
-	 * to run one: a deployment serves it or `altchaChallengeUrl`, and the endpoint verifies the
-	 * field its served config names — this one or `altchaPayload` below. an absent token is the
-	 * submission's and is refused `challenge_failed`, which a fresh challenge fixes.
-	 *
-	 * the field is on the contract from the first version because adding it later would be a
-	 * request shape a published snippet does not send. it stays optional here for the same reason
-	 * every other addition to this file is: narrowing a shipped field is the breaking change this
-	 * file exists to prevent.
-	 */
-	readonly turnstileToken?: string;
-	/**
-	 * the solved ALTCHA challenge, as the base64 payload ALTCHA's own widget submits, on a
-	 * deployment whose served config names `altchaChallengeUrl`.
-	 *
-	 * one challenge clears one submission, so it is spent the way a Turnstile token is. a request
-	 * carries this or `turnstileToken`, whichever check the served config names, and never both.
+	 * the request or the served config carries. `/api/v1` is public, unauthenticated and
+	 * payment-initiating, so the requirement is unconditional and it is the endpoint's: a client-side
+	 * check bounds nobody who is not using the client. one challenge clears one submission; an absent
+	 * or spent payload is refused `challenge_failed`, which a fresh challenge fixes.
 	 */
 	readonly altchaPayload?: string;
 	/**
@@ -1165,7 +1144,7 @@ export type ApiError = {
  * six of the seventeen are decided before anything is charged, from this deployment's own
  * configuration and the form record. the eleven that are not are the eleven the donation form can do
  * something about, and that is what earns each of them a member: `payments_unavailable` is the
- * processor answering badly, `challenge_failed` is a token the challenge service would not
+ * processor answering badly, `challenge_failed` is an ALTCHA payload this deployment would not
  * honour, the two `daf_` members are a donor-advised fund's own answer to a grant, the three
  * crypto members are the processor refusing the coin or the amount the donor chose, and the four
  * pledge members are a box on a pledge's screen to fill again, a pledge the screen holds that
@@ -1205,15 +1184,15 @@ export const API_ERROR_CODES = [
 	 * the anti-abuse challenge did not clear, so nothing was charged.
 	 *
 	 * a member of its own because it is the one refusal with a specific action behind it that only
-	 * the donation form can take: reset the widget and send the token it mints next. a token is
-	 * valid once and for five minutes, so the ordinary way here is a donor who filled the form
-	 * slowly rather than anything adversarial — which makes this the most common non-success on the
-	 * whole surface, and the one where a generic message costs a real gift.
+	 * the donation form can take: reset the challenge and send the payload it solves next. an ALTCHA
+	 * challenge is single-use and lasts 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts), so the ordinary way here is a donor who filled the
+	 * form slowly rather than anything adversarial — which makes this the most common non-success on
+	 * the whole surface, and the one where a generic message costs a real gift.
 	 *
-	 * it does not cover the challenge service being unreachable, or this deployment holding no
-	 * challenge credentials. neither of those is fixed by a fresh token: the first is an outage and
-	 * the second is a value an operator sets, so both answer 503 with no code at all, the way every
-	 * other unfinished-deployment and outage answer on this surface does.
+	 * it does not cover the spend store being unreachable. that is not fixed by a fresh solution: it
+	 * is an outage, so it answers 503 with no code at all, the way every other outage answer on this
+	 * surface does.
 	 */
 	'challenge_failed',
 	/**

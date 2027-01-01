@@ -101,7 +101,11 @@ describe('the reserve a page request reuses', () => {
 		const first = giftFormReserve(FOUR);
 		expect(giftFormReserve({ ...FOUR })).toBe(first);
 		expect(
-			giftFormReserve({ ...FOUR, orgLegalName: 'Another name', turnstileSiteKey: 'key' })
+			giftFormReserve({
+				...FOUR,
+				orgLegalName: 'Another name',
+				altchaChallengeUrl: '/api/v1/forms/f/challenge'
+			})
 		).toBe(first);
 	});
 

@@ -14,8 +14,8 @@ import type { Route } from './+types/api.v1.forms.$id.donations.$donationId';
 // `HEAD` and `OPTIONS` reach the `loader`; any other method finds no `action` and the framework
 // answers it 405.
 //
-// this endpoint is an exception to the four controls CLAUDE.md names for `/api/v1`, and the
-// exception is Turnstile alone:
+// this endpoint is an exception to the four controls AGENTS.md names for `/api/v1`, and the
+// exception is the spam check alone:
 //
 //   rate limiting — the surface bucket, charged by the `middleware` on ./api.v1.ts before this file
 //                   runs. no bucket of its own: a poll costs one D1 read, which is what the surface
@@ -23,11 +23,11 @@ import type { Route } from './+types/api.v1.forms.$id.donations.$donationId';
 //                   again.
 //   CORS          — from the form's own `allowed_origins` and this deployment's own donation page,
 //                   on every answer including the refusals, so the page that polls can read them.
-//   Turnstile     — not owed. a token is single-use and the screen polls every few seconds, so a
-//                   token per poll cannot exist. what stands in for it: the id is a uuid the
-//                   Turnstile-gated `POST /api/v1/forms/:id/donations` minted, never enumerable,
-//                   and this read initiates nothing — it answers from this deployment's rows and
-//                   calls no processor.
+//   spam check    — not owed. a challenge solution is single-use and the screen polls every few
+//                   seconds, so a solution per poll cannot exist. what stands in for it: the id is
+//                   a uuid the challenge-gated `POST /api/v1/forms/:id/donations` minted, never
+//                   enumerable, and this read initiates nothing — it answers from this deployment's
+//                   rows and calls no processor.
 //   amount bounds — not owed. nothing is submitted and no amount is in the answer.
 //
 // the exception is as narrow as the rail that needs it: a gift with no crypto attempt, or one made

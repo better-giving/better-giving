@@ -9,7 +9,7 @@ import { cloneRequest } from './clone-request';
 // the operator's statement that every request passes through a proxy that sets it.
 //
 // the answer travels as a header of this server's own, written over whatever the caller sent under
-// that name, so ../api/rate-limit.ts, ../api/turnstile.ts and better-auth's `ipAddressHeaders` all
+// that name, so ../api/rate-limit.ts and better-auth's `ipAddressHeaders` both
 // read one value without the peer address having to be threaded down to them.
 
 /** the header the entry stamps the decided address under. never trusted from a caller. */

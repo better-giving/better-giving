@@ -35,7 +35,7 @@ import { STARTER_GIVING, websiteOrigins } from './provision-core';
 // and the same two statements `inviteMember` makes), and the one connector key a setup mints
 // (`setupKeyInsert` in ./connector/keys.ts).
 //
-// what it leaves alone, and says so: payments, mail and Turnstile keys are `.env`'s, as AGENTS.md →
+// what it leaves alone, and says so: payments and mail keys are `.env`'s, as AGENTS.md →
 // Boundaries has it. the starter form is made `live`, which is a status and not a claim that gifts
 // can be taken: whether they can is the readiness read's (./forms/readiness.ts), and it answers from
 // the processor keys the deployer sets.
@@ -420,7 +420,7 @@ function report(outcome: ProvisionOutcome): ProvisionRun {
 		lines: [
 			`Set up ${outcome.organisation}.`,
 			`Created: the organization's details; a donation form (${outcome.formId}) allowed on ${outcome.origins.join(' and ')}; an invitation for ${outcome.invitation.email}; one connector key.`,
-			'Left alone: payments, mail and Turnstile keys, which are set in .env.',
+			'Left alone: payments and mail keys, which are set in .env.',
 			`Invitation link (shown once, good until ${outcome.invitation.expiresAt.toISOString()}): ${outcome.invitation.link}`,
 			`Connector key (shown once, keep it): ${outcome.connectorKey}`
 		]

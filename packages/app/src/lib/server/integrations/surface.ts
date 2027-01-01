@@ -23,7 +23,7 @@ import { RATE_LIMITS } from '../runtime/rate-limiter';
 // cannot read the answer anyway.
 //
 // **never under `/api/v1`.** that surface is public, unauthenticated and payment-initiating, and
-// every rule CLAUDE.md holds it to — CORS from a form's `allowed_origins`, Turnstile, amount
+// every rule AGENTS.md holds it to — CORS from a form's `allowed_origins`, the spam check, amount
 // bounds — is for a donor's browser. none fits a system reading donor records with a key, so this
 // surface has its own prefix and its own check.
 //

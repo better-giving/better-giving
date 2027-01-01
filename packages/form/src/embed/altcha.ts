@@ -1,9 +1,9 @@
-// the anti-abuse adapter for a deployment whose spam check is ALTCHA: a proof of work, read from
-// the deployment and solved here, behind the same `FormChallenge` ./turnstile.ts answers with.
+// the anti-abuse adapter for the form's spam check, ALTCHA: a proof of work, read from the
+// deployment and solved here, behind `FormChallenge` in ../element.ts.
 //
 // nothing is drawn. the challenge is fetched and solved in the background while the donor fills
-// the form in, and the solved payload reaches the flow through `onToken` exactly as a Turnstile
-// token does, so the donor is never shown a puzzle and the card reserves no space for one.
+// the form in, and the solved payload reaches the flow through `onToken`, so the donor is never
+// shown a puzzle and the card reserves no space for one.
 //
 // solved with altcha-lib's own solver and its WebCrypto PBKDF2, rather than with ALTCHA's widget
 // package. the widget draws a checkbox, injects its own stylesheet and starts its solvers as blob
@@ -21,7 +21,11 @@ import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
 import type { Challenge, Solution } from 'altcha-lib/types';
 import type { Failure } from '../checkout.machine';
 import type { FormChallenge } from '../element';
-import { UNCHALLENGEABLE } from './turnstile';
+
+/** what a donor is told when the challenge in front of this form cannot be run. */
+export const UNCHALLENGEABLE =
+	'This donation form could not run its security check, and nothing was charged. Reload the page ' +
+	'to try again.';
 
 /**
  * how many reads in a row may fail before the form says no payload is coming.

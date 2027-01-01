@@ -27,8 +27,8 @@ import {
 // nothing here reaches the network, and that is the whole premise of the page rather than a
 // convenience: `loadConfig` answers from this file, `checkout` never lets Stripe.js be asked for —
 // a stub on every fixture but `crypto` and `pledges`, and on those the real surface with the Stripe
-// half's loader answering nothing — and no fixture names a `turnstileSiteKey`, which is what keeps
-// ../src/embed/turnstile.ts from loading a widget. a contributor needs no deployment, no database
+// half's loader answering nothing — and `devRuntime.challenge` below hands back a stubbed
+// `tk_dev_*` value without calling `../src/embed/challenge.ts`. a contributor needs no deployment, no database
 // and no vendor account.
 //
 // each fixture is a served body rather than a `FormConfig`: ../src/config.ts is what turns one into

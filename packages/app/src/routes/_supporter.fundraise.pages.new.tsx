@@ -26,7 +26,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const user = await signedInSupporter(db, request);
 	if (await startHeld(db, new Date(), user.supporterId)) throw redirect(DASHBOARD_PATH, 303);
 	const { name: orgName } = await readSupporterOrg(db);
-	return { orgName, challenge: challengeConfig(context.get(platform).env) };
+	return { orgName, challenge: challengeConfig() };
 }
 
 /** where it leads turns on who is signed in: no copy is kept. */

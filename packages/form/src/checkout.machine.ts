@@ -15,7 +15,7 @@
 //      in flight is dropped, because `quoting` has no `SUBMIT` handler. backing out of the
 //      confirm screen and pressing again is a new attempt — a second intent is minted and the
 //      first is left uncancelled — so the bound on how many an unauthenticated caller can farm
-//      is the rate limit and the Turnstile token on `/api/v1`, never this file.
+//      is the rate limit and the spam-check token on `/api/v1`, never this file.
 //      ./checkout.machine.spec.ts asserts both halves.
 //   2. nothing is ever told to a donor that the machine cannot know. a confirmation whose
 //      answer never arrived is not a decline, and saying so would put a Retry button in front
@@ -363,7 +363,7 @@ export type CheckoutContext = {
 	readonly quote: Quote | null;
 	readonly reconciliation: Reconciliation | null;
 	readonly mandateAccepted: boolean;
-	readonly turnstileToken: string | null;
+	readonly challengeToken: string | null;
 	/**
 	 * whether the challenge is asking the visitor to solve something, from its widget entering
 	 * interactive mode until it leaves it or mints a token. a press held on it waits as long as
@@ -843,7 +843,7 @@ export type CheckoutEvent =
 	/** the contribution box left, where an amount is refused, empty or 0 included, and the pick kept. */
 	| { readonly type: 'COMMIT_CONTRIBUTION' }
 	| { readonly type: 'SET_CONSENT'; readonly consented: boolean }
-	| { readonly type: 'SET_TURNSTILE_TOKEN'; readonly token: string }
+	| { readonly type: 'SET_CHALLENGE_TOKEN'; readonly token: string }
 	/** the challenge entering interactive mode, or leaving it, as its widget reports. */
 	| { readonly type: 'SET_CHALLENGE_INTERACTIVE'; readonly interactive: boolean }
 	| { readonly type: 'SUBMIT' }
@@ -1185,29 +1185,17 @@ function pledgeRequest(
  * challenge token, which is valid once and so differs on every send.
  */
 function pledgeRequestKey(context: CheckoutContext, payer: Payer): string {
-	const {
-		pledgeId: _id,
-		turnstileToken: _turnstile,
-		altchaPayload: _altcha,
-		...request
-	} = pledgeRequest(context, payer, '');
+	const { pledgeId: _id, altchaPayload: _altcha, ...request } = pledgeRequest(context, payer, '');
 	return JSON.stringify(request);
 }
 
 /**
- * the challenge token under the name the served config's own check reads it by, or nothing.
+ * the challenge payload under the wire field the endpoint reads, or nothing.
  *
- * one slot holds either kind, because the flow treats them alike: each is valid once and is
- * replaced by the challenge on its own (./embed/challenge.ts). only the wire tells them apart.
+ * each payload is valid once and replaced by the challenge on its own (./embed/challenge.ts).
  */
-function challengeField(
-	context: CheckoutContext
-): Pick<QuoteRequest, 'turnstileToken' | 'altchaPayload'> {
-	const token = context.turnstileToken;
-	if (token === null) return {};
-	return context.config.altchaChallengeUrl === undefined
-		? { turnstileToken: token }
-		: { altchaPayload: token };
+function challengeField(context: CheckoutContext): Pick<QuoteRequest, 'altchaPayload'> {
+	return context.challengeToken === null ? {} : { altchaPayload: context.challengeToken };
 }
 
 /**
@@ -1636,7 +1624,7 @@ function draftOffRuledOut(served: CheckoutContext, config: FormConfig): AmountDr
  * press made now would wait on the donor, which a wallet's sheet, covering the page, keeps them from.
  */
 export function challengeAwaitsDonor(context: CheckoutContext): boolean {
-	const fresh = context.turnstileToken !== null && context.turnstileToken !== context.sentToken;
+	const fresh = context.challengeToken !== null && context.challengeToken !== context.sentToken;
 	return context.challengeInteractive && !fresh;
 }
 
@@ -2403,9 +2391,9 @@ export const checkoutMachine = setup({
 		refusesCoin: ({ context, event }) =>
 			'error' in event && coinRefusalOf(context, event.error)?.code === 'coin_not_accepted',
 
-		/** the widget has minted a token since the last send spent one. */
+		/** the challenge has minted a token since the last send spent one. */
 		tokenIsFresh: ({ context }) =>
-			context.turnstileToken !== null && context.turnstileToken !== context.sentToken,
+			context.challengeToken !== null && context.challengeToken !== context.sentToken,
 
 		/** the challenge is asking the visitor to solve something. */
 		challengeIsInteractive: ({ context }) => context.challengeInteractive,
@@ -2847,7 +2835,7 @@ export const checkoutMachine = setup({
 		quote: null,
 		reconciliation: null,
 		mandateAccepted: false,
-		turnstileToken: null,
+		challengeToken: null,
 		challengeInteractive: false,
 		verificationDeadline: null,
 		failure: null,
@@ -2880,8 +2868,8 @@ export const checkoutMachine = setup({
 	// reports from surfaces that resolve on their own schedule. none of them is a step in the flow and
 	// none moves it from here, so each is accepted wherever the machine happens to be.
 	on: {
-		SET_TURNSTILE_TOKEN: {
-			actions: assign({ turnstileToken: ({ event }) => event.token, challengeInteractive: false })
+		SET_CHALLENGE_TOKEN: {
+			actions: assign({ challengeToken: ({ event }) => event.token, challengeInteractive: false })
 		},
 		SET_CHALLENGE_INTERACTIVE: {
 			actions: assign({ challengeInteractive: ({ event }) => event.interactive })
@@ -2901,8 +2889,8 @@ export const checkoutMachine = setup({
 		 * above is the whole of why the report is held rather than dropped.
 		 *
 		 * a second report replaces the first. the fix each carries names what an operator changes
-		 * (`createChallenge` in ./embed/turnstile.ts writes them), and the later reading is the
-		 * better one.
+		 * (`createChallenge` in ./embed/challenge.ts and `createAltchaChallenge` in ./embed/altcha.ts
+		 * write them), and the later reading is the better one.
 		 */
 		CHALLENGE_UNAVAILABLE: {
 			actions: assign({ heldChallenge: ({ event }) => event.failure })
@@ -3603,11 +3591,11 @@ export const checkoutMachine = setup({
 		/**
 		 * a press taken on the review step, waiting on a challenge token it may spend.
 		 *
-		 * the widget and the ALTCHA solve both answer in the background, and a donor quicker than
-		 * either would otherwise send no token, or the one the last send spent, and be refused
-		 * `challenge_failed` for nothing they did. so the press waits here on the review step, busy,
-		 * and is sent the moment a fresh token lands — in the same breath where one already has, so
-		 * the ordinary press never stands here at all.
+		 * the challenge answers in the background, and a donor quicker than it would otherwise
+		 * send no token, or the one the last send spent, and be refused `challenge_failed` for
+		 * nothing they did. so the press waits here on the review step, busy, and is sent the
+		 * moment a fresh token lands — in the same breath where one already has, so the ordinary
+		 * press never stands here at all.
 		 *
 		 * the payer is committed on the way out rather than on the press, so the request carries
 		 * what the card shows when it is sent. a rail the payment surface withdrew in the meantime
@@ -3674,7 +3662,7 @@ export const checkoutMachine = setup({
 		 * as it takes, and nothing has been sent anywhere yet. closing without an approval goes back
 		 * to the review step with nothing sent; an approval goes on to the quote, which is where the
 		 * challenge token is read — after the window, so a token minted before a long stay in it has
-		 * already been replaced by the widget (`refresh-expired` in ./embed/turnstile.ts).
+		 * already been replaced by the challenge (`REFRESH_MARGIN_MS` in ./embed/altcha.ts).
 		 */
 		authorizing: {
 			on: {
@@ -3745,7 +3733,7 @@ export const checkoutMachine = setup({
 		 */
 		quoting: {
 			entry: assign(({ context }) => {
-				const sentToken = context.turnstileToken;
+				const sentToken = context.challengeToken;
 				const payer = context.payer;
 				const ports = context.ports.pledges;
 				if (payer === null || !isPledgeRail(payer.method) || ports === undefined) {
@@ -4286,7 +4274,7 @@ export const checkoutMachine = setup({
 							}
 						},
 						saving: {
-							entry: assign({ sentToken: ({ context }) => context.turnstileToken }),
+							entry: assign({ sentToken: ({ context }) => context.challengeToken }),
 							invoke: {
 								src: 'mintQuote',
 								input: ({ context }) => {

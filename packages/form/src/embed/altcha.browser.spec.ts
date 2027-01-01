@@ -207,7 +207,6 @@ describe('a gift on a deployment whose spam check is ALTCHA', () => {
 		await until(() => quotes.length === 1);
 
 		expect(asked).toEqual(['https://give.example.org/api/v1/forms/frm_a8x2k9/challenge']);
-		expect(quotes[0]).not.toHaveProperty('turnstileToken');
 		expect(await verifies(quotes[0]?.altchaPayload)).toBe(true);
 	});
 
@@ -239,8 +238,8 @@ describe('a gift on a deployment whose spam check is ALTCHA', () => {
 		expect(await verifies(quotes[0]?.altchaPayload)).toBe(true);
 	});
 
-	// the donor is shown no puzzle: the box a Turnstile widget would draw in stays empty and takes
-	// no room on the details step.
+	// the donor is shown no puzzle: the challenge box stays empty and takes no room on the
+	// details step.
 	it('draws nothing on the details step while it solves', async () => {
 		const { fetch } = endpoint();
 		const { root, tokens } = await mount(fetch);

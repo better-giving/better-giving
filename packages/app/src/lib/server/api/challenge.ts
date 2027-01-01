@@ -1,40 +1,41 @@
-// which spam check a submission owes, and the one place that decides it: Turnstile where both of
-// its keys are set, the self-hosted ALTCHA proof of work (./altcha.ts) otherwise. there is always
-// one, so no deployment takes a gift unchecked. the served config tells the donation form which to
-// run (../forms/published-config.ts), from `challengeKind` below.
+// the spam check every donation submission and supporter campaign start owes: the self-hosted
+// ALTCHA proof of work (./altcha.ts).
 
 import type { Altcha } from './altcha';
-import { type TurnstileCheck, type TurnstileResult, verifyTurnstile } from './turnstile';
 
-export type ChallengeKind = 'turnstile' | 'altcha';
-
-/** a submission's claim to have cleared either check: the Turnstile fields and the ALTCHA payload. */
-export type ChallengeCheck = TurnstileCheck & {
+/** a submission's claim to have cleared the spam check. */
+export type ChallengeCheck = {
 	/** `QuoteRequest.altchaPayload`, the widget's base64 payload, trusted for nothing yet. */
 	readonly altchaPayload: string | undefined;
 };
 
-export type ChallengeResult = TurnstileResult;
+/**
+ * `rejected` is the donor's payload, which a fresh challenge fixes; `unavailable` is a spend store
+ * outage, which no fresh challenge fixes. `detail` and `operatorFix` are separate fields because
+ * they have two readers: `detail` may reach a 4xx body on `rejected`, while `operatorFix` is for
+ * the deployment's log and never echoed to a donor (`challengeRefusal` in ../donations/quote.ts).
+ */
+export type ChallengeResult =
+	| { readonly ok: true }
+	| {
+			readonly ok: false;
+			readonly reason: 'rejected' | 'unavailable';
+			readonly detail: string;
+			readonly operatorFix: string | null;
+	  };
 
-/** Turnstile where both keys hold a value, ALTCHA otherwise: half a pair is no pair. */
-export function challengeKind(env: {
-	readonly TURNSTILE_SITE_KEY?: string | undefined;
-	readonly TURNSTILE_SECRET_KEY?: string | undefined;
-}): ChallengeKind {
-	const site = env.TURNSTILE_SITE_KEY?.trim() ?? '';
-	const secret = env.TURNSTILE_SECRET_KEY?.trim() ?? '';
-	return site !== '' && secret !== '' ? 'turnstile' : 'altcha';
-}
+/** what a donor's page does about a refused challenge. */
+export const CHALLENGE_RETRY_FIX =
+	'Solve a fresh challenge from `GET /api/v1/forms/{formId}/challenge` and send its payload ' +
+	'as `altchaPayload`. A challenge clears one submission.';
 
-/** runs the check `challengeKind` names for this deployment. never throws. */
-export function verifyChallenge(
-	check: ChallengeCheck,
-	altcha: Altcha,
-	turnstile: (check: TurnstileCheck) => Promise<TurnstileResult> = verifyTurnstile
-): Promise<ChallengeResult> {
-	const kind = challengeKind({
-		TURNSTILE_SITE_KEY: check.siteKey,
-		TURNSTILE_SECRET_KEY: check.secretKey
-	});
-	return kind === 'turnstile' ? turnstile(check) : altcha.verify(check.altchaPayload);
+/** what a caller does about a check that could not be made. */
+export const CHALLENGE_UNAVAILABLE_FIX =
+	'Nothing about the request is wrong and nothing was charged. Try again shortly; if it ' +
+	'persists, the store this deployment records spent ALTCHA solutions in is not answering, and ' +
+	'the cause is in its logs.';
+
+/** runs this deployment's ALTCHA spam check against `check`. never throws. */
+export function verifyChallenge(check: ChallengeCheck, altcha: Altcha): Promise<ChallengeResult> {
+	return altcha.verify(check.altchaPayload);
 }

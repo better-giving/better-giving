@@ -641,7 +641,7 @@ export type Intent = {
 	 *
 	 * opaque here as it is there: named for what it does rather than for what one processor calls
 	 * it, so the adapter is the only thing that knows what is inside it. on a gift paid to an address
-	 * there is nothing to confirm, and it is the donation id — a UUID the Turnstile-gated quote minted,
+	 * there is nothing to confirm, and it is the donation id — a UUID the challenge-gated quote minted,
 	 * which a waiting screen reads the gift's standing by.
 	 */
 	readonly paymentToken: string;

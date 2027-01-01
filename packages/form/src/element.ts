@@ -310,9 +310,10 @@ export type FormBoot = 'first' | 'again';
  */
 export type FormChallenge = {
 	/**
-	 * discards the token the widget last handed over and mints another.
+	 * discards the solution the challenge last handed over and solves another.
 	 *
-	 * a challenge token is valid once and for five minutes, so the token a request carried is spent
+	 * an ALTCHA challenge is single-use and lasts 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts), so the payload a request carried is spent
 	 * whether the server honoured it or refused it — see `#start` below for when this is called and
 	 * why the answer is not "when the donor presses Try again".
 	 */
@@ -406,23 +407,22 @@ export type FormRuntime = {
 	 * the anti-abuse challenge in front of the endpoint one press spends.
 	 *
 	 * `/api/v1` is public, unauthenticated and payment-initiating, and the endpoint requires a
-	 * challenge token on every quote (`QuoteRequest.turnstileToken` in ./v1.ts). this is where that
+	 * challenge token on every quote (`QuoteRequest.altchaPayload` in ./v1.ts). this is where that
 	 * token comes from, so a form with no caller for it is a form no donation can be completed on.
 	 *
-	 * `mount` is the node the widget draws in, passed rather than found for the reason `checkout`'s
-	 * is. unlike that one it is inside the shadow root: a challenge widget completes a mount there
-	 * and paints, which is the comparison `#start` below records. a runtime is still handed a node
-	 * and never a tree to search, so neither side depends on which it is.
+	 * `mount` is the node a challenge may draw into, passed rather than found for the reason
+	 * `checkout`'s is. unlike that one it sits inside the shadow root, and a runtime is still handed
+	 * a node and never a tree to search, so neither side depends on which it is.
 	 *
-	 * `onToken` is every token the widget mints, not just the first — one expires after five
-	 * minutes and the widget replaces it on its own, so the last one to arrive is the one a press
-	 * spends. `onUnavailable` is the challenge saying it will never mint one at all, at most once,
-	 * carrying the sentence a donor reads and the fix whoever runs the deployment needs. Both are
-	 * callbacks because both answer whenever the provider's script gets around to it.
+	 * `onToken` is every solved payload the challenge hands over, not just the first — an ALTCHA
+	 * challenge expires after 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts) and the adapter solves a fresh one before then, so
+	 * the last one to arrive is the one a press spends. `onUnavailable` is the challenge saying it
+	 * will never produce one at all, carrying the sentence a donor reads and the fix whoever runs
+	 * the deployment needs. both are callbacks because both answer asynchronously.
 	 *
-	 * a configuration naming no challenge is a runtime that draws nothing and reports nothing — the
-	 * decision belongs beside the vendor rather than here, and the endpoint refuses that deployment
-	 * either way.
+	 * a configuration missing its challenge URL reports `onUnavailable` immediately (`createChallenge`
+	 * in ./embed/challenge.ts).
 	 *
 	 * `onInteractive` is the widget entering interactive mode and leaving it. a press held for a
 	 * token while the widget is asking for the donor is where `FormChallenge.redraw` is called.
@@ -688,8 +688,7 @@ const LOADING_WORDS = 'Loading the donation form.';
  *
  * exported so a spec asserts the boundary rather than a number copied out of this file, which is
  * how a window silently stops being tested when it is changed — the same reason
- * `MOUNT_DEADLINE_MS` is exported from ./embed/stripe.ts and `SCRIPT_DEADLINE_MS` from
- * ./embed/turnstile.ts.
+ * `MOUNT_DEADLINE_MS` is exported from ./embed/stripe.ts.
  *
  * it exists because a read that stalls names itself in no other way. a captive portal, a proxy
  * holding the connection open or an origin that accepted the request and answers nothing leaves the
@@ -1660,13 +1659,13 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 				)
 			);
 			// through the same door a host writing their own layout has, rather than at the actor: a
-			// projection is what publishes `setTurnstileToken` (./connect.ts), so the token this
+			// projection is what publishes `setChallengeToken` (./connect.ts), so the token this
 			// element collects and the token a headless integrator hands in travel one path. built per
 			// token rather than held, because a projection is a pure reading of a snapshot and a held
-			// one would be a reading of the state the widget answered from rather than the one it
+			// one would be a reading of the state the challenge answered from rather than the one it
 			// answered into.
 			minted = (token) =>
-				connect(actor.getSnapshot(), actor.send, domPropTypes).setTurnstileToken(token);
+				connect(actor.getSnapshot(), actor.send, domPropTypes).setChallengeToken(token);
 			unchallengeable = (failure) => actor.send({ type: 'CHALLENGE_UNAVAILABLE', failure });
 			interacting = (needed) =>
 				actor.send({ type: 'SET_CHALLENGE_INTERACTIVE', interactive: needed });
@@ -1868,9 +1867,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * slot goes with it. the box those two were in goes with the card, and the next boot draws a
 		 * hidden one of its own that `#openPaymentBox` above un-hides when a provider is prepared.
 		 *
-		 * the challenge is stopped for a reason of its own: its widget is registered inside the
-		 * provider's script under an id this element never sees, and replacing the shadow tree the
-		 * widget was drawn in collects the nodes without telling the script anything.
+		 * the challenge is stopped for a reason of its own: its solver holds an in-flight
+		 * `AbortController` and retry/refresh timer (`createAltchaChallenge` in ./embed/altcha.ts),
+		 * and replacing the shadow tree does not cancel them.
 		 *
 		 * the payment surface is stopped for exactly that reason. it is let go of before it is asked,
 		 * so that a surface this element has finished with is never asked a second time — the next

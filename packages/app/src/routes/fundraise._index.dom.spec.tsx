@@ -1,29 +1,34 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import StartRoute from './fundraise._index';
 
 // the spam check the start route draws into the start form: the donation form's own widget, started
 // on the config the loader hands over, its answer posted in the `challenge` box, and a fresh one
-// asked for after every answer the action gives, since a token or payload clears one post. the
+// asked for after every answer the action gives, since a payload clears one post. the
 // widget itself is packages/form's, stubbed here to the three calls the route makes of it.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const widget = vi.hoisted(() => ({
 	configs: [] as unknown[],
-	mounts: [] as unknown[],
 	resets: 0,
 	stops: 0,
-	hand: null as null | ((token: string) => void)
+	hand: null as null | ((token: string) => void),
+	unavailable: null as null | (() => void)
 }));
 
 vi.mock('@better-giving/form/embed/challenge', () => ({
-	createChallenge: (config: unknown, mount: unknown, onToken: (token: string) => void) => {
+	createChallenge: (
+		config: unknown,
+		_mount: unknown,
+		onToken: (token: string) => void,
+		onUnavailable: () => void
+	) => {
 		widget.configs.push(config);
-		widget.mounts.push(mount);
 		widget.hand = onToken;
+		widget.unavailable = onUnavailable;
 		return {
 			reset: () => {
 				widget.resets += 1;
@@ -34,6 +39,14 @@ vi.mock('@better-giving/form/embed/challenge', () => ({
 		};
 	}
 }));
+
+beforeEach(() => {
+	widget.configs.length = 0;
+	widget.resets = 0;
+	widget.stops = 0;
+	widget.hand = null;
+	widget.unavailable = null;
+});
 
 const ORG = {
 	name: 'Harbor Light',
@@ -62,20 +75,57 @@ function mount(tree: ReactNode): HTMLElement {
 	return root;
 }
 
-function screen(actionData: unknown, challenge: typeof CHALLENGE | null = CHALLENGE, off = false) {
+function mountScreen(
+	actionData: unknown,
+	challenge: typeof CHALLENGE | null = CHALLENGE,
+	off = false
+) {
+	let update:
+		| ((
+				fn: (prev: { actionData: unknown; challenge: typeof CHALLENGE | null; off: boolean }) => {
+					actionData: unknown;
+					challenge: typeof CHALLENGE | null;
+					off: boolean;
+				}
+		  ) => void)
+		| null = null;
 	const Stub = createRoutesStub([
 		{
 			path: '/fundraise',
-			Component: () =>
-				createElement(StartRoute as never, {
-					loaderData: { org: ORG, open: challenge !== null, off, challenge },
-					actionData,
+			Component: function Harness() {
+				const [state, setState] = useState({ actionData, challenge, off });
+				update = setState;
+				return createElement(StartRoute as never, {
+					loaderData: {
+						org: ORG,
+						open: state.challenge !== null,
+						off: state.off,
+						challenge: state.challenge
+					},
+					actionData: state.actionData,
 					params: {},
 					matches: []
-				})
+				});
+			}
 		}
 	]);
-	return mount(createElement(Stub, { initialEntries: ['/fundraise'] }));
+	const root = mount(createElement(Stub, { initialEntries: ['/fundraise'] }));
+	return {
+		root,
+		rerender: (next: {
+			actionData?: unknown;
+			challenge?: typeof CHALLENGE | null;
+			off?: boolean;
+		}) => {
+			act(() => {
+				update?.((prev) => ({ ...prev, ...next }));
+			});
+		}
+	};
+}
+
+function screen(actionData: unknown, challenge: typeof CHALLENGE | null = CHALLENGE, off = false) {
+	return mountScreen(actionData, challenge, off).root;
 }
 
 const box = (root: HTMLElement) =>
@@ -90,29 +140,50 @@ it('starts the widget on the loader’s config and posts its answer in the chall
 	expect(box(root)?.value).toBe('solved-payload');
 });
 
-it('mounts the widget bare in the registry’s spam slot, the answer box beside it', () => {
-	widget.mounts.length = 0;
-	const root = screen(undefined);
-	const slot = root.querySelector('.ds-spam-slot');
-	expect(widget.mounts).toHaveLength(1);
-	expect(widget.mounts[0]).toBe(slot?.firstElementChild);
-	expect((widget.mounts[0] as HTMLElement).className).toBe('');
-	expect(root.querySelector('.ds-spam-widget')).toBeNull();
-	expect(box(root)?.parentElement).toBe(slot);
+it('keeps the active widget when re-rendered with a fresh config for the same challenge address', () => {
+	const { root, rerender } = mountScreen(undefined);
+	expect(widget.configs).toEqual([CHALLENGE]);
+	expect(widget.stops).toBe(0);
+	act(() => widget.hand?.('solved-payload'));
+	expect(box(root)?.value).toBe('solved-payload');
+
+	// loader revalidation hands over a fresh config object for the same URL
+	rerender({ challenge: { altchaChallengeUrl: CHALLENGE.altchaChallengeUrl } });
+	expect(widget.configs).toEqual([CHALLENGE]);
+	expect(widget.stops).toBe(0);
+	expect(box(root)?.value).toBe('solved-payload');
+
+	// a failed submit resets the active widget without stopping or restarting it
+	rerender({
+		actionData: { refused: 'challenge_failed', form: { id: 'supporter-start', result: {} } },
+		challenge: { altchaChallengeUrl: CHALLENGE.altchaChallengeUrl }
+	});
+	expect(widget.resets).toBe(1);
+	expect(widget.stops).toBe(0);
+	expect(widget.configs).toEqual([CHALLENGE]);
+	expect(box(root)?.value).toBe('');
+
+	// changing the challenge address stops the previous widget and starts a new one
+	const next = { altchaChallengeUrl: '/api/v1/forms/frm_other/challenge' };
+	rerender({ challenge: next });
+	expect(widget.stops).toBe(1);
+	expect(widget.configs).toEqual([CHALLENGE, next]);
 });
 
-it.each([
-	[CHALLENGE, 'ALTCHA', 'https://altcha.org/'],
-	[
-		{ turnstileSiteKey: '1x00000000000000000000AA' },
-		'Cloudflare Turnstile',
-		'https://www.cloudflare.com/products/turnstile/'
-	]
-] as const)('names the check’s provider alone in the slot (%o)', (challenge, name, url) => {
-	const root = screen(undefined, challenge as never);
+it('clears an existing token when the challenge reports unavailable', () => {
+	const root = screen(undefined);
+	act(() => widget.hand?.('solved-payload'));
+	expect(box(root)?.value).toBe('solved-payload');
+
+	act(() => widget.unavailable?.());
+	expect(box(root)?.value).toBe('');
+});
+
+it('names ALTCHA as the check’s provider in the slot', () => {
+	const root = screen(undefined, CHALLENGE);
 	const line = root.querySelector('.ds-spam-slot > .ds-spam-check-by');
-	expect(line?.textContent).toBe(`Protected by ${name}`);
-	expect(line?.querySelector('a')?.getAttribute('href')).toBe(url);
+	expect(line?.textContent).toBe('Protected by ALTCHA');
+	expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://altcha.org/');
 });
 
 it('asks the widget for a fresh answer once the action has answered', () => {

@@ -215,7 +215,7 @@ export const RUNTIME_ELEMENT_TAG = 'bg-donate-form';
  * how long an adopted runtime is given to register that tag.
  *
  * exported so a spec asserts the boundary rather than a number copied out of this file, for the
- * reason `SCRIPT_DEADLINE_MS` is exported from ./turnstile.ts.
+ * reason `MOUNT_DEADLINE_MS` is exported from ./stripe.ts.
  *
  * ten seconds because the two mistakes cost differently. the tag this waits on is one already on
  * the page when the loader ran, so in the failure it exists for — a page cached whole, naming a
@@ -242,7 +242,7 @@ type Delay = (run: () => void, ms: number) => void;
  * the ambient timer, off the document the page is in.
  *
  * off that view rather than the module's own globals for the reason `defaultDelay` in
- * ./turnstile.ts is: this code runs on a page this project does not own and the form may be inside
+ * ./stripe.ts is: this code runs on a page this project does not own and the form may be inside
  * an iframe's document. a document with no view registers no elements and renders nothing, so
  * there is nothing to wait for and the deadline is a no-op.
  */

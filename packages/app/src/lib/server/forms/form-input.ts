@@ -68,8 +68,7 @@ import { redact } from '../../redact';
 // in the same order, and this file calls each for the list it stores.
 //
 // the sites rules sit one step further out still, in the leaf package both operator surfaces read
-// from, because the console applies them in front of the person typing as well — before a first
-// deploy makes a Turnstile widget out of hosts this deployment would then refuse to serve.
+// from, because the console applies them in front of the person typing as well.
 //
 // five groups, five parsers, and `parseFormInput` composes them. the screen that makes a form needs
 // all of them at once, the editor's first card needs all but the sites, and the donation page needs

@@ -19,7 +19,6 @@ const surfaceRoutes = mountRoutes([
 
 const FORM_ID = 'frm_challengeroute1';
 const ALLOWED = 'https://acme.org';
-const URL_ = `https://give.example.org/api/v1/forms/${FORM_ID}/challenge`;
 
 let addresses = 0;
 function nextAddress(): string {
@@ -27,8 +26,11 @@ function nextAddress(): string {
 	return `198.51.100.${addresses % 250}`;
 }
 
-function get(headers: Record<string, string> = {}, method = 'GET'): Request {
-	return new Request(URL_, { method, headers: { [CLIENT_IP_HEADER]: nextAddress(), ...headers } });
+function get(headers: Record<string, string> = {}, method = 'GET', id = FORM_ID): Request {
+	return new Request(`https://give.example.org/api/v1/forms/${id}/challenge`, {
+		method,
+		headers: { [CLIENT_IP_HEADER]: nextAddress(), ...headers }
+	});
 }
 
 beforeAll(async () => {
@@ -73,15 +75,23 @@ describe('GET /api/v1/forms/:id/challenge', () => {
 		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 	});
 
-	it('issues nothing where Turnstile is the check', async () => {
-		const turnstile = readEnv(
-			{ TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
-			specRateLimiters()
-		);
-		const response = await surfaceRoutes(get({ origin: ALLOWED }), { env: turnstile });
+	it('omits the origin echo for a page the form does not name', async () => {
+		const response = await surfaceRoutes(get({ origin: 'https://stranger.org' }), { env });
 
-		expect(response.status).toBe(404);
-		expect(response.headers.get('access-control-allow-origin')).toBe(ALLOWED);
+		expect(response.status).toBe(200);
+		expect(response.headers.get('access-control-allow-origin')).toBeNull();
+	});
+
+	it('answers a valid challenge with no origin echo when no form matches the path', async () => {
+		const response = await surfaceRoutes(get({ origin: ALLOWED }, 'GET', 'fundraise'), { env });
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('access-control-allow-origin')).toBeNull();
+		const issued = await response.json();
+		const solution = await solveChallenge({ challenge: issued, deriveKey });
+		const payload = btoa(JSON.stringify({ challenge: issued, solution }));
+		expect(await env.ALTCHA.verify(payload)).toEqual({ ok: true });
 	});
 });
 

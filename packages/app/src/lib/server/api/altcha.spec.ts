@@ -9,7 +9,7 @@ import {
 	type SpendStore
 } from './altcha';
 
-// the proof of work the donation form solves where no Turnstile pair is set. each case solves a real
+// the proof of work the donation form solves. each case solves a real
 // challenge with the library's own solver, the one the widget runs, so a payload here is a payload a
 // browser would send.
 

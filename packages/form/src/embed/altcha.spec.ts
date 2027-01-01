@@ -3,7 +3,12 @@ import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import type { Challenge, Payload } from 'altcha-lib/types';
 import { describe, expect, it } from 'vitest';
 import type { Failure } from '../checkout.machine';
-import { CHALLENGE_ATTEMPT_LIMIT, createAltchaChallenge, REFRESH_MARGIN_MS } from './altcha';
+import {
+	CHALLENGE_ATTEMPT_LIMIT,
+	createAltchaChallenge,
+	REFRESH_MARGIN_MS,
+	UNCHALLENGEABLE
+} from './altcha';
 
 // the node pool, and the deployment's side played by altcha-lib itself: every challenge here is
 // one the app's own issuer would mint (`createAltcha` in packages/app/src/lib/server/api/altcha.ts,
@@ -250,11 +255,39 @@ describe('an ALTCHA challenge that cannot be read', () => {
 		expect(failures).toEqual([]);
 		expect(pending).toEqual([]);
 	});
+
+	it('reports an unsolvable challenge at once without retrying, naming the address', async () => {
+		const { asked, fetch } = endpoint([
+			async () => {
+				const challenge = await issue();
+				return Response.json({
+					...challenge,
+					parameters: { ...challenge.parameters, algorithm: 'SHA-256' }
+				});
+			}
+		]);
+		const { delay, pending } = manualDelay();
+		const failures: Failure[] = [];
+		createAltchaChallenge(
+			URL,
+			() => {},
+			(f) => failures.push(f),
+			{ fetch, delay }
+		);
+
+		await until(() => failures.length === 1);
+
+		expect(asked).toHaveLength(1);
+		expect(pending).toEqual([]);
+		expect(failures[0]?.message).toBe(UNCHALLENGEABLE);
+		expect(failures[0]?.fix).toContain(URL);
+		expect(failures[0]?.fix).toMatch(/algorithm/i);
+	});
 });
 
 describe('an ALTCHA payload kept live', () => {
 	// a challenge lasts twenty minutes, and a donor who leaves the tab open past that still presses
-	// with a payload the endpoint accepts — the job `refresh-expired` does for a Turnstile token.
+	// with a payload the endpoint accepts.
 	it('solves a fresh challenge shortly before the one it holds expires', async () => {
 		const expiresAt = Math.floor(Date.now() / 1000) + 20 * 60;
 		const { asked, fetch } = endpoint([

@@ -1349,8 +1349,8 @@ describe('a configuration read that did not land', () => {
 });
 
 // every outward call this form makes is bounded at thirty seconds — the payment provider's mount
-// (./embed/stripe.ts), the challenge script (./embed/turnstile.ts), every port the flow reaches
-// through (`PORT_TIMEOUT_MS` in ./checkout.machine.ts) — and the one that runs first is no
+// (./embed/stripe.ts) and every port the flow reaches through (`PORT_TIMEOUT_MS` in
+// ./checkout.machine.ts) — and the one that runs first is no
 // exception. unbounded, it leaves a donor behind a captive portal or in front of a stalled origin
 // on the skeleton for the life of the page, which is indistinguishable from a read still in flight.
 describe('a configuration read that never answers', () => {
@@ -6722,7 +6722,7 @@ describe('a press made before the challenge has answered', () => {
 		await settle();
 
 		expect(quotes).toHaveLength(1);
-		expect(quotes[0]?.turnstileToken).toBe('tk_late');
+		expect(quotes[0]?.altchaPayload).toBe('tk_late');
 	});
 
 	// the widget sits on the details step, which is hidden here, so one asking the donor to solve
@@ -6811,8 +6811,8 @@ describe('the anti-abuse challenge', () => {
 	}
 
 	// the defect this pins, and the one assertion in this file that catches it. every other part of
-	// the token's path is there — the machine accepts `SET_TURNSTILE_TOKEN` in any state, `connect`
-	// publishes `setTurnstileToken`, the config carries the sitekey — and with nothing calling any
+	// the token's path is there — the machine accepts `SET_CHALLENGE_TOKEN` in any state, `connect`
+	// publishes `setChallengeToken`, the config carries the challenge address — and with nothing calling any
 	// of it every donation on every site is refused for arriving with no token. a test that the
 	// machine *accepts* a token passes against exactly that.
 	it('carries the token the widget minted into the request that spends it', async () => {
@@ -6827,7 +6827,7 @@ describe('the anti-abuse challenge', () => {
 		await settle();
 
 		expect(posted).toHaveLength(1);
-		expect(posted[0]?.turnstileToken).toBe('tok_from_the_widget');
+		expect(posted[0]?.altchaPayload).toBe('tok_from_the_widget');
 	});
 
 	// after the control, because the challenge is what stands behind pressing Continue rather than a
@@ -6907,7 +6907,7 @@ describe('the anti-abuse challenge', () => {
 		card.find('[part~="submit"]').click();
 		await settle();
 
-		expect(posted.map((request) => request.turnstileToken)).toEqual(['tok_first', 'tok_second']);
+		expect(posted.map((request) => request.altchaPayload)).toEqual(['tok_first', 'tok_second']);
 	});
 
 	// the same hole the payment surface has. a challenge that will never mint a token leaves every
@@ -6917,13 +6917,13 @@ describe('the anti-abuse challenge', () => {
 		const card = await atDetailsStep();
 		card.challengeUnavailable({
 			message: 'This form could not run its security check.',
-			fix: 'Check TURNSTILE_SITE_KEY.'
+			fix: 'Check ALTCHA_SIGNING_SECRET.'
 		});
 
 		expect(shows(card, '.takeover .message')).toBe('This form could not run its security check.');
 		// and the env-var name it came with is not on the donor's screen; see the payment surface's
 		// own case above.
-		expect(card.text('.takeover')).not.toContain('TURNSTILE_SITE_KEY');
+		expect(card.text('.takeover')).not.toContain('ALTCHA_SIGNING_SECRET');
 	});
 
 	// past a press there is an intent at the processor and possibly a charge against it, and the
@@ -7793,7 +7793,7 @@ describe('what the donor gives, on the first step', () => {
 			card.token('tk_solved');
 			await settle();
 
-			expect(saves.map((save) => save.turnstileToken)).toEqual(['tk_solved']);
+			expect(saves.map((save) => save.altchaPayload)).toEqual(['tk_solved']);
 			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		});
 
@@ -7868,7 +7868,7 @@ describe('what the donor gives, on the first step', () => {
 			card.token('tk_solved');
 			await settle();
 
-			expect(saves.map((save) => save.turnstileToken)).toEqual(['tk_first', 'tk_solved']);
+			expect(saves.map((save) => save.altchaPayload)).toEqual(['tk_first', 'tk_solved']);
 			expect(card.text('.takeover [part~="heading"]')).toBe('Your stock gift is pending');
 		});
 	});
@@ -11389,7 +11389,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 		await settle();
 
 		// the second save carries the token the first save's reset minted, and spends it.
-		expect(saves.map((save) => [save.pledgeId, save.turnstileToken])).toEqual([
+		expect(saves.map((save) => [save.pledgeId, save.altchaPayload])).toEqual([
 			['pledge-1', 'tk_widget_1'],
 			['pledge-2', 'tk_widget_2']
 		]);
@@ -11457,7 +11457,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 		await settle();
 		await settle();
 
-		expect(saves.map((save) => [save.pledgeId, save.turnstileToken])).toEqual([
+		expect(saves.map((save) => [save.pledgeId, save.altchaPayload])).toEqual([
 			['pledge-1', 'tk_widget_1'],
 			['pledge-2', 'tk_widget_2']
 		]);
@@ -11507,7 +11507,7 @@ describe('a stock or IRA (QCD) pledge', () => {
 
 		card.token('tk_solved');
 		await settle();
-		expect(saves.map((save) => [save.pledgeId, save.turnstileToken])).toEqual([
+		expect(saves.map((save) => [save.pledgeId, save.altchaPayload])).toEqual([
 			['pledge-1', 'tk_first'],
 			['pledge-2', 'tk_solved']
 		]);

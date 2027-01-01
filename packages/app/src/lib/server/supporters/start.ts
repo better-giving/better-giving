@@ -41,9 +41,8 @@ export type StartDeps = {
 	 */
 	readonly linkOrigin: ReturnType<typeof supporterLinkOrigin>;
 	/**
-	 * the spam check the donation submission runs — `verifyChallenge` in ../api/challenge.ts,
-	 * Turnstile where both its keys are set and ALTCHA otherwise — bound by the route to this
-	 * submission's token or payload.
+	 * the spam check the donation submission runs — `verifyChallenge` in ../api/challenge.ts —
+	 * bound by the route to this submission's ALTCHA payload.
 	 */
 	readonly checkChallenge: () => Promise<ChallengeResult>;
 	readonly now: Date;
@@ -57,7 +56,7 @@ export const UNMAILABLE_START =
  * the page made, or why not: `closed` where the organisation has switched supporter campaigns off,
  * `ineligible` where the address or site cannot accept a new campaign,
  * `unmailable` where no link can be mailed (`linkOrigin`, logged for whoever runs the server),
- * `challenge_failed` for a token or payload that did not clear (a fresh challenge is the answer),
+ * `challenge_failed` for a payload that did not clear (a fresh challenge is the answer),
  * `challenge_unavailable` where the check could not be made, and `photo_missing` for a posted photo
  * the photo rule refuses (./photo.ts).
  */

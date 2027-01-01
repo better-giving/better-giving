@@ -340,10 +340,10 @@ export function createFormRuntime(
 			};
 		},
 		// the anti-abuse challenge, passed straight through. nothing is decided here for the same
-		// reason nothing is decided about the payment surface: ./challenge.ts owns which check this
-		// deployment runs, and each adapter behind it what a failure of it says to a donor.
+		// reason nothing is decided about the payment surface: ./challenge.ts owns the spam check
+		// this form runs, and its adapter behind it what a failure of it says to a donor.
 		// ../element.ts is what turns each token it mints into an event the flow accepts. the
-		// address handed over is the read the config came from, which a served ALTCHA path is
+		// address handed over is the read the config came from, which the served ALTCHA path is
 		// resolved against.
 		challenge: (config, mount, onToken, onUnavailable, onInteractive) => {
 			if (origin === null) throw new Error('unreachable: no config is read without an origin');

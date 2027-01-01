@@ -25,8 +25,6 @@ export const ENV_VAR_NAMES = [
 	'SMTP_USERNAME',
 	'SMTP_PASSWORD',
 	'MAIL_FROM',
-	'TURNSTILE_SITE_KEY',
-	'TURNSTILE_SECRET_KEY',
 	'STRIPE_SECRET_KEY',
 	'STRIPE_PUBLISHABLE_KEY',
 	'STRIPE_WEBHOOK_SECRET',
@@ -91,8 +89,6 @@ declare global {
 		readonly SMTP_USERNAME?: string;
 		readonly SMTP_PASSWORD?: string;
 		readonly MAIL_FROM?: string;
-		readonly TURNSTILE_SITE_KEY?: string;
-		readonly TURNSTILE_SECRET_KEY?: string;
 		readonly STRIPE_SECRET_KEY?: string;
 		readonly STRIPE_PUBLISHABLE_KEY?: string;
 		readonly STRIPE_WEBHOOK_SECRET?: string;

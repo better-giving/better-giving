@@ -5,7 +5,6 @@ import { START_REFUSED } from '../../supporter/area/copy';
 import type { ChallengeConfig } from '../../supporter/area/challenge-box';
 import { CHALLENGE_FIELD, PHOTO_FILE_FIELD } from '../../supporter/area/forms';
 import type { SupporterStart } from '../../supporters/input';
-import { challengeKind } from '../api/challenge';
 import { isRateLimited, supporterStartRateLimitKey } from '../api/rate-limit';
 import { invalid, type ParsedForm } from '../conform';
 import type { Db } from '../db/client';
@@ -31,11 +30,9 @@ import { type StartDeps, startFundraiser, UNMAILABLE_START } from './start';
 /** an ALTCHA challenge belongs to no form (../api/altcha.ts), so the widget asks at a fixed id. */
 const ALTCHA_CHALLENGE_URL = href('/api/v1/forms/:id/challenge', { id: 'fundraise' });
 
-/** what the spam check's widget reads: this deployment's own check, against its own host. */
-export function challengeConfig(env: Env): ChallengeConfig {
-	return challengeKind(env) === 'turnstile'
-		? { turnstileSiteKey: (env.TURNSTILE_SITE_KEY ?? '').trim() }
-		: { altchaChallengeUrl: ALTCHA_CHALLENGE_URL };
+/** what the spam check's widget reads: this deployment's ALTCHA challenge endpoint. */
+export function challengeConfig(): ChallengeConfig {
+	return { altchaChallengeUrl: ALTCHA_CHALLENGE_URL };
 }
 
 /** the start's form as its route states it: read into a whole start, or refused unread. */
@@ -76,7 +73,7 @@ export async function answerStart(
 			defer,
 			sendLink: linkMailer(db, env),
 			linkOrigin: supporterLinkOrigin(env),
-			checkChallenge: startChallenge(env, request, body.get(CHALLENGE_FIELD)),
+			checkChallenge: startChallenge(env, body.get(CHALLENGE_FIELD)),
 			now: new Date()
 		},
 		submission.value,

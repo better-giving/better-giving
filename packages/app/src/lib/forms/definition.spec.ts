@@ -20,7 +20,7 @@ describe('a stated form', () => {
 			schema: z.object({
 				name: z.string().default(''),
 				status: z.enum(['draft', 'live']).default('draft'),
-				turnstile_added: z.boolean().default(false),
+				receipts_enabled: z.boolean().default(false),
 				allowed_origins: z.array(z.string())
 			})
 		});

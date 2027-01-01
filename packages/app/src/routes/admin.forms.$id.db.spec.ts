@@ -230,12 +230,10 @@ const READY: Record<string, string> = {
 	SMTP_PORT: '465',
 	SMTP_USERNAME: 'mailer',
 	SMTP_PASSWORD: 'a-mail-password',
-	MAIL_FROM: 'donations@hopefoundation.org',
-	TURNSTILE_SITE_KEY: '0x4AAAAAAAAAAAAAAAAAAAAA',
-	TURNSTILE_SECRET_KEY: '0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+	MAIL_FROM: 'donations@hopefoundation.org'
 };
 
-/** a deployment set up with nothing: no keys, no mail, no spam protection. */
+/** a deployment set up with nothing: no processor keys, no mail. */
 const NOTHING_SET: Record<string, string> = Object.fromEntries(
 	Object.keys(READY).map((name) => [name, ''])
 );

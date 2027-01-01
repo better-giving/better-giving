@@ -103,9 +103,9 @@ export default function StatusStatusLinePreview() {
 				/>
 				<StatusLine
 					labelAs="span"
-					label="Bot protection"
+					label="Employer matching"
 					word="Off"
-					note="Turnstile is not configured. Donations still work."
+					note="Donors are not asked for an employer on the thank-you screen."
 				/>
 				<StatusLine
 					labelAs="span"
@@ -277,7 +277,7 @@ export default function StatusStatusLinePreview() {
 				/>
 				<StatusLine
 					labelAs="h3"
-					label="Bot protection"
+					label="Employer matching"
 					word="Off"
 					open
 					beneath={

@@ -151,7 +151,7 @@ export type CheckoutPorts = {
 	 * pressing again is a new attempt — it mints a second intent, and the one it left behind is
 	 * not cancelled from here. An unauthenticated endpoint that mints PaymentIntents is what
 	 * card-testing bots hunt, and the bound on how many a caller can farm is the rate limit and
-	 * the Turnstile token on that endpoint, never this seam: a caller who is not using this
+	 * the spam-check token on that endpoint, never this seam: a caller who is not using this
 	 * machine is not bounded by it at all.
 	 *
 	 * the machine owns the timeout for this function and for `resume`, because both can be given

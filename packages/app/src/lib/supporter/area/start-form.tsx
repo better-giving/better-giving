@@ -48,7 +48,7 @@ export type StartFundraiserProps = {
 	readonly refused?: StartRefusal | null | undefined;
 	/** while the post is in flight. */
 	readonly sending: boolean;
-	/** the spam check the route mounts (Turnstile or ALTCHA), drawn just above the press. */
+	/** the spam check the route mounts, drawn just above the press. */
 	readonly challenge?: ReactNode;
 };
 

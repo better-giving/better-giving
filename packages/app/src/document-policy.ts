@@ -1,5 +1,4 @@
 import type { EntryContext } from 'react-router';
-import { challengeKind } from '$lib/server/api/challenge';
 import type { ConfigEnv } from '$lib/server/config/env';
 import { CONNECTOR_RETURN } from '$lib/server/connector/surface';
 import { PAYPAL_DEFAULT_API_URL, paypalApiOrigin, paypalSdkUrl } from '$lib/server/payments/paypal';
@@ -8,7 +7,7 @@ import { PAYPAL_DEFAULT_API_URL, paypalApiOrigin, paypalSdkUrl } from '$lib/serv
 //
 // every document and not only the dashboard's, because they share one origin: a script that runs on
 // any page here can read `/admin` and submit its actions with a signed-in operator's cookie. the
-// donor's page runs stripe's, paypal's, chariot's and turnstile's scripts, so it is the page an
+// donor's page runs stripe's, paypal's and chariot's scripts, so it is the page an
 // injected script is likeliest to arrive on.
 //
 // ./entry.server.tsx is the one caller, and it is the seam because react router calls it for
@@ -80,12 +79,6 @@ const HANDLE_POLICIES: readonly DocumentPolicy[] = [
 	'connector-return'
 ];
 
-/**
- * turnstile's one origin — https://developers.cloudflare.com/turnstile/reference/content-security-policy/:
- * `challenges.cloudflare.com` in script-src and frame-src.
- */
-const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
-
 /** a fresh nonce: 128 bits, base64. */
 export function mintNonce(): string {
 	return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
@@ -98,24 +91,20 @@ const FORM_ACTION = "form-action 'self'";
 
 /**
  * every operator document: the dashboard, sign-in, and the error page under no surface; and the
- * supporter screens, with `blob:` images where `photo` and turnstile where `turnstile`; and the
- * Allow screen, whose form may be answered from the origins in `formAction`. an ALTCHA
- * check needs nothing added: its widget is the app's own module and reads its challenge from this
- * origin.
+ * supporter screens, with `blob:` images where `photo`; and the Allow screen, whose form may be
+ * answered from the origins in `formAction`. ALTCHA needs nothing added: its widget is the app's
+ * own module and reads its challenge from this origin.
  */
 function operatorPolicy(
 	nonce: string,
 	widen: {
 		readonly photo?: boolean;
-		readonly turnstile?: boolean;
 		readonly formAction?: readonly string[];
 	} = {}
 ): string[] {
-	const turnstile = widen.turnstile ? [TURNSTILE_ORIGIN] : [];
 	return [
 		"default-src 'self'",
-		['script-src', "'self'", `'nonce-${nonce}'`, ...turnstile].join(' '),
-		...(widen.turnstile ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
+		['script-src', "'self'", `'nonce-${nonce}'`].join(' '),
 		// the brand marks packages/operator/src/styles/base.css draws are under vite's 4 KiB
 		// `build.assetsInlineLimit`, so the built sheet carries them as `data:` urls.
 		['img-src', "'self'", 'data:', ...(widen.photo ? ['blob:'] : [])].join(' '),
@@ -126,7 +115,7 @@ function operatorPolicy(
 }
 
 /**
- * the donor page: the operator base plus what the card, turnstile and the processors' client
+ * the donor page: the operator base plus what the card and the processors' client
  * halves load, and the page's video player. the card's list is README.md's "If your site sends a
  * Content-Security-Policy", the block an integrator pastes, with this deployment's own origin as
  * `'self'`; that section argues each line and names the vendor pages it follows. the sources per
@@ -142,8 +131,6 @@ function operatorPolicy(
  *   the core's origin. its fraud collector is on `c.paypal.com`, venmo's frames on
  *   `history.paypal.com` and `account.venmo.com`, and the buttons' wordmarks are images on
  *   `www.paypalobjects.com`, whatever the address.
- * - turnstile — https://developers.cloudflare.com/turnstile/reference/content-security-policy/:
- *   `challenges.cloudflare.com` in script-src and frame-src.
  * - chariot connect — `CHARIOT_SCRIPT_URL` in packages/form/src/embed/chariot.ts is on
  *   `cdn.givechariot.com`, which also serves its fonts and images, and its window is a frame on
  *   `secure.dafpay.com` (packages/form/custom-elements.json, the element's description;
@@ -166,8 +153,7 @@ function donorPolicy(nonce: string, paypal: PaypalOrigins): string[] {
 			'https://*.js.stripe.com',
 			...paypal.sdk,
 			'https://c.paypal.com',
-			'https://cdn.givechariot.com',
-			TURNSTILE_ORIGIN
+			'https://cdn.givechariot.com'
 		].join(' '),
 		[
 			'connect-src',
@@ -186,7 +172,6 @@ function donorPolicy(nonce: string, paypal: PaypalOrigins): string[] {
 			'https://history.paypal.com',
 			'https://account.venmo.com',
 			'https://secure.dafpay.com',
-			TURNSTILE_ORIGIN,
 			// the page's own, not the card's, so not in the integrator's block: the player a donor's press
 			// on Play mounts (`youTubeEmbedUrl` in $lib/page/videos.ts). a frame source loads nothing
 			// by itself, so the browser still asks youtube for nothing until that press; the posters
@@ -237,11 +222,11 @@ function handlePolicy(handle: unknown): DocumentPolicy | null {
 	return HANDLE_POLICIES.find((policy) => policy === asked) ?? null;
 }
 
-/** a document's policy directives, `env` read for paypal's address and the spam check in use. */
+/** a document's policy directives, `env` read for paypal's address. */
 function policyFor(
 	policy: DocumentPolicy,
 	nonce: string,
-	env: Pick<ConfigEnv, 'PAYPAL_API_URL' | 'TURNSTILE_SITE_KEY' | 'TURNSTILE_SECRET_KEY'>
+	env: Pick<ConfigEnv, 'PAYPAL_API_URL'>
 ): string[] {
 	switch (policy) {
 		case 'operator':
@@ -249,9 +234,8 @@ function policyFor(
 		case 'donor':
 			return donorPolicy(nonce, paypalOrigins(env.PAYPAL_API_URL));
 		case 'photo':
-			return operatorPolicy(nonce, { photo: true });
 		case 'photo-and-challenge':
-			return operatorPolicy(nonce, { photo: true, turnstile: challengeKind(env) === 'turnstile' });
+			return operatorPolicy(nonce, { photo: true });
 		case 'connector-return':
 			return operatorPolicy(nonce, { formAction: [new URL(CONNECTOR_RETURN).origin] });
 	}
@@ -259,14 +243,13 @@ function policyFor(
 
 /**
  * sets a document's headers, under the policy the routes it matched choose. `env` is the
- * deployment's: `PAYPAL_API_URL` for the donor policy, and the turnstile keys for the start of a
- * fundraiser.
+ * deployment's `PAYPAL_API_URL` for the donor policy.
  */
 export function setDocumentHeaders(
 	headers: Headers,
 	context: EntryContext,
 	nonce: string,
-	env: Pick<ConfigEnv, 'PAYPAL_API_URL' | 'TURNSTILE_SITE_KEY' | 'TURNSTILE_SECRET_KEY'>
+	env: Pick<ConfigEnv, 'PAYPAL_API_URL'>
 ): void {
 	const { matches } = context.staticHandlerContext;
 	const policy =

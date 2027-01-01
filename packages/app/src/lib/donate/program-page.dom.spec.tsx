@@ -64,7 +64,7 @@ const CONFIG: FormConfig = {
 	orgLegalName: 'Cedar Fork Community Pantry Inc.',
 	ein: '47-3829105',
 	deductibilityStatement: 'Cedar Fork Community Pantry Inc. is a 501(c)(3).',
-	turnstileSiteKey: '1x00000000000000000000AA'
+	altchaChallengeUrl: '/api/v1/forms/frm_1/challenge'
 };
 
 const COATS: ProgramPageProgram = {

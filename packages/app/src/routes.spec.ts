@@ -250,9 +250,9 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// the config the embedded donation form boots on, read from a page on somebody else's website.
 	// it is unauthenticated because the caller is a donor's browser on a site this deployment has
 	// never seen. CORS from the form's own `allowed_origins`; the limit from the layout above it;
-	// no Turnstile and no amount bounds, because it takes no submission and initiates no payment.
+	// no spam check and no amount bounds, because it takes no submission and initiates no payment.
 	'routes/api.v1.forms.$id.config.ts',
-	// the ALTCHA challenge that same form solves before it submits, where ALTCHA is the spam check.
+	// the ALTCHA challenge that same form solves before it submits.
 	// unauthenticated for the same reason; CORS from the form's own `allowed_origins` and the limit
 	// from the layout above it. a challenge initiates nothing: it is the work the submission below
 	// must show, and the submission is where it is checked.
@@ -272,13 +272,13 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// the endpoint that takes the gift, submitted by a donor's browser on that same page. it is
 	// unauthenticated for the same reason and owes all four: CORS from the form's own
 	// `allowed_origins`, the limit from the layout above it plus a tighter bucket of its own, a
-	// spam check (Turnstile or ALTCHA) passed before any intent is minted, and the amount re-read
+	// spam check (ALTCHA) passed before any intent is minted, and the amount re-read
 	// from the form record rather than taken from the body.
 	'routes/api.v1.forms.$id.donations.ts',
 	// the standing of one crypto gift, polled by the donation form's waiting screen on that same
 	// page. CORS from the form's own `allowed_origins` and the limit from the layout above it; no
-	// Turnstile, by the user-approved exception its header states — a token per poll cannot exist,
-	// the id is a uuid the Turnstile-gated endpoint above minted, and the read initiates nothing and
+	// spam check, by the user-approved exception its header states — a solution per poll cannot exist,
+	// the id is a uuid the challenge-gated endpoint above minted, and the read initiates nothing and
 	// answers a state with no amount or donor detail.
 	'routes/api.v1.forms.$id.donations.$donationId.ts',
 	// whether the donor approved a PayPal or Venmo gift, read by that same form after PayPal's
