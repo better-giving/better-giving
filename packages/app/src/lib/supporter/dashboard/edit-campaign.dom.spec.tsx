@@ -458,17 +458,17 @@ describe('editing a page', () => {
 });
 
 describe('a live page', () => {
-	it('offers View page in a new tab, leads with the live notice, and leaves End campaign for last', () => {
+	it('groups Copy link and View page in the header without a separate live banner, and leaves End campaign for last', () => {
 		const { root } = edit();
-		const view = one(root, '.ds-page-actions a');
+		const actions = one(root, '.ds-page-actions');
+		expect(button(actions, 'Copy link')).toBeTruthy();
+		const view = one(actions, 'a');
 		expect(view.textContent).toBe('View page');
 		expect(view.getAttribute('aria-label')).toBe('View page, opens in a new tab');
 		expect(view.getAttribute('href')).toBe(BASE.page.address);
 		expect(view.getAttribute('target')).toBe('_blank');
-		const notice = one(root, '.ds-notice-card');
-		expect(one(notice, 'h2').textContent).toBe('Your page is live');
-		expect(one(notice, '.adm-ownaddress').textContent).toBe(BASE.page.url);
-		expect(button(notice, 'Copy link')).toBeTruthy();
+		expect(one(root, '.adm-ownaddress').textContent).toBe(BASE.page.url);
+		expect(root.querySelector('.ds-notice-card')).toBeNull();
 		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
 		expect(presses(root)).toEqual(['Reset changes', 'Send for approval']);
 		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
@@ -534,9 +534,9 @@ describe('approval requests', () => {
 			{ review: { ...WAITING, expired: true } },
 			{ title: 'Updated title', endDate: '2026-12-28' }
 		);
-		expect(
-			Array.from(liveExpired.root.querySelectorAll('.ds-notice-card h2'), (el) => el.textContent)
-		).toContain('Changes expired');
+		expect(liveExpired.root.querySelectorAll('.ds-notice-card')).toHaveLength(1);
+		expect(one(liveExpired.root, '.ds-notice-card h2').textContent).toBe('Changes expired');
+		expect(liveExpired.root.textContent).not.toContain('Your page is live');
 		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
 		expect(one(liveExpired.root, '.adm-review-comparison h2').textContent).toBe('Proposed changes');
 		expect(liveExpired.root.textContent).toContain(
