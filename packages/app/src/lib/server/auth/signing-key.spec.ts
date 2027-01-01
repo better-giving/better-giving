@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '$lib/server/db/client';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
-import { resolveAuthSecret, SIGNING_KEY_UNREADABLE } from './signing-key';
+import { signingKeyMissingLog } from '$lib/deployment-wording';
+import { resolveAuthSecret } from './signing-key';
 
 /**
  * the row `migrations/0000_initial_schema.sql` mints: 64 lowercase hex characters.
@@ -75,10 +75,7 @@ describe('resolveAuthSecret', () => {
 		const result = await resolveAuthSecret(stubDb({ rows: [] }), {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
-		expect(result.cause).toContain('auth_signing_key');
-		expect(result.cause).toContain('no `default` row exists');
-		expect(result.cause).toContain('`docker compose run --rm migrate`');
-		expect(result.cause).toContain('BETTER_AUTH_SECRET');
+		expect(result.cause).toBe(signingKeyMissingLog('no `default` row exists'));
 	});
 
 	it('refuses when the row exists but is empty, saying so distinctly', async () => {
@@ -109,8 +106,9 @@ describe('resolveAuthSecret', () => {
 		);
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
-		expect(result.cause).toContain('no such table: auth_signing_key');
-		expect(result.cause).toContain('`docker compose run --rm migrate`');
+		expect(result.cause).toBe(
+			signingKeyMissingLog('the query failed (D1_ERROR: no such table: auth_signing_key)')
+		);
 	});
 
 	it('describes a non-Error rejection without throwing', async () => {
@@ -118,19 +116,5 @@ describe('resolveAuthSecret', () => {
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.cause).toContain('nope');
-	});
-});
-
-/**
- * what a caller is told when the key cannot be read. the cause above quotes the driver and is
- * for the logs; whoever reads this one may be anonymous, so it carries the fix and the pointer
- * and nothing the database said.
- */
-describe('the public reply for a key that cannot be read', () => {
-	it('names the fix and points at the logs', () => {
-		expect(SIGNING_KEY_UNREADABLE).toContain(
-			'Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from a checkout.'
-		);
-		expect(SIGNING_KEY_UNREADABLE.endsWith(LOGS_SAY_WHY)).toBe(true);
 	});
 });

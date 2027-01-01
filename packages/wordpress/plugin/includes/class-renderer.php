@@ -20,9 +20,6 @@ class Better_Giving_Renderer {
 	private $api_client;
 
 	/** @var bool */
-	private $script_enqueued = false;
-
-	/** @var bool */
 	private $style_enqueued = false;
 
 	/** @var bool */
@@ -196,15 +193,10 @@ class Better_Giving_Renderer {
 	private function enqueue_embed_assets( $site_url ) {
 		$this->enqueue_reservation_style();
 
-		if ( $this->script_enqueued ) {
-			return;
-		}
-		$this->script_enqueued = true;
-
-		$script_url = $site_url . '/embed.js';
+		// on every render: WordPress drops what a hidden block enqueued, so an earlier call may not have held.
 		wp_register_script(
 			self::SCRIPT_HANDLE,
-			esc_url_raw( $script_url ),
+			esc_url_raw( $site_url . '/embed.js' ),
 			array(),
 			null,
 			array(
@@ -219,18 +211,17 @@ class Better_Giving_Renderer {
 	 * Enqueues the pre-upgrade height reservation stylesheet once per page.
 	 */
 	private function enqueue_reservation_style() {
-		if ( $this->style_enqueued ) {
-			return;
-		}
-		$this->style_enqueued = true;
+		if ( ! $this->style_enqueued ) {
+			$this->style_enqueued = true;
 
-		// a full width block keeps `width: auto`, so WordPress's negative margins can carry it past the
-		// page's padding. in a Row or Stack (`is-layout-flex`) auto would shrink it to nothing: the form
-		// reports no width of its own.
-		$reservation_css = "bg-donate-form:not(:defined) {\n\tdisplay: block;\n\tmin-height: var(--donate-reserve, 480px);\n}\n.better-giving-donation-form {\n\tdisplay: block;\n}\n.better-giving-donation-form:where(:not(.alignfull)),\n:where(.is-layout-flex) > .better-giving-donation-form {\n\twidth: 100%;\n}";
-		wp_register_style( self::STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+			// a full width block keeps `width: auto`, so WordPress's negative margins can carry it past the
+			// page's padding. in a Row or Stack (`is-layout-flex`) auto would shrink it to nothing: the form
+			// reports no width of its own.
+			$reservation_css = "bg-donate-form:not(:defined) {\n\tdisplay: block;\n\tmin-height: var(--donate-reserve, 480px);\n}\n.better-giving-donation-form {\n\tdisplay: block;\n}\n.better-giving-donation-form:where(:not(.alignfull)),\n:where(.is-layout-flex) > .better-giving-donation-form {\n\twidth: 100%;\n}";
+			wp_register_style( self::STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+			wp_add_inline_style( self::STYLE_HANDLE, $reservation_css );
+		}
 		wp_enqueue_style( self::STYLE_HANDLE );
-		wp_add_inline_style( self::STYLE_HANDLE, $reservation_css );
 	}
 
 	/**

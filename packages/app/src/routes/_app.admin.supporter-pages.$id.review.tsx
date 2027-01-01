@@ -6,6 +6,7 @@ import reviewStyles from '$lib/admin/supporter-pages/review.css?url';
 import { formPress } from '$lib/admin/unreached';
 import { useReviewAction } from '$lib/admin/use-review-action';
 import { WHICH_FORM } from '$lib/forms/definition';
+import { STAFF_USER_ID } from '$lib/server/auth';
 import { notFound } from '$lib/server/db/load-failure';
 import { readStaffCampaign } from '$lib/server/supporters/review-views';
 import { writeSupporterForm } from '$lib/server/supporters/screen';
@@ -22,7 +23,11 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
 		new Date()
 	);
 	if (!campaign) notFound('This campaign is no longer available to review.');
-	return campaign;
+	return {
+		...campaign,
+		// only the deployer opens Payments and Organization (AGENTS.md → Boundaries).
+		deployer: context.get(staff).id === STAFF_USER_ID
+	};
 }
 /** an end refused because somebody else ended the campaign redraws it as ended, under the dialog. */
 export function shouldRevalidate({
@@ -68,6 +73,11 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 }
 export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
 	return (
-		<StaffCampaign key={loaderData.id} campaign={loaderData} reviewAction={useReviewAction()} />
+		<StaffCampaign
+			key={loaderData.id}
+			campaign={loaderData}
+			deployer={loaderData.deployer}
+			reviewAction={useReviewAction()}
+		/>
 	);
 }

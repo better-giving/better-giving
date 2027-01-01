@@ -13,7 +13,7 @@ import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router
 import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { cookiesSecure } from '$lib/server/runtime/cookie-scheme';

@@ -1,5 +1,5 @@
 import type { ApiError, PledgeToldAnswer } from '@better-giving/form/v1';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { corsHeaders, preflightResponse } from '$lib/server/api/cors';
 import { sendPledgeTold } from '$lib/server/donations/pledge-told';
 import { markPledgeTold } from '$lib/server/donations/pledges';

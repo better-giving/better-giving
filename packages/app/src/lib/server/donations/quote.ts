@@ -12,7 +12,7 @@ import {
 	type Pledge,
 	type Quote
 } from '@better-giving/form/v1';
-import { LOGS_SAY_WHY } from '../../deployment-logs';
+import { LOGS_SAY_WHY, PROCESSOR_ANSWER_LOGGED as LOGGED } from '../../deployment-wording';
 import { formatMinor } from '../../donations/money';
 import { sharesText } from '../../donations/shares';
 import { majorText } from '../../forms/amounts';
@@ -1610,9 +1610,6 @@ function unsetSentence(unset: readonly string[]): string {
 		return `The processor refused the keys this deployment holds. ${LOGGED}. `;
 	return `\`${unset.join('` and `')}\` ${unset.length === 1 ? 'is' : 'are'} not set. `;
 }
-
-/** where a processor's own answer went, for a `fix` whose `message` no longer carries it. */
-const LOGGED = 'The processor’s answer is in the app’s log (`docker compose logs app`)';
 
 /** the adapter's sentence, where staff read it. */
 function logProcessorFailure(reason: string, detail: string): void {

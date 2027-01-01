@@ -169,11 +169,23 @@ it('mails staff a private review link, then one summary counting new pages and e
 
 it('promises no open page to staff or the supporter while the organisation can take no gift', async () => {
 	const staff = await signInAsMember(db);
+	const deployer = await signInAsDeployer(db);
 	const { STRIPE_SECRET_KEY: _removed, ...noPayments } = supporterEnv();
 	const closed = noPayments as Env;
 	const campaign = await start();
-	expect(await (await campaign.inspect(staff)).json()).toMatchObject({ takesGifts: true });
-	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({ takesGifts: false });
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		takesGifts: true,
+		deployer: false,
+		readiness: null
+	});
+	expect(await (await campaign.inspect(deployer, closed)).json()).toMatchObject({
+		takesGifts: false,
+		deployer: true,
+		readiness: expect.arrayContaining([
+			{ job: 'organisation', severity: 'resolved' },
+			{ job: 'processor', severity: 'blocker' }
+		])
+	});
 	const approve = async () =>
 		(await campaign.decide(staff, await campaign.current(), undefined, closed)).status;
 	expect(await approve()).toBe(200);
@@ -194,6 +206,21 @@ it('promises no open page to staff or the supporter while the organisation can t
 	expect(await (await campaign.inspect(staff, closed)).json()).toMatchObject({
 		state: 'ended',
 		publicHref: '/f/run-for-the-shelter'
+	});
+});
+
+it('marks a waiting request expired in the supporter’s edit loader once its end date passes', async () => {
+	const startClock = Date.parse('2026-11-11T12:00:00Z');
+	vi.useFakeTimers({ toFake: ['Date'], now: startClock });
+	const campaign = await start();
+	expect(await campaign.withdraw(await campaign.current())).toBe(303);
+	expect(await campaign.send(1, { end_date: '2026-11-12', time_zone: 'UTC' })).toBe(303);
+	expect(await campaign.read()).toMatchObject({
+		review: { status: 'waiting', expired: false }
+	});
+	vi.setSystemTime(Date.parse('2026-11-14T00:00:00Z'));
+	expect(await campaign.read()).toMatchObject({
+		review: { status: 'waiting', expired: true }
 	});
 });
 

@@ -318,6 +318,20 @@ assert_same(
 assert_same( 1, count( $GLOBALS['wp_test_state']['enqueued_scripts'] ), 'enqueues embed.js only once across shortcode + block renders' );
 WP_Block_Supports::$block_to_render = null;
 
+// WordPress 6.9 drops assets enqueued by a hidden block; a later visible block must still enqueue them.
+$GLOBALS['wp_test_state']['enqueued_scripts'] = array();
+$GLOBALS['wp_test_state']['enqueued_styles']  = array();
+$visible_html                                 = $renderer->render_block(
+	array(
+		'formId'   => 'frm_general',
+		'formName' => 'General Fund',
+	)
+);
+assert_true( false !== strpos( $visible_html, 'form="frm_general"' ), 'renders a later visible block after an earlier block was hidden' );
+assert_same( array( Better_Giving_Renderer::SCRIPT_HANDLE ), $GLOBALS['wp_test_state']['enqueued_scripts'], 're-enqueues embed.js for a later visible block when an earlier hidden block’s script was dropped' );
+assert_same( array( Better_Giving_Renderer::STYLE_HANDLE ), $GLOBALS['wp_test_state']['enqueued_styles'], 're-enqueues reservation CSS for a later visible block when an earlier hidden block’s style was dropped' );
+assert_true( isset( $GLOBALS['wp_test_state']['inline_styles'][ Better_Giving_Renderer::STYLE_HANDLE ] ), 'retains inline reservation CSS when re-enqueuing the style handle' );
+
 wp_test_reset();
 update_option( Better_Giving_Settings::OPTION_SITE_URL, 'https://give.example.org' );
 $selection = new Better_Giving_Renderer( new Better_Giving_Settings(), new Better_Giving_API_Client() );

@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { CLIENT_IP_HEADER } from '$lib/server/runtime/client-ip';
 import { createDeferredWork } from '$lib/server/runtime/deferred';
 import { mountRoutes } from '../route-request.testing';
@@ -265,7 +266,7 @@ describe('telling the organisation', () => {
 		expect(answer.headers.get('access-control-allow-origin')).toBe(ALLOWED);
 		expect(await answer.json()).toEqual({
 			message: 'We couldn’t tell the organization about this gift. Try again in a moment.',
-			fix: 'This is a fault in this deployment rather than anything about the request. The app’s log has the cause: `docker compose logs app`.'
+			fix: `This is a fault in this deployment rather than anything about the request. ${LOGS_SAY_WHY}`
 		});
 		expect(logged).toHaveBeenCalledWith(expect.stringContaining('told'), failure);
 		const [, cause] = logged.mock.calls.find(([message]) => String(message).includes('told')) ?? [];

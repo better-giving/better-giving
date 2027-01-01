@@ -3,6 +3,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import * as z from 'zod';
+import { UPDATE_DATABASE_FIX } from '$lib/deployment-wording';
 import type { Db } from '$lib/server/db/client';
 import { authUser, type AuthUser } from '$lib/server/db/auth-schema';
 import type { AuthEnv } from './env';
@@ -192,8 +193,7 @@ async function upsertStaffUser(db: Db): Promise<AuthUser> {
 	if (!user) {
 		throw new APIError('INTERNAL_SERVER_ERROR', {
 			code: 'STAFF_USER_UPSERT_FAILED',
-			message:
-				'Signed in, but the auth_user row could not be written. Update the database: `docker compose run --rm migrate`.'
+			message: `Signed in, but the auth_user row could not be written. ${UPDATE_DATABASE_FIX}`
 		});
 	}
 	return user;

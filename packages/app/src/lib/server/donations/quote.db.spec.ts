@@ -1,6 +1,7 @@
 import { eq, is, isNotNull, sql } from 'drizzle-orm';
 import { SQLiteSelectBase } from 'drizzle-orm/sqlite-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { PROCESSOR_ANSWER_LOGGED as LOGGED } from '$lib/deployment-wording';
 import type { ChallengeCheck, ChallengeResult } from '../api/challenge';
 import { createDb, type Db } from '../db/client';
 import { contact, donation, entryGroup, giftMatch, lineItem, payment } from '../db/schema';
@@ -71,9 +72,6 @@ function expectDonorWords(message: string): void {
 	expect(message).not.toMatch(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/);
 	expect(message).not.toContain('frm_');
 }
-
-/** where a `fix` says the processor's own words went, once `message` no longer carries them. */
-const LOGGED = 'The processor’s answer is in the app’s log (`docker compose logs app`)';
 
 const ALLOWED = 'https://acme.org';
 

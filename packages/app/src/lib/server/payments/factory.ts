@@ -1,6 +1,6 @@
 import type { Provider } from '@better-giving/form/v1';
 import { envLine, RECREATE_APP, setupWebhookCommand } from '@better-giving/operator/deploy-split';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { readConfigEnv, type ConfigEnv } from '../config/env';
 import {
 	PROCESSOR_LABELS,

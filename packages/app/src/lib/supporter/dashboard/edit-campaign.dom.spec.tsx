@@ -58,7 +58,8 @@ const WAITING = {
 	version: 2,
 	status: 'waiting',
 	message: null,
-	submittedAt: '2026-12-29T10:30:00Z'
+	submittedAt: '2026-12-29T10:30:00Z',
+	expired: false
 } as const;
 const BASE: EditCampaignProps = {
 	orgName: 'Harbor Light',
@@ -495,6 +496,27 @@ describe('a live page', () => {
 });
 
 describe('approval requests', () => {
+	it('tells the supporter when a waiting request’s end date has passed, and omits the resend step on the last send', () => {
+		const resendable = edit(
+			{ live: null, review: { ...WAITING, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(resendable.root.textContent).not.toContain('is reviewing');
+		expect(resendable.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+		);
+		expect(button(resendable.root, 'Withdraw to edit')).toBeTruthy();
+
+		const finalSend = edit(
+			{ live: null, review: { ...WAITING, version: 3, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(finalSend.root.textContent).not.toContain('is reviewing');
+		expect(finalSend.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved.'
+		);
+		expect(finalSend.root.textContent).not.toContain('Withdraw it to pick a new date.');
+	});
 	it('previews a private submission with the exact request id for withdrawal', async () => {
 		const { root, posted } = edit(
 			{ live: null, review: WAITING },

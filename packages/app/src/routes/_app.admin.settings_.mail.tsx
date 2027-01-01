@@ -7,6 +7,7 @@ import { SettingsLayout } from '@better-giving/operator/components/shell/Setting
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
+import { RECREATE_APP } from '@better-giving/operator/deploy-split';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
@@ -227,12 +228,7 @@ function MailSetup({ placeholders }: { readonly placeholders: boolean }) {
 							}
 						/>
 					</p>
-					<CodeSlab
-						oneline
-						content="docker compose up -d --force-recreate app"
-						copyable
-						copyLabel="Copy the command"
-					/>
+					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
 				</>
 			}
 		/>

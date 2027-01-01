@@ -1,5 +1,5 @@
 import { data } from 'react-router';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { type AuthEnv, readPin } from './env';
 
 /**

@@ -54,6 +54,7 @@ type Review = {
 	readonly message: string | null;
 	readonly submittedAt: string;
 	readonly version: number;
+	readonly expired: boolean;
 };
 type Post = typeof INTENTS.submitReview | typeof INTENTS.withdraw | typeof INTENTS.end;
 
@@ -103,7 +104,9 @@ export function EditCampaign(props: EditCampaignProps) {
 							<span className={shown.className}>{shown.word}</span>
 						) : undefined
 					) : waiting ? (
-						<span className="ds-badge ds-badge-warning">Waiting for approval</span>
+						<span className="ds-badge ds-badge-warning">
+							{review.expired ? 'Expired' : 'Waiting for approval'}
+						</span>
 					) : declined ? (
 						<span className="ds-badge ds-badge-destructive">Declined</span>
 					) : (
@@ -214,11 +217,18 @@ function Submitted({
 				: accepting
 					? null
 					: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
+	const expired = review.expired;
 	return (
 		<>
 			<NoticeCard
-				tone="info"
-				title={`${orgName} is reviewing your ${live ? 'changes' : 'page'}`}
+				tone={expired ? 'warning' : 'info'}
+				title={
+					expired
+						? live
+							? 'Changes expired'
+							: 'Request expired'
+						: `${orgName} is reviewing your ${live ? 'changes' : 'page'}`
+				}
 				className="ds-notice-card-inline"
 				actions={
 					warning ? (
@@ -250,11 +260,15 @@ function Submitted({
 					)
 				}
 			>
-				{page.hidden
-					? 'These changes can’t be approved while your page is off public view.'
-					: live
-						? 'Your page stays the same until these changes are approved.'
-						: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
+				{expired
+					? review.version >= SEND_LIMIT
+						? 'The end date has passed, so this can’t be approved.'
+						: 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+					: page.hidden
+						? 'These changes can’t be approved while your page is off public view.'
+						: live
+							? 'Your page stays the same until these changes are approved.'
+							: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">

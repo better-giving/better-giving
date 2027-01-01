@@ -1,5 +1,6 @@
 import type { PostalAddress } from '@better-giving/emails';
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import { LOGS_SAY_WHY } from '../../deployment-wording';
 import type { ParsedContact } from '../contacts/contact-input';
 import { readContactSummaries } from '../contacts/queries';
 import type { Db } from '../db/client';
@@ -297,7 +298,7 @@ function failed(error: unknown): SavePledgeResult {
 	return {
 		ok: false,
 		reason: 'failed',
-		detail: 'the pledge could not be saved; the app’s log has the cause: `docker compose logs app`.'
+		detail: `the pledge could not be saved. ${LOGS_SAY_WHY}`
 	};
 }
 
