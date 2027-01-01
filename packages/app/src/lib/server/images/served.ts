@@ -12,14 +12,15 @@ import type { BytesPort } from './bytes';
 // viewer is a read.
 //
 // **this is not the balance cache CLAUDE.md bans**, and it is the carve-out the served form config
-// set: what is kept is what may be drawn, never a figure the books sum. and nothing under an id goes
-// stale — the bytes never change (./bytes.ts) and a replaced photo is a new id — so an entry is kept
-// as long as the response says, a year, or until the cache's byte bound evicts it
-// (../runtime/response-cache.ts). an id's bytes do not outlive their image here, though: ./free.ts
-// deletes an image no row names any longer, which is what replacing or removing the organisation's
-// logo or banner does (../org/queries.ts) and what an editor's write that lets a photo go does
-// (`freeLetGoStatements`' callers), and a freed image's bytes go on being served from this store
-// until the entry ages out or is evicted.
+// set: what is kept is what may be drawn, never a figure the books sum. cacheable photos stay in
+// the store as long as the response says, a year, or until the cache's byte bound evicts them
+// (../runtime/response-cache.ts), because the bytes under an id never change (./bytes.ts) and a
+// replaced photo is a new id; views where `beforeRead` answers `'no-store'` or `'private'` are
+// never put in the store. an id's bytes do not outlive their image here, though: ./free.ts deletes
+// an image no row names any longer, which is what replacing or removing the organisation's logo or
+// banner does (../org/queries.ts) and what an editor's write that lets a photo go does
+// (`freeLetGoStatements`' callers), and a freed cacheable image's bytes go on being served from
+// this store until the entry ages out or is evicted.
 //
 // kept under an address no route serves, for the reason ../forms/rail-cache.ts's `CACHE_PATH`
 // states: the store is shared and keyed by URL. keying on the id alone also means a query string on
@@ -40,10 +41,9 @@ export interface ServeOptions {
 	/**
 	 * asked on a miss only, once, before the bytes are read: a `Response` is the answer, with nothing
 	 * read and nothing kept, `null` lets the read go ahead cacheable and kept, `'no-store'` lets it
-	 * go ahead answered `no-store` and never kept (for approved supporter campaign photos that a
-	 * database `hidden_at` update can take down immediately), and `'private'` lets it go ahead
-	 * answered `private, no-store` and never kept. the place to charge a meter that protects D1,
-	 * since a hit never reaches D1 and never reaches this.
+	 * go ahead answered `no-store` and never kept, and `'private'` lets it go ahead answered
+	 * `private, no-store` and never kept. the place to charge a meter that protects D1, since a hit
+	 * never reaches D1 and never reaches this.
 	 */
 	readonly beforeRead?: () => Promise<Response | 'private' | 'no-store' | null>;
 }
@@ -81,8 +81,7 @@ export async function servedImage(
 
 	// copied because a body must be ArrayBuffer-backed and the port promises only `Uint8Array`.
 	const response = new Response(new Uint8Array(stored.bytes), {
-		// a year and immutable for cacheable photos because the bytes under an id never change;
-		// supporter campaign photos are never cached so hiding a page stops public reads at once.
+		// a year and immutable for cacheable photos because the bytes under an id never change.
 		// `nosniff` holds the browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
 		headers: {
 			'content-type': stored.contentType,

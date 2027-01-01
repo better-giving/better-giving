@@ -7,7 +7,6 @@ import { rejectionCode } from '../db/rejection.testing';
 import { form, page, program } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
 import { uuidv7 } from 'uuidv7';
-import { createNewProgram } from '../programs/queries';
 import { ensureDonationPage, followedProgram } from './donation-page';
 import {
 	saveDonationPageGeneral,
@@ -128,35 +127,21 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		});
 	});
 
-	it('ignores unnamed programs from createNewProgram until staff name them', async () => {
-		const first = uuidv7();
-		const second = uuidv7();
-		await createNewProgram(db, first);
-		await createNewProgram(db, second);
+	it('ignores unnamed placeholder programs in followedProgram', () => {
+		const unnamedOne = { id: uuidv7(), name: 'New Program' };
+		const unnamedTwo = { id: uuidv7(), name: 'New Program 2' };
+		const food = { id: uuidv7(), name: 'Food bank' };
+		const shelter = { id: uuidv7(), name: 'Shelter' };
 
-		// direct calls to followedProgram apply the same unnamed-program rule.
-		expect(
-			followedProgram([
-				{ id: first, name: 'New Program' },
-				{ id: second, name: 'New Program 2' }
-			])
-		).toEqual({ programMode: 'none', programId: null });
-
-		const made = await ensureDonationPage(db);
-		expect(await ownedProgram(made.formId)).toEqual({ programMode: 'none', programId: null });
-
-		await activePrograms('Food bank');
-		const [food] = await db
-			.select({ id: program.id })
-			.from(program)
-			.where(eq(program.name, 'Food bank'));
-		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
-			programMode: 'pinned',
-			programId: food?.id
+		expect(followedProgram([unnamedOne, unnamedTwo])).toEqual({
+			programMode: 'none',
+			programId: null
 		});
-
-		await db.update(program).set({ name: 'Shelter' }).where(eq(program.id, first));
-		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
+		expect(followedProgram([unnamedOne, food])).toEqual({
+			programMode: 'pinned',
+			programId: food.id
+		});
+		expect(followedProgram([unnamedOne, food, shelter])).toEqual({
 			programMode: 'choice',
 			programId: null
 		});

@@ -922,6 +922,22 @@ describe('a form pinned to a cause', () => {
 		expect((await readForms(db)).map((f) => f.name)).toEqual(['General Fund']);
 	});
 
+	it('refuses an unnamed placeholder cause from createNewProgram, and writes nothing', async () => {
+		await insertProgram(WATER, 'New Program');
+		expect(
+			await createForm(db, submitted({ program_mode: 'pinned', program_id: WATER }))
+		).toBeNull();
+		expect(
+			await updateFormProgram(
+				db,
+				PRIMARY_FORM_ID,
+				await at(PRIMARY_FORM_ID),
+				programOf({ program_mode: 'pinned', program_id: WATER })
+			)
+		).toBe('unknown_program');
+		expect((await readForms(db)).map((f) => f.name)).toEqual(['General Fund']);
+	});
+
 	it('refuses an id no cause answers to, rather than failing on the foreign key', async () => {
 		// the key would refuse it too, as a constraint error and a 500. the answer is the same one
 		// the archived case gets, because the screen can say one sentence about both.

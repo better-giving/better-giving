@@ -21,9 +21,10 @@ import type { Route } from './+types/image.$id';
 // a resource route (https://reactrouter.com/how-to/resource-routes): no default export, so the
 // loader's `Response` is the answer. react router sends `GET` and `HEAD` alike to it.
 //
-// only a view the cache does not hold is charged: the meter protects the database, and a view
-// answered from the process's cache never reaches it. so a caller over the limit is still drawn
-// every photo already kept, and is refused only the read.
+// only a view the cache does not hold is charged: the meter protects the database, and a cacheable
+// view answered from the process's cache never reaches it. so a caller over the limit is still
+// drawn every cacheable photo already kept, and is refused only an uncached read (including
+// supporter campaign photos, which are never kept in the cache).
 export async function loader({ context, params, request }: Route.LoaderArgs): Promise<Response> {
 	const { env, deferred } = context.get(platform);
 	return servedImage(

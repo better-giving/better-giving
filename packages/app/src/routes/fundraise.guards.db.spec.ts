@@ -1371,7 +1371,6 @@ describe('a supporter’s photo', () => {
 		expect(ownerView.status).toBe(200);
 		expect(ownerView.headers.get('cache-control')).toBe('private, no-store');
 
-		// if another live non-hidden page still holds the same photo, visitors can still open it.
 		await db.update(supporterPage).set({ photoId: id }).where(eq(supporterPage.id, other.pageId));
 		const shared = await read();
 		expect(shared.status).toBe(200);
@@ -1698,6 +1697,9 @@ describe('Edit profile', () => {
 		expect((await visitFundraiser(slug)).data).toMatchObject({
 			fundraiser: { name: 'Maya R.', namePhotoId: photoId }
 		});
+		const served = await call(imageRoute.loader, request(`/image/${photoId}`), { id: photoId });
+		expect(served.status).toBe(200);
+		expect(served.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
 	});
 
 	it('takes no photo another supporter holds, on a profile or on a page, and leaves both as they were', async () => {

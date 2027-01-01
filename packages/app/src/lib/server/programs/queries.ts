@@ -125,9 +125,10 @@ export async function readPrograms(db: Db): Promise<ProgramRecord[]> {
  *
  * archived rows and causes still under the placeholder name `createNewProgram` gave them are out,
  * and that is the difference from `readPrograms`: what this answers is what may be chosen now, so
- * neither a retired cause nor a press of Create program reaches donors before staff name it. the
- * archive filter is `archived_at` rather than `status` because `archiveProgram` writes both in one
- * statement and the timestamp is the one that cannot be reached by any other write.
+ * a retired cause stays out and a press of Create program puts nothing in front of donors until
+ * staff name it. the archive filter is `archived_at` rather than `status` because `archiveProgram`
+ * writes both in one statement and the timestamp is the one that cannot be reached by any other
+ * write.
  */
 export async function readActivePrograms(db: Db): Promise<ProgramOption[]> {
 	const rows = await db
@@ -176,8 +177,7 @@ const UNNAMED = new RegExp(`^${NEW_NAME}( \\d+)?$`);
 
 /**
  * whether staff have given `row` a name of its own, rather than the placeholder name
- * `createNewProgram` gave it. shared by `readListedPrograms`, `readActivePrograms`,
- * `followedProgram` (../pages/donation-page.ts), and `offersProgram` (../forms/queries.ts).
+ * `createNewProgram` gave it.
  */
 export function isNamedProgram(row: Pick<Program, 'name'>): boolean {
 	return !UNNAMED.test(row.name);

@@ -3744,13 +3744,13 @@ describe('readApproval', () => {
 	});
 
 	it.each([
-		['APPROVAL_PENDING', 'unapproved'],
-		['APPROVED', 'unapproved'],
-		['ACTIVE', 'approved']
-	])('reads a subscription that is %s as %s', async (status, state) => {
+		['APPROVAL_PENDING', 'unapproved', {}],
+		['APPROVED', 'unapproved', { billing_info: null }],
+		['ACTIVE', 'approved', {}]
+	])('reads a subscription that is %s as %s', async (status, state, extra) => {
 		const { calls, read } = approvalOf(
 			{ status: 404, json: { name: 'RESOURCE_NOT_FOUND' } },
-			{ status: 200, json: { ...commitment(), status } }
+			{ status: 200, json: { ...commitment(), status, ...extra } }
 		);
 
 		expect(await read).toEqual({ ok: true, value: state });

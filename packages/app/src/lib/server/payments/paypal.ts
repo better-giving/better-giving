@@ -1978,9 +1978,10 @@ export function createPaypalProvider(credentials: PaypalCredentials): PaymentPro
 		 * and an order it voided are `unapproved`; `APPROVED` stays `approved` because a one-off order
 		 * in `APPROVED` can still be captured. for a subscription, `APPROVAL_PENDING` and `APPROVED`
 		 * are `unapproved`: `createRecurringGift` sends `user_action: SUBSCRIBE_NOW`, and a
-		 * subscription left in `APPROVED` after the payer closes PayPal's window early never activates
-		 * and PayPal refuses `/activate` on it. every other state is `approved`, a state this app does
-		 * not know included, because the form offers a second payment on `unapproved`.
+		 * subscription left in `APPROVED` after the payer closes PayPal's window early stalls without
+		 * billing while PayPal refuses both `/activate` (`SUBSCRIPTION_CANNOT_BE_ACTIVATED`) and
+		 * `/cancel` (`SUBSCRIPTION_STATUS_INVALID`). every other state is `approved`, a state this app
+		 * does not know included, because the form offers a second payment on `unapproved`.
 		 *
 		 * an order carrying a refused capture is `declined`, read through `CAPTURE_STATUSES`: the payer
 		 * did approve, and saying only that would leave the donor on a screen that says the gift is
