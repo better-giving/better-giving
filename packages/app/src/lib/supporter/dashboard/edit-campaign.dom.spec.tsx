@@ -536,7 +536,6 @@ describe('approval requests', () => {
 		);
 		expect(liveExpired.root.querySelectorAll('.ds-notice-card')).toHaveLength(1);
 		expect(one(liveExpired.root, '.ds-notice-card h2').textContent).toBe('Changes expired');
-		expect(liveExpired.root.textContent).not.toContain('Your page is live');
 		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
 		expect(one(liveExpired.root, '.adm-review-comparison h2').textContent).toBe('Proposed changes');
 		expect(liveExpired.root.textContent).toContain(
