@@ -12,14 +12,15 @@ import type { BytesPort } from './bytes';
 // viewer is a read.
 //
 // **this is not the balance cache CLAUDE.md bans**, and it is the carve-out the served form config
-// set: what is kept is what may be drawn, never a figure the books sum. and nothing under an id goes
-// stale — the bytes never change (./bytes.ts) and a replaced photo is a new id — so an entry is kept
-// as long as the response says, a year, or until the cache's byte bound evicts it
-// (../runtime/response-cache.ts). an id's bytes do not outlive their image here, though: ./free.ts
-// deletes an image no row names any longer, which is what replacing or removing the organisation's
-// logo or banner does (../org/queries.ts) and what an editor's write that lets a photo go does
-// (`freeLetGoStatements`' callers), and a freed image's bytes go on being served from this store
-// until the entry ages out or is evicted.
+// set: what is kept is what may be drawn, never a figure the books sum. cacheable photos stay in
+// the store as long as the response says, a year, or until the cache's byte bound evicts them
+// (../runtime/response-cache.ts), because the bytes under an id never change (./bytes.ts) and a
+// replaced photo is a new id; views where `beforeRead` answers `'no-store'` or `'private'` are
+// never put in the store. an id's bytes do not outlive their image here, though: ./free.ts deletes
+// an image no row names any longer, which is what replacing or removing the organisation's logo or
+// banner does (../org/queries.ts) and what an editor's write that lets a photo go does
+// (`freeLetGoStatements`' callers), and a freed cacheable image's bytes go on being served from
+// this store until the entry ages out or is evicted.
 //
 // kept under an address no route serves, for the reason ../forms/rail-cache.ts's `CACHE_PATH`
 // states: the store is shared and keyed by URL. keying on the id alone also means a query string on
@@ -39,11 +40,12 @@ export interface ImageAddress {
 export interface ServeOptions {
 	/**
 	 * asked on a miss only, once, before the bytes are read: a `Response` is the answer, with nothing
-	 * read and nothing kept, `null` lets the read go ahead, and `'private'` lets it go ahead answered
+	 * read and nothing kept, `null` lets the read go ahead cacheable and kept, `'no-store'` lets it
+	 * go ahead answered `no-store` and never kept, and `'private'` lets it go ahead answered
 	 * `private, no-store` and never kept. the place to charge a meter that protects D1, since a hit
 	 * never reaches D1 and never reaches this.
 	 */
-	readonly beforeRead?: () => Promise<Response | 'private' | null>;
+	readonly beforeRead?: () => Promise<Response | 'private' | 'no-store' | null>;
 }
 
 const CACHE_PATH = '/__image/';
@@ -66,22 +68,28 @@ export async function servedImage(
 
 	const instead = await options.beforeRead?.();
 	if (instead instanceof Response) return instead;
-	const privatePhoto = instead === 'private';
+	const cacheControl =
+		instead === 'private'
+			? 'private, no-store'
+			: instead === 'no-store'
+				? 'no-store'
+				: 'public, max-age=31536000, immutable';
+	const cacheable = instead === null || instead === undefined;
 
 	const stored = await port.get(address.id);
 	if (stored === null) return new Response(null, { status: 404 });
 
 	// copied because a body must be ArrayBuffer-backed and the port promises only `Uint8Array`.
 	const response = new Response(new Uint8Array(stored.bytes), {
-		// a year and immutable because the bytes under an id never change. `nosniff` holds the
-		// browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
+		// a year and immutable for cacheable photos because the bytes under an id never change.
+		// `nosniff` holds the browser to the stored type, one of `IMAGE_CONTENT_TYPES` in ../db/schema.ts.
 		headers: {
 			'content-type': stored.contentType,
-			'cache-control': privatePhoto ? 'private, no-store' : 'public, max-age=31536000, immutable',
+			'cache-control': cacheControl,
 			'x-content-type-options': 'nosniff',
 			'content-disposition': 'inline'
 		}
 	});
-	if (!privatePhoto) deferred.waitUntil(responseCache.put(key, response.clone()));
+	if (cacheable) deferred.waitUntil(responseCache.put(key, response.clone()));
 	return response;
 }

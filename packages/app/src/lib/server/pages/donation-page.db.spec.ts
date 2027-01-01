@@ -6,7 +6,8 @@ import { createDb, type Db } from '../db/client';
 import { rejectionCode } from '../db/rejection.testing';
 import { form, page, program } from '../db/schema';
 import { writeOrgRow } from '../org/org-row.testing';
-import { ensureDonationPage } from './donation-page';
+import { uuidv7 } from 'uuidv7';
+import { ensureDonationPage, followedProgram } from './donation-page';
 import {
 	saveDonationPageGeneral,
 	saveDonationPageGiving,
@@ -123,6 +124,26 @@ describe('the Donation page’s program, while the operator has chosen none', ()
 		expect(await ownedProgram((await ensureDonationPage(db)).formId)).toEqual({
 			programMode: 'pinned',
 			programId: food?.id
+		});
+	});
+
+	it('ignores unnamed placeholder programs in followedProgram', () => {
+		const unnamedOne = { id: uuidv7(), name: 'New Program' };
+		const unnamedTwo = { id: uuidv7(), name: 'New Program 2' };
+		const food = { id: uuidv7(), name: 'Food bank' };
+		const shelter = { id: uuidv7(), name: 'Shelter' };
+
+		expect(followedProgram([unnamedOne, unnamedTwo])).toEqual({
+			programMode: 'none',
+			programId: null
+		});
+		expect(followedProgram([unnamedOne, food])).toEqual({
+			programMode: 'pinned',
+			programId: food.id
+		});
+		expect(followedProgram([unnamedOne, food, shelter])).toEqual({
+			programMode: 'choice',
+			programId: null
 		});
 	});
 

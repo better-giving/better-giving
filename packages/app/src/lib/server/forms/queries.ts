@@ -3,6 +3,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { FORM_CURRENCY } from '../../forms/amounts';
 import { postableId } from '../db/accounts';
 import type { Db } from '../db/client';
+import { isNamedProgram } from '../programs/queries';
 import { cutBatch, type KeysetCursor, keysetCursorText, past } from '../db/keyset-cursor';
 import { form, type Form, mintFormId, page, program, supporterPage } from '../db/schema';
 import type { Page as PageDocument } from '../../page/catalog';
@@ -425,8 +426,10 @@ function toColumns(input: ParsedForm) {
  * whether this deployment still offers the cause a form is about to be pinned to.
  *
  * a read rather than a constraint, because the constraint cannot answer it: the foreign key
- * catches an id no row carries and says nothing about a cause that has been retired, whose row
- * stays because a cause something names is never deleted (`program` in ../db/schema.ts).
+ * catches an id no row carries and says nothing about a cause that has been retired (whose row
+ * stays because a cause something names is never deleted — `program` in ../db/schema.ts) or one
+ * still carrying the placeholder name `createNewProgram` gave it (`isNamedProgram` in
+ * ../programs/queries.ts).
  *
  * `archived_at` rather than `status`, for the reason `readActivePrograms` in
  * ../programs/queries.ts gives: `archiveProgram` writes both in one statement and the timestamp is
@@ -437,15 +440,15 @@ function toColumns(input: ParsedForm) {
  * already lives with and not a hole: a form pinned before its cause was retired keeps the pin, and
  * a cause retired one millisecond either side of the write is the same form either way. what the
  * read is for is the case the operator can act on — a stale tab offering a cause that was retired
- * yesterday.
+ * yesterday or an unnamed placeholder cause.
  */
 async function offersProgram(db: Db, id: string): Promise<boolean> {
 	const [found] = await db
-		.select({ id: program.id })
+		.select({ name: program.name })
 		.from(program)
 		.where(and(eq(program.id, id), isNull(program.archivedAt)))
 		.limit(1);
-	return found !== undefined;
+	return found !== undefined && isNamedProgram(found);
 }
 
 /**

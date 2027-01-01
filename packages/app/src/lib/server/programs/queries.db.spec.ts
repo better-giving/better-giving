@@ -211,6 +211,17 @@ describe('readActivePrograms', () => {
 		await archiveProgram(db, gala.id);
 		expect(await readActivePrograms(db)).toEqual([]);
 	});
+
+	it('leaves out unnamed causes from createNewProgram until staff name them', async () => {
+		const first = uuidv7();
+		const second = uuidv7();
+		await createNewProgram(db, first);
+		await createNewProgram(db, second);
+		expect(await readActivePrograms(db)).toEqual([]);
+
+		await run(stmt('update program set name = ? where id = ?', 'New Programs Fund', second));
+		expect(await readActivePrograms(db)).toEqual([{ id: second, name: 'New Programs Fund' }]);
+	});
 });
 
 /** the version a page drawn this moment would carry, read past drizzle. */

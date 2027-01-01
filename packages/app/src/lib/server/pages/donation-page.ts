@@ -6,7 +6,12 @@ import { sqliteResultCode } from '../db/rejection';
 import { form, page, type Page } from '../db/schema';
 import { type ParsedForm, parseFormInput } from '../forms/form-input';
 import { ownedFormInsert } from '../forms/queries';
-import { followsActivePrograms, type ProgramOption, readActivePrograms } from '../programs/queries';
+import {
+	followsActivePrograms,
+	isNamedProgram,
+	type ProgramOption,
+	readActivePrograms
+} from '../programs/queries';
 
 // the donation page, made the first time anything needs it: `/`, its editor, or a new campaign
 // copying its donation settings. no migration seeds it, so a fresh deployment answers `/` before
@@ -39,11 +44,15 @@ export async function ensureDonationPage(db: Db): Promise<Page> {
 	return found;
 }
 
-/** the program settings the Donation page takes while the operator has chosen none. */
+/**
+ * the program settings the Donation page takes while the operator has chosen none. unnamed causes
+ * (`isNamedProgram`) are left out here too so a direct caller gets the same rule `readActivePrograms`
+ * applies.
+ */
 export function followedProgram(
 	active: readonly ProgramOption[]
 ): Pick<ParsedForm, 'programMode' | 'programId'> {
-	const [only, second] = active;
+	const [only, second] = active.filter(isNamedProgram);
 	if (only === undefined) return { programMode: 'none', programId: null };
 	if (second === undefined) return { programMode: 'pinned', programId: only.id };
 	return { programMode: 'choice', programId: null };

@@ -149,6 +149,25 @@ describe('servedImage()', () => {
 			expect(reads()).toBe(1);
 		});
 
+		it('serves no-store without keeping a copy when beforeRead returns no-store', async () => {
+			const id = await storedPng();
+			const { port, reads } = countingPort();
+			const origin = freshOrigin();
+			let asked = 0;
+			const beforeRead = async () => {
+				asked += 1;
+				return 'no-store' as const;
+			};
+
+			const first = await serve(port, origin, id, { beforeRead });
+			const second = await serve(port, origin, id, { beforeRead });
+
+			expect([first.status, second.status]).toEqual([200, 200]);
+			expect(first.headers.get('cache-control')).toBe('no-store');
+			expect(asked).toBe(2);
+			expect(reads()).toBe(2);
+		});
+
 		it('is never asked on a hit', async () => {
 			const id = await storedPng();
 			const { port } = countingPort();
