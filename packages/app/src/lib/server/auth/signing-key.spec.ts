@@ -70,7 +70,7 @@ describe('resolveAuthSecret', () => {
 	 * the message is the only thing an operator (or an agent reading a 500 body) has to
 	 * go on, so it has to name the table, the reason and the command that fixes it.
 	 */
-	it('refuses when the row is absent, naming the migration command', async () => {
+	it('refuses when the row is absent, pointing to migrations and BETTER_AUTH_SECRET', async () => {
 		const result = await resolveAuthSecret(stubDb({ rows: [] }), {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
@@ -78,6 +78,7 @@ describe('resolveAuthSecret', () => {
 		expect(result.cause).toContain('no `default` row exists');
 		expect(result.cause).toContain('migrations');
 		expect(result.cause).toContain('BETTER_AUTH_SECRET');
+		expect(result.cause).not.toMatch(/\b\d{4}_/);
 	});
 
 	it('refuses when the row exists but is empty, saying so distinctly', async () => {

@@ -193,7 +193,6 @@ class Better_Giving_Renderer {
 	private function enqueue_embed_assets( $site_url ) {
 		$this->enqueue_reservation_style();
 
-		// on every render: WordPress drops what a hidden block enqueued, so an earlier call may not have held.
 		wp_register_script(
 			self::SCRIPT_HANDLE,
 			esc_url_raw( $site_url . '/embed.js' ),

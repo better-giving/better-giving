@@ -265,9 +265,13 @@ function Submitted({
 				}
 			>
 				{expired
-					? review.version >= SEND_LIMIT || page.hidden || !accepting
-						? 'The end date has passed, so this can’t be approved.'
-						: 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+					? live
+						? review.version >= SEND_LIMIT || page.hidden || !accepting
+							? 'The end date has passed, so these changes can’t be approved.'
+							: 'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
+						: review.version >= SEND_LIMIT || page.hidden || !accepting
+							? 'The end date has passed, so this can’t be approved.'
+							: 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
 					: page.hidden
 						? 'These changes can’t be approved while your page is off public view.'
 						: live

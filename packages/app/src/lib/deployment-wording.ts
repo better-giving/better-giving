@@ -45,19 +45,21 @@ export function loadFailureMessage(subject: string): string {
 	);
 }
 
-/**
- * what any caller is told when the signing key cannot be read, wherever it is read. whoever reads
- * this may be anonymous, so it carries the fix and the pointer and nothing the database said.
- */
-export const SIGNING_KEY_UNREADABLE =
-	'This deployment’s database is not ready, so no one can be signed in and no signed link can ' +
-	'be checked. Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from ' +
-	'a checkout. ' +
-	LOGS_SAY_WHY;
-
 /** the database-update sentence appended when the staff user row cannot be written on sign-in. */
 export const UPDATE_DATABASE_FIX =
 	'Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from a checkout.';
+
+/**
+ * what any caller is told when the signing key cannot be read, wherever it is read. whoever reads
+ * this may be anonymous, so it carries the fix and the pointer and nothing the database said.
+ *
+ * written to hold for every arm that sends it, including a database that throws before the key is
+ * read (`src/routes/login.tsx`), so it names what to do rather than what failed, and names the
+ * migrate commands rather than a migration filename.
+ */
+export const SIGNING_KEY_UNREADABLE =
+	'This deployment’s database is not ready, so no one can be signed in and no signed link can ' +
+	`be checked. ${UPDATE_DATABASE_FIX} ${LOGS_SAY_WHY}`;
 
 /**
  * server-log cause when the session-cookie signing key cannot be read. logged only, never sent to

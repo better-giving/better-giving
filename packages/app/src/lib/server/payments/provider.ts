@@ -6,7 +6,8 @@ import {
 	type ProcessorRail as QuotedRail
 } from '@better-giving/form/embed/rails';
 import type { Frequency } from '@better-giving/form/v1';
-import { LOGS_SAY_WHY } from '$lib/deployment-wording';
+// relative `.ts` import: `scripts/tsconfig.json` compiles this module under plain Node without `$lib/`.
+import { LOGS_SAY_WHY } from '../../deployment-wording.ts';
 import type {
 	PaymentMethod as SettledRail,
 	PaymentProviderName,

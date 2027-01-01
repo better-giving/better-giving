@@ -51,7 +51,7 @@ type Campaign = {
 	readonly hidden: boolean;
 	/** whether the organisation can take gifts online, which an approved page needs to open. */
 	readonly takesGifts: boolean;
-	/** deployment readiness blockers, used to point the deployer at the matching settings page. */
+	/** deployment readiness lines, or `null` when ready, used to point the deployer at the matching settings page. */
 	readonly readiness: readonly FormReadinessLine[] | null;
 	readonly publicHref: string | null;
 	readonly currency: string;
@@ -233,8 +233,9 @@ function closedNextStep(readiness: readonly FormReadinessLine[] | null, deployer
 		readiness?.some((line) => line.job === 'processor' && line.severity === 'blocker') ?? false;
 	const noticesBlocked =
 		readiness?.some((line) => line.job === 'notices' && line.severity === 'blocker') ?? false;
+	const paymentsBlocked = processorBlocked || noticesBlocked;
 	const paymentsStep = noticesBlocked ? 'set up payment notices' : 'set up payments';
-	if (orgBlocked && processorBlocked) {
+	if (orgBlocked && paymentsBlocked) {
 		return (
 			<>
 				Add the organization’s EIN and registered name in{' '}
@@ -251,7 +252,7 @@ function closedNextStep(readiness: readonly FormReadinessLine[] | null, deployer
 			</>
 		);
 	}
-	if (processorBlocked) {
+	if (paymentsBlocked) {
 		return (
 			<>
 				{noticesBlocked ? 'Set up payment notices in ' : 'Set up payments in '}

@@ -534,11 +534,13 @@ describe('approval requests', () => {
 			{ review: { ...WAITING, expired: true } },
 			{ title: 'Updated title', endDate: '2026-12-28' }
 		);
-		expect(liveExpired.root.textContent).toContain('Changes expired');
+		expect(
+			Array.from(liveExpired.root.querySelectorAll('.ds-notice-card h2'), (el) => el.textContent)
+		).toContain('Changes expired');
 		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
-		expect(liveExpired.root.textContent).toContain('Proposed changes');
+		expect(one(liveExpired.root, '.adm-review-comparison h2').textContent).toBe('Proposed changes');
 		expect(liveExpired.root.textContent).toContain(
-			'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+			'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
 		);
 	});
 	it('previews a private submission with the exact request id for withdrawal', async () => {
