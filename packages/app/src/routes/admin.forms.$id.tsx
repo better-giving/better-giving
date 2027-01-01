@@ -1081,7 +1081,11 @@ function Editor({
 	});
 
 	const nameError = settings.name.errors?.[0];
-	const unresolved = writing || !settingsSave.disabled || !originsSave.disabled;
+	const unresolved =
+		!settingsSave.disabled ||
+		!originsSave.disabled ||
+		submitting === FORM_EDIT_SETTINGS.id ||
+		submitting === FORM_EDIT_ORIGINS.id;
 	const statusError = settings.status.errors?.[0];
 
 	return (
@@ -1147,7 +1151,7 @@ function Editor({
 								programs={data.programs}
 								retired={data.retiredProgram}
 							/>
-							{data.status === 'live' || !data.liveOffered ? (
+							{data.status === 'live' || (!data.liveOffered && statusError === undefined) ? (
 								<>
 									<input type="hidden" name={settings.status.name} value={data.status} />
 									{!data.liveOffered ? (

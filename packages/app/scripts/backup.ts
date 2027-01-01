@@ -15,7 +15,7 @@ import { backupDatabase } from '../src/lib/server/db/backup.ts';
 const url = process.env.DATABASE_URL;
 if (!url) {
 	console.error(
-		'DATABASE_URL is not set. Example of a local database URL\nDATABASE_URL=file:local.db'
+		'DATABASE_URL is not set. Set it to the database file as a file: URL. Example of a local database URL:\nDATABASE_URL=file:local.db'
 	);
 	process.exit(1);
 }

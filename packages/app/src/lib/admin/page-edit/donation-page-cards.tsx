@@ -236,6 +236,9 @@ function DonationPageSettingsCardFields({ seed, version }: CardProps<DonationPag
 	const [form, fields] = useAdminForm(SETTINGS, useScreenAnswer(), {
 		defaultValue: { ...seed.boxes }
 	});
+	if (!seed.programs.length && !seed.retired && (seed.boxes.program_mode ?? 'none') === 'none') {
+		return null;
+	}
 	const changed = programChanged(seed.boxes, form.value ?? {});
 	return (
 		<SectionCard

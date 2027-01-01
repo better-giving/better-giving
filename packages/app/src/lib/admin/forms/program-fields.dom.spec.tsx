@@ -207,7 +207,7 @@ it.each([false, true])('submits the only program directly, archived %s', async (
 	);
 	if (!archived) await choose(root, 'pinned');
 	expect(options(root, MODE).find((option) => option.value === 'pinned')?.textContent).toBe(
-		archived ? 'Archived program Clean water' : 'Clean water'
+		archived ? 'Archived program: Clean water' : 'Clean water'
 	);
 	expect(root.querySelector('select[name="program_id"]')).toBeNull();
 	expect(submitted(root)).toEqual([
@@ -237,6 +237,20 @@ it('keeps an existing donor choice without offering a new pin when the last prog
 		['program_mode', 'choice'],
 		['program_id', '']
 	]);
+});
+
+it('shows a program refusal on the mode box when a sole program collapses the program picker', () => {
+	const root = group({
+		programs: [{ value: 'prg_water', label: 'Clean water' }],
+		mode: 'pinned',
+		programErrors: ['that program is no longer active']
+	});
+
+	expect(root.querySelector('select[name="program_id"]')).toBeNull();
+	expect(root.querySelector(`[id="${boxErrorId(MODE)}"]`)?.textContent).toBe(
+		'that program is no longer active'
+	);
+	expect(select(root, MODE).getAttribute('aria-invalid')).toBe('true');
 });
 
 it('says a refusal under the box it belongs to, and marks that box alone', () => {

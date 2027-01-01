@@ -304,7 +304,7 @@ describe('GET /api/v1/forms/:id/config', () => {
 	it('sends an inactive form to Forms to be made active', async () => {
 		await run(stmt(`update form set status = 'draft' where id = ?`, FORM_ID));
 		const { fix } = (await (await get()).json()) as { fix: string };
-		expect(fix).toContain('Open Donation forms in /admin');
+		expect(fix).toContain('In /admin, open Donation forms and select View next to this form');
 	});
 
 	/**

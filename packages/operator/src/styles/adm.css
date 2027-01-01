@@ -6119,8 +6119,7 @@
 	/* the stat rows: the label and its mark, the change, then the figure, the figures in one column. */
 	.adm-dash__stats {
 		display: grid;
-		grid-template-columns: minmax(0, max-content) auto minmax(0, max-content);
-		justify-content: start;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
 		column-gap: var(--admin-space-6);
 		margin: 0;
 		padding: 0;

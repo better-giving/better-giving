@@ -106,8 +106,7 @@ const FRAME_STYLE: CSSProperties = { width: '100%', maxWidth: MEASURE, margin: '
 const FRAME_ROW_STYLE: CSSProperties = { width: '100%' };
 
 /**
- * a receipt's sheet: one plain ground and no plane, since it is a letter with a record under it,
- * for a donor to print and file.
+ * a receipt's wider printable sheet, sized for a donor to print and file.
  */
 const SHEET_BODY_STYLE: CSSProperties = {
 	...BODY_STYLE,

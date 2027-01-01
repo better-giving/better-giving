@@ -81,7 +81,7 @@ Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if
 
 Add the processor’s keys to `.env`. For Stripe, PayPal and Chariot, set [your public address](#your-address), register payment notifications and save the output in `.env` before recreating the container. [NOWPayments](#nowpayments) registers each payment separately.
 
-The form omits processors without a notification key. If you set a key but notifications fail to arrive, a donor can be charged without the gift appearing in your books. Check the processor’s delivery history if a gift is missing.
+The form omits processors without a notification value. If you set a key but notifications fail to arrive, a donor can be charged without the gift appearing in your books. Check the processor’s delivery history if a gift is missing.
 
 ```sh
 docker compose run --rm app node scripts/setup-webhook.ts stripe     # or paypal, chariot

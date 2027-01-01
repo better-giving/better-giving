@@ -539,7 +539,7 @@ describe('POST /api/v1/forms/:id/donations — the status each refusal carries',
 		expect(response.status).toBe(409);
 		const body = (await response.json()) as { error: string; fix: string };
 		expect(body.error).toBe('form_not_published');
-		expect(body.fix).toContain('Open Donation forms in /admin');
+		expect(body.fix).toContain('In /admin, open Donation forms and select View next to this form');
 	});
 
 	/**

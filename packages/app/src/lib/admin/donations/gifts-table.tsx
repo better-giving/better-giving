@@ -168,7 +168,7 @@ export function GiftsTable({
 							<Link
 								className="adm-cell__under"
 								to={href('/admin/donations/:id', { id: d.id })}
-								aria-label={`View ${d.amount.currency} ${d.amount.figure} gift from ${d.donorName} on ${'receivedOn' in d ? d.receivedOn : zone ? formatInstant(d.receivedAt, zone, 'us-day') : d.receivedAt.slice(0, 10)}`}
+								aria-label={`View ${d.amount.currency} ${d.amount.figure} gift from ${d.donorName} on ${'receivedOn' in d ? formatInstant(d.receivedOn, 'UTC', 'us-day') : zone ? formatInstant(d.receivedAt, zone, 'us-day') : `${formatInstant(d.receivedAt, 'UTC', 'us-day')} UTC`}`}
 							>
 								View
 							</Link>

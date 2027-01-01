@@ -61,7 +61,7 @@ async function main() {
 		if (res.headers.getSetCookie().length > 0) {
 			console.error('FAILED: The sign-in page redirected and set a cookie.');
 			console.error(
-				'  Check the server logs. If the public test password worked, change ADMIN_PASSWORD immediately and restart the app.'
+				'  Check the server logs. If the public test password worked, change ADMIN_PASSWORD immediately and recreate the app.'
 			);
 			return 1;
 		}

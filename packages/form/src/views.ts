@@ -4269,6 +4269,7 @@ export function createCard(
 	const employerOrder = view?.ResizeObserver
 		? new view.ResizeObserver(() => orderActions(employerActions))
 		: undefined;
+	let employerAsking = false;
 	const rewrapped = (): void => {
 		if (view === null || repositioning !== 0) return;
 		repositioning = view.requestAnimationFrame(() => {
@@ -4431,15 +4432,20 @@ export function createCard(
 				(method === undefined ? undefined : REVIEW_HEADINGS[method]) ?? REVIEW
 			);
 		}
-		const wasHidden = employerAsk.root.hidden;
 		employerAsk.update(screen.employer, {
 			value: api.employerField.value,
 			busy: api.sendEmployerButton['aria-busy']
 		});
-		if (wasHidden && !employerAsk.root.hidden) {
+		const nowAsking =
+			screen.employer !== null &&
+			(screen.employer.phase === 'asking' || screen.employer.phase === 'sending');
+		if (!employerAsking && nowAsking) {
 			orderActions(employerActions);
 			employerOrder?.observe(root);
-		} else if (!wasHidden && employerAsk.root.hidden) employerOrder?.disconnect();
+		} else if (employerAsking && !nowAsking) {
+			employerOrder?.disconnect();
+		}
+		employerAsking = nowAsking;
 
 		// the press is forgotten on the way off the step, the way `updateDetails` and `updatePayment`
 		// below forget theirs: asking is a thing a press does, and returning to a step is not a press.

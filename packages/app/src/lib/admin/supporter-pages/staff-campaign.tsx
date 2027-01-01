@@ -125,7 +125,9 @@ function Preview({ campaign }: { campaign: Campaign }) {
 
 function Details({ campaign }: { campaign: Campaign }) {
 	const {
+		state,
 		live,
+		proposed,
 		reviewId,
 		submittedAt,
 		version,
@@ -181,7 +183,7 @@ function Details({ campaign }: { campaign: Campaign }) {
 					<dd>{dayWords(endedOn)}</dd>
 				</div>
 			) : (
-				(!live || !reviewId) && (
+				(!live || !reviewId || (state === 'expired' && live.endDate === proposed?.endDate)) && (
 					<div>
 						<dt>End date</dt>
 						<dd>{content.endDate ? dayWords(content.endDate) : 'None'}</dd>

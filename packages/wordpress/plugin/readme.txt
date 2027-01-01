@@ -12,7 +12,7 @@ Embed a Better Giving donation form on any page or post with a block or shortcod
 
 == Description ==
 
-Choose an active form in WordPress. Manage its color, suggested amounts and payment methods in Better Giving. The plugin loads the form from your Better Giving site and adjusts its height to fit the content.
+Choose an active form in WordPress. Manage its color, suggested amounts and ways to give in Better Giving. The plugin loads the form from your Better Giving site and adjusts its height to fit the content.
 
 == Installation ==
 

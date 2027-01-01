@@ -384,6 +384,8 @@ form {
 
 .employer-actions > .message {
 	grid-column: 1 / -1;
+	grid-row: 2;
+	text-align: end;
 }
 
 /* raw-length-ok: the card's wide breakpoint, as the query below states it. */
@@ -397,6 +399,11 @@ form {
 	.gift-footer {
 		--_primary-first: 1;
 		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	}
+
+	.employer-actions > .message {
+		grid-row: 1;
+		text-align: start;
 	}
 
 	.employer-actions > button {

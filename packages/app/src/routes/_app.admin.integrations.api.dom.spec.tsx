@@ -279,14 +279,9 @@ it('puts the caret back in the Name box once the key it made is taken down', asy
 	expect(document.activeElement).toBe(nameBox(root));
 });
 
-it('asks to revoke the key by name in the title', async () => {
-	await flow(`${SCREEN}?confirm=key-1`);
-
-	expect(card()?.querySelector('h2')?.textContent).toBe('Revoke Reporting sheet?');
-});
-
 it('says which key a confirmed revoke took, and puts the caret in the Name box', async () => {
 	const root = await flow(`${SCREEN}?confirm=key-1`);
+	expect(card()?.querySelector('h2')?.textContent).toBe('Revoke Reporting sheet?');
 	const said = root.querySelector('[role="status"]');
 	expect(said?.textContent).toBe('');
 

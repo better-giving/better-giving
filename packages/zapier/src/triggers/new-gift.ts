@@ -5,6 +5,6 @@ export default hookTrigger({
 	key: 'new_gift',
 	noun: 'Gift',
 	label: 'New Gift',
-	description: 'Triggers when a gift settles, including each recurring payment.',
+	description: 'Triggers when a gift settles, including each recurring gift payment.',
 	sample
 });

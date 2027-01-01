@@ -28,7 +28,7 @@ docker compose up -d
 
 Sign in at [localhost:3000/login](http://localhost:3000/login) as `admin` with the password you set in `.env`. If you set `BETTER_GIVING_PORT`, use that port instead of 3000.
 
-Before you activate a form, enter your nonprofit’s registered name and EIN under **Organization**. [Set up a payment processor](docs/configuration.md) and enable payment notifications for each processor you configure.
+Before you activate a form, enter your nonprofit’s registered name and EIN under **Organization**. [Set up a payment processor](docs/configuration.md#payments) and enable payment notifications for each processor you configure.
 
 ## Documentation
 

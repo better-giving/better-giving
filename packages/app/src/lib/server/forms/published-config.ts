@@ -516,8 +516,8 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 	// splitting them by which box would be two codes carrying this identical sentence, which is
 	// one code spelled twice.
 	const formFix =
-		`Open Donation forms in /admin, choose \`${redactPublicId(form.id)}\` and save it again — the edit ` +
-		'screen refuses every value named here before it stores one.';
+		`In /admin, open Donation forms and select View next to \`${redactPublicId(form.id)}\`, then save it again. ` +
+		'The edit screen refuses every value named here before it stores one.';
 
 	// both bounds, and the smaller one first. `parseFormInput` refuses a blank on either, so no
 	// save through /admin produces this; a row written another way can, and `readFormConfig` in

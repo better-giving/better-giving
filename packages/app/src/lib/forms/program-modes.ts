@@ -53,7 +53,7 @@ export function programChoices(
 		? options
 		: options.filter(({ value }) => value === 'none' || value === saved);
 	if (!sole) return { modes, sole };
-	const label = retired ? `Archived program ${sole.label}` : sole.label;
+	const label = retired ? `Archived program: ${sole.label}` : sole.label;
 	return {
 		modes: modes.map((option) => (option.value === 'pinned' ? { ...option, label } : option)),
 		sole

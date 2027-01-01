@@ -604,9 +604,12 @@ describe('the line a landed Mark received leaves', () => {
 		const older = { ...GIFT, id: '019fb300-0000-7000-8000-000000000002', donorName: 'Ben Cruz' };
 		vi.stubGlobal('fetch', async () => Response.json({ kind: 'rows', rows: [older], next: null }));
 		const { root, posted } = await screen(BOTH, recording, 'past-ada');
+		const donorColumn = [...root.querySelectorAll(`#${GIFTS_FRAME_ID} thead th`)].findIndex(
+			(th) => th.textContent === 'Donor'
+		);
 		const donors = () =>
-			[...root.querySelectorAll(`#${GIFTS_FRAME_ID} tbody a[href^="/admin/donations/"]`)].map(
-				(link) => link.textContent
+			[...root.querySelectorAll(`#${GIFTS_FRAME_ID} tbody tr`)].map(
+				(row) => row.children[donorColumn]?.textContent
 			);
 		await press(button(root, 'Load more'));
 		await vi.waitFor(() => expect(donors()).toEqual(['Ada Lovelace', 'Ben Cruz']));

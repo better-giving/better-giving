@@ -406,6 +406,68 @@ it('hands focus back to the link that asked when the question is cancelled', asy
 	expect(document.activeElement).toBe(ask);
 });
 
+it('keeps a status refusal visible even when readiness drops before the answer lands', () => {
+	const { root } = screen({
+		over: { status: 'draft', liveOffered: false },
+		actionData: {
+			form: {
+				id: 'form-edit-settings',
+				result: { status: 'error', error: { status: ['Complete setup before activating.'] } }
+			}
+		} as never
+	});
+
+	expect(root.textContent).toContain('Complete setup before activating.');
+	expect(boxUnder(root, 'Status').getAttribute('aria-invalid')).toBe('true');
+});
+
+it('replaces the confirm step on Escape so Back skips the dismissed Disable dialog', async () => {
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: ({ request }) => {
+				const params = new URL(request.url).searchParams;
+				return {
+					...record(false, 'live'),
+					confirmDisable: params.get('confirm') === 'disable'
+				};
+			},
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: useLoaderData(),
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [`${RECORD}?confirm=disable`],
+			hydrationData: {
+				loaderData: {
+					record: { ...record(false, 'live'), confirmDisable: true }
+				}
+			}
+		})
+	);
+	const dialog = root.querySelector('dialog');
+	expect(dialog).not.toBeNull();
+
+	await act(async () => {
+		dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+
+	expect(root.querySelector('dialog')).toBeNull();
+	const ask = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Disable this form');
+	expect(ask).toBeDefined();
+	expect(document.activeElement).toBe(ask);
+});
+
 it.each([
 	['a settings save', { saved: 'settings' }, ['Form updated']],
 	['a sites save', { saved: 'origins' }, ['Form updated']],

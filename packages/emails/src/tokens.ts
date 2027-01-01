@@ -150,8 +150,8 @@ export const MEASURE = pxFromLength(ADMIN_TOKENS['--admin-measure-dialog']);
 
 // ---- the receipt's own sizes ---------------------------------------------------------------
 //
-// the wider sheet fits the amounts beside their labels. line heights are in pixels
-// because outlook for windows sets unitless ones looser than specified.
+// the wider sheet fits the itemized receipt facts on fewer wrapped lines. line heights are in
+// pixels because Outlook for Windows sets unitless ones looser than specified.
 
 /** the sheet, its side gutters included. */
 export const RECEIPT_MEASURE = 600;

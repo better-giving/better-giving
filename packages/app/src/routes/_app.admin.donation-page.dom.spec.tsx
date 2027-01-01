@@ -155,7 +155,7 @@ describe('the Home page edit page', () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
-		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts', 'Donation box']);
+		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts']);
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		const presses = [...document.querySelectorAll('button')].map((one) =>
 			one.getAttribute('aria-label')
@@ -289,6 +289,20 @@ describe('the Home page edit page', () => {
 		expect(posted.map((body) => body[WHICH_FORM])).toEqual([VIDEO_FORMS.move]);
 		expect(document.body.textContent).toContain('Moved “The pantry crew” down, now 2 of 2.');
 		expect(await toasts()).toEqual([]);
+	});
+
+	it('omits the Donation box section when no active or archived program exists', async () => {
+		drawn.seeds.settings = {
+			...drawn.seeds.settings,
+			programs: [],
+			retired: null,
+			boxes: { program_mode: 'none', program_id: '' }
+		};
+		await screen();
+
+		expect(
+			[...document.querySelectorAll('h2')].some((h) => h.textContent?.trim() === 'Donation box')
+		).toBe(false);
 	});
 
 	it.each([1, 2])('sends gifts to the selected program with %i available', async (count) => {
