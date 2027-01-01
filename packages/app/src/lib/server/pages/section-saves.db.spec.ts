@@ -1,5 +1,5 @@
 import { FREQUENCIES } from '@better-giving/form/v1';
-import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RECORD_VERSION, WHICH_FORM } from '../../forms/definition';
 import { type Page, parsePage } from '../../page/catalog';
 import { defaultCampaign } from '../../page/defaults';
@@ -294,6 +294,10 @@ const OWN_WAYS = (ticked: GivingChoice, offered: GivingChoice): [string, string]
 
 describe('Settings', () => {
 	it('saves the program, leaving the benefit, amounts and end intact', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-10-28T12:00:00Z') });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
 		const pageId = await insertPage(db, 'campaign', withPage({}), { published: true });
 		const coats = await aProgram('Winter coats');
 		expect(

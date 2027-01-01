@@ -233,11 +233,16 @@ describe('editing a page', () => {
 	});
 
 	it('seeds End date from the campaign and posts it for approval', async () => {
-		const { root, posted } = edit({}, { endDate: '2027-03-01' });
-		const endDate = boxLabelled(root, 'End date');
-		expect(endDate.value).toBe('2027-03-01');
-		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
-		expect(posted[0]?.get('end_date')).toBe('2027-03-01');
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-30T12:00:00Z') });
+		try {
+			const { root, posted } = edit({}, { endDate: '2027-03-01' });
+			const endDate = boxLabelled(root, 'End date');
+			expect(endDate.value).toBe('2027-03-01');
+			await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+			expect(posted[0]?.get('end_date')).toBe('2027-03-01');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('stands under My campaigns, which its trail leads to', () => {
