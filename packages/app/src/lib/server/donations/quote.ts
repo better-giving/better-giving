@@ -12,7 +12,7 @@ import {
 	type Pledge,
 	type Quote
 } from '@better-giving/form/v1';
-import { LOGS_SAY_WHY, PROCESSOR_ANSWER_LOGGED as LOGGED } from '../../deployment-wording';
+import { LOGS_SAY_WHY, PROCESSOR_ANSWER_LOGGED as LOGGED } from '$lib/deployment-wording';
 import { formatMinor } from '../../donations/money';
 import { sharesText } from '../../donations/shares';
 import { majorText } from '../../forms/amounts';

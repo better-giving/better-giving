@@ -2,7 +2,7 @@ import type { PostalAddress } from '@better-giving/emails';
 import type { TributeKind } from '@better-giving/form/v1';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
-import { LOGS_SAY_WHY } from '../../deployment-wording';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import type { Benefit } from '../../forms/benefit';
 import type { ParsedContact } from '../contacts/contact-input';
 import type { Db } from '../db/client';

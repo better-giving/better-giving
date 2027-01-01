@@ -6,7 +6,7 @@ import {
 	type ProcessorRail as QuotedRail
 } from '@better-giving/form/embed/rails';
 import type { Frequency } from '@better-giving/form/v1';
-import { LOGS_SAY_WHY } from '../../deployment-wording.ts';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import type {
 	PaymentMethod as SettledRail,
 	PaymentProviderName,

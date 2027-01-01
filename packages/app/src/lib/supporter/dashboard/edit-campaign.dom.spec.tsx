@@ -496,11 +496,13 @@ describe('a live page', () => {
 });
 
 describe('approval requests', () => {
-	it('tells the supporter when a waiting request’s end date has passed, and omits the resend step on the last send', () => {
+	it('tells the supporter when a waiting request’s end date has passed, and omits the resend step when resending is blocked', () => {
 		const resendable = edit(
 			{ live: null, review: { ...WAITING, expired: true } },
 			{ opens: false, endDate: '2026-12-28' }
 		);
+		expect(resendable.root.querySelector('.ds-page-header .ds-badge')).toBeNull();
+		expect(one(resendable.root, '.ds-notice-card h2').textContent).toBe('Request expired');
 		expect(resendable.root.textContent).not.toContain('is reviewing');
 		expect(resendable.root.textContent).toContain(
 			'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
@@ -511,11 +513,33 @@ describe('approval requests', () => {
 			{ live: null, review: { ...WAITING, version: 3, expired: true } },
 			{ opens: false, endDate: '2026-12-28' }
 		);
+		expect(one(finalSend.root, '.ds-notice-card h2').textContent).toBe('Request expired');
 		expect(finalSend.root.textContent).not.toContain('is reviewing');
 		expect(finalSend.root.textContent).toContain(
 			'The end date has passed, so this can’t be approved.'
 		);
 		expect(finalSend.root.textContent).not.toContain('Withdraw it to pick a new date.');
+		expect(button(finalSend.root, 'Withdraw request')).toBeTruthy();
+
+		const paused = edit(
+			{ live: null, accepting: false, review: { ...WAITING, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(paused.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved.'
+		);
+		expect(paused.root.textContent).not.toContain('Withdraw it to pick a new date.');
+
+		const liveExpired = edit(
+			{ review: { ...WAITING, expired: true } },
+			{ title: 'Updated title', endDate: '2026-12-28' }
+		);
+		expect(liveExpired.root.textContent).toContain('Changes expired');
+		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
+		expect(liveExpired.root.textContent).toContain('Proposed changes');
+		expect(liveExpired.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+		);
 	});
 	it('previews a private submission with the exact request id for withdrawal', async () => {
 		const { root, posted } = edit(
@@ -562,7 +586,7 @@ describe('approval requests', () => {
 			{ live: null, review: { ...WAITING, version: 3 } },
 			{ opens: false }
 		);
-		act(() => button(root, 'Withdraw to edit').click());
+		act(() => button(root, 'Withdraw request').click());
 		const dialog = one(root, 'dialog');
 		expect(dialog.textContent).toContain('You won’t be able to submit this campaign again.');
 		expect(document.activeElement).toBe(button(dialog, 'Cancel'));

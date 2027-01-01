@@ -229,13 +229,16 @@ function closedNextStep(readiness: readonly FormReadinessLine[] | null, deployer
 	if (!deployer) return 'Ask whoever set up this site.';
 	const orgBlocked =
 		readiness?.some((line) => line.job === 'organisation' && line.severity === 'blocker') ?? false;
-	const paymentsBlocked =
+	const processorBlocked =
 		readiness?.some((line) => line.job === 'processor' && line.severity === 'blocker') ?? false;
-	if (orgBlocked && paymentsBlocked) {
+	const noticesBlocked =
+		readiness?.some((line) => line.job === 'notices' && line.severity === 'blocker') ?? false;
+	const paymentsStep = noticesBlocked ? 'set up payment notices' : 'set up payments';
+	if (orgBlocked && processorBlocked) {
 		return (
 			<>
 				Add the organization’s EIN and registered name in{' '}
-				<Link to={href('/admin/settings/organisation')}>Organization</Link> and set up payments in{' '}
+				<Link to={href('/admin/settings/organisation')}>Organization</Link> and {paymentsStep} in{' '}
 				<Link to={href('/admin/payments')}>Payments</Link>.
 			</>
 		);
@@ -248,9 +251,17 @@ function closedNextStep(readiness: readonly FormReadinessLine[] | null, deployer
 			</>
 		);
 	}
+	if (processorBlocked) {
+		return (
+			<>
+				{noticesBlocked ? 'Set up payment notices in ' : 'Set up payments in '}
+				<Link to={href('/admin/payments')}>Payments</Link>.
+			</>
+		);
+	}
 	return (
 		<>
-			Set up payments in <Link to={href('/admin/payments')}>Payments</Link>.
+			Check <Link to={href('/admin/payments')}>Payments</Link>.
 		</>
 	);
 }

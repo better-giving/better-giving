@@ -50,7 +50,7 @@ export function links() {
 const titleOf = ({ live, content }: Route.ComponentProps['loaderData']) =>
 	live?.title ?? content.title;
 export function meta({ loaderData, matches }: Route.MetaArgs) {
-	return [{ title: screenTitle(titleOf(loaderData), matches) }];
+	return [{ title: screenTitle(loaderData ? titleOf(loaderData) : 'Review campaign', matches) }];
 }
 export const handle: CrumbHandle<Route.ComponentProps['loaderData']> = {
 	crumbs: ({ loaderData, pathname }) => [
@@ -72,11 +72,12 @@ export function clientAction({ request, serverAction }: Route.ClientActionArgs) 
 	return formPress(request, serverAction);
 }
 export default function ReviewRoute({ loaderData }: Route.ComponentProps) {
+	const { deployer, ...campaign } = loaderData;
 	return (
 		<StaffCampaign
-			key={loaderData.id}
-			campaign={loaderData}
-			deployer={loaderData.deployer}
+			key={campaign.id}
+			campaign={campaign}
+			deployer={deployer}
 			reviewAction={useReviewAction()}
 		/>
 	);

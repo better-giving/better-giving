@@ -1,7 +1,6 @@
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { adminAlert, type EmailTemplate } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
-import { ALERT_LOG_FOLLOWUP } from '$lib/deployment-wording';
 import { listJoinedMemberEmails } from '../auth/members';
 import type { Db } from '../db/client';
 import type { EmailProvider, SendResult } from './provider';
@@ -131,7 +130,7 @@ export const TEST_THE_SMTP_SETTINGS =
  * Reason is the error, and the app's log holds where it was thrown (`faultOf` above), which the
  * person reading the alert may not be the one able to read.
  */
-export const SEND_THIS_TO_WHOEVER_SET_IT_UP = ALERT_LOG_FOLLOWUP;
+export { ALERT_LOG_FOLLOWUP as SEND_THIS_TO_WHOEVER_SET_IT_UP } from '$lib/deployment-wording';
 
 /** how an action ends where an email did not go and nothing sends it again. */
 export const NO_RESEND =

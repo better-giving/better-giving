@@ -1,6 +1,6 @@
 import type { PostalAddress } from '@better-giving/emails';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { LOGS_SAY_WHY } from '../../deployment-wording';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import type { ParsedContact } from '../contacts/contact-input';
 import { readContactSummaries } from '../contacts/queries';
 import type { Db } from '../db/client';

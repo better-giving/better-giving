@@ -1,12 +1,13 @@
 // server, database, and log error wording for this deployment.
 //
-// one module holds every failure sentence that names how this deployment reads logs, migrates its
-// database, or checks deploy-time sign-in settings. outside `$lib/server` because the root error
-// boundary (`$lib/error-state.tsx`) draws `LOGS_SAY_WHY` in the browser alongside the server
-// answers that end with it.
+// one module holds the app's failure sentences that name how this deployment reads logs, migrates
+// its database, or checks sign-in settings (deploy-time variable names and setup commands live in
+// `@better-giving/operator/deploy-split`). outside `$lib/server` because the root error boundary
+// (`$lib/error-state.tsx`) draws `LOGS_SAY_WHY` in the browser alongside the server answers that
+// end with it.
 //
-// keeping these sentences in one place lets each deployment variant replace this single module
-// without patching route or domain files.
+// keeping these sentences in one place lets each deployment variant replace this module without
+// patching route or domain files.
 
 /** where an answer ending with this sentence sends its reader for the cause it withholds. */
 export const LOGS_SAY_WHY = 'The app’s log has the cause: `docker compose logs app`.';
@@ -55,12 +56,14 @@ export const SIGNING_KEY_UNREADABLE =
 	LOGS_SAY_WHY;
 
 /** the database-update sentence appended when the staff user row cannot be written on sign-in. */
-export const UPDATE_DATABASE_FIX = 'Update the database: `docker compose run --rm migrate`.';
+export const UPDATE_DATABASE_FIX =
+	'Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from a checkout.';
 
 /**
- * server-log cause when the session-cookie signing key cannot be read. names no migration filename
- * because the chain under `migrations/` is squash-mutable; names the two ways migrations are
- * applied (AGENTS.md → Schema).
+ * server-log cause when the session-cookie signing key cannot be read. logged only, never sent to
+ * callers (`SIGNING_KEY_UNREADABLE` is what they answer with): names no migration filename because
+ * the chain under `migrations/` is squash-mutable, and names the two ways migrations are applied
+ * (AGENTS.md → Schema).
  */
 export function signingKeyMissingLog(reason: string): string {
 	return (

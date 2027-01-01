@@ -104,9 +104,9 @@ export function EditCampaign(props: EditCampaignProps) {
 							<span className={shown.className}>{shown.word}</span>
 						) : undefined
 					) : waiting ? (
-						<span className="ds-badge ds-badge-warning">
-							{review.expired ? 'Expired' : 'Waiting for approval'}
-						</span>
+						review.expired ? undefined : (
+							<span className="ds-badge ds-badge-warning">Waiting for approval</span>
+						)
 					) : declined ? (
 						<span className="ds-badge ds-badge-destructive">Declined</span>
 					) : (
@@ -204,7 +204,11 @@ function Submitted({
 	sending,
 	refused
 }: EditCampaignProps & { review: Review }) {
-	const label = live ? 'Withdraw changes' : 'Withdraw to edit';
+	const label = live
+		? 'Withdraw changes'
+		: review.version >= SEND_LIMIT
+			? 'Withdraw request'
+			: 'Withdraw to edit';
 	const [confirming, setConfirming] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const busy = sending === INTENTS.withdraw;
@@ -261,7 +265,7 @@ function Submitted({
 				}
 			>
 				{expired
-					? review.version >= SEND_LIMIT
+					? review.version >= SEND_LIMIT || page.hidden || !accepting
 						? 'The end date has passed, so this can’t be approved.'
 						: 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
 					: page.hidden
@@ -293,6 +297,7 @@ function Submitted({
 					proposed={page}
 					currency={page.currency}
 					closed={!page.opens}
+					expired={expired}
 					supporter
 				/>
 			) : (

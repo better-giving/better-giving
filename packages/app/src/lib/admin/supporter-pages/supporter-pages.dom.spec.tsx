@@ -196,7 +196,20 @@ it('gives members who to ask and the site owner the link matching why gifts are 
 		]
 	});
 	expect(missingPayments.host.textContent).not.toContain('Ask whoever set up this site.');
+	expect(missingPayments.host.textContent).toContain('Set up payments in Payments.');
 	expect(linksOf(missingPayments.host)).toEqual([['Payments', '/admin/payments']]);
+
+	const missingNotices = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: [
+			{ job: 'organisation', severity: 'resolved' },
+			{ job: 'processor', severity: 'blocker' },
+			{ job: 'notices', severity: 'blocker' }
+		]
+	});
+	expect(missingNotices.host.textContent).toContain('Set up payment notices in Payments.');
+	expect(linksOf(missingNotices.host)).toEqual([['Payments', '/admin/payments']]);
 
 	const missingOrg = detail({
 		...LIVE,
@@ -220,6 +233,14 @@ it('gives members who to ask and the site owner the link matching why gifts are 
 		['Organization', '/admin/settings/organisation'],
 		['Payments', '/admin/payments']
 	]);
+
+	const otherPaymentBlocker = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: null
+	});
+	expect(otherPaymentBlocker.host.textContent).toContain('Check Payments.');
+	expect(linksOf(otherPaymentBlocker.host)).toEqual([['Payments', '/admin/payments']]);
 });
 
 it('calls an approved page live only while visitors can open it', () => {

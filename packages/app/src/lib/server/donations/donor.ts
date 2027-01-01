@@ -1,5 +1,5 @@
 import type { BatchItem } from 'drizzle-orm/batch';
-import { LOGS_SAY_WHY } from '../../deployment-wording';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { consentChangeStatements } from '../contacts/changes';
 import { contactInsertStatement, findContactByEmail, newContactRow } from '../contacts/queries';
 import type { ParsedContact } from '../contacts/contact-input';

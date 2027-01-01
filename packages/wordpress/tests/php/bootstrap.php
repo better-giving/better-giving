@@ -45,6 +45,7 @@ function wp_test_reset() {
 		'registered_scripts'  => array(),
 		'inline_scripts'      => array(),
 		'enqueued_styles'     => array(),
+		'registered_styles'   => array(),
 		'inline_styles'       => array(),
 		'actions'             => array(),
 		'filters'             => array(),
@@ -316,14 +317,26 @@ function wp_add_inline_script( $handle, $data, $position = 'after' ) {
 	);
 	return true;
 }
-function wp_register_style( $handle, $src, $deps = array(), $ver = false ) {}
+function wp_register_style( $handle, $src, $deps = array(), $ver = false ) {
+	if ( ! isset( $GLOBALS['wp_test_state']['registered_styles'][ $handle ] ) ) {
+		$GLOBALS['wp_test_state']['registered_styles'][ $handle ] = array(
+			'src'  => $src,
+			'deps' => $deps,
+			'ver'  => $ver,
+		);
+	}
+}
 function wp_enqueue_style( $handle ) {
 	if ( ! in_array( $handle, $GLOBALS['wp_test_state']['enqueued_styles'], true ) ) {
 		$GLOBALS['wp_test_state']['enqueued_styles'][] = $handle;
 	}
 }
 function wp_add_inline_style( $handle, $data ) {
-	$GLOBALS['wp_test_state']['inline_styles'][ $handle ] = $data;
+	if ( ! isset( $GLOBALS['wp_test_state']['registered_styles'][ $handle ] ) ) {
+		return false;
+	}
+	$GLOBALS['wp_test_state']['inline_styles'][ $handle ][] = $data;
+	return true;
 }
 function current_user_can( $cap ) {
 	if ( 'edit_posts' === $cap ) {

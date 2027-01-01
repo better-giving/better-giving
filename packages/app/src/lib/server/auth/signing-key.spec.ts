@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '$lib/server/db/client';
-import { signingKeyMissingLog } from '$lib/deployment-wording';
 import { resolveAuthSecret } from './signing-key';
 
 /**
@@ -75,7 +74,10 @@ describe('resolveAuthSecret', () => {
 		const result = await resolveAuthSecret(stubDb({ rows: [] }), {});
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
-		expect(result.cause).toBe(signingKeyMissingLog('no `default` row exists'));
+		expect(result.cause).toContain('auth_signing_key');
+		expect(result.cause).toContain('no `default` row exists');
+		expect(result.cause).toContain('migrations');
+		expect(result.cause).toContain('BETTER_AUTH_SECRET');
 	});
 
 	it('refuses when the row exists but is empty, saying so distinctly', async () => {
@@ -106,9 +108,9 @@ describe('resolveAuthSecret', () => {
 		);
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
-		expect(result.cause).toBe(
-			signingKeyMissingLog('the query failed (D1_ERROR: no such table: auth_signing_key)')
-		);
+		expect(result.cause).toContain('no such table: auth_signing_key');
+		expect(result.cause).toContain('migrations');
+		expect(result.cause).toContain('BETTER_AUTH_SECRET');
 	});
 
 	it('describes a non-Error rejection without throwing', async () => {

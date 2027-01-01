@@ -20,10 +20,10 @@ class Better_Giving_Renderer {
 	private $api_client;
 
 	/** @var bool */
-	private $style_enqueued = false;
+	private $style_registered = false;
 
 	/** @var bool */
-	private $notice_style_enqueued = false;
+	private $notice_style_registered = false;
 
 	/**
 	 * @param Better_Giving_Settings   $settings   Plugin settings handler.
@@ -186,7 +186,7 @@ class Better_Giving_Renderer {
 
 	/**
 	 * Enqueues the Better Giving embed loader script (in footer with async strategy) and pre-upgrade
-	 * reservation CSS once per page.
+	 * reservation CSS; called on every render because WordPress drops assets from hidden blocks.
 	 *
 	 * @param string $site_url Normalized site origin.
 	 */
@@ -208,11 +208,11 @@ class Better_Giving_Renderer {
 	}
 
 	/**
-	 * Enqueues the pre-upgrade height reservation stylesheet once per page.
+	 * Registers the pre-upgrade height reservation stylesheet once and enqueues it on every render.
 	 */
 	private function enqueue_reservation_style() {
-		if ( ! $this->style_enqueued ) {
-			$this->style_enqueued = true;
+		if ( ! $this->style_registered ) {
+			$this->style_registered = true;
 
 			// a full width block keeps `width: auto`, so WordPress's negative margins can carry it past the
 			// page's padding. in a Row or Stack (`is-layout-flex`) auto would shrink it to nothing: the form
@@ -237,12 +237,15 @@ class Better_Giving_Renderer {
 			return '';
 		}
 
-		if ( ! $this->notice_style_enqueued && ! is_admin() ) {
-			$this->notice_style_enqueued = true;
-			$notice_css                  = '.better-giving-editor-notice { padding: 12px 16px; background: #fcf0f1; color: #1d2327; font-size: 14px; line-height: 1.5; } .better-giving-editor-notice p { margin: 0; }';
-			wp_register_style( self::NOTICE_STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+		if ( ! is_admin() ) {
+			if ( ! $this->notice_style_registered ) {
+				$this->notice_style_registered = true;
+				$notice_css                    = '.better-giving-editor-notice { padding: 12px 16px; background: #fcf0f1; color: #1d2327; font-size: 14px; line-height: 1.5; } .better-giving-editor-notice p { margin: 0; }';
+				wp_register_style( self::NOTICE_STYLE_HANDLE, false, array(), BETTER_GIVING_PLUGIN_VERSION );
+				wp_add_inline_style( self::NOTICE_STYLE_HANDLE, $notice_css );
+			}
+			// on every render: WordPress drops what a hidden block enqueued in previews too.
 			wp_enqueue_style( self::NOTICE_STYLE_HANDLE );
-			wp_add_inline_style( self::NOTICE_STYLE_HANDLE, $notice_css );
 		}
 
 		$html = '<div class="better-giving-editor-notice" role="status"><p>' . esc_html( $message ) . '</p>';
