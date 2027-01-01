@@ -252,7 +252,7 @@ const PUBLIC_ROUTE_FILES: readonly string[] = [
 	// never seen. CORS from the form's own `allowed_origins`; the limit from the layout above it;
 	// no spam check and no amount bounds, because it takes no submission and initiates no payment.
 	'routes/api.v1.forms.$id.config.ts',
-	// the ALTCHA challenge that same form solves before it submits, where ALTCHA is the spam check.
+	// the ALTCHA challenge that same form solves before it submits.
 	// unauthenticated for the same reason; CORS from the form's own `allowed_origins` and the limit
 	// from the layout above it. a challenge initiates nothing: it is the work the submission below
 	// must show, and the submission is where it is checked.

@@ -9,6 +9,12 @@ export type ChallengeCheck = {
 	readonly altchaPayload: string | undefined;
 };
 
+/**
+ * `rejected` is the donor's payload, which a fresh challenge fixes; `unavailable` is a spend store
+ * outage, which no fresh challenge fixes. `detail` and `operatorFix` are separate fields because
+ * they have two readers: `detail` may reach a 4xx body on `rejected`, while `operatorFix` is for
+ * the deployment's log and never echoed to a donor (`challengeRefusal` in ../donations/quote.ts).
+ */
 export type ChallengeResult =
 	| { readonly ok: true }
 	| {

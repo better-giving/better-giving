@@ -48,7 +48,7 @@ type MeterNext = Parameters<MiddlewareFunction<Response>>[1];
  * middleware that returns *nothing* has `next()` called for it, so a charge whose refusal is
  * dropped on the floor serves the request as if nothing had happened.
  *
- * the spam check and the amount bounds CLAUDE.md names alongside CORS and this limit are not here and
+ * the spam check and the amount bounds AGENTS.md names alongside CORS and this limit are not here and
  * are not missing: both are decided against a submission's own body and a form record, so they
  * belong to the endpoint that takes one. CORS is likewise per-endpoint, because the echo is built
  * from the form the request named (./cors.ts) — except on this meter's own two refusals, which

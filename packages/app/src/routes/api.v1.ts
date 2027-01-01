@@ -12,7 +12,7 @@ import type { Route } from './+types/api.v1';
 // every route served under `/api/v1` is under this file, and none of them charges the surface's
 // bucket again.
 //
-// this surface is public, unauthenticated and payment-initiating, and CLAUDE.md names four things
+// this surface is public, unauthenticated and payment-initiating, and AGENTS.md names four things
 // an endpoint here owes: CORS from the form's own `allowed_origins`, rate limiting, the spam check, and
 // amount bounds re-read from the form record. the limit is the one that is the same question for
 // every route, so it is the one that lives here. the other three are decided against the form the

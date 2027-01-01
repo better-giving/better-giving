@@ -139,7 +139,7 @@ A donor giving stock picks it from the ticker list the deployment stores, so the
 
 ## The spam check
 
-A donation form and the supporter campaign start form solve a self-hosted proof of work (ALTCHA) before submitting, and need no account or extra configuration. The browser fetches a single-use challenge from your deployment's own origin and solves it locally without adding any third-party script or CSP entry ([Embed a form](embed.md)).
+A donation form and the supporter campaign start form solve a self-hosted proof of work (ALTCHA) before submitting, and need no account or configuration. The browser fetches a single-use challenge from your deployment's own origin and solves it locally, with no third-party script or extra CSP entry ([Embed a form](embed.md)).
 
 ## QuickBooks
 

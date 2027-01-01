@@ -277,7 +277,7 @@ export default function StatusStatusLinePreview() {
 				/>
 				<StatusLine
 					labelAs="h3"
-					label="Bot protection"
+					label="Employer matching"
 					word="Off"
 					open
 					beneath={

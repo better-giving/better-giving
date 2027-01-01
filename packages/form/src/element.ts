@@ -310,9 +310,10 @@ export type FormBoot = 'first' | 'again';
  */
 export type FormChallenge = {
 	/**
-	 * discards the token the widget last handed over and mints another.
+	 * discards the solution the challenge last handed over and solves another.
 	 *
-	 * a challenge token is valid once and for five minutes, so the token a request carried is spent
+	 * an ALTCHA challenge is single-use and lasts 20 minutes (`ALTCHA_LIFETIME_SECONDS` in
+	 * packages/app/src/lib/server/api/altcha.ts), so the payload a request carried is spent
 	 * whether the server honoured it or refused it — see `#start` below for when this is called and
 	 * why the answer is not "when the donor presses Try again".
 	 */
@@ -418,7 +419,7 @@ export type FormRuntime = {
 	 * packages/app/src/lib/server/api/altcha.ts) and the adapter solves a fresh one before then, so
 	 * the last one to arrive is the one a press spends. `onUnavailable` is the challenge saying it
 	 * will never produce one at all, carrying the sentence a donor reads and the fix whoever runs
-	 * the deployment needs. Both are callbacks because both answer asynchronously.
+	 * the deployment needs. both are callbacks because both answer asynchronously.
 	 *
 	 * a configuration missing its challenge URL reports `onUnavailable` immediately (`createChallenge`
 	 * in ./embed/challenge.ts).
@@ -1866,9 +1867,9 @@ export function donateFormClass(runtime: FormRuntime): CustomElementConstructor 
 		 * slot goes with it. the box those two were in goes with the card, and the next boot draws a
 		 * hidden one of its own that `#openPaymentBox` above un-hides when a provider is prepared.
 		 *
-		 * the challenge is stopped for a reason of its own: its widget is registered inside the
-		 * provider's script under an id this element never sees, and replacing the shadow tree the
-		 * widget was drawn in collects the nodes without telling the script anything.
+		 * the challenge is stopped for a reason of its own: its solver holds an in-flight
+		 * `AbortController` and retry/refresh timer (`createAltchaChallenge` in ./embed/altcha.ts),
+		 * and replacing the shadow tree does not cancel them.
 		 *
 		 * the payment surface is stopped for exactly that reason. it is let go of before it is asked,
 		 * so that a surface this element has finished with is never asked a second time — the next

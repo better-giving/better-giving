@@ -1349,8 +1349,8 @@ describe('a configuration read that did not land', () => {
 });
 
 // every outward call this form makes is bounded at thirty seconds — the payment provider's mount
-// (./embed/stripe.ts), every port the flow reaches
-// through (`PORT_TIMEOUT_MS` in ./checkout.machine.ts) — and the one that runs first is no
+// (./embed/stripe.ts) and every port the flow reaches through (`PORT_TIMEOUT_MS` in
+// ./checkout.machine.ts) — and the one that runs first is no
 // exception. unbounded, it leaves a donor behind a captive portal or in front of a stalled origin
 // on the skeleton for the life of the page, which is indistinguishable from a read still in flight.
 describe('a configuration read that never answers', () => {

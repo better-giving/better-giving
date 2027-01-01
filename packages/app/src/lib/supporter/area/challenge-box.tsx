@@ -3,14 +3,14 @@ import type { FormConfig } from '@better-giving/form/v1';
 import { useEffect, useRef, useState } from 'react';
 import { CHALLENGE_FIELD } from './forms';
 
-// the spam check a start runs: the ALTCHA check a donation runs, drawn by the donation form's own
-// widget.
+// the spam check a start runs: the ALTCHA check a donation runs, wired through the donation form's
+// own challenge module.
 
-/** the value the widget reads off a served config to fetch its challenge. */
+/** the value the challenge module reads off a served config to fetch its challenge. */
 export type ChallengeConfig = Pick<FormConfig, 'altchaChallengeUrl'>;
 
 /**
- * the donation form's spam check, drawn into the start form with its answer in `CHALLENGE_FIELD`.
+ * the donation form's spam check, wired into the start form with its answer in `CHALLENGE_FIELD`.
  * a payload clears one post, so each new `answer` from the action starts another.
  */
 export function ChallengeBox({

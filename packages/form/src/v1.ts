@@ -1144,7 +1144,7 @@ export type ApiError = {
  * six of the seventeen are decided before anything is charged, from this deployment's own
  * configuration and the form record. the eleven that are not are the eleven the donation form can do
  * something about, and that is what earns each of them a member: `payments_unavailable` is the
- * processor answering badly, `challenge_failed` is a token the challenge service would not
+ * processor answering badly, `challenge_failed` is an ALTCHA payload this deployment would not
  * honour, the two `daf_` members are a donor-advised fund's own answer to a grant, the three
  * crypto members are the processor refusing the coin or the amount the donor chose, and the four
  * pledge members are a box on a pledge's screen to fill again, a pledge the screen holds that

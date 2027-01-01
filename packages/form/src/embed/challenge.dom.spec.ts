@@ -94,12 +94,12 @@ describe('creating the form challenge', () => {
 			}
 		);
 		await Promise.resolve();
+		challenge.reset();
+		challenge.stop();
 
 		expect(asked).toEqual([]);
 		expect(failures).toHaveLength(1);
 		expect(failures[0]?.message).toBe(UNCHALLENGEABLE);
 		expect(failures[0]?.fix).toContain('altchaChallengeUrl');
-		challenge.reset();
-		challenge.stop();
 	});
 });
