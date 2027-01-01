@@ -92,7 +92,7 @@ describe('renderReceipt — when it refuses', () => {
 	it('names the missing fields in words, never in columns', async () => {
 		const result = await renderReceipt(input({ org: null }));
 		if (result.ok || result.reason !== 'org_profile_incomplete') throw new Error('it rendered');
-		expect(result.detail).toContain('registered name');
+		expect(result.detail).toContain("organization's name");
 		expect(result.detail).toContain('EIN');
 		expect(result.detail).toContain('street address');
 		expect(result.detail).toContain('headquarters country');

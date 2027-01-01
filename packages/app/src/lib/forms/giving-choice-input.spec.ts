@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	allFormTakes,
 	formStopped,
 	ownChoiceProblem,
 	SITE_CHOICE_INPUT,
@@ -54,6 +55,9 @@ describe('a change to the site’s choice', () => {
 		expect(
 			siteChoiceProblem(null, chosen(['card'], ['one_time', 'monthly']), { forms: [gala], shown })
 		).toBe(
+			'One-time gifts by PayPal are all the Spring gala form takes.\nAdd another way to give there first.'
+		);
+		expect(allFormTakes(gala, 'paypal', 'one_time')).toBe(
 			'One-time gifts by PayPal are all the Spring gala form takes.\nAdd another way to give there first.'
 		);
 		const noOnce = chosen(['card', 'paypal'], ['monthly']);

@@ -145,7 +145,6 @@ export function WaysToGiveList({
 			? { why: NO_WAY_TO_GIVE }
 			: holds(method, frequency, drawn);
 
-	/** the last held box pressed, with what stood on the screen as it was. */
 	const [pressed, setPressed] = useState<Pressed | null>(null);
 	const told =
 		pressed === null || pressed.placed !== placed || pressed.refused !== refused
@@ -164,7 +163,7 @@ export function WaysToGiveList({
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
 	}, [pressed]);
-	// a save answers for the list as it goes out, so what a press was told before it goes.
+	// a save answers for the list as submitted, so any earlier held-box message clears.
 	useEffect(() => {
 		const form = list.current?.closest('form');
 		const clear = ({ submitter }: SubmitEvent) => {

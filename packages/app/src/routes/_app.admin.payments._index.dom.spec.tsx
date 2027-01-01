@@ -2,7 +2,6 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
 import { expect, it, onTestFinished } from 'vitest';
-import { withToasts } from '$lib/admin/toasts.testing';
 import { chosen } from '$lib/forms/giving-choice.testing';
 import Payments from './_app.admin.payments._index';
 
@@ -45,9 +44,7 @@ function screen(drawn: Partial<Drawn> = {}): HTMLElement {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() =>
-		mounted.render(withToasts(createElement(Stub, { initialEntries: ['/admin/payments'] })))
-	);
+	act(() => mounted.render(createElement(Stub, { initialEntries: ['/admin/payments'] })));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();

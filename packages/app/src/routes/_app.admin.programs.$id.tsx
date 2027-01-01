@@ -32,7 +32,7 @@ import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { screenTitle } from '$lib/admin/screen-title';
-import { formPress } from '$lib/admin/unreached';
+import { formPress, UNREACHED } from '$lib/admin/unreached';
 import {
 	type AdminActionData,
 	recordVersion,
@@ -390,7 +390,7 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 	// where there is no dialog for it to stand in.
 	const archiveRefusal = formRefusal(PROGRAM_ARCHIVE, actionData);
 	const notArchived = archiveRefusal ? (
-		<Banner tone="blocker" word="Not archived">
+		<Banner tone="blocker" word={archiveRefusal === UNREACHED ? 'Not confirmed' : 'Not archived'}>
 			<MarkedText text={archiveRefusal} />
 		</Banner>
 	) : null;
@@ -399,7 +399,7 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 	const asking = !archived && loaderData.confirmArchive;
 	const deleteRefusal = formRefusal(PROGRAM_DELETE, actionData);
 	const notDeleted = deleteRefusal ? (
-		<Banner tone="blocker" word="Not deleted">
+		<Banner tone="blocker" word={deleteRefusal === UNREACHED ? 'Not confirmed' : 'Not deleted'}>
 			<MarkedText text={deleteRefusal} />
 		</Banner>
 	) : null;
@@ -489,10 +489,10 @@ function formRefusal(
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
 }
 
-/** why the last save did not land, or nothing. */
+/** why the last save did not land or was not confirmed, or nothing. */
 function NotSaved({ refusal }: { readonly refusal: string | undefined }) {
 	return refusal === undefined ? null : (
-		<Banner tone="blocker" word="Not saved">
+		<Banner tone="blocker" word={refusal === UNREACHED ? 'Not confirmed' : 'Not saved'}>
 			<MarkedText text={refusal} />
 		</Banner>
 	);
@@ -751,6 +751,7 @@ function ProgramAction({
 					<input {...whichForm(form.id)} />
 					<Modal
 						title={`${verb} ${name}?`}
+						busy={posting}
 						danger={`${verb} program`}
 						dangerProps={{
 							'aria-disabled': posting,
@@ -759,11 +760,22 @@ function ProgramAction({
 								if (posting) event.preventDefault();
 							}
 						}}
-						refusal={refusal}
+						// taken down while a retry is out, so the same refusal twice is announced twice.
+						refusal={posting ? null : refusal}
 						// a `Link` rather than an anchor, so leaving the dialog is a navigation the router
 						// handles rather than a full document load.
 						cancel="Cancel"
-						cancelProps={{ as: Link, to: screen(id), replace: true, preventScrollReset: true }}
+						cancelProps={{
+							as: Link,
+							to: screen(id),
+							replace: true,
+							preventScrollReset: true,
+							// held with the rest of the dialog: leaving would not stop the request.
+							'aria-disabled': posting || undefined,
+							onClick: (event) => {
+								if (posting) event.preventDefault();
+							}
+						}}
 						// Escape and a press on the ground mean what the way out means, and the state
 						// they are dismissing is on the address rather than in this component.
 						onDismiss={() => navigate(screen(id), { replace: true, preventScrollReset: true })}

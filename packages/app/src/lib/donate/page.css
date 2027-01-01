@@ -71,8 +71,10 @@
  * own size: `--page-measure-title` the title, `--page-measure-lede` a lede and an about-us statement.
  * the profile head's measures are its own, on `.page-profile`.
  *
- * the first screen. the donation box is the page's purpose. on a 1280 × 800 laptop every layout
- * stands all of it on the first screen, and on a 390 × 844 phone the letter and the feature do too:
+ * the first screen. the donation box is the page's purpose. on a 1280 × 800 laptop the letter and
+ * the feature stand all of it on the first screen, and the card begins high on it and runs just
+ * past it with the default form (its box starts at 290px and ends at about 818px). on a 390 × 844
+ * phone the letter and the feature stand all of it too:
  * ahead of it stand only the site nav, the cover and the title, and on a laptop the goal and the lede
  * beside them. under the profile head a phone reads the name and any short words ahead of it, so
  * there the box begins on the first screen and can run on past it. on a phone the card stands its
@@ -1205,8 +1207,17 @@ form.gift-end {
 		margin: 0;
 	}
 
+	/* taken out of row 1's flow so a cover photo's intrinsic height cannot size row 1; the cover
+	   area still stretches to match the row sized by `--page-hero` and `.page-hero-words`. */
 	.page[data-layout='feature'] [data-area='cover'] .page-cover {
-		block-size: 100%;
+		position: absolute;
+		inset: 0;
+		block-size: auto;
+	}
+
+	/* reset the narrow-screen fixed height so an empty brand cover stretches across row 1 too. */
+	.page[data-layout='feature'] .page-cover-area:empty {
+		block-size: auto;
 	}
 
 	/* the logo in the cover's place stands over the words' column, at its start. */

@@ -53,6 +53,7 @@ import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
 import { titleFor } from '$lib/admin/screen-title';
 import { formStatusWord } from '$lib/admin/status-tones';
+import { formPress, UNREACHED } from '$lib/admin/unreached';
 import {
 	type AdminActionData,
 	type Box,
@@ -141,6 +142,8 @@ import type { Route } from './+types/admin.forms.$id';
 
 // one donation form: read as a loader, written by the action below. everything that
 // reaches the database goes through that action and nothing else.
+// `clientAction` only answers, as its form's refusal, a press whose request never reached it
+// ($lib/admin/unreached.ts).
 //
 // the page stands outside ./_app.tsx, whose sidebar would be drawn around it, so it mounts that
 // layout's session gate itself, links the operator sheets and draws its own toasts and the line a
@@ -707,6 +710,10 @@ export async function action(args: Route.ActionArgs) {
 	}
 }
 
+export function clientAction({ request, serverAction }: Route.ClientActionArgs) {
+	return formPress(request, serverAction);
+}
+
 /** where every write on this screen sends the browser back to. */
 function screen(id: string, under: string, intent?: 'archive' | 'disable'): string {
 	const query = new URLSearchParams(under);
@@ -750,7 +757,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 	// made on, and a form archived from somewhere else has no dialog left for it to stand in.
 	const archiveRefusal = formRefusal(FORM_ARCHIVE, actionData);
 	const notArchived = archiveRefusal ? (
-		<Banner tone="blocker" word="Not archived">
+		<Banner tone="blocker" word={archiveRefusal === UNREACHED ? 'Not confirmed' : 'Not archived'}>
 			<MarkedText text={archiveRefusal} />
 		</Banner>
 	) : null;
@@ -760,7 +767,7 @@ function FormPage({ loaderData, actionData }: Route.ComponentProps) {
 
 	const disableRefusal = formRefusal(FORM_DISABLE, actionData);
 	const notDisabled = disableRefusal ? (
-		<Banner tone="blocker" word="Not disabled">
+		<Banner tone="blocker" word={disableRefusal === UNREACHED ? 'Not confirmed' : 'Not disabled'}>
 			<MarkedText text={disableRefusal} />
 		</Banner>
 	) : null;
@@ -1278,10 +1285,10 @@ function Editor({
 	);
 }
 
-/** why the last save did not land, or nothing. */
+/** why the last save did not land or was not confirmed, or nothing. */
 function NotSaved({ refusal }: { readonly refusal: string | undefined }) {
 	return refusal === undefined ? null : (
-		<Banner tone="blocker" word="Not saved">
+		<Banner tone="blocker" word={refusal === UNREACHED ? 'Not confirmed' : 'Not saved'}>
 			<MarkedText text={refusal} />
 		</Banner>
 	);
@@ -1602,6 +1609,7 @@ function FormAction({
 					<input {...whichForm(form.id)} />
 					<Modal
 						title={`${verb} ${name}?`}
+						busy={posting}
 						danger={`${verb} form`}
 						dangerProps={{
 							'aria-disabled': posting,
@@ -1610,13 +1618,24 @@ function FormAction({
 								if (posting) event.preventDefault();
 							}
 						}}
-						refusal={refusal}
+						// taken down while a retry is out, so the same refusal twice is announced twice.
+						refusal={posting ? null : refusal}
 						// a `Link` rather than an anchor, so leaving the card is a navigation the router
 						// handles rather than a full document load. it takes the secondary rank the
 						// library pairs a danger control with, and states no `variant` of its own to get
 						// it.
 						cancel="Cancel"
-						cancelProps={{ as: Link, to: record, replace: true, preventScrollReset: true }}
+						cancelProps={{
+							as: Link,
+							to: record,
+							replace: true,
+							preventScrollReset: true,
+							// held with the rest of the dialog: leaving would not stop the request.
+							'aria-disabled': posting || undefined,
+							onClick: (event) => {
+								if (posting) event.preventDefault();
+							}
+						}}
 						// Escape and a press on the ground mean what the way out means, and the state
 						// they are dismissing is on the address rather than in this component.
 						onDismiss={() => navigate(record, { replace: true, preventScrollReset: true })}

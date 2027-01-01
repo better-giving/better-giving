@@ -415,7 +415,7 @@ describe('a box that cannot change', () => {
 		givesBack: false
 	};
 	const galaSays = [
-		'This is all the Spring gala form takes.',
+		'One-time gifts by PayPal are all the Spring gala form takes.',
 		'Add another way to give there first.'
 	];
 
@@ -443,6 +443,7 @@ describe('a box that cannot change', () => {
 		expect(held(root, 'PayPal', 'Monthly')).toBe(false);
 
 		await tick(root, 'PayPal');
+		expect(document.activeElement).toBe(box(root, 'PayPal'));
 		expect(under(root)).toEqual(galaSays);
 		expect(posted).toHaveLength(0);
 

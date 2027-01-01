@@ -408,6 +408,143 @@ it('holds the archive through the redirect’s loading, and a second press posts
 	expect(posted).toEqual(['program-archive']);
 });
 
+it.each([
+	['archive', 'Archive this program', 'Archive program'],
+	['delete', 'Delete this program', 'Delete program']
+] as const)(
+	'holds Cancel and Escape while %s is in flight, leaving the dialog open',
+	async (intent, openLabel, label) => {
+		const Stub = createRoutesStub([
+			{
+				id: 'record',
+				path: '/admin/programs/:id',
+				handle,
+				loader: ({ request }) => {
+					const confirm = new URL(request.url).searchParams.get('confirm');
+					return {
+						...record(confirm === 'archive', null),
+						confirmDelete: confirm === 'delete',
+						kept: false
+					};
+				},
+				action: () => new Promise<never>(() => {}),
+				Component: () =>
+					createElement(Program as never, {
+						loaderData: useLoaderData(),
+						actionData: undefined,
+						params: { id: PROGRAM_ID },
+						matches: []
+					})
+			}
+		]);
+		const root = mount(
+			createElement(Stub, {
+				initialEntries: [`${RECORD}?confirm=${intent}`],
+				hydrationData: {
+					loaderData: {
+						record: {
+							...record(intent === 'archive', null),
+							confirmDelete: intent === 'delete',
+							kept: false
+						}
+					}
+				}
+			})
+		);
+
+		// idle: Escape dismisses the dialog.
+		await act(async () => {
+			root.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		expect(root.querySelector('dialog')).toBeNull();
+
+		const reopen = [...root.querySelectorAll('a')].find((a) => a.textContent === openLabel);
+		if (reopen === undefined) throw new Error(`the screen drew no ${openLabel} link`);
+		await press(reopen);
+
+		await press(buttonReading(root, label));
+		const dialog = root.querySelector('dialog');
+		expect(dialog?.hasAttribute('data-busy')).toBe(true);
+
+		const cancel = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Cancel');
+		if (cancel === undefined) throw new Error('the question drew no Cancel link');
+		expect(cancel.getAttribute('aria-disabled')).toBe('true');
+
+		await press(cancel);
+		expect(root.querySelector('dialog')).toBe(dialog);
+
+		await act(async () => {
+			dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		expect(root.querySelector('dialog')).toBe(dialog);
+	}
+);
+
+it('shows a refused archive’s reason inside the dialog and clears it while retrying', async () => {
+	const why = 'Archiving this program failed and nothing was changed. Try again.';
+	let attempt = 0;
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/programs/:id',
+			handle,
+			loader: () => ({ ...record(true, null), confirmDelete: false, kept: false }),
+			action: (args) =>
+				clientAction({
+					...args,
+					serverAction: async () => {
+						attempt += 1;
+						if (attempt === 1) {
+							return {
+								form: { id: 'program-archive', result: { status: 'error', error: { '': [why] } } }
+							};
+						}
+						if (attempt === 2) throw new TypeError('Failed to fetch');
+						return new Promise<never>(() => {});
+					}
+				} as never),
+			Component: () =>
+				createElement(Program as never, {
+					loaderData: useLoaderData(),
+					actionData: useActionData(),
+					params: { id: PROGRAM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [`${RECORD}?confirm=archive`],
+			hydrationData: {
+				loaderData: { record: { ...record(true, null), confirmDelete: false, kept: false } }
+			}
+		})
+	);
+
+	const submit = buttonReading(root, 'Archive program');
+	await press(submit);
+	const said = [...root.querySelectorAll('*')].filter(
+		(it) => it.children.length === 0 && it.textContent === why
+	);
+	expect(said).toHaveLength(1);
+	expect(said[0]?.closest('dialog')).not.toBeNull();
+	expect(said[0]?.closest('dialog')?.textContent).toContain('Not archived');
+
+	await press(submit);
+	const dialog = root.querySelector('dialog');
+	expect(dialog?.textContent).toContain('Not confirmed');
+	expect(dialog?.textContent).toContain(NOT_SENT);
+
+	await press(submit);
+	expect(dialog?.querySelector('[role="alert"]')).toBeNull();
+});
+
 it('opens the delete question from the program and identifies it before the final press', () => {
 	const { root } = screen();
 	expect(root.querySelector('a[href$="?confirm=delete"]')?.getAttribute('href')).toBe(
@@ -428,6 +565,7 @@ it('keeps a failed delete in the question', async () => {
 	const { root } = screen({ confirmDelete: true, archived: true });
 	expect(root.querySelector('dialog')?.textContent).not.toContain('archived instead');
 	await press(buttonReading(root, 'Delete program'));
+	expect(root.querySelector('dialog')?.textContent).toContain('Not confirmed');
 	expect(root.querySelector('dialog')?.textContent).toContain(NOT_SENT);
 });
 it('holds Delete on an archived program in use and explains why', async () => {
@@ -608,6 +746,7 @@ describe('a press whose request never reaches the server', () => {
 		expect(root.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe(
 			'Winter Shelter 2026'
 		);
+		expect(root.querySelector('[role="alert"]')?.textContent).toContain('Not confirmed');
 		expect(root.querySelector('[role="alert"]')?.textContent).toContain(NOT_SENT);
 		expect(save.textContent).toBe('Save changes');
 		expect(save.getAttribute('aria-disabled')).toBeNull();
