@@ -69,3 +69,15 @@
 .ds-bottom-sheet {
 	border-block-start-color: transparent;
 }
+
+/*
+ * the chosen method's check (../method-drawer.ts), a seam on `option-row-css`, which declares
+ * `color` directly on the `<svg>`. forced colors leaves an author `color` set on `<svg>` alone, so
+ * the check stays dark on a dark forced-colors theme. the block goes once the registry handles
+ * forced colors there.
+ */
+@media (forced-colors: active) {
+	.ds-option-row-check {
+		color: CanvasText;
+	}
+}
