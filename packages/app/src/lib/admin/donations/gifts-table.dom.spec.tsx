@@ -145,13 +145,25 @@ describe('the columns', () => {
 		]);
 	});
 
-	it('links the donor to the gift’s own screen', () => {
-		const link = cell(screen(), 'Donor').querySelector('a');
+	it('opens the gift by date and identifies the donor', () => {
+		const dateCell = cell(screen(), 'Date');
+		const link = dateCell.querySelector('a');
+		const shownDate = dateCell.querySelector('time')?.textContent ?? '';
 
-		expect(link?.textContent).toBe('Maya Reyes');
+		expect(link?.textContent).toBe('View');
+		expect(link?.getAttribute('aria-label')).toContain('Maya Reyes');
+		expect(shownDate).toMatch(/^Nov 1[23], 2026/);
+		expect(link?.getAttribute('aria-label')).toContain(`on ${shownDate}`);
 		expect(link?.getAttribute('href')).toBe(
 			'/admin/donations/019fb300-0000-7000-8000-000000000001'
 		);
+
+		const offline = cell(
+			screen({ donations: [gift({ receivedOn: '2026-11-18' } as Partial<GiftRow>)] }),
+			'Date'
+		).querySelector('a');
+		expect(offline?.getAttribute('aria-label')).toContain('on Nov 18, 2026');
+		expect(offline?.getAttribute('aria-label')).not.toContain('UTC');
 	});
 
 	it('writes the donor’s email under the name, and nothing where there is none', () => {

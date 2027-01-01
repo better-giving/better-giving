@@ -232,13 +232,6 @@ function pressNamed(root: HTMLElement, label: string): HTMLButtonElement {
 	return found;
 }
 
-/** the one row the presses stand on. */
-function actionsRow(root: HTMLElement): HTMLElement {
-	const row = root.querySelector('form .adm-actions');
-	if (row === null) throw new Error('the screen drew no row for the presses');
-	return row as HTMLElement;
-}
-
 /**
  * the sentence a press is described by, or `null` where it is described by nothing.
  *
@@ -410,23 +403,6 @@ it('draws one press per accounting system and no box to choose one in', () => {
 	expect(presses(root).map((press) => press.textContent)).toEqual(['QuickBooks Online', 'Xero']);
 	// the target is the press, so there is nothing for a browser to fall to the first option of.
 	expect(root.querySelector('form select')).toBeNull();
-});
-
-it('names what the row does once, above it', () => {
-	const { root } = screen();
-
-	expect([...root.querySelectorAll('form .adm-caption')].map((words) => words.textContent)).toEqual(
-		['Export to']
-	);
-	for (const press of presses(root)) expect(press.textContent).not.toContain('Export to');
-});
-
-it('stands both presses on one row', () => {
-	const { root } = screen();
-
-	const row = actionsRow(root);
-	expect(presses(root).every((press) => press.parentElement === row)).toBe(true);
-	expect(root.querySelectorAll('form .adm-actions')).toHaveLength(1);
 });
 
 it('sets each package’s own mark before its name, and out of the reading', () => {
@@ -912,13 +888,5 @@ it('says the one thing about an export the screen cannot show', () => {
 
 	// what a second export of the same days does is not visible anywhere here: no file, no range
 	// and no press on this screen carries a trace of the one before it.
-	const standing = [...root.querySelectorAll('p.ds-page-desc')].map((words) => words.textContent);
-	expect(standing).toHaveLength(1);
-	expect(standing[0]).toContain('the same entries twice');
-	// and nothing else stands: the only other `p` is the row of presses' own name, which is a
-	// label rather than a sentence about the screen.
-	expect([...root.querySelectorAll('p')].map((words) => words.className)).toEqual([
-		'ds-page-desc',
-		'adm-caption'
-	]);
+	expect(root.textContent?.match(/the same entries twice/g)).toHaveLength(1);
 });

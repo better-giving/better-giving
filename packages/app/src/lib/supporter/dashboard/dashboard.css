@@ -106,6 +106,8 @@
 	}
 
 	.adm-ownsave__note {
+		display: grid;
+		gap: var(--admin-space-2);
 		font-size: var(--admin-hint-size);
 		color: var(--admin-ink-muted);
 		text-wrap: pretty;

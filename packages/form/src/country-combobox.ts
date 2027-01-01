@@ -57,8 +57,7 @@ function place(parent: HTMLElement, children: readonly HTMLElement[]): void {
 export function createCountryCombobox(
 	doc: Document,
 	id: string,
-	labelText: string,
-	handlers: { readonly onTyped: () => void; readonly onBlur: () => void }
+	labelText: string
 ): CountryCombobox {
 	const allCountries = countriesByName();
 	const codeByName = new Map(allCountries.map((country) => [country.name, country.code]));
@@ -172,14 +171,12 @@ export function createCountryCombobox(
 				if (reason !== 'input-change' || inputValue !== input.value) return;
 				query = inputValue;
 				filtering = true;
-				handlers.onTyped();
 				if (inputValue !== current?.value) current?.onChange(inputValue);
 				publish();
 			},
 			onSelect: ({ itemValue }: zag.SelectionDetails) => {
 				query = itemValue;
 				filtering = false;
-				handlers.onTyped();
 				if (itemValue !== current?.value) current?.onChange(itemValue);
 				publish();
 			},
@@ -290,7 +287,6 @@ export function createCountryCombobox(
 			input.value = matched;
 			current?.onChange(matched);
 		}
-		handlers.onBlur();
 	});
 
 	machine.subscribe(render);
@@ -303,7 +299,6 @@ export function createCountryCombobox(
 		if (input.value === (current?.value ?? '')) return;
 		query = input.value;
 		filtering = true;
-		handlers.onTyped();
 		current?.onChange(input.value);
 		publish();
 	});

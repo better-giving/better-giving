@@ -154,8 +154,7 @@ const WRONG_CURRENT = 'does not match your password';
  * an agent (CLAUDE.md), so the sentence names where the value is set instead.
  */
 const NOT_A_MEMBER =
-	'The deployer’s sign-in password is a deploy-time var rather than an account on this ' +
-	'deployment, and is not changed here. Set `ADMIN_PASSWORD` in `.env`, then recreate the app.';
+	'To change the admin password, set `ADMIN_PASSWORD` in `.env` and recreate the app.';
 
 /** what a POST from a Google-only member with no password credential is answered with. */
 const NO_PASSWORD =

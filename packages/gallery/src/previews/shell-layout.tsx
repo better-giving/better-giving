@@ -181,7 +181,7 @@ export default function ShellLayoutPreview() {
 						<CopyControl
 							wording="Copy agent prompt"
 							text="You are integrating with the Riverside Shelter donations API."
-							wayOut="Open agent prompt, after this button, opens it to copy by hand."
+							wayOut="Use the next link, Open agent prompt, to copy the text manually."
 							onBlocked={() => {}}
 						/>
 					</div>

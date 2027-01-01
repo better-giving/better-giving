@@ -89,11 +89,13 @@ function named(root: Element | null | undefined, name: string): HTMLElement {
 
 const keyBox = (root: HTMLElement) => root.querySelector<HTMLInputElement>('input#zapier-key');
 
-it('offers Generate alone before a key, with no key box and no address', () => {
+it('offers Generate key alone before a key, with no key box and no address', () => {
 	const root = screen(reading());
 
-	expect(root.textContent).toContain('API key to use with Better Giving Zapier Integration');
-	expect(named(root, 'Generate').tagName).toBe('BUTTON');
+	const notice = named(root, 'Generate key').getAttribute('aria-describedby');
+	expect(document.getElementById(notice ?? '')?.textContent).toContain(
+		'You’ll see the full key only once.'
+	);
 	expect(keyBox(root)).toBeNull();
 	expect(root.textContent).not.toContain(ADDRESS);
 });
@@ -169,11 +171,11 @@ async function flow(
 					);
 				if (answer === 'key_exists') {
 					key = HELD;
-					return refuse('A key was already made.');
+					return refuse('A key already exists.');
 				}
 				if (answer === 'conflict') {
 					key = { ...HELD, id: 'key-2', lastFour: 'Qq7t' };
-					return refuse('The key this page showed was already replaced.');
+					return refuse('Someone already replaced this key.');
 				}
 				key = { ...HELD, id: 'key-2', lastFour: 'Wx9z' };
 				const disconnected =
@@ -195,10 +197,10 @@ async function flow(
 	return root;
 }
 
-it('shows the key it made once, then puts focus on Replace key, which stands where Generate was', async () => {
+it('shows the key it made once, then puts focus on Replace key, which stands where Generate key was', async () => {
 	const root = await flow(SCREEN, null, 'made');
 
-	await act(async () => named(root, 'Generate').click());
+	await act(async () => named(root, 'Generate key').click());
 	await settle();
 
 	expect(card()?.querySelector('h2')?.textContent).toBe('Copy the key for Zapier');
@@ -216,13 +218,13 @@ it('asks before a replace, itemising the Zaps it disconnects', async () => {
 	expect(card()?.querySelector('h2')?.textContent).toBe('Replace the Zapier key?');
 	expect(card()?.textContent).toContain('The key ending EjRa stops working.');
 	expect(card()?.textContent).toContain('3 Zaps disconnect: 2 on settled gifts, 1 on new donors.');
-	expect(named(card(), 'Yes, replace').tagName).toBe('BUTTON');
+	expect(named(card(), 'Replace key').tagName).toBe('BUTTON');
 });
 
 it('posts the id of the key the question named', async () => {
 	await flow(`${SCREEN}?confirm=replace`, HELD, 'replaced');
 
-	await act(async () => named(card(), 'Yes, replace').click());
+	await act(async () => named(card(), 'Replace key').click());
 	await settle();
 
 	expect(posted.map((body) => [body.get('__form_id__'), body.get('key_id')])).toEqual([
@@ -233,7 +235,7 @@ it('posts the id of the key the question named', async () => {
 it('shows the new key once after a replace, saying in the card which Zaps still read as on', async () => {
 	const root = await flow(`${SCREEN}?confirm=replace`, HELD, 'replaced');
 
-	await act(async () => named(card(), 'Yes, replace').click());
+	await act(async () => named(card(), 'Replace key').click());
 	await settle();
 
 	const shown = card();
@@ -256,7 +258,7 @@ it('says one disconnected Zap in the singular, in the question and in the answer
 
 	expect(card()?.textContent).toContain('1 Zap disconnects: 1 on new donors.');
 	expect(card()?.textContent).toContain('Reconnect it in Zapier with the new key');
-	await act(async () => named(card(), 'Yes, replace').click());
+	await act(async () => named(card(), 'Replace key').click());
 	await settle();
 
 	expect(card()?.textContent).toContain('1 Zap disconnected.');
@@ -267,12 +269,12 @@ it('says one disconnected Zap in the singular, in the question and in the answer
 it('says a refused make under the key, points the press at it and puts focus there', async () => {
 	const root = await flow(SCREEN, null, 'key_exists');
 
-	await act(async () => named(root, 'Generate').click());
+	await act(async () => named(root, 'Generate key').click());
 	await settle();
 
 	const press = named(root, 'Replace key');
 	const said = document.getElementById(press.getAttribute('aria-describedby') ?? '');
-	expect(said?.textContent).toContain('A key was already made.');
+	expect(said?.textContent).toContain('A key already exists.');
 	expect(document.activeElement).toBe(press);
 });
 
@@ -283,11 +285,11 @@ it('puts focus on Replace key once the page is read again, when the refusal land
 	});
 	const root = await flow(SCREEN, null, 'key_exists', { reload });
 
-	await act(async () => named(root, 'Generate').click());
+	await act(async () => named(root, 'Generate key').click());
 	await settle();
 	// the refusal is drawn while the page still shows no key: the press that asked for one stands.
-	expect(root.textContent).toContain('A key was already made.');
-	expect(named(root, 'Generating...')).toBeTruthy();
+	expect(root.textContent).toContain('A key already exists.');
+	expect(named(root, 'Generating…')).toBeTruthy();
 
 	await act(async () => reloaded());
 	await settle();
@@ -295,7 +297,7 @@ it('puts focus on Replace key once the page is read again, when the refusal land
 	expect(document.activeElement).toBe(named(root, 'Replace key'));
 });
 
-it('keeps the refusal the same element when the read after it swaps Generate for Replace key', async () => {
+it('keeps the refusal the same element when the read after it swaps Generate key for Replace key', async () => {
 	// a refusal torn down and drawn again is two insertions into the page, and a screen reader says
 	// each of them.
 	let reloaded = () => {};
@@ -304,10 +306,10 @@ it('keeps the refusal the same element when the read after it swaps Generate for
 	});
 	const root = await flow(SCREEN, null, 'key_exists', { reload });
 
-	await act(async () => named(root, 'Generate').click());
+	await act(async () => named(root, 'Generate key').click());
 	await settle();
 	const said = root.querySelector('#zapier-key-err');
-	expect(said?.textContent).toContain('A key was already made.');
+	expect(said?.textContent).toContain('A key already exists.');
 
 	await act(async () => reloaded());
 	await settle();
@@ -319,13 +321,13 @@ it('keeps the refusal the same element when the read after it swaps Generate for
 it('takes the question down on a refused replace and says why at the key row', async () => {
 	const root = await flow(`${SCREEN}?confirm=replace`, HELD, 'conflict');
 
-	await act(async () => named(card(), 'Yes, replace').click());
+	await act(async () => named(card(), 'Replace key').click());
 	await settle();
 
 	expect(card()).toBeNull();
 	const press = named(root, 'Replace key');
 	const said = document.getElementById(press.getAttribute('aria-describedby') ?? '');
-	expect(said?.textContent).toContain('The key this page showed was already replaced.');
+	expect(said?.textContent).toContain('Someone already replaced this key.');
 	expect(keyBox(root)?.value).toBe('bgz_7Qm2••••••••••••Qq7t');
 	expect(document.activeElement).toBe(press);
 });
@@ -373,9 +375,7 @@ it('says every disconnected Zap still reads as on where Zapier paused none of th
 it('labels the key box where it can be seen, as the address row is', () => {
 	const root = screen(reading({}, { key: HELD }));
 
-	expect(root.querySelector('label[for="zapier-key"]')?.textContent).toBe(
-		'API key to use with Better Giving Zapier Integration'
-	);
+	expect(root.querySelector('label[for="zapier-key"]')?.textContent).toBe('Zapier key');
 	expect(keyBox(root)?.hasAttribute('aria-label')).toBe(false);
 });
 

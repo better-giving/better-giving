@@ -6,6 +6,6 @@ export default hookTrigger({
 	noun: 'Refund',
 	label: 'Gift Refunded',
 	description:
-		'Triggers when money from a gift goes back to the donor: a refund the organization made (source "refund"), or a dispute the organization lost or a payment the donor’s bank returned (source "dispute"). For a dispute, occurred_at is when it opened, which can be weeks before this event arrives, or when it closed where its opening was never recorded. Rarely, a refund fails after this event is sent, and no event follows to say so. This event can arrive before the same gift’s New Gift event; the gift it came out of is included whole. More sources may be added, so branch on the ones you know and let others pass; a source’s meaning never narrows.',
+		'Triggers when your organization refunds a gift, loses a dispute or receives a bank return. Refunds set source to refund, and lost disputes and bank returns set source to dispute. For disputes and bank returns, occurred_at is the opening time, or the closing time if the opening was never recorded, and delivery can follow weeks later. This event includes the full gift and can arrive before New Gift. A refund that fails after delivery sends no follow-up event. New source values may be added without changing existing ones.',
 	sample
 });

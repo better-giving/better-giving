@@ -3264,12 +3264,8 @@ describe('the review step', () => {
 		expect(heard()).toBe('Total $25.00');
 	});
 
-	// the donor typed the address one step earlier, and the thank-you says a receipt is on its way
-	// where the deployment emails one, so the step repeats neither.
-	it.each([true, undefined])('names no receipt address when `receipts` is %s', async (receipts) => {
-		const card = await atReview({
-			config: receipts === undefined ? CONFIG : { ...CONFIG, receipts }
-		});
+	it('leaves the donor’s address on the details step', async () => {
+		const card = await atReview({ config: { ...CONFIG, receipts: true } });
 
 		expect(card.text('.step-give')).not.toContain('donor@example.org');
 		expect(card.text('.step-give')).not.toContain('Receipt to');
@@ -3918,7 +3914,7 @@ describe('where focus goes when the screen changes', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Confirming your gift…');
-		expect(card.text('.takeover .prose')).toBe('Please do not close this page.');
+		expect(card.text('.takeover .prose')).toBe('Keep this page open.');
 		expect(primary(card).hidden).toBe(true);
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});
@@ -4203,37 +4199,39 @@ describe('the details step’s refusals', () => {
 		expect(email.getAttribute('part')).toBe('field');
 	});
 
-	// a donor who typed into a box and left it wrong has finished with it, so the box says what is
-	// wrong as the caret leaves, before any press.
-	it('marks a box the donor typed into and left wrong, as the caret leaves it', async () => {
+	it('waits for Continue before marking unfinished fields, then rechecks each refused field on edit', async () => {
 		const card = await atDetailsStep();
 		const email = card.find('#email');
+		const first = card.find('#first-name');
 		email.focus();
 		type(email, 'donor@');
-
-		expect(card.find('#email-problem').hidden).toBe(true);
-
-		email.blur();
-
-		expect(card.find('#email-problem').hidden).toBe(false);
-		expect(card.text('#email-problem')).toBe('Enter an email address like name@example.org');
-		expect(email.getAttribute('part')).toBe('field invalid');
-		expect(email.getAttribute('aria-invalid')).toBe('true');
-		expect(email.getAttribute('aria-describedby')).toBe('email-problem');
-		// and only that box: the names nobody typed into stay unmarked
-		expect(card.find('#first-name-problem').hidden).toBe(true);
-	});
-
-	it('marks a box the donor typed into and emptied again, as required', async () => {
-		const card = await atDetailsStep();
-		const first = card.find('#first-name');
 		first.focus();
 		type(first, 'A');
 		type(first, '');
 		first.blur();
 
-		expect(card.text('#first-name-problem')).toBe('Enter your first name');
+		expect(card.find('#email-problem').hidden).toBe(true);
+		expect(email.hasAttribute('aria-invalid')).toBe(false);
+		expect(card.find('#first-name-problem').hidden).toBe(true);
+
+		proceed(card);
+		expect(card.text('#email-problem')).toBe('use an address like name@example.org');
+		expect(card.text('#first-name-problem')).toBe('required');
+		type(email, 'donor@example.org');
+		expect(card.find('#email-problem').hidden).toBe(true);
 		expect(first.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('waits for the next Continue before marking a field that passed the last one', async () => {
+		const card = await atDetailsStep();
+		const email = card.find('#email');
+		type(email, 'donor@example.org');
+		proceed(card);
+		type(email, 'donor@');
+		expect(card.find('#email-problem').hidden).toBe(true);
+		proceed(card);
+		expect(card.shadow.activeElement).toBe(email);
+		expect(card.text('#email-problem')).toBe('use an address like name@example.org');
 	});
 
 	it('leaves a box the donor typed into and left right unmarked', async () => {
@@ -4254,8 +4252,8 @@ describe('the details step’s refusals', () => {
 		proceed(card);
 
 		expect(card.find('#email-problem').hidden).toBe(false);
-		expect(card.text('#email-problem')).toBe('Enter your email address');
-		expect(card.text('#first-name-problem')).toBe('Enter your first name');
+		expect(card.text('#email-problem')).toBe('required');
+		expect(card.text('#first-name-problem')).toBe('required');
 		expect(card.find('#email').getAttribute('part')).toBe('field invalid');
 		expect(card.find('#email').getAttribute('aria-invalid')).toBe('true');
 	});
@@ -4302,7 +4300,7 @@ describe('the details step’s refusals', () => {
 		type(card.find('#email'), 'donor at example.org');
 		proceed(card);
 
-		expect(card.text('#email-problem')).toBe('Enter an email address like name@example.org');
+		expect(card.text('#email-problem')).toBe('use an address like name@example.org');
 	});
 
 	// an id is a name inside one root, so one repeated is a description that resolves to whichever
@@ -4359,7 +4357,7 @@ describe('the details step’s refusals', () => {
 		// what it points at, rather than only that it points somewhere: an id naming a node that is
 		// hidden or empty is a field a reader is told has a description and hears nothing of.
 		expect(card.find(`#${described}`).hidden).toBe(false);
-		expect(card.text(`#${described}`)).toBe('Enter your email address');
+		expect(card.text(`#${described}`)).toBe('required');
 
 		type(card.find('#email'), 'donor@example.org');
 
@@ -4414,7 +4412,7 @@ describe('the details step’s refusals', () => {
 		proceed(card);
 
 		expect(card.find('#first-name-problem').hidden).toBe(false);
-		expect(card.text('#first-name-problem')).toBe('Enter your first name');
+		expect(card.text('#first-name-problem')).toBe('required');
 		expect(card.find('#first-name').getAttribute('part')).toBe('field invalid');
 		expect(card.shadow.activeElement).toBe(card.find('#first-name'));
 		// and the control carries the same rule, so the engine refuses it too rather than leaving
@@ -4481,10 +4479,10 @@ describe('the details step’s refusals', () => {
 		// each sentence spoken under the label the field draws, in the order the fields are laid out:
 		// a run of bare problems is "required, required" with nothing saying which box is which.
 		expect(card.text('[role="status"]')).toBe(
-			'Enter your email address; Enter your first name; Enter your last name'
+			'Email required, First name required, Last name required'
 		);
 		// and the words on the card stay the field's own, with no label repeated beside its box.
-		expect(card.text('#first-name-problem')).toBe('Enter your first name');
+		expect(card.text('#first-name-problem')).toBe('required');
 	});
 
 	// the challenge widget hands its token over whenever it finishes, which is as likely to be the
@@ -4500,7 +4498,7 @@ describe('the details step’s refusals', () => {
 		await settle();
 
 		expect(card.text('[role="status"]')).toBe(
-			'Enter your email address; Enter your first name; Enter your last name'
+			'Email required, First name required, Last name required'
 		);
 	});
 
@@ -4708,7 +4706,7 @@ describe('the correction screen', () => {
 		const card = await atCorrection();
 
 		expect(card.find('[part~="summary"]').parentElement?.className).toBe('receipt-slot');
-		expect(card.text('.row.total .row-label')).toBe('Charged today');
+		expect(card.text('.row.total .row-label')).toBe('To be charged');
 		expect(card.text('.row.total .figure')).toBe('$26.50');
 	});
 
@@ -4736,7 +4734,7 @@ describe('the correction screen', () => {
 	it('draws the new total alone', async () => {
 		const card = await atCorrection();
 
-		expect(shows(card, '.row.total')).toBe('Charged today$26.50');
+		expect(shows(card, '.row.total')).toBe('To be charged$26.50');
 		expect(shows(card, '.takeover')).not.toContain('$26.06');
 	});
 
@@ -4908,7 +4906,7 @@ describe('the mandate', () => {
 		await settle();
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Confirming your gift…');
-		expect(card.text('.takeover .prose')).toBe('Please do not close this page.');
+		expect(card.text('.takeover .prose')).toBe('Keep this page open.');
 		expect(primary(card).hidden).toBe(true);
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
 	});
@@ -4989,36 +4987,18 @@ describe('the verification screens', () => {
 });
 
 describe('the endings', () => {
-	it('thanks the donor and keeps the record of what happened', async () => {
-		const card = await atSubmitted();
+	it('confirms the charge without promising delivery', async () => {
+		const card = await atSubmitted({ config: { ...CONFIG, receipts: true } });
 
 		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe('Acme Relief Fund has your gift.');
-		expect(card.text('.takeover .prose')).not.toContain('A receipt is on its way');
+		expect(card.text('.takeover .prose')).toBe('Your gift went through.');
+		expect(card.text('[role="status"]')).toBe('Your gift went through.');
 		expect(card.find('.receipt-slot').hidden).toBe(false);
 		expect(card.text('.row.total .row-label')).toBe('Charged today');
 		// the only ending with a way back to the first step. it is the quiet control, because this
 		// donor is owed no act — the loud one on the two recovery screens is a repair.
 		expect(shows(card, '.takeover > .foot > button')).toBe('Back to start');
 		expect(primary(card).hidden).toBe(true);
-	});
-
-	it('promises no receipt when the config says false', async () => {
-		const card = await atSubmitted({ config: { ...CONFIG, receipts: false } });
-
-		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe('Acme Relief Fund has your gift.');
-		expect(card.text('.takeover .prose')).not.toContain('A receipt is on its way');
-	});
-
-	it('says a receipt is on its way when the config promises one', async () => {
-		const card = await atSubmitted({ config: { ...CONFIG, receipts: true } });
-
-		expect(card.text('.takeover [part~="heading"]')).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe(
-			'A receipt is on its way to your email. Acme Relief Fund has your gift.'
-		);
-		expect(card.text('[role="status"]')).toBe('Your gift went through.');
 	});
 
 	it('starts a second gift on an empty form rather than on the last one', async () => {
@@ -5132,8 +5112,7 @@ describe('the endings', () => {
 
 	it('offers nothing to press where nobody can say whether the money moved', async () => {
 		// a confirmation with no answer leaves an intent that may have succeeded, and what became of
-		// it is settled by the webhook rather than by this page. an ending with a control on it is a
-		// donor asked to chase an answer that is already on its way to them.
+		// it is settled by the webhook. another press risks a second gift.
 		const card = await atSubmitted({
 			ports: {
 				confirm: async () => ({ kind: 'indeterminate' as const }),
@@ -5141,7 +5120,7 @@ describe('the endings', () => {
 			}
 		});
 
-		expect(card.text('.takeover [part~="heading"]')).toBe('Still confirming your gift');
+		expect(card.text('.takeover [part~="heading"]')).toBe('Gift status unknown');
 		expect(primary(card).hidden).toBe(true);
 		expect(secondary(card).hidden).toBe(true);
 	});
@@ -5159,12 +5138,10 @@ describe('the endings', () => {
 		});
 
 		expect(landed.text('.takeover [part~="heading"]')).toBe('Thank you');
-		expect(unknown.text('.takeover [part~="heading"]')).toBe('Still confirming your gift');
+		expect(unknown.text('.takeover [part~="heading"]')).toBe('Gift status unknown');
 	});
 
 	it('claims no receipt on a gift nothing here knows landed', async () => {
-		// deliberately weaker than a gift that landed. nothing on this path read an outcome, so the
-		// copy names what was sent and who will write, and makes no claim that the money moved.
 		const card = await atSubmitted({
 			ports: {
 				confirm: async () => ({ kind: 'indeterminate' as const }),
@@ -5174,8 +5151,11 @@ describe('the endings', () => {
 		const body = shows(card, '.takeover .prose');
 
 		expect(body).toContain('sent to your card issuer for confirmation');
-		expect(body).toContain('will email you when it goes through');
-		expect(body).toContain('charge you a second time');
+		expect(body).toContain(
+			'Check with the organization before trying again to avoid a duplicate gift.'
+		);
+		expect(card.text('[role="status"]')).toBe(body);
+		expect(body).not.toContain('email');
 		expect(body).not.toContain('receipt');
 	});
 
@@ -5291,15 +5271,13 @@ describe('the waiting screens, per rail', () => {
 		const card = await atSubmittedOn('card', {
 			ports: { confirm: async () => ({ kind: 'processing' as const }) }
 		});
-		expect(shows(card, '.takeover .prose')).toContain('This payment has not finished clearing.');
+		expect(shows(card, '.takeover .prose')).toBe('This payment has not settled yet.');
 
 		const cold = await atColdResume('processing');
+		expect(shows(cold, '.takeover .prose')).toBe('This payment has not settled yet.');
 
 		for (const screen of [paypal, venmo, card, cold]) {
-			expect(shows(screen, '.takeover .prose')).not.toContain('business days');
-		}
-		for (const screen of [bank, paypal, venmo, card, cold]) {
-			expect(shows(screen, '.takeover .prose')).toContain('has been told your gift is coming');
+			expect(shows(screen, '.takeover')).not.toContain('business days');
 		}
 	});
 
@@ -5323,9 +5301,9 @@ describe('the waiting screens, per rail', () => {
 		expect(shows(cold, '.takeover .prose')).toContain('Your gift has been sent for confirmation.');
 
 		for (const screen of [bank, venmo, card, cold]) {
-			expect(screen.text('.takeover [part~="heading"]')).toBe('Still confirming your gift');
+			expect(screen.text('.takeover [part~="heading"]')).toBe('Gift status unknown');
 			expect(shows(screen, '.takeover .prose')).toContain(
-				'Nothing here will charge you a second time.'
+				'Check with the organization before trying again to avoid a duplicate gift.'
 			);
 		}
 	});
@@ -5408,7 +5386,7 @@ describe('the resume', () => {
 		expect(card.all('.step').map((step) => step.hidden)).toEqual([true, true, true, false]);
 		expect(card.text('.takeover [part~="heading"]')).toBe('Finishing your gift');
 		expect(card.text('.takeover .prose')).toBe(
-			'We are checking what happened with your payment. This takes a moment.'
+			'Keep this page open while we check the payment status.'
 		);
 	});
 });
@@ -6996,7 +6974,7 @@ describe('a donor-advised fund’s window', () => {
 		expect(card.text('.row.total .figure')).toBe('$52.00');
 		expect(card.text('.row.total .row-label')).toBe('Grant requested');
 		expect(shows(card, '.takeover .prose')).toBe(
-			'Your fund has your grant request and pays it directly. Acme Relief Fund has been told your gift is coming.'
+			'Your fund will pay the grant directly if it approves your request.'
 		);
 	});
 
@@ -8120,7 +8098,7 @@ describe('a method PayPal says this donor cannot use', () => {
 
 		await paypal.answer();
 		expect(card.text('[role="status"]')).toBe(
-			'Venmo isn’t available for this gift. You can pay with donor-advised fund.'
+			'Venmo isn’t available for this gift. We selected Donor-advised fund instead.'
 		);
 		expect(card.shadow.activeElement).toBe(card.find('[part~="payment"]'));
 	});
@@ -8159,7 +8137,7 @@ describe('a method PayPal says this donor cannot use', () => {
 		expect(card.find('.step-give').hidden).toBe(false);
 		expect(card.text('#payment-problem')).toBe('');
 		expect(card.text('[role="status"]')).toBe(
-			'Venmo isn’t available for this gift. You can pay with card.'
+			'Venmo isn’t available for this gift. We selected Card instead.'
 		);
 	});
 
@@ -9431,10 +9409,13 @@ describe('a crypto gift', () => {
 		expect(region(card)).toBe('Address not copied. It is selected so you can copy it.');
 	});
 
-	it('turns to the thank-you once the gift arrives, with no receipt figures', async () => {
+	it('confirms arrival without quoting a crypto value', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		let state: 'waiting' | 'received' = 'waiting';
-		const { card } = await atAddress(USDT, 'USDT', { ports: { status: async () => ({ state }) } });
+		const { card } = await atAddress(USDT, 'USDT', {
+			config: { ...CRYPTO, receipts: true },
+			ports: { status: async () => ({ state }) }
+		});
 
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 		expect(heading(card)).toBe('Send your gift');
@@ -9444,10 +9425,8 @@ describe('a crypto gift', () => {
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 
 		expect(heading(card)).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe(
-			'Your gift arrived. Acme Relief Fund has your gift.'
-		);
-		expect(card.text('.takeover .prose')).not.toContain('A receipt is on its way');
+		expect(card.text('.takeover .prose')).toBe('Your gift arrived.');
+		expect(region(card)).toBe('Your gift arrived.');
 		expect(card.find('.receipt-slot').hidden).toBe(true);
 		expect(card.find('.deposit').hidden).toBe(true);
 		expect(card.shadow.activeElement).toBe(card.find('.takeover [part~="heading"]'));
@@ -9470,23 +9449,6 @@ describe('a crypto gift', () => {
 		state = 'received';
 		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
 		expect(assign.mock.calls).toEqual([[landingUrl]]);
-	});
-
-	it('says a receipt is on its way when the config promises one', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		let state: 'waiting' | 'received' = 'waiting';
-		const { card } = await atAddress(USDT, 'USDT', {
-			config: { ...CRYPTO, receipts: true },
-			ports: { status: async () => ({ state }) }
-		});
-		state = 'received';
-		await vi.advanceTimersByTimeAsync(DEPOSIT_POLL_MS);
-
-		expect(heading(card)).toBe('Thank you');
-		expect(card.text('.takeover .prose')).toBe(
-			'Your gift arrived. A receipt is on its way to your email. Acme Relief Fund has your gift.'
-		);
-		expect(region(card)).toBe('Your gift arrived.');
 	});
 
 	// valued at what arrived, which may be short of the quote: the host page is told no figure, as
@@ -10539,7 +10501,7 @@ describe('the employer ask on the thank-you', () => {
 		expect(written).toEqual([]);
 		expect(card.find('.employer [role="group"]').hidden).toBe(false);
 
-		const refusal = 'Enter your employer’s name.';
+		const refusal = 'required';
 		const box = card.find('#employer');
 		expect(shows(card, '#employer-problem')).toBe(refusal);
 		expect(box.getAttribute('aria-describedby')).toBe('employer-hint employer-problem');
@@ -10564,7 +10526,7 @@ describe('the employer ask on the thank-you', () => {
 		const { card } = await thanked();
 		const box = card.find('#employer');
 		const send = card.find('.employer [part~="action"]');
-		const refusal = 'Enter your employer’s name.';
+		const refusal = 'Employer required';
 		box.focus();
 		press(send);
 		await settle();
@@ -10589,7 +10551,7 @@ describe('the employer ask on the thank-you', () => {
 		expect(card.text('.vh[role="status"]')).not.toBe('Your gift went through.');
 	});
 
-	it('keeps a failed write’s sentence under the box through a blank press, without saying it again', async () => {
+	it('restores a failed write’s sentence by Send after a blank press, without saying it again', async () => {
 		const { card } = await thanked(() => Promise.reject(new Error('refused')));
 		const box = card.find('#employer');
 		type(box, 'Northwind');
@@ -10603,7 +10565,7 @@ describe('the employer ask on the thank-you', () => {
 		box.focus();
 		press(card.find('.employer [part~="action"]'));
 		await settle();
-		expect(shows(card, '#employer-problem')).toBe('Enter your employer’s name.');
+		expect(shows(card, '#employer-problem')).toBe('required');
 
 		type(box, 'Northwind Logistics');
 		await settle();
@@ -10612,7 +10574,7 @@ describe('the employer ask on the thank-you', () => {
 		expect(card.text('.vh[role="status"]')).not.toBe(unsaved);
 	});
 
-	it('sends the trimmed employer and says the details are on their way', async () => {
+	it('confirms the employer save without reporting mail delivery', async () => {
 		const { card, written } = await thanked();
 		type(card.find('#employer'), '  Northwind Logistics ');
 		press(card.find('.employer [part~="action"]'));
@@ -10621,7 +10583,7 @@ describe('the employer ask on the thank-you', () => {
 		expect(written).toEqual(['Northwind Logistics']);
 		const status = card.find('.employer [role="status"]');
 		expect(status.textContent).toBe(
-			'Details sentWe’ve emailed what you need to ask your employer to match your gift to donor@example.org. They are also on your gift page.'
+			'Employer savedCheck donor@example.org for matching instructions or find them on your gift page.'
 		);
 		expect(card.shadow.activeElement).toBe(status);
 		expect(card.find('[part="link"]').getAttribute('href')).toBe(GIFT_URL);
@@ -10654,7 +10616,7 @@ describe('the employer ask on the thank-you', () => {
 
 		expect(written).toEqual([]);
 		expect(card.find('.employer [role="status"]').textContent).toBe(
-			'Employer matchingIf your employer matches gifts, what you need to ask for it is on your gift page. The link is in your receipt.'
+			'Employer matchingYour gift page has the details to request a match.'
 		);
 		expect(shows(card, '[part="link"]')).toBe('Open your gift page');
 		expect(secondary(card).hidden).toBe(false);
@@ -10707,8 +10669,7 @@ describe('the employer ask on the thank-you', () => {
 		press(card.find('.employer [part~="action-quiet"]'));
 		await settle();
 
-		const skipped =
-			'Employer matchingIf your employer matches gifts, what you need to ask for it is on your gift page. The link is in your receipt.';
+		const skipped = 'Employer matchingYour gift page has the details to request a match.';
 		expect(card.find('.employer [role="status"]').textContent).toBe(skipped);
 		expect(secondary(card).hidden).toBe(false);
 
@@ -11624,16 +11585,11 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We’ve told the organization',
-				lines: [
-					'Your gift counts when it arrives.',
-					'We’ll email a receipt to maya.okafor@example.org then.'
-				]
+				lines: ['Your gift counts when it arrives.']
 			}
 		]);
 		// said by the card's own region, which is on the page before the words arrive in it.
-		expect(said(card)).toBe(
-			'We’ve told the organization. Your gift counts when it arrives. We’ll email a receipt to maya.okafor@example.org then.'
-		);
+		expect(said(card)).toBe('We’ve told the organization. Your gift counts when it arrives.');
 		expect(rows(card, '.pledge-summary')).toEqual([
 			['Amount', '$25.00'],
 			['Custodian', 'Fidelity Investments']
@@ -11713,14 +11669,11 @@ describe('a stock or IRA (QCD) pledge', () => {
 			{
 				role: null,
 				title: 'We’ve told the organization',
-				lines: [
-					'Your gift counts when the shares arrive.',
-					'We’ll email a receipt to maya.okafor@example.org then.'
-				]
+				lines: ['Your gift counts when the shares arrive.']
 			}
 		]);
 		expect(said(card)).toBe(
-			'We’ve told the organization. Your gift counts when the shares arrive. We’ll email a receipt to maya.okafor@example.org then.'
+			'We’ve told the organization. Your gift counts when the shares arrive.'
 		);
 		expect(rows(card, '.pledge-summary')).toEqual([
 			['Shares', '50'],
@@ -11751,60 +11704,6 @@ describe('a stock or IRA (QCD) pledge', () => {
 		]);
 		expect(shows(card, '.takeover > [part~="action"] .action-label')).toBe(
 			'I’ve contacted my broker'
-		);
-	});
-
-	/**
-	 * `quote`'s pledge with no address to send its receipt to: `''`, as the endpoint answers one with
-	 * none on file or on a deployment that cannot send mail (`Pledge.receiptTo` in ./v1.ts), or blank.
-	 */
-	const unaddressed = (quote: Quote, receiptTo: string): Quote => ({
-		...quote,
-		pledge: { ...(quote.pledge as NonNullable<Quote['pledge']>), receiptTo }
-	});
-
-	it.each([
-		['empty', ''],
-		['blank', ' ']
-	])(
-		'names no receipt address on the IRA (QCD) thank-you when the pledge’s is %s',
-		async (_, to) => {
-			const card = await iraPending({ saved: unaddressed(IRA_PLEDGE, to) });
-
-			primary(card).click();
-			await settle();
-
-			expect(heading(card)).toBe('Thank you');
-			expect(notice(card)).toEqual([
-				{
-					role: null,
-					title: 'We’ve told the organization',
-					lines: ['Your gift counts when it arrives.']
-				}
-			]);
-			expect(said(card)).toBe('We’ve told the organization. Your gift counts when it arrives.');
-		}
-	);
-
-	it.each([
-		['empty', ''],
-		['blank', ' ']
-	])('names no receipt address on the stock thank-you when the pledge’s is %s', async (_, to) => {
-		const card = await stockPending({ saved: unaddressed(STOCK_PLEDGE, to) });
-
-		primary(card).click();
-		await settle();
-
-		expect(heading(card)).toBe('Thank you');
-		expect(notice(card)).toEqual([
-			{
-				role: null,
-				title: 'We’ve told the organization',
-				lines: ['Your gift counts when the shares arrive.']
-			}
-		]);
-		expect(said(card)).toBe(
-			'We’ve told the organization. Your gift counts when the shares arrive.'
 		);
 	});
 });
@@ -13417,7 +13316,7 @@ describe('donor postal address on the details step', () => {
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#state'));
 		expect(card.find('#state').tagName).toBe('SELECT');
-		expect(card.text('#state-problem')).toBe('Select a state');
+		expect(card.text('#state-problem')).toBe('required');
 		expect(card.find('#state').getAttribute('aria-invalid')).toBe('true');
 
 		const stateSelect = card.find('#state') as HTMLSelectElement;
@@ -13427,7 +13326,7 @@ describe('donor postal address on the details step', () => {
 		proceed(card);
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#postal-code'));
-		expect(card.text('#postal-code-problem')).toBe('Enter your ZIP code');
+		expect(card.text('#postal-code-problem')).toBe('required');
 
 		type(country, 'Canada');
 		await settle();
@@ -13436,7 +13335,7 @@ describe('donor postal address on the details step', () => {
 		proceed(card);
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#postal-code'));
-		expect(card.text('#postal-code-problem')).toBe('Enter your postal code');
+		expect(card.text('#postal-code-problem')).toBe('required');
 
 		type(card.find('#postal-code'), 'M5H 2N2');
 		type(card.find('#state'), 'A'.repeat(101));
@@ -13444,11 +13343,11 @@ describe('donor postal address on the details step', () => {
 		proceed(card);
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#state'));
-		expect(card.text('#state-problem')).toBe('Use at most 100 characters for your state');
+		expect(card.text('#state-problem')).toBe('use at most 100 characters');
 		expect(card.find('#state').getAttribute('aria-invalid')).toBe('true');
 	});
 
-	it('accepts exact case-insensitive country without clicking, refuses unknown text on blur or Continue, and focuses first invalid address field', async () => {
+	it('accepts exact case-insensitive country without clicking, refuses unknown text only on Continue, and focuses first invalid address field', async () => {
 		const card = await atDetailsStep({ config: ASKING });
 		await fillContact(card);
 		const country = card.find('#country') as HTMLInputElement;
@@ -13456,12 +13355,13 @@ describe('donor postal address on the details step', () => {
 		type(country, 'Narnia');
 		country.dispatchEvent(new Event('blur'));
 		await settle();
-		expect(card.find('#country-problem').hidden).toBe(false);
-		expect(card.text('#country-problem')).toBe('Choose a country from the list');
-		expect(country.getAttribute('aria-invalid')).toBe('true');
+		expect(card.find('#country-problem').hidden).toBe(true);
+		expect(country.hasAttribute('aria-invalid')).toBe(false);
 
 		proceed(card);
 		await settle();
+		expect(card.text('#country-problem')).toBe('choose from the list');
+		expect(country.getAttribute('aria-invalid')).toBe('true');
 		expect(card.shadow.activeElement).toBe(country);
 		expect(card.find('.step-details').hidden).toBe(false);
 
@@ -13474,7 +13374,7 @@ describe('donor postal address on the details step', () => {
 		proceed(card);
 		await settle();
 		expect(card.shadow.activeElement).toBe(card.find('#street'));
-		expect(card.text('#street-problem')).toBe('Enter your street address');
+		expect(card.text('#street-problem')).toBe('required');
 	});
 
 	it('keeps aria-invalid on country while opening, escaping, or dismissing the list until fixed', async () => {

@@ -240,7 +240,7 @@ it('asks before deleting, and lands on the list once it is done', async () => {
 	expect(card()?.querySelector('h2')?.textContent).toBe('Delete this destination?');
 	expect(card()?.textContent).toContain('crm.example.net/webhooks/better-giving');
 
-	await act(async () => press(card(), 'Yes, delete').click());
+	await act(async () => press(card(), 'Delete destination').click());
 	await settle();
 
 	expect(root.textContent).toBe('the list');

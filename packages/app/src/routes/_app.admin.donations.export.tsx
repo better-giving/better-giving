@@ -82,7 +82,7 @@ const SCREEN_TITLE = 'Export';
  * the target, and it is visible only there.
  */
 const REPEATS =
-	'Nothing here records which days have already been exported, so asking for the same days twice hands out the same entries twice.';
+	'Exports include every entry in the date range. If dates overlap, you may import the same entries twice.';
 
 /** how often the screen looks for the file's own answer while a press is held. */
 const PRESS_LOOK_MS = 150;
@@ -505,7 +505,7 @@ export default function ExportEntries({ loaderData }: Route.ComponentProps) {
 					    different things. the run is tight, so the name, the presses and the sentence a refusal
 					    leaves under them read as one block. */}
 					<Stack tight>
-						<p className="adm-caption">Export to</p>
+						<p className="adm-caption">Download a CSV for</p>
 						<div className="adm-actions">
 							{targets.map((target) => {
 								const answered = refusal?.target === target.value;

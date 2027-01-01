@@ -54,11 +54,13 @@ let drawn: Loaded;
 /** set, a load after the first draw never answers. */
 let holdLoads: boolean;
 let posted: Record<string, string>[];
+let settingsAnswer: unknown;
 
 beforeEach(() => {
 	drawn = fixture();
 	holdLoads = false;
 	posted = [];
+	settingsAnswer = undefined;
 });
 
 function mount(tree: ReactNode) {
@@ -116,6 +118,9 @@ async function screen() {
 								}
 							};
 						}
+						if (body.get(WHICH_FORM) === 'donation-page-settings' && settingsAnswer !== undefined) {
+							return settingsAnswer;
+						}
 						return Response.json({ saved: body.get(WHICH_FORM) });
 					}
 				} as never),
@@ -155,7 +160,7 @@ describe('the Home page edit page', () => {
 		await screen();
 
 		expect(document.querySelector('iframe')).toBeNull();
-		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts', 'Donation box']);
+		expect(headings()).toEqual(['Title', 'About us', 'Videos', 'Gift amounts']);
 		expect(document.querySelector('.adm-banner')).toBeNull();
 		const presses = [...document.querySelectorAll('button')].map((one) =>
 			one.getAttribute('aria-label')
@@ -291,13 +296,60 @@ describe('the Home page edit page', () => {
 		expect(await toasts()).toEqual([]);
 	});
 
-	it('sends gifts to the one program picked', async () => {
+	it('keeps Donation box visible when no program exists so a saved donor choice can still be changed', async () => {
+		drawn.seeds.settings = {
+			...drawn.seeds.settings,
+			programs: [],
+			retired: null,
+			boxes: { program_mode: 'choice', program_id: '' }
+		};
+		await screen();
+
+		expect(headings()).toContain('Donation box');
+	});
+
+	it('forwards a program refusal onto Where a gift goes when a sole program collapses the picker', async () => {
+		drawn.seeds.settings = {
+			...drawn.seeds.settings,
+			programs: [{ value: 'prg_coats', label: 'Winter coats' }],
+			boxes: { program_mode: 'none', program_id: '' }
+		};
+		settingsAnswer = Response.json(
+			{
+				form: {
+					id: 'donation-page-settings',
+					result: {
+						status: 'error',
+						error: { program_id: ['Choose an active program.'] }
+					}
+				}
+			},
+			{ status: 400 }
+		);
+		await screen();
+
+		await act(async () => {
+			const select = document.querySelector<HTMLSelectElement>('select[name="program_mode"]');
+			if (select === null) throw new Error('no program_mode select');
+			select.value = 'pinned';
+			select.dispatchEvent(new Event('change', { bubbles: true }));
+		});
+		await act(async () => button('Save changes').click());
+		await settle();
+
+		expect(document.querySelector('select[name="program_id"]')).toBeNull();
+		expect(document.body.textContent).toContain('Choose an active program.');
+		const modeTrigger = document.querySelector<HTMLElement>('[role="combobox"]');
+		expect(modeTrigger?.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it.each([1, 2])('sends gifts to the selected program with %i available', async (count) => {
 		drawn.seeds.settings = {
 			...drawn.seeds.settings,
 			programs: [
 				{ value: 'prg_coats', label: 'Winter coats' },
 				{ value: 'prg_meals', label: 'Hot meals' }
-			]
+			].slice(-count)
 		};
 		await screen();
 		const pick = (name: string, value: string) =>
@@ -309,7 +361,8 @@ describe('the Home page edit page', () => {
 			});
 
 		await pick('program_mode', 'pinned');
-		await pick('program_id', 'prg_meals');
+		if (count === 2) await pick('program_id', 'prg_meals');
+		else expect(document.querySelector('select[name=program_id]')).toBeNull();
 		await act(async () => button('Save changes').click());
 		await settle();
 

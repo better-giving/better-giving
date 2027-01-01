@@ -108,16 +108,13 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 		maxlength: String(MAX_EMPLOYER),
 		autocomplete: 'organization'
 	});
-	// the card's error idiom (`.message` in ./styles/parts.css): under the box, tied to it while shown,
-	// and said through the card's one region rather than a live region of its own. the box is marked
-	// invalid only while refused as blank: a refused write refused nothing about what was typed, so its
-	// words are red under an unmarked box.
+	// only a blank name makes the field invalid. a failed save says nothing about the name.
 	const refusal = make('p', { id: REFUSAL_ID, class: 'message' });
 	refusal.hidden = true;
 	const sendLabel = make('span', { class: 'action-label' });
 	const spinner = make('span', { class: 'ds-spinner', 'aria-hidden': 'true' });
 	// a submit button while the ask is open, so Enter in the box presses it through the card's own
-	// `<form>` though Skip stands before it. a blank box does not draw or mark it unavailable: the
+	// `<form>`. a blank box does not draw or mark it unavailable: the
 	// press reaches the flow, which refuses it with a sentence, and the listener below puts the caret
 	// in the box.
 	const send = make('button', { type: 'submit', class: EMPLOYER_CLASS.action }, [
@@ -129,10 +126,12 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 		part: part('action-quiet'),
 		class: EMPLOYER_CLASS['action-quiet']
 	});
+	const row = make('div', { class: 'field-row' }, [label, field, refusal]);
+	const actions = make('div', { class: 'employer-actions' }, [skip, send]);
 	const ask = make('div', { role: 'group', 'aria-labelledby': HEADING_ID, class: 'employer-ask' }, [
 		make('div', { class: 'employer-head' }, [heading, hint]),
-		make('div', { class: 'field-row' }, [label, field, refusal]),
-		make('div', { class: 'employer-actions' }, [skip, send])
+		row,
+		actions
 	]);
 
 	const doneHeading = make('h3', { part: part('heading'), tabindex: '-1' });
@@ -188,14 +187,18 @@ export function createEmployerAsk(doc: Document, handlers: EmployerAskHandlers):
 			attribute(send, 'aria-busy', controls.busy ? 'true' : null);
 			attribute(send, 'part', partWhen('action', { busy: controls.busy }));
 
-			if (screen.refusal !== '' && refusal.hidden && !screen.boxRefused) handlers.refused();
+			const saveFailed = screen.refusal !== '' && !screen.boxRefused;
+			if (saveFailed && refusal.hidden) handlers.refused();
+			if (saveFailed && refusal.parentElement !== actions) actions.prepend(refusal);
+			if (screen.boxRefused && refusal.parentElement !== row) row.appendChild(refusal);
 			text(refusal, screen.refusal);
 			hide(refusal, screen.refusal === '');
-			refusal.classList.toggle('unboxed', !screen.boxRefused);
+			refusal.classList.toggle('unboxed', saveFailed);
+			attribute(send, 'aria-describedby', saveFailed ? REFUSAL_ID : null);
 			attribute(
 				field,
 				'aria-describedby',
-				screen.refusal === '' ? HINT_ID : `${HINT_ID} ${REFUSAL_ID}`
+				screen.boxRefused ? `${HINT_ID} ${REFUSAL_ID}` : HINT_ID
 			);
 			attribute(field, 'aria-invalid', screen.boxRefused ? 'true' : null);
 

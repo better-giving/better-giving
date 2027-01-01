@@ -144,9 +144,7 @@ describe('reading a usable response', () => {
 		);
 	});
 
-	it('promises a receipt only when the response says true', () => {
-		// missing, false, and anything that is not boolean true still parse. the thank-you is what
-		// reads this, and a dropped config would be a form that never renders.
+	it('keeps the receipts flag only when the response says true', () => {
 		expect(readFormConfig({ ...RESPONSE, receipts: true })).toEqual({
 			...RESPONSE,
 			receipts: true

@@ -61,11 +61,11 @@ const FRESH_ID = '019fb0d2-7d57-7c5e-a7df-000000000777';
 
 /** what a write whose outcome could not be read is told, as the action words it. */
 const WRITE_FAILED =
-	'This correction may not have been posted. Press again: it can’t be posted twice.';
+	'This correction may not have been posted. Retry with the same details to avoid a duplicate.';
 
 /** what an edited try is told once the books turn out to hold the one before it. */
 const ID_HELD =
-	'Your earlier try was posted with different details. Press again to post this one too.';
+	'The previous correction was posted with different details. Try again only if you want to post another correction.';
 
 /** the chart, as the pickers are handed it. */
 const ACCOUNTS = [

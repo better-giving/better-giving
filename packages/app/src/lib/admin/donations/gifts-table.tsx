@@ -62,7 +62,7 @@ export type GiftMatchCell = {
 
 /** one gift as the route hands it over. */
 export type GiftRow = Received & {
-	/** the gift's own id: what keys the row and what the donor's name links to. */
+	/** the gift's own id: what keys the row and where View leads. */
 	readonly id: string;
 	readonly donorName: string;
 	readonly donorEmail: string | null;
@@ -155,13 +155,24 @@ export function GiftsTable({
 				id: d.id,
 				cells: {
 					date: (
-						<span className="adm-gift__date">
-							{'receivedOn' in d ? (
-								<time dateTime={d.receivedOn}>{formatInstant(d.receivedOn, 'UTC', 'us-day')}</time>
-							) : (
-								<LocalTime at={d.receivedAt} style="us-day" />
-							)}
-						</span>
+						<>
+							<span className="adm-gift__date">
+								{'receivedOn' in d ? (
+									<time dateTime={d.receivedOn}>
+										{formatInstant(d.receivedOn, 'UTC', 'us-day')}
+									</time>
+								) : (
+									<LocalTime at={d.receivedAt} style="us-day" />
+								)}
+							</span>
+							<Link
+								className="adm-cell__under"
+								to={href('/admin/donations/:id', { id: d.id })}
+								aria-label={`View ${d.amount.currency} ${d.amount.figure} gift from ${d.donorName} on ${'receivedOn' in d ? formatInstant(d.receivedOn, 'UTC', 'us-day') : zone ? formatInstant(d.receivedAt, zone, 'us-day') : `${formatInstant(d.receivedAt, 'UTC', 'us-day')} UTC`}`}
+							>
+								View
+							</Link>
+						</>
 					),
 					// a cell with nothing in it is dashed and set in the muted ink by the table itself,
 					// which is why no column here reaches for a fallback.
@@ -174,7 +185,7 @@ export function GiftsTable({
 					amount: <GiftAmount {...d.amount} />,
 					donor: (
 						<>
-							<Link to={href('/admin/donations/:id', { id: d.id })}>{d.donorName}</Link>
+							{d.donorName}
 							{d.donorEmail === null ? null : (
 								<span className="adm-cell__under adm-caption">{d.donorEmail}</span>
 							)}

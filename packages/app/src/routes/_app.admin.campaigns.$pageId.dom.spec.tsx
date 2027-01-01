@@ -826,49 +826,54 @@ describe('a section’s Save', () => {
 		expect(card('Story').querySelector('footer')).toBeNull();
 	});
 
-	it('submits a blank program id when the campaign has a benefit but no programs', async () => {
-		const page = fixture();
-		drawn = {
-			...page,
-			seeds: {
-				...page.seeds,
-				settings: {
-					...page.seeds.settings,
-					hasBenefit: true,
-					giving: {
-						...page.seeds.settings.giving,
-						offered: [
-							...page.seeds.settings.giving.offered,
-							{ method: 'ach', frequencies: ['one_time'] }
-						]
+	it.each(['none', 'choice'] as const)(
+		'keeps the %s setting when saving a campaign with no available programs',
+		async (mode) => {
+			const page = fixture();
+			drawn = {
+				...page,
+				seeds: {
+					...page.seeds,
+					settings: {
+						...page.seeds.settings,
+						boxes: { program_mode: mode, program_id: '' },
+						hasBenefit: true,
+						giving: {
+							...page.seeds.settings.giving,
+							offered: [
+								...page.seeds.settings.giving.offered,
+								{ method: 'ach', frequencies: ['one_time'] }
+							]
+						}
+					},
+					benefit: {
+						...page.seeds.benefit,
+						boxes: { benefit_description: 'A ticket', benefit_value_minor: '40' }
 					}
-				},
-				benefit: {
-					...page.seeds.benefit,
-					boxes: { benefit_description: 'A ticket', benefit_value_minor: '40' }
 				}
-			}
-		};
-		await screen();
-		const boxCard = card('Donation box');
-		// one-time by card and bank account is all this benefit leaves of what the site offers.
-		const ways = [...boxCard.querySelectorAll<HTMLInputElement>('li input')];
-		expect(ways.map(({ checked }) => checked)).toEqual([true, false, false, true]);
-		expect(
-			[...boxCard.querySelectorAll('select[name="program_mode"] option')].map(
-				(option) => option.textContent
-			)
-		).toContain('No program');
-		expect(boxCard.textContent).not.toContain('One program');
-		await press(ways[3] as HTMLInputElement);
-		answers.push({ body: { saved: 'campaign-settings' } });
-		await press(button('Save changes', boxCard));
-		expect(posted[0]).toMatchObject({
-			[WHICH_FORM]: 'campaign-settings',
-			program_mode: 'none',
-			program_id: ''
-		});
-	});
+			};
+			await screen();
+			const boxCard = card('Donation box');
+			// one-time by card and bank account is all this benefit leaves of what the site offers.
+			const ways = [...boxCard.querySelectorAll<HTMLInputElement>('li input')];
+			expect(ways.map(({ checked }) => checked)).toEqual([true, false, false, true]);
+			const programs = boxCard.querySelector<HTMLSelectElement>('select[name="program_mode"]');
+			if (mode === 'none') expect(programs).toBeNull();
+			else
+				expect(Array.from(programs?.options ?? [], (option) => option.value)).toEqual([
+					'none',
+					'choice'
+				]);
+			await press(ways[3] as HTMLInputElement);
+			answers.push({ body: { saved: 'campaign-settings' } });
+			await press(button('Save changes', boxCard));
+			expect(posted[0]).toMatchObject({
+				[WHICH_FORM]: 'campaign-settings',
+				program_mode: mode,
+				program_id: ''
+			});
+		}
+	);
 	it('saves the campaign’s own ways to give, and Discard brings back the org’s', async () => {
 		await screen();
 		const donationBox = () => card('Donation box');

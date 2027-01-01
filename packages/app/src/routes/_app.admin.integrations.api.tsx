@@ -229,7 +229,7 @@ export default function Api({ loaderData, actionData }: Route.ComponentProps) {
 						<CopyControl
 							text={loaderData.agentPrompt}
 							wording="Copy agent prompt"
-							wayOut="Open agent prompt, after this button, opens it to copy by hand."
+							wayOut="Use the next link, Open agent prompt, to copy the text manually."
 							onBlocked={() => setPromptRefused(true)}
 						/>
 						{promptRefused ? (
@@ -397,7 +397,7 @@ function RevokeCard({
 					</>
 				}
 				// the title names the key; the press does not say it again, so a long name cannot break it.
-				danger="Yes, revoke"
+				danger="Revoke key"
 				dangerProps={{
 					type: 'submit',
 					'aria-busy': revoking,

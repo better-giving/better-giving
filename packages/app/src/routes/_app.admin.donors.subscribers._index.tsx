@@ -177,7 +177,7 @@ function SubscriberTable({ loaded }: { loaded: Loaded }) {
 					cells: {
 						name: (
 							<DonorLink row={row}>
-								<span className="adm-donors__label">{row.displayName}</span>
+								<span>{row.displayName}</span>
 								{row.email && (
 									<span className="adm-donor__note">
 										<BreakingEmail email={row.email} />
@@ -188,6 +188,7 @@ function SubscriberTable({ loaded }: { loaded: Loaded }) {
 										<span data-tone="down">{RECURRING_STATUS_LABELS.lapsed}</span>
 									</span>
 								)}
+								<span className="adm-cell__under adm-donors__label">View</span>
 							</DonorLink>
 						),
 						billedMonth: (

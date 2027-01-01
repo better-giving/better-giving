@@ -99,7 +99,7 @@ const MORE = href('/admin/books/more');
  * `entry_group_source_idx`, which is what refuses the second write rather than duplicating it.
  */
 const WRITE_FAILED =
-	'This correction may not have been posted. Press again: it can’t be posted twice.';
+	'This correction may not have been posted. Retry with the same details to avoid a duplicate.';
 
 /**
  * what a press is told when the id it carried already stands for a different correction: an earlier
@@ -109,7 +109,7 @@ const WRITE_FAILED =
  * pressing again posts the boxes as they are, beside the one already there.
  */
 const ID_HELD =
-	'Your earlier try was posted with different details. Press again to post this one too.';
+	'The previous correction was posted with different details. Try again only if you want to post another correction.';
 const ID_HELD_STATUS = 409;
 
 /**

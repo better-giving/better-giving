@@ -91,9 +91,16 @@ export default function Webhooks({ loaderData }: Route.ComponentProps) {
 					id: destination.id,
 					cells: {
 						url: (
-							<Link to={href('/admin/integrations/webhooks/:id', { id: destination.id })}>
+							<>
 								<UrlText>{destination.url}</UrlText>
-							</Link>
+								<Link
+									className="adm-cell__under"
+									to={href('/admin/integrations/webhooks/:id', { id: destination.id })}
+									aria-label={`View ${destination.url}`}
+								>
+									View
+								</Link>
+							</>
 						),
 						events: destination.events,
 						status: destination.paused ? <StatusWord tone="attention">Paused</StatusWord> : null

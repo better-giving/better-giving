@@ -511,7 +511,7 @@ function sharesGiven(shares: string, ticker: string): string {
 }
 
 /** what to do with the document, the last words of every receipt. */
-const KEEP_THIS = 'Please keep this receipt with your tax records.';
+const KEEP_THIS = 'Keep this receipt with your tax records.';
 
 /** the letter's close, over the charity's name. */
 const CLOSE = 'Warm regards,';

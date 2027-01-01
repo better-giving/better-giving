@@ -118,7 +118,6 @@ function Preview({ campaign }: { campaign: Campaign }) {
 						{dayWords(content.endDate)}
 					</p>
 				)}
-				<p className="adm-review-note">Supports {orgName}</p>
 			</div>
 		</section>
 	);
@@ -126,7 +125,9 @@ function Preview({ campaign }: { campaign: Campaign }) {
 
 function Details({ campaign }: { campaign: Campaign }) {
 	const {
+		state,
 		live,
+		proposed,
 		reviewId,
 		submittedAt,
 		version,
@@ -167,7 +168,7 @@ function Details({ campaign }: { campaign: Campaign }) {
 			) : live ? null : (
 				<>
 					<div>
-						<dt>Sends</dt>
+						<dt>Submissions</dt>
 						<dd>{version} of 3</dd>
 					</div>
 					<div>
@@ -182,7 +183,7 @@ function Details({ campaign }: { campaign: Campaign }) {
 					<dd>{dayWords(endedOn)}</dd>
 				</div>
 			) : (
-				(!live || !reviewId) && (
+				(!live || !reviewId || (state === 'expired' && live.endDate === proposed?.endDate)) && (
 					<div>
 						<dt>End date</dt>
 						<dd>{content.endDate ? dayWords(content.endDate) : 'None'}</dd>
@@ -203,13 +204,21 @@ function decisionWords({
 	hidden,
 	takesGifts
 }: Campaign) {
-	if (hidden)
-		return 'This page is off public view, so these changes can’t be approved. You can still decline them.';
+	if (hidden) return 'You can’t approve changes while this page is hidden.';
 	if (state === 'expired')
-		return `End date passed on ${dayWords(content.endDate)}. ${version === 3 ? 'This campaign has used all 3 sends.' : accepting ? `Decline so ${supporterName} can pick a new date.` : 'New campaigns and changes are paused.'}`;
+		return (
+			<>
+				The end date passed<span className="ds-sr-only"> on {dayWords(content.endDate)}</span>.{' '}
+				{version === 3
+					? 'This campaign has reached its limit of 3 submissions.'
+					: accepting
+						? `Decline so ${supporterName} can pick a new date.`
+						: 'New campaigns and changes are paused.'}
+			</>
+		);
 	if (live)
 		return `The ${takesGifts ? 'live' : 'approved'} version stays the same unless you approve.`;
-	return `Approving makes this page public at its own link${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
+	return `Approval makes the page public${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
 }
 
 export function StaffCampaign({
@@ -239,6 +248,7 @@ export function StaffCampaign({
 	// on has been read again.
 	const [did, setDid] = useState<{ words: string; blocked?: string }>({ words: '' });
 	const note = useId();
+	const refusalId = useId();
 	const expired = state === 'expired';
 	const ended = state === 'ended';
 	const left = 3 - version;
@@ -304,29 +314,31 @@ export function StaffCampaign({
 						<span className="ds-sr-only">{said?.words} </span>
 						{said?.blocked && `${said.blocked} is blocked.`}
 					</div>
-					<Refusal>
-						{refusalOf(APPROVE, reviewAction) ??
-							(confirming?.kind === 'decline' && confirming.id !== reviewId
-								? refusalOf(DECLINE, reviewAction)
-								: null)}
-					</Refusal>
 					{closed && (
 						<p className="adm-review-note">
 							Visitors can’t open this page until you can take gifts online.
 						</p>
 					)}
-					{reviewId && (
-						<>
+					<div className="adm-review-options">
+						{reviewId && (
 							<p className="adm-review-note" id={note}>
 								{decisionWords(campaign)}
 							</p>
-							<div className="adm-review-options">
+						)}
+						<Refusal id={refusalId}>
+							{refusalOf(APPROVE, reviewAction) ??
+								(confirming?.kind === 'decline' && confirming.id !== reviewId
+									? refusalOf(DECLINE, reviewAction)
+									: null)}
+						</Refusal>
+						{reviewId && (
+							<>
 								<Button
 									type="button"
 									variant="primary"
 									aria-disabled={held || pending || undefined}
 									aria-busy={(pending && !confirming) || undefined}
-									aria-describedby={note}
+									aria-describedby={`${note} ${refusalId}`}
 									onClick={() => {
 										if (pending || held) return;
 										setDid({ words: live ? 'Changes approved.' : 'Campaign approved.' });
@@ -344,9 +356,9 @@ export function StaffCampaign({
 								>
 									Decline
 								</Button>
-							</div>
-						</>
-					)}
+							</>
+						)}
+					</div>
 					{state === 'declined' && campaign.message && (
 						<div>
 							<p className="adm-review-note">Message to {supporterName}</p>
@@ -394,11 +406,11 @@ export function StaffCampaign({
 					blockEmail={supporterEmail}
 					eligibility={
 						left === 0
-							? 'They’ve used all 3 sends for this campaign.'
+							? 'They’ve used all 3 submissions for this campaign.'
 							: campaign.hidden
-								? 'They can’t send changes while the page is off public view.'
+								? 'They can’t submit changes while the page is hidden.'
 								: campaign.accepting
-									? `They can edit the page and send it again. ${left} ${left === 1 ? 'send' : 'sends'} left.`
+									? `They can edit the page and submit it ${left === 1 ? 'once' : 'twice'} more.`
 									: 'New campaigns and changes are paused.'
 					}
 				>

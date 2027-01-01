@@ -496,14 +496,14 @@ describe('the invite and remove cards', () => {
 			`${SCREEN}?confirm=${THABO.id}`
 		);
 		await until(() => expect(card()).not.toBeNull());
-		const yes = control(card(), 'Yes, remove Thabo Mensah');
+		const yes = control(card(), 'Remove member');
 		act(() => yes.focus());
 		await act(async () => yes.click());
 
 		await until(() =>
 			expect(card()?.querySelector('[role="alert"]')?.textContent).toBe(NOT_THE_DEPLOYER)
 		);
-		expect(() => control(card(), 'Yes, remove Thabo Mensah')).toThrow();
+		expect(() => control(card(), 'Remove member')).toThrow();
 		await until(() => expect(document.activeElement).toBe(control(card(), 'Close')));
 	});
 
@@ -511,10 +511,10 @@ describe('the invite and remove cards', () => {
 		const root = await flow(SCREEN, [DANA, THABO, THIRD]);
 		const scrolled = watchScroll();
 
-		await remove(root, DANA, 'Yes, remove this invitation', { focusFirst: true });
+		await remove(root, DANA, 'Remove invitation', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(removeOf(root, THABO)));
 
-		await remove(root, THIRD, 'Yes, remove Kim', { focusFirst: true });
+		await remove(root, THIRD, 'Remove member', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(removeOf(root, THABO)));
 
 		await expectNoScroll(root, scrolled);
@@ -522,19 +522,19 @@ describe('the invite and remove cards', () => {
 
 	it('moves focus to the row after a removed middle row, not the one before', async () => {
 		const root = await flow(SCREEN, [DANA, THABO, THIRD]);
-		await remove(root, THABO, 'Yes, remove Thabo Mensah', { focusFirst: true });
+		await remove(root, THABO, 'Remove member', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(removeOf(root, THIRD)));
 	});
 
 	it('lands on Invite user with nobody left to remove', async () => {
 		const root = await flow(SCREEN, [THABO]);
-		await remove(root, THABO, 'Yes, remove Thabo Mensah', { focusFirst: true });
+		await remove(root, THABO, 'Remove member', { focusFirst: true });
 		await until(() => expect(document.activeElement).toBe(control(root, 'Invite user')));
 	});
 
 	it('says one removal once, whatever is opened after it', async () => {
 		const root = await flow(SCREEN, [MARIA, THABO, THIRD]);
-		await remove(root, THABO, 'Yes, remove Thabo Mensah');
+		await remove(root, THABO, 'Remove member');
 		expect(await toasts()).toEqual(['Member removed']);
 		await dismissToasts();
 
@@ -559,7 +559,7 @@ describe('the invite and remove cards', () => {
 			`${SCREEN}?confirm=${THABO.id}`
 		);
 		await until(() => expect(card()).not.toBeNull());
-		const yes = control(card(), 'Yes, remove Thabo Mensah');
+		const yes = control(card(), 'Remove member');
 		await act(async () => {
 			yes.click();
 			yes.click();

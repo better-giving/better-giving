@@ -157,7 +157,7 @@ it('writes the email under the name, and once where there is no name', () => {
 	]);
 	expect(
 		[...root.querySelectorAll('tbody th')].map((th) =>
-			[...th.querySelectorAll('a, span')].map((part) => part.textContent)
+			[...th.querySelectorAll('span')].map((part) => part.textContent)
 		)
 	).toEqual([['Ada Okafor', 'ada@example.org'], ['ben@example.org']]);
 });
@@ -177,9 +177,10 @@ it('sorts from three registry sort heads and draws no column filter or chip', ()
 	expect(root.querySelector('.ds-filter-chips')).toBeNull();
 });
 
-it('opens a donor from their name', () => {
+it('names the donor and opens their record', () => {
 	const link = screen([donor()]).querySelector('tbody th a');
-	expect(link?.textContent).toBe('Ada Okafor');
+	expect(link?.textContent).toBe('View');
+	expect(link?.getAttribute('aria-label')).toContain('Ada Okafor');
 	expect(link?.getAttribute('href')).toBe('/admin/donors/019fb300-0000-7000-8000-000000000001');
 });
 
@@ -210,8 +211,7 @@ it('brings the next donors in the order the list stands in, on View More', async
 		'/admin/donors/more?sort=name&dir=asc&after=past-ada',
 		{ headers: { accept: 'application/json' } }
 	);
-	expect([...root.querySelectorAll('tbody th a')].map((link) => link.textContent)).toEqual([
-		'Ada Okafor',
-		'Ben Cruz'
-	]);
+	expect(
+		[...root.querySelectorAll('tbody th > span:first-child')].map((link) => link.textContent)
+	).toEqual(['Ada Okafor', 'Ben Cruz']);
 });

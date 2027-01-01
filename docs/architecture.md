@@ -1,8 +1,8 @@
 # Architecture
 
-One deployment is one organisation. The database has no organisation id (`AGENTS.md` → Schema). A second organisation is another deployment: a fork, or another checkout with its own database.
+Run a separate deployment with its own database for each nonprofit.
 
-The running process is a Node server, React Router with `ssr: true`, in one container. `Dockerfile` builds that image. `compose.yaml` runs it. On Fly.io, `fly.toml` mounts one volume at `/data` and sets `auto_stop_machines` to `off`, so the machine stays up. The rate limiter, the response cache, and the background doorbells live in that process, so a second replica doubles every limit, serves a cache the first never cleared, and wakes background runs on both, which only the outbox leases keep from sending a row twice (`compose.yaml`). Scaling is [Deployment](../DEPLOY.md#flyio).
+One Node process serves the app with React Router’s server-side rendering. Keep a single replica. A second process would apply its own rate limits, serve stale cached responses and start the same background jobs. See [Deployment](../DEPLOY.md#flyio) for the Fly.io configuration.
 
 The database is one SQLite file, opened with `@libsql/client` on a `file:` URL. `createClient` and `PRAGMA journal_mode = WAL` are in `packages/app/src/lib/server/db/open.ts`. `DATABASE_URL`, `PORT`, and `HOST` for a container come from `compose.yaml` or `fly.toml`. WAL needs a local disk.
 
@@ -17,8 +17,9 @@ The database is one SQLite file, opened with `@libsql/client` on a `file:` URL. 
 | `packages/emails-preview` | Dev-only preview of those templates |
 | `packages/gallery` | Dev-only component gallery |
 | `packages/zapier` | The Zapier integration, pushed with its own CLI |
+| `packages/wordpress` | WordPress block and shortcode for embedding donation forms |
 
-Which package may import which, and that `packages/zapier` stands outside that graph, is `biome.jsonc` and `AGENTS.md` → Workspace.
+[Workspace](../AGENTS.md#workspace) describes the package boundaries that `biome.jsonc` enforces.
 
 ## Money and books
 
@@ -30,6 +31,15 @@ A receipt is the email in `packages/emails/src/templates/receipt.tsx`. The organ
 
 ## Routes
 
-`/admin` is the dashboard. `/` and each live campaign are donor pages, and `/donate` forwards to `/`. `/api/v1` is the public form API. `/integrations/v1` is the key-authenticated read API. `/connector/v1` is the connector Better Giving's central Claude and ChatGPT clients call. What each of those owes (CORS, spam check, auth) is `AGENTS.md` → Routes.
+| Route | Purpose |
+| --- | --- |
+| `/admin` | Staff dashboard |
+| `/` | Public donation page. `/donate` redirects here. |
+| `/{slug}` | Public campaign page |
+| `/api/v1` | Public donation form API |
+| `/integrations/v1` | Read-only API for systems with an API key |
+| `/connector/v1` | Better Giving connector for Claude and ChatGPT |
+
+See [route boundaries](../AGENTS.md#boundaries) for authentication, CORS and spam checks.
 
 Configuration values are environment variables (`docs/configuration.md`, `.env.example`). The rules for changing this system are `AGENTS.md` and [`CONTRIBUTING.md`](../CONTRIBUTING.md).

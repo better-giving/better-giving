@@ -3727,7 +3727,7 @@
 
 	.adm-campaign__words {
 		display: grid;
-		gap: var(--admin-space-4);
+		gap: var(--admin-space-2);
 		min-inline-size: 0;
 		overflow-wrap: anywhere;
 	}
@@ -6052,7 +6052,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: flex-end;
-		gap: var(--admin-space-4) var(--admin-space-6);
+		gap: var(--admin-space-4);
 	}
 
 	/* the figure a card is read for, at the rank kept for it. it is one word, so on a phone at
@@ -6119,6 +6119,8 @@
 	/* the stat rows: the label and its mark, the change, then the figure, the figures in one column. */
 	.adm-dash__stats {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
+		column-gap: var(--admin-space-6);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -6126,7 +6128,9 @@
 
 	.adm-dash__stat {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		overflow-wrap: anywhere;
 		align-items: center;
 		gap: var(--admin-space-6);
 		padding-block: var(--admin-space-5);
@@ -6362,11 +6366,6 @@
 
 	/* why a press beside it is held. one line while its row has the room, so no measure caps it. */
 	.adm-held {
-		max-inline-size: none;
-	}
-
-	/* a card whose fields run its full width, and their hints with them. */
-	.adm-fullhints .adm-hint {
 		max-inline-size: none;
 	}
 
@@ -7071,17 +7070,14 @@
 		line-height: inherit;
 	}
 
-	/* wide, the archive press stands under the settings on the left, however far the snippet and the
-	   preview run down the right. an archived form has neither, and its record takes the width. */
+	/* an archived record has no snippet or preview, so it needs no second column. */
 	@media (min-width: 64rem) {
 		.adm-formedit__columns:has(> .adm-formedit__site) {
-			grid-template-rows: auto 1fr;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
-		.adm-formedit__site {
-			grid-row: 1 / span 2;
-			grid-column: 2;
+		.adm-formedit__columns > .adm-actions {
+			grid-column: 1 / -1;
 		}
 	}
 
@@ -7122,37 +7118,19 @@
 		text-align: center;
 	}
 
-	.adm-forms__lead {
-		display: flex;
-		justify-content: flex-end;
-		/* with no active filters the table lead is empty. keep the same gap as below the chips. */
-		margin-block-end: calc(-1 * var(--admin-space-4));
-	}
-
 	.adm-forms__name {
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-4);
 	}
 
+	.adm-forms__name > a {
+		white-space: nowrap;
+	}
+
 	.adm-forms__name > .adm-mark {
 		flex: none;
 		color: var(--admin-ink-muted);
-	}
-
-	/* Disable is gone from an inactive form's row, so the snippet press stands last and keeps its
-	   place down the column. */
-	.adm-forms__presses {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--admin-space-6);
-	}
-
-	/* the registry outlines the snippet press on focus, so ./base.css's bleed for a focused link would
-	   stand a second shape behind it. */
-	.adm-forms__presses > :last-child {
-		box-shadow: none;
 	}
 
 	/* a donor's page (packages/app/src/routes/_app.admin.donors.$id.tsx) and the lists under Donors

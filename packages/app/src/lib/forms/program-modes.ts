@@ -37,3 +37,25 @@ export const PROGRAM_MODE_LABELS: Record<ProgramMode, string> = {
 /** said beside the box while `choice` is chosen, the one mode whose name leaves out what a donor meets. */
 export const PROGRAM_CHOICE_NOTE =
 	'Donors pick from your active programs, or leave it for wherever it’s needed most.';
+
+type ProgramOption = { readonly value: string; readonly label: string };
+
+/** with one possible destination, show its name in the mode list and submit its id directly. */
+export function programChoices(
+	options: readonly ProgramOption[],
+	programs: readonly ProgramOption[],
+	retired: ProgramOption | null | undefined,
+	saved: string | undefined
+) {
+	const sole =
+		programs.length === 0 ? retired : programs.length === 1 && !retired ? programs[0] : undefined;
+	const modes = programs.length
+		? options
+		: options.filter(({ value }) => value === 'none' || value === saved);
+	if (!sole) return { modes, sole };
+	const label = retired ? `Archived program: ${sole.label}` : sole.label;
+	return {
+		modes: modes.map((option) => (option.value === 'pinned' ? { ...option, label } : option)),
+		sole
+	};
+}

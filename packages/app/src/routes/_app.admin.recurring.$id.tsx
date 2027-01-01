@@ -686,7 +686,7 @@ export default function RecurringGift({ loaderData, actionData }: Route.Componen
 						<Form method="post">
 							<Modal
 								title={`Stop this gift from ${donorName}?`}
-								danger="Yes, stop this gift"
+								danger="Stop recurring gift"
 								/* no confirmation on this button and it must not gain one: it cannot
 								   survive its own success. the write redirects, the status becomes Stopped
 								   and this whole block is gone, so a tick here would be one nobody ever

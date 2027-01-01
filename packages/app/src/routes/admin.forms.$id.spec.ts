@@ -138,6 +138,7 @@ async function post(form: string, fields: Record<string, string | string[]>) {
 
 	const returned = (await action({
 		request,
+		url: new URL(request.url),
 		context,
 		params: { id: 'frm_x' }
 	} as never)) as unknown as Rejection;
@@ -363,7 +364,12 @@ describe('/admin/forms/[id] a body that names no form on this screen', () => {
 		context.set(staff, { id: STAFF_USER_ID } as never);
 
 		try {
-			await action({ request, context, params: { id: 'frm_x' } } as never);
+			await action({
+				request,
+				url: new URL(request.url),
+				context,
+				params: { id: 'frm_x' }
+			} as never);
 		} catch (thrown) {
 			expect(thrown instanceof Response && thrown.status).toBe(400);
 			return;

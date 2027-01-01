@@ -400,7 +400,7 @@ it('itemises the gift in the confirm, the receipt stated as mail to that address
 	expect(asked).toContain('A receipt will be emailed to m.ohara@rivergate.example.');
 	expect(posted).toHaveLength(0);
 
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	await act(async () => buttonReading(root, 'Add this donation').click());
 	expect(posted).toHaveLength(1);
 	const [body] = posted;
 	expect(body?.get('contact_id')).toBe('d1');
@@ -425,7 +425,7 @@ it('names what the donor got back in the confirm, and only where the boxes hold 
 	expect(root.querySelector('dialog')?.textContent).toContain(
 		'The donor got back two gala tickets, worth $100.00.'
 	);
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	await act(async () => buttonReading(root, 'Add this donation').click());
 	expect(posted[0]?.get('benefit_description')).toBe('two gala tickets');
 	expect(posted[0]?.get('benefit_value_minor')).toBe('100');
 });
@@ -460,7 +460,10 @@ it('says a gift was filed under the donor already holding the address, and a rec
  * the screen under a router that answers its presses and hands the answer back as the route's own
  * action data — the loop a press goes round. `answer` returns what the action would.
  */
-function liveScreen(answer: (body: FormData) => unknown): {
+function liveScreen(
+	answer: (body: FormData) => unknown,
+	over: Partial<LoaderData> = {}
+): {
 	root: HTMLElement;
 	posted: FormData[];
 } {
@@ -476,7 +479,7 @@ function liveScreen(answer: (body: FormData) => unknown): {
 			},
 			Component: () =>
 				createElement(AddDonation as never, {
-					loaderData: loaderData(),
+					loaderData: loaderData(over),
 					actionData: useActionData(),
 					params: {},
 					matches: []
@@ -493,7 +496,7 @@ function liveScreen(answer: (body: FormData) => unknown): {
 /** presses, and answers the confirm yes. */
 async function pressThrough(root: HTMLElement): Promise<void> {
 	await pressAdd(root);
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	await act(async () => buttonReading(root, 'Add this donation').click());
 	await settle();
 }
 
@@ -501,7 +504,7 @@ async function pressThrough(root: HTMLElement): Promise<void> {
 async function addThrough(root: HTMLElement): Promise<void> {
 	await fillGift(root);
 	await pressAdd(root);
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	await act(async () => buttonReading(root, 'Add this donation').click());
 	await settle();
 }
 
@@ -509,9 +512,44 @@ it('says nothing on a plain visit', () => {
 	expect(status(screen().root)).toBe('');
 });
 
+it('keeps a program refusal visible when no active programs remain', async () => {
+	const { root } = liveScreen(
+		() =>
+			data(
+				{
+					form: {
+						id: 'donation-add',
+						result: {
+							status: 'error',
+							initialValue: {},
+							error: { program_id: ['That program is no longer offered.'] }
+						}
+					}
+				},
+				{ status: 400 }
+			),
+		{ programs: [] }
+	);
+	await searchFor(root, 'margaret');
+	await pick(root, 'Margaret');
+	await act(async () => {
+		fill(box(root, 'amount'), '250.00');
+		fill(box(root, 'received_on'), '2026-08-28');
+	});
+	const cheque = root.querySelector<HTMLInputElement>('input[name="method"][value="check"]');
+	await act(async () => cheque?.click());
+	await pressAdd(root);
+	await act(async () => buttonReading(root, 'Add this donation').click());
+	await settle();
+
+	expect(root.textContent).toContain('That program is no longer offered.');
+	const trigger = root.querySelector<HTMLElement>('[role="combobox"]');
+	expect(trigger?.getAttribute('aria-invalid')).toBe('true');
+});
+
 it('says a write failed without calling the gift not added, and keeps the ids', async () => {
 	const WRITE_FAILED_SENTENCE =
-		'Adding this donation failed, and it may have been recorded anyway. Press again with nothing changed, which cannot record it twice. Check Donations before pressing with changed details.';
+		'This donation may already be recorded. Retry without changing the details to avoid a duplicate. Check Donations before making changes.';
 	const { root } = liveScreen(() =>
 		data(
 			{
@@ -605,7 +643,7 @@ it('answers an earlier press neutrally, and stops once a box no longer holds wha
 		)
 	);
 	await addThrough(root);
-	expect(status(root)).toBe('Already recorded, from the earlier press. Receipt sent.');
+	expect(status(root)).toBe('Donation already recorded. Receipt sent.');
 
 	await act(async () => fill(box(root, 'amount'), '300.00'));
 	expect(status(root)).toBe('');
@@ -643,7 +681,7 @@ it('opens no second confirm when enter is pressed in a box while a press is in f
 	const { root, posted } = screen();
 	await fillGift(root);
 	await pressAdd(root);
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
+	await act(async () => buttonReading(root, 'Add this donation').click());
 	expect(posted).toHaveLength(1);
 
 	await pressAdd(root);
@@ -651,23 +689,28 @@ it('opens no second confirm when enter is pressed in a box while a press is in f
 	expect(posted).toHaveLength(1);
 });
 
-it('opens the program box on No program and sends it, after the date fills in', async () => {
-	// the day is filled in by an effect after mount, which changes the form's seed and resets it: a
-	// select the seed names nothing for is left with nothing chosen, submits no value, and every gift
-	// is refused as a form that did not arrive whole.
-	const { root, posted } = screen();
-	await searchFor(root, 'margaret');
-	await pick(root, 'Margaret');
-	await act(async () => {
-		fill(box(root, 'amount'), '25.00');
-		root.querySelector<HTMLInputElement>('input[name="method"][value="cash"]')?.click();
-	});
+it.each([
+	{ programs: PROGRAMS, available: true },
+	{ programs: [], available: false }
+])(
+	'sends an unassigned gift after the date fills in (programs available: $available)',
+	async ({ programs, available }) => {
+		// filling the date resets the form. an unseeded select would then omit program_id.
+		const { root, posted } = screen({ programs });
+		await searchFor(root, 'margaret');
+		await pick(root, 'Margaret');
+		await act(async () => {
+			fill(box(root, 'amount'), '25.00');
+			root.querySelector<HTMLInputElement>('input[name="method"][value="cash"]')?.click();
+		});
 
-	expect(box<HTMLSelectElement>(root, 'program_id').selectedIndex).toBe(0);
-	await pressAdd(root);
-	await act(async () => buttonReading(root, 'Yes, add this donation').click());
-	expect(posted[0]?.get('program_id')).toBe('');
-});
+		if (available) expect(box<HTMLSelectElement>(root, 'program_id').selectedIndex).toBe(0);
+		else expect(root.querySelector('select[name="program_id"]')).toBeNull();
+		await pressAdd(root);
+		await act(async () => buttonReading(root, 'Add this donation').click());
+		expect(posted[0]?.get('program_id')).toBe('');
+	}
+);
 
 it('clears a landed outcome at the first press on the fresh form, a refusal caught here included', async () => {
 	const landed = {

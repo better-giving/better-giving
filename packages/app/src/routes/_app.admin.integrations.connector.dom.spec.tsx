@@ -226,7 +226,7 @@ it('revokes the connection asked about, says so and leaves the focus on the page
 	const { tree, sent } = page([CLAUDE, SECOND], { at: `${SCREEN}?confirm=c2` });
 	const root = mount(tree);
 
-	await press(named(question(root), 'Yes, revoke'));
+	await press(named(question(root), 'Revoke access'));
 
 	expect(sent).toEqual(['c2']);
 	expect(question(root)).toBeNull();
@@ -238,7 +238,7 @@ it('revokes the connection asked about, says so and leaves the focus on the page
 it('sends one revoke however often it is pressed, and takes the last refusal back as it tries again', async () => {
 	const { tree, sent, answers } = page([CLAUDE], { at: `${SCREEN}?confirm=c1`, answer: 'fails' });
 	const root = mount(tree);
-	await press(named(question(root), 'Yes, revoke'));
+	await press(named(question(root), 'Revoke access'));
 
 	let release = () => {};
 	answers.held = new Promise((resolve) => {
@@ -262,7 +262,7 @@ it.each(['fails', 'offline'] as const)(
 		const { tree, answers } = page([CLAUDE], { at: `${SCREEN}?confirm=c1`, answer });
 		const root = mount(tree);
 
-		await press(named(question(root), 'Yes, revoke'));
+		await press(named(question(root), 'Revoke access'));
 		expect(question(root)?.querySelector('[role="alert"]')?.textContent).toBe(
 			'Couldn’t revoke Claude'
 		);
@@ -280,7 +280,7 @@ it('asks about an assistant with no name without naming it, and asks nothing abo
 	const root = mount(page([nameless], { at: `${SCREEN}?confirm=c1`, answer: 'fails' }).tree);
 	expect(question(root)?.querySelector('h2')?.textContent).toBe('Revoke this assistant?');
 
-	await press(named(question(root), 'Yes, revoke'));
+	await press(named(question(root), 'Revoke access'));
 	expect(question(root)?.querySelector('[role="alert"]')?.textContent).toBe(
 		'Couldn’t revoke this assistant'
 	);

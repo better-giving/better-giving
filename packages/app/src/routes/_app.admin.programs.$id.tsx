@@ -27,6 +27,7 @@ import { ProgramPhotoControl } from '$lib/admin/programs/photo-control';
 import { PublicPageCard } from '$lib/admin/programs/public-page';
 import type { Cropped } from '$lib/admin/settings/crop-image';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { heldFor } from '$lib/admin/held-press';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
@@ -52,6 +53,8 @@ import {
 	archiveProgram,
 	type ProgramSave,
 	readProgram,
+	readKeptPrograms,
+	removeProgram,
 	updateProgram
 } from '$lib/server/programs/queries';
 import {
@@ -67,7 +70,7 @@ import type { Route } from './+types/_app.admin.programs.$id';
 // `clientAction` only answers, as its form's refusal, a press whose request never reached it
 // ($lib/admin/unreached.ts).
 //
-// two submissions and one `action`, told apart by the box `whichForm` writes into each `<form>`.
+// three submissions and one `action`, told apart by the box `whichForm` writes into each `<form>`.
 // the mechanism is the seam's rather than this screen's, and `$lib/server/conform.ts`'s header is
 // where it is argued.
 //
@@ -79,7 +82,7 @@ import type { Route } from './+types/_app.admin.programs.$id';
 // against it still name, so the row is what a report reads and nothing here may move it.
 
 /**
- * the two ids this screen's forms answer to, literals rather than derived.
+ * the ids this screen's forms answer to, literals rather than derived.
  *
  * the archive states no box and is a form all the same: the body has to say which of this screen's
  * submissions it is, and a rejection has to come back under an id the group does not answer to —
@@ -89,13 +92,15 @@ import type { Route } from './+types/_app.admin.programs.$id';
  * looking at.
  */
 const DETAILS_FORM_ID = 'program-edit';
+const DELETE_FORM_ID = 'program-delete';
 const ARCHIVE_FORM_ID = 'program-archive';
 
 const PROGRAM_EDIT = defineForm({ id: DETAILS_FORM_ID, schema: PROGRAM_EDIT_FORM });
+const PROGRAM_DELETE = defineForm({ id: DELETE_FORM_ID, schema: z.object({}) });
 const PROGRAM_ARCHIVE = defineForm({ id: ARCHIVE_FORM_ID, schema: z.object({}) });
 
 /** every form this screen carries, which is the list a submitted body is read against. */
-const SCREEN_FORMS = [DETAILS_FORM_ID, ARCHIVE_FORM_ID] as const;
+const SCREEN_FORMS = [DETAILS_FORM_ID, ARCHIVE_FORM_ID, DELETE_FORM_ID] as const;
 
 /** what redirected here, as the marker each leaves, and what its toast says. */
 const LANDED_WORDS = {
@@ -168,15 +173,18 @@ export function meta({ loaderData, matches }: Route.MetaArgs): Route.MetaDescrip
 	return [{ title: screenTitle(loaderData?.name ?? SECTION, matches) }];
 }
 
-export async function loader({ context, params, request }: Route.LoaderArgs) {
+export async function loader({ context, params, request, url }: Route.LoaderArgs) {
 	const db = context.get(database);
 
+	let kept = false;
 	let record: Awaited<ReturnType<typeof readProgram>>;
 	try {
 		// an archived row comes back, deliberately. "this cause was retired" and "there is no such
 		// cause" are different sentences on a screen, and a lookup that hid the first would collapse
 		// them into a 404 an operator cannot act on.
 		record = await readProgram(db, params.id);
+		// deleting an active program in use archives it. once archived, that would do nothing.
+		if (record?.status === 'archived') kept = (await readKeptPrograms(db)).has(params.id);
 	} catch (e) {
 		console.error('reading a program failed:', e);
 		loadFailed('This program');
@@ -215,11 +223,12 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 			imageId: record.imageId,
 			// what just landed here, told in a toast. `null` for a marker that names none of them.
 			landed: savedSection(flash?.marker ?? null, LANDINGS),
-			// whether the operator has asked to archive and is being asked again. the state lives in
-			// the URL because that is where a confirmation an operator can share, reload and back out
-			// of lives. never offered for a cause that is already archived: the action would refuse
-			// it, so a panel asking about it is a question with one wrong answer.
-			confirmArchive: !archived && new URL(request.url).searchParams.get('confirm') === 'archive',
+			kept,
+			// confirmation state lives in the URL so a dialog stays reloadable without writing.
+			// each is withheld where the action would refuse it: delete on an archived program in use,
+			// and archive on a program already archived.
+			confirmDelete: !kept && url.searchParams.get('confirm') === 'delete',
+			confirmArchive: !archived && url.searchParams.get('confirm') === 'archive',
 			// the version the save is written against, carried back in the `<form>` so a tab drawn
 			// before another save is refused rather than putting back what that save moved.
 			version: record.updatedAt.getTime()
@@ -246,13 +255,12 @@ export async function action(args: Route.ActionArgs) {
 			return saveDetails(args, body);
 		case ARCHIVE_FORM_ID:
 			return archive(args);
+		case DELETE_FORM_ID:
+			return remove(args);
 	}
 
-	// the two arms are declared inside the action rather than beside it, and it is not a style
-	// choice: react router strips a route's `action` from the bundle it ships and strips nothing
-	// else, so a module-scope helper reaching `$lib/server/**` puts D1 and this deployment's secrets
-	// into the browser — with the export that used it dropped and the helper still there.
-	// ../routes.spec.ts is what holds that, over the module graph rather than over a rule.
+	// nesting these writes in `action` keeps $lib/server out of the browser exports
+	// checked in ../routes.spec.ts.
 
 	/** save what the editor holds, which is one decision and so one write. */
 	async function saveDetails({ context, params, request }: Route.ActionArgs, body: FormData) {
@@ -307,8 +315,7 @@ export async function action(args: Route.ActionArgs) {
 	 * other reads retired on a screen and active to every form's picker. `archiveProgram` sets both
 	 * in one statement.
 	 *
-	 * this retires a cause whether or not anything names it, and there is no undo here. the list's
-	 * Delete is the press that may take the row away.
+	 * archive always keeps the row. only delete can remove an unused program.
 	 */
 	async function archive({ context, params, request }: Route.ActionArgs) {
 		const id = params.id;
@@ -324,13 +331,35 @@ export async function action(args: Route.ActionArgs) {
 
 		return redirectWithFlash(request, SAVED_FLASH, screen(id), 'archived');
 	}
+	async function remove({ context, params, request }: Route.ActionArgs) {
+		const id = params.id;
+		// a reference can appear after the question opens. removeProgram decides at write time.
+		let removal: Awaited<ReturnType<typeof removeProgram>>;
+		try {
+			removal = await removeProgram(context.get(database), id);
+		} catch (e) {
+			console.error('deleting a program failed:', e);
+			return invalid(500, unread(PROGRAM_DELETE, 'Reload the page before trying again.'));
+		}
+		if (removal === 'kept')
+			return invalid(
+				409,
+				unread(
+					PROGRAM_DELETE,
+					'A gift, pledge, form or campaign uses this program, so it stays archived.'
+				)
+			);
+		// a program already gone is what the press asked for.
+		const outcome = removal === 'archived' ? 'archived' : 'deleted';
+		return redirectWithFlash(request, SAVED_FLASH, href('/admin/programs'), `${outcome} ${id}`);
+	}
 }
 
 export function clientAction({ request, serverAction }: Route.ClientActionArgs) {
 	return formPress(request, serverAction);
 }
 
-/** where every write on this screen sends the browser back to. */
+/** where saves and archives send the browser back to. */
 function screen(id: string): string {
 	return href('/admin/programs/:id', { id });
 }
@@ -368,6 +397,13 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 
 	// whether the question is on the screen, which is what decides where that refusal is read.
 	const asking = !archived && loaderData.confirmArchive;
+	const deleteRefusal = formRefusal(PROGRAM_DELETE, actionData);
+	const notDeleted = deleteRefusal ? (
+		<Banner tone="blocker" word="Not deleted">
+			<MarkedText text={deleteRefusal} />
+		</Banner>
+	) : null;
+	const keptId = useId();
 
 	return (
 		// one column and the column is what spaces it: every block below carries no margin of its
@@ -377,6 +413,7 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 			    screen. every other one is read inside that dialog, where the press was made — and it has
 			    to be: the dialog is a modal, so a banner up here is behind an inert page. */}
 			{asking ? null : notArchived}
+			{loaderData.confirmDelete ? null : notDeleted}
 			{/* the save's, where the program was archived meanwhile and its Save is gone. */}
 			{editor === null ? <NotSaved refusal={formRefusal(PROGRAM_EDIT, actionData)} /> : null}
 
@@ -411,11 +448,33 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 			</Section>
 
 			{archived ? null : (
-				<ArchiveSection
+				<ProgramAction
+					intent="archive"
 					id={id}
 					name={name}
 					confirming={loaderData.confirmArchive}
 					refusal={notArchived}
+				/>
+			)}
+			{loaderData.kept ? (
+				<div>
+					<p className="adm-hint adm-held" id={keptId}>
+						A gift, pledge, form or campaign uses this program.
+					</p>
+					<div className="adm-actions">
+						<Button type="button" {...heldFor(keptId)}>
+							Delete this program
+						</Button>
+					</div>
+				</div>
+			) : (
+				<ProgramAction
+					intent="delete"
+					id={id}
+					name={name}
+					archived={archived}
+					confirming={loaderData.confirmDelete}
+					refusal={notDeleted}
 				/>
 			)}
 		</Column>
@@ -468,8 +527,8 @@ function Editor({
 	const photo = useProgramPhoto(imageId, actionData, fields.image_id.errors?.[0]);
 
 	// which form is being submitted right now, read off the body the router is carrying rather than
-	// off the navigation state alone: two forms post to one address, and a bare `submitting` would
-	// put the dots on the archive as well.
+	// off the navigation state alone: several forms post to one address, and a bare `submitting` would
+	// put the dots on Save during an archive or delete as well.
 	//
 	// the whole navigation the press started, not its `submitting` half: a save answers with a
 	// redirect, and a button pressable again while the landing loads would send a second press
@@ -493,10 +552,10 @@ function Editor({
 
 	return (
 		// no `action` attribute, so this posts to the address the operator is standing on and leaves
-		// whatever is in its query alone — which on this screen is the archive confirmation.
+		// whatever is in its query alone — which can hold a confirmation.
 		// `getFormProps` puts the form's own id on the element, which is what conform's focus move
 		// looks the form up by; the hidden box beside it is what the *action* looks the form up by.
-		<Form method="post" {...getFormProps(form)}>
+		<Form method="post" preventScrollReset {...getFormProps(form)}>
 			<input {...whichForm(PROGRAM_EDIT.id)} />
 			<input {...recordVersion(version)} />
 			<ProgramFields
@@ -621,11 +680,8 @@ function StoredRecord({ description }: { readonly description: string | null }) 
 }
 
 /**
- * retiring a cause, in two steps.
- *
- * archiving cannot be undone from here, so the first step is a link and the state it puts the
- * screen into is a state of the URL — which is what makes it shareable, reloadable and reachable
- * with the browser's own Back.
+ * the link opens a question without writing. replacing the same history entry keeps
+ * the browser's back button from returning to a deleted program.
  *
  * the second step is a dialog, which is what every destructive confirmation on an operator surface
  * takes — `.adm-dialog__surface` in packages/operator/src/styles/adm.css states it. the `<form>` stands
@@ -634,7 +690,9 @@ function StoredRecord({ description }: { readonly description: string | null }) 
  * and never a `form`, and a submit belongs to the form enclosing it whether or not the element is
  * painted in the top layer.
  */
-function ArchiveSection({
+function ProgramAction({
+	intent,
+	archived = false,
 	id,
 	name,
 	confirming,
@@ -642,21 +700,26 @@ function ArchiveSection({
 }: {
 	readonly id: string;
 	readonly name: string;
+	readonly intent: 'archive' | 'delete';
+	readonly archived?: boolean;
 	readonly confirming: boolean;
 	/** what the last press was refused with, or nothing where there was no press. */
 	readonly refusal: ReactNode;
 }) {
 	const navigate = useNavigate();
+	const deleting = intent === 'delete';
+	const form = deleting ? PROGRAM_DELETE : PROGRAM_ARCHIVE;
+	const verb = deleting ? 'Delete' : 'Archive';
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
-	// phase is refused as already archived, and that refusal is not revalidated, so it would stand
-	// above a cause still drawn as editable.
+	// phase would re-submit against a row already archived or deleted, and a refused archive is not
+	// revalidated.
 	const navigation = useNavigation();
 	const here = useFormAction();
-	const archiving =
+	const posting =
 		navigation.state !== 'idle' &&
 		navigation.formAction === here &&
-		navigation.formData?.get(WHICH_FORM) === PROGRAM_ARCHIVE.id;
+		navigation.formData?.get(WHICH_FORM) === form.id;
 
 	// where the answer lands when the question is left. moving focus in is the dialog's own and is not
 	// written here; handing it back cannot be the dialog's, because the link that asked is off the
@@ -667,12 +730,12 @@ function ArchiveSection({
 	// half, and without it a reader being read to is returned to the masthead by a press they made
 	// at the bottom of the page (WCAG 2.4.3).
 	//
-	// the landing after an archive is neither leg and cannot be: it redirects onto a record with no
-	// archive section left on it, and the title takes focus in the screen component above.
+	// a confirmed archive or delete is neither leg: archive lands on a record with no archive
+	// section left (the title takes focus above), and delete redirects to the programs list.
 	//
-	// only when the state changes, so a page opened straight at `?confirm=archive` — a reload, an
-	// address somebody pasted — lands where the browser puts it rather than being moved by a press
-	// nobody made.
+	// only when the state changes, so a page opened straight at `?confirm=archive` or
+	// `?confirm=delete` — a reload, an address somebody pasted — lands where the browser puts it
+	// rather than being moved by a press nobody made.
 	const ask = useRef<HTMLAnchorElement>(null);
 	const wasConfirming = useRef(confirming);
 	useEffect(() => {
@@ -684,38 +747,52 @@ function ArchiveSection({
 	return (
 		<div className="adm-actions">
 			{confirming ? (
-				<Form method="post">
-					<input {...whichForm(PROGRAM_ARCHIVE.id)} />
+				<Form method="post" replace>
+					<input {...whichForm(form.id)} />
 					<Modal
-						title={`Archive ${name}?`}
-						danger="Yes, archive this program"
+						title={`${verb} ${name}?`}
+						danger={`${verb} program`}
 						dangerProps={{
-							'aria-disabled': archiving,
-							'aria-busy': archiving,
+							'aria-disabled': posting,
+							'aria-busy': posting,
 							onClick: (event) => {
-								if (archiving) event.preventDefault();
+								if (posting) event.preventDefault();
 							}
 						}}
 						refusal={refusal}
 						// a `Link` rather than an anchor, so leaving the dialog is a navigation the router
 						// handles rather than a full document load.
 						cancel="Cancel"
-						cancelProps={{ as: Link, to: screen(id), preventScrollReset: true }}
+						cancelProps={{ as: Link, to: screen(id), replace: true, preventScrollReset: true }}
 						// Escape and a press on the ground mean what the way out means, and the state
 						// they are dismissing is on the address rather than in this component.
-						onDismiss={() => navigate(screen(id), { preventScrollReset: true })}
+						onDismiss={() => navigate(screen(id), { replace: true, preventScrollReset: true })}
 					>
-						<p className="adm-prose">
-							Archiving takes this program off every donation form that offers a choice, and its
-							public page stops taking gifts. Forms set to this program stay on it, and the gifts it
-							has taken keep naming it. This cannot be undone.
-						</p>
+						{deleting ? (
+							<p className="adm-prose">
+								This can’t be undone.
+								{archived
+									? null
+									: ' If a gift, pledge, form or campaign uses this program, it’s archived instead.'}
+							</p>
+						) : (
+							<p className="adm-prose">
+								Donors can no longer choose this program or give on its public page. Forms dedicated
+								to it and past gifts stay linked to it. You can’t undo this.
+							</p>
+						)}
 					</Modal>
 				</Form>
 			) : (
 				// a link dressed as a button, because it writes nothing: it asks.
-				<Button as={Link} preventScrollReset ref={ask} to={`${screen(id)}?confirm=archive`}>
-					Archive this program
+				<Button
+					as={Link}
+					replace
+					preventScrollReset
+					ref={ask}
+					to={`${screen(id)}?confirm=${intent}`}
+				>
+					{verb} this program
 				</Button>
 			)}
 		</div>

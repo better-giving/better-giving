@@ -10,9 +10,7 @@ import {
 	MEASURE,
 	OUTLOOK_MONO,
 	OUTLOOK_SANS,
-	PAGE_BG,
 	PLANE_BG,
-	RADIUS_PLANE,
 	RECEIPT_LINE,
 	RECEIPT_MEASURE,
 	SPACE_6,
@@ -86,7 +84,7 @@ function escapeHtml(text: string): string {
 const BODY_STYLE: CSSProperties = {
 	margin: 0,
 	padding: SPACE_6,
-	backgroundColor: PAGE_BG,
+	backgroundColor: PLANE_BG,
 	color: INK,
 	fontFamily: FONT_SANS,
 	fontSize: TEXT_BODY,
@@ -108,29 +106,11 @@ const FRAME_STYLE: CSSProperties = { width: '100%', maxWidth: MEASURE, margin: '
 const FRAME_ROW_STYLE: CSSProperties = { width: '100%' };
 
 /**
- * the plane the body of a notice is set on: one group, so one plane, a ground a step off the page
- * with the step-6 edge every operator plane draws and no shadow. a client that drops the radius
- * draws it square. a client that drops the background still draws the edge, and the blocks on the
- * plane keep their own grounds.
- *
- * the padding is the page gutter's step: no `<style>` reaches a mail, so a phone gets this inset too,
- * and it comes out of the body column on both sides.
- */
-const PLANE_STYLE: CSSProperties = {
-	padding: SPACE_6,
-	backgroundColor: PLANE_BG,
-	border: `${BORDER_WIDTH}px solid ${DIVIDER}`,
-	borderRadius: RADIUS_PLANE
-};
-
-/**
- * a receipt's sheet: one plain ground and no plane, since it is a letter with a record under it,
- * for a donor to print and file.
+ * a receipt's wider printable sheet, sized for a donor to print and file.
  */
 const SHEET_BODY_STYLE: CSSProperties = {
 	...BODY_STYLE,
 	padding: box(SPACE_6, 0),
-	backgroundColor: PLANE_BG,
 	fontSize: TEXT_SMALL,
 	lineHeight: RECEIPT_LINE
 };
@@ -166,18 +146,18 @@ export interface LayoutProps {
 	readonly children: ReactNode;
 }
 
-/** wraps a template's body in a complete document, on one plane. */
+/** wraps a template's body in a complete document. */
 export function Layout({ title, children }: LayoutProps) {
 	return (
 		<Shell title={title} body={BODY_STYLE}>
-			<Frame measure={MEASURE} frame={FRAME_STYLE} cell={PLANE_STYLE}>
+			<Frame measure={MEASURE} frame={FRAME_STYLE}>
 				{children}
 			</Frame>
 		</Shell>
 	);
 }
 
-/** the same document with a receipt's sheet in place of the plane. */
+/** the same document with the wider measure used for printable receipts. */
 export function SheetLayout({ title, children }: LayoutProps) {
 	return (
 		<Shell title={title} body={SHEET_BODY_STYLE}>
@@ -240,7 +220,7 @@ function Frame({
 }: {
 	readonly measure: number;
 	readonly frame: CSSProperties;
-	readonly cell: CSSProperties;
+	readonly cell?: CSSProperties;
 	readonly children: ReactNode;
 }) {
 	return (

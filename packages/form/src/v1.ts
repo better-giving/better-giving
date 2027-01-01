@@ -513,8 +513,6 @@ export type FormConfig = {
 	 * whether a gift that landed is followed by an emailed receipt.
 	 *
 	 * present only when the response's `receipts` is boolean true (`readFormConfig` in ./config.ts).
-	 * absent, the thank-you in ./views.ts names who has the gift and does not say a receipt is on
-	 * its way.
 	 */
 	readonly receipts?: boolean;
 	/**

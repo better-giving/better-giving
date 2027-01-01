@@ -9,25 +9,21 @@ import { PageState } from '@better-giving/operator/components/shell/PageState';
 export default function ShellPageStatePreview() {
 	return (
 		<div className="adm-stack">
-			<PageState
-				variant="empty"
-				title="No gifts yet"
-				body="Gifts show up here as soon as a donor gives, or when you add one by hand."
-			/>
+			<PageState variant="empty" title="No gifts yet" />
 			<PageState
 				variant="not-found"
 				title="Page not found"
-				body="We couldn’t find what you’re looking for."
+				body="Check the address for a typo."
 				action={
 					<Button as="a" href="/admin" variant="primary">
-						Go back
+						Go to dashboard
 					</Button>
 				}
 			/>
 			<PageState
 				variant="error"
-				title="Something went wrong"
-				body="Something went wrong on our end. Please try again."
+				title="This page couldn’t load"
+				body="Check the app’s log for details."
 				action={
 					<Button type="button" variant="primary">
 						Try again

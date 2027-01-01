@@ -410,7 +410,7 @@ describe('a different gift presented under ids the database already holds', () =
 			expect(answer.recordedAgain).toBeNull();
 			const [sentence] = answer.form?.result.error?.[''] ?? [];
 			expect(sentence).toBe(
-				'This press matched an earlier gift with different details, so it was not added. Press again to add it.'
+				'The previous donation was recorded with different details. Try again only if you want to add a separate donation.'
 			);
 			expect(answer.releasedId).toBe(GIFT.donation_id);
 			expect(answer.freshIds?.donationId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
@@ -533,7 +533,7 @@ describe('a write that failed', () => {
 		expect(response.status).toBe(500);
 		const answer = await answerOf(response);
 		const [sentence] = answer.form?.result.error?.[''] ?? [];
-		expect(sentence).toContain('Press again');
+		expect(sentence).toContain('Retry without changing the details');
 		expect(sentence).not.toMatch(/nothing (was|has been) (recorded|added)/i);
 		// a fresh pair rides back for a press whose boxes change before it is made again.
 		const { freshIds } = answer;

@@ -1,6 +1,6 @@
 import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData } from 'react-router';
+import { createRoutesStub, redirect, useLoaderData, useNavigate } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
@@ -114,7 +114,13 @@ function record(
 			originsBoxes: { allowed_origins: ['https://example.org'], new_site: '' }
 		},
 		values,
-		snippet: '<script src="https://example.org/embed.js"></script>',
+		snippet: {
+			runtime: '<script src="https://example.org/embed.js"></script>',
+			element: `<bg-donate-form form="${FORM_ID}"></bg-donate-form>`
+		},
+		under: '',
+		confirmDisable: false,
+		disabledJustNow: false,
 		readiness,
 		deployer,
 		sites: [{ site: 'https://www.charity.org', forms: ['Gala'] }],
@@ -339,7 +345,9 @@ it.each([
 ])(
 	'opens the settings’ save on the $what alone, and posts it',
 	async ({ change, field, posts }) => {
-		const { root, bodies } = screen();
+		const { root, bodies } = screen({
+			over: { programs: [{ value: 'prg_water', label: 'Clean water' }] }
+		});
 		expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
 
 		await change(root);
@@ -353,7 +361,7 @@ it.each([
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = screen({ confirmArchive: true });
-	const archive = buttonReading(root, 'Yes, archive this form');
+	const archive = buttonReading(root, 'Archive form');
 
 	await press(archive);
 	expect(posted).toEqual(['form-archive']);
@@ -398,6 +406,86 @@ it('hands focus back to the link that asked when the question is cancelled', asy
 	expect(document.activeElement).toBe(ask);
 });
 
+it('keeps a status refusal visible even when readiness drops before the answer lands', () => {
+	const { root } = screen({
+		over: { status: 'draft', liveOffered: false },
+		actionData: {
+			form: {
+				id: 'form-edit-settings',
+				result: { status: 'error', error: { status: ['Complete setup before activating.'] } }
+			}
+		} as never
+	});
+
+	expect(root.textContent).toContain('Complete setup before activating.');
+	expect(boxUnder(root, 'Status').getAttribute('aria-invalid')).toBe('true');
+});
+
+it('replaces the confirm step on Escape so Back skips the dismissed Disable dialog', async () => {
+	let back: () => void = () => {};
+	const Stub = createRoutesStub([
+		{ path: '/previous', Component: () => 'Previous page' },
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: ({ request }) => {
+				const params = new URL(request.url).searchParams;
+				return {
+					...record(false, 'live'),
+					confirmDisable: params.get('confirm') === 'disable'
+				};
+			},
+			Component: () => {
+				const navigate = useNavigate();
+				back = () => {
+					void navigate(-1);
+				};
+				return createElement(DonationForm as never, {
+					loaderData: useLoaderData(),
+					actionData: undefined,
+					params: { id: FORM_ID },
+					matches: []
+				});
+			}
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: ['/previous', RECORD],
+			hydrationData: {
+				loaderData: {
+					record: record(false, 'live')
+				}
+			}
+		})
+	);
+	const disableLink = [...root.querySelectorAll('a')].find(
+		(a) => a.textContent === 'Disable this form'
+	);
+	expect(disableLink).toBeDefined();
+	if (disableLink) await press(disableLink);
+
+	const dialog = root.querySelector('dialog');
+	expect(dialog).not.toBeNull();
+
+	await act(async () => {
+		dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+
+	expect(root.querySelector('dialog')).toBeNull();
+	const ask = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Disable this form');
+	expect(ask).toBeDefined();
+	expect(document.activeElement).toBe(ask);
+
+	await act(async () => {
+		back();
+	});
+	expect(root.textContent).toBe('Previous page');
+});
+
 it.each([
 	['a settings save', { saved: 'settings' }, ['Form updated']],
 	['a sites save', { saved: 'origins' }, ['Form updated']],
@@ -407,6 +495,13 @@ it.each([
 	screen({ landing });
 
 	expect(await toasts()).toEqual(told);
+});
+
+it('moves focus to the heading after Disable and shows the changed status without a toast', async () => {
+	const { root } = screen({ over: { disabledJustNow: true } });
+	expect(document.activeElement).toBe(root.querySelector('h1'));
+	expect(boxUnder(root, 'Status').textContent).toBe('Inactive');
+	expect(await toasts()).toEqual([]);
 });
 
 it('keeps the sites’ save closed while nothing in it has changed', async () => {
@@ -428,11 +523,57 @@ it('names the organization, the figure and the way back, with the tag as the hea
 	expect(root.textContent).toContain('$1,250 raised');
 });
 
-it('shows Active in the status box of a live form', () => {
-	const { root } = screen({ status: 'live' });
+it('opens Disable on the active record and keeps the saved status when editing the tag', async () => {
+	const { root, bodies } = screen({ status: 'live' });
+	expect(root.querySelector('a[href$="?confirm=disable"]')?.getAttribute('href')).toBe(
+		`${RECORD}?confirm=disable`
+	);
+	type(root, 'name', 'Fall appeal');
+	const disable = buttonReading(root, 'Disable this form');
+	expect(disable.getAttribute('aria-disabled')).toBe('true');
+	const heldId = disable.getAttribute('aria-describedby') ?? '';
+	expect(document.getElementById(heldId)?.textContent).toBe(
+		'Save or discard your changes before disabling this form.'
+	);
+	await press(saveIn(root, 'settings'));
+	expect(bodies[0]?.get('status')).toBe('live');
+});
 
-	expect(boxUnder(root, 'Status').textContent).toBe('Active');
-	expect(root.querySelector<HTMLSelectElement>('select[name="status"]')?.value).toBe('live');
+it('offers the script and element separately and links to the allowed sites', () => {
+	const { root } = screen({
+		fragment: '?status=active',
+		status: 'live',
+		over: { under: 'status=active' }
+	});
+	const snippet = record(false).snippet;
+	expect([...root.querySelectorAll('pre')].map((block) => block.textContent)).toEqual([
+		snippet?.runtime,
+		snippet?.element
+	]);
+	for (const part of ['script', 'element'])
+		expect(
+			root.querySelector(`button[aria-label="Copy the ${part} for Spring appeal"]`)
+		).not.toBeNull();
+	const address = (label: string) =>
+		[...root.querySelectorAll('a')].find((a) => a.textContent === label)?.getAttribute('href');
+	expect(address('Review allowed sites')).toBe(`${RECORD}?status=active#form-edit-origins`);
+	expect(address('Forms')).toBe('/admin/forms?status=active');
+	expect(address('Disable this form')).toBe(`${RECORD}?status=active&confirm=disable`);
+	expect(address('Archive this form')).toBe(`${RECORD}?status=active&confirm=archive`);
+});
+
+it('states where gifts will stop and sends only the disable request once', async () => {
+	const { root, posted } = screen({
+		status: 'live',
+		fragment: '?status=active&confirm=disable',
+		over: { under: 'status=active', confirmDisable: true }
+	});
+	expect(root.querySelector('dialog')?.textContent).toContain('every site');
+	expect(root.querySelector('dialog a')?.getAttribute('href')).toBe(`${RECORD}?status=active`);
+	const disable = buttonReading(root, 'Disable form');
+	await press(disable);
+	await press(disable);
+	expect(posted).toEqual(['form-disable']);
 });
 
 it('lets a member pick a suggested site and save without posting a typed address', async () => {
@@ -958,28 +1099,40 @@ it.each(['form-edit-settings', 'form-edit-origins'])(
 	}
 );
 
-it('says a refused archive in the question while it is asked, and on the page once it is not', () => {
-	const actionData = refused('form-archive', { '': ['This form is already archived.'] });
-	const said = (root: HTMLElement) =>
-		[...root.querySelectorAll('*')].filter(
-			(it) => it.children.length === 0 && it.textContent === 'This form is already archived.'
+it.each(['archive', 'disable'] as const)(
+	'explains a refused %s once in its question or once on the record',
+	(intent) => {
+		const message = `Could not ${intent} this form.`;
+		const actionData = refused(`form-${intent}`, { '': [message] });
+		const said = (root: HTMLElement) =>
+			[...root.querySelectorAll('*')].filter(
+				(it) => it.children.length === 0 && it.textContent === message
+			);
+
+		const [asked, ...more] = said(
+			screen({
+				status: 'live',
+				confirmArchive: intent === 'archive',
+				over: { confirmDisable: intent === 'disable' },
+				actionData
+			}).root
 		);
+		expect(asked).toBeDefined();
+		expect(more).toEqual([]);
+		expect(asked?.closest('dialog')).not.toBeNull();
 
-	const [asked, ...more] = said(screen({ confirmArchive: true, actionData }).root);
-	expect(more).toEqual([]);
-	expect(asked?.closest('dialog')).not.toBeNull();
-
-	const [standing, ...others] = said(screen({ actionData }).root);
-	expect(others).toEqual([]);
-	expect(standing).toBeDefined();
-	expect(standing?.closest('dialog')).toBeNull();
-});
+		const [standing, ...others] = said(screen({ actionData }).root);
+		expect(others).toEqual([]);
+		expect(standing).toBeDefined();
+		expect(standing?.closest('dialog')).toBeNull();
+	}
+);
 
 it('says archiving stops the form on every site it was pasted on', () => {
 	const { root } = screen({ confirmArchive: true });
 
 	expect(root.querySelector('dialog')?.textContent).toContain(
-		'stops it taking gifts on every site its snippet is on'
+		'stops accepting gifts on every site that uses it'
 	);
 });
 
@@ -1018,7 +1171,6 @@ it('draws an archived form as a record, with why it cannot change and nothing to
 		'Home page, default, https://donations.example.orgexample.org'
 	]);
 	expect(root.querySelector('form, button, bg-donate-form')).toBeNull();
-	expect(root.textContent).not.toContain('Copy snippet');
 	expect(root.textContent).not.toContain('Archive this form');
 });
 
@@ -1057,16 +1209,17 @@ it('says why an inactive form cannot take gifts, and why Active is missing', () 
 	const band = root.querySelector('[role="alert"]');
 	expect(band?.textContent).toContain('This form can’t take gifts yet');
 	expect(band?.querySelector('a')?.getAttribute('href')).toBe('/admin/settings/organisation');
-	expect(statusHint(root)).toBe('Active is unavailable until the items above are done.');
+	expect(root.querySelector('h1')?.parentElement?.textContent).toContain('Inactive');
+	expect(root.textContent).toContain(
+		'Once the setup above is complete, you can make this form active.'
+	);
 	expect(root.querySelector('[data-part="item"][data-value="live"]')).toBeNull();
 });
 
 it('opens an active form under a blocker as Active, with nothing to save', () => {
 	const { root } = screen({ blocked: true, status: 'live' });
 
-	expect(boxUnder(root, 'Status').textContent).toBe('Active');
-	expect(root.querySelector<HTMLSelectElement>('select[name="status"]')?.value).toBe('live');
-	expect(statusHint(root)).toBeUndefined();
+	expect(root.querySelector('a[href$="?confirm=disable"]')).not.toBeNull();
 	expect(saveIn(root, 'settings').getAttribute('aria-disabled')).toBe('true');
 });
 

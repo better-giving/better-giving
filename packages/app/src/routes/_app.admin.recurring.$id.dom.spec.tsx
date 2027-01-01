@@ -220,7 +220,7 @@ it('stops the gift with a submit inside the form that posts, and leaves by a lin
 	const dialog = card(screen(commitment({ confirmStop: true })));
 	const [confirm, cancel] = [...dialog.querySelectorAll('.adm-dialog__actions > *')];
 
-	expect(confirm?.textContent).toBe('Yes, stop this gift');
+	expect(confirm?.textContent).toBe('Stop recurring gift');
 	// the form encloses the whole card, so the submit inside it belongs to that form — a `form` put
 	// around the control instead would break the row it sits in.
 	expect(confirm?.closest('form')?.getAttribute('method')).toBe('post');
@@ -306,7 +306,7 @@ async function settle(): Promise<void> {
 it('holds the stop through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = redirectingScreen();
 	const stop = [...card(root).querySelectorAll('button')].find(
-		(b) => b.textContent === 'Yes, stop this gift'
+		(b) => b.textContent === 'Stop recurring gift'
 	);
 	if (stop === undefined) throw new Error('the card drew no stop');
 

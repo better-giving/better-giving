@@ -132,10 +132,19 @@ function DonorTable({ loaded }: { loaded: Loaded }) {
 					cells: {
 						name: (
 							<>
-								<Link className="adm-donors__name" to={href('/admin/donors/:id', { id: donor.id })}>
-									{donor.displayName}
-								</Link>
+								<span className="adm-donors__name">{donor.displayName}</span>
 								{donor.email && <span className="adm-donor__note">{donor.email}</span>}
+								<Link
+									className="adm-cell__under"
+									to={href('/admin/donors/:id', { id: donor.id })}
+									aria-label={
+										donor.email
+											? `View ${donor.displayName} at ${donor.email}`
+											: `View ${donor.displayName}`
+									}
+								>
+									View
+								</Link>
 							</>
 						),
 						gifts: donor.gifts,

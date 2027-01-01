@@ -196,7 +196,7 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 			{state.kind === 'ask' ? (
 				<div className="sa-signin-head">
 					<h1 className="sa-h1-sm">{SIGN_IN_TITLE}</h1>
-					<p>Enter the email you gave with or used to start a{'\u00A0'}campaign.</p>
+					<p>Enter the email address you used to donate or start a campaign.</p>
 				</div>
 			) : null}
 			<input type="hidden" name={INTENT} value={INTENTS.requestLink} />
@@ -220,9 +220,7 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 						: 'Send a new link'}
 			</button>
 			{state.kind === 'ask' ? (
-				<p className="sa-quiet">
-					No password. The link works once and expires in an{'\u00A0'}hour.
-				</p>
+				<p className="sa-quiet">The link works once and expires in an{'\u00A0'}hour.</p>
 			) : null}
 		</Form>
 	);
@@ -231,11 +229,11 @@ export function SignIn({ org, state, lastResult, sending }: SignInProps) {
 			<div className="sa-narrow sa-stack">
 				{state.kind === 'expired' ? (
 					<NoticeCard tone="warning" heading="h1" title="That link has expired or was already used">
-						Sign-in links work once and last an hour. Enter your email and we’ll send a new one.
+						Sign-in links work once and expire after an hour.
 					</NoticeCard>
 				) : state.kind === 'too-many' ? (
 					<NoticeCard tone="destructive" heading="h1" title="Too many tries" alert>
-						You can ask for a new link again when the countdown ends.
+						Check your inbox for a link from the last hour.
 					</NoticeCard>
 				) : null}
 				{box}

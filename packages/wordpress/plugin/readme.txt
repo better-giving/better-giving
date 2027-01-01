@@ -12,20 +12,15 @@ Embed a Better Giving donation form on any page or post with a block or shortcod
 
 == Description ==
 
-Better Giving Donation Form connects your WordPress site to your Better Giving site with two settings:
-
-1. Your Better Giving site address (set once in Better Giving under Settings).
-2. A donation form picked by name from your active forms.
-
-The plugin loads your site's own donation form script so form height adjusts automatically and fits mobile screens. Manage the color, suggested amounts and ways to give in Better Giving.
+Choose an active form in WordPress. Manage its color, suggested amounts and ways to give in Better Giving. The plugin loads the form from your Better Giving site and adjusts its height to fit the content.
 
 == Installation ==
 
 1. Open Plugins, select Add New, then Upload Plugin, and upload `better-giving-donation-form.zip`.
 2. Activate the plugin.
-3. Open Better Giving under Settings and enter your Better Giving site address (for example, `https://give.example.org`).
+3. In WordPress, open **Better Giving** under **Settings** and save your Better Giving site address (for example, `https://give.example.org`).
 4. In Better Giving, make sure your WordPress site address is listed under Sites for each form you embed.
-5. Add the **Better Giving Donation Form** block to any page or post and choose a form by name, or paste its shortcode from Better Giving under Settings.
+5. Add the **Better Giving Donation Form** block to any page or post and choose a form by name, or paste the shortcode from the same WordPress settings page.
 
 == Frequently Asked Questions ==
 

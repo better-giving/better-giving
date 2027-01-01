@@ -179,9 +179,12 @@ const MARK_RECEIVED_REFUSALS = {
 	not_found: [404, 'This pledge is no longer here. Reload the page.'],
 	already_received: [
 		409,
-		'This gift was already marked received, so nothing was recorded again. Reload the page to see it in the list.'
+		'This gift was already marked received. Reload the page to see it in the list.'
 	],
-	write_failed: [500, 'The gift couldn’t be recorded. Try again; a second press records it once.']
+	write_failed: [
+		500,
+		'Unable to confirm whether the gift was recorded. Try again. This won’t record it twice.'
+	]
 } as const satisfies Record<string, readonly [RejectionStatus, string]>;
 
 // what this page owes is that every gift a deployment has taken can be read: who gave, how much,
@@ -211,7 +214,10 @@ export default function Donations({ loaderData }: Route.ComponentProps) {
 					</Button>
 				}
 				more={[
-					{ label: 'Export CSV', href: file },
+					{
+						label: exported ? 'Export all matching gifts as CSV' : 'Export all gifts as CSV',
+						href: file
+					},
 					{
 						label: 'Export for QuickBooks Online or Xero',
 						href: href('/admin/donations/export'),

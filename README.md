@@ -1,32 +1,39 @@
 # better-giving
 
-Self-hosted donation platform for nonprofits. Your own processor, receipts and books, no platform fee.
+Host a donation page for your nonprofit or embed a form on your website. Accept gifts through Stripe, PayPal and NOWPayments, or use Chariot for grants paid directly by donor-advised funds. Better Giving charges no platform fee.
 
-Donors give on a form on the organisation's site, or on the page the deployment serves at its own address, `/`, which is also its public home page. A deployment with no organisation set up sends its first visitor on to `/admin`, and a browser that has signed in as staff before is shown a Console link in the footer of every public page. Staff use the dashboard at `/admin` for campaigns, forms, gifts, donors, and the books. Charges land in the organisation's own Stripe, PayPal, Chariot, or NOWPayments account.
+Your team can manage campaigns, forms, gifts, donors, receipts and books at `/admin`.
 
 ## Project status
 
-Standalone, the software in this repository, is alpha. The latest release is `v0.0.42-alpha.1`, and it is the only one that gets security fixes.
+Only the [newest release](https://github.com/better-giving/better-giving/releases) gets [security fixes](SECURITY.md).
 
 ## Run it
 
-Docker with Compose.
+You need Docker with Compose. From the repository root, copy the example configuration.
 
 ```sh
 cp .env.example .env
+```
+
+Set `ADMIN_PASSWORD` (at least 12 characters) and `BETTER_AUTH_SECRET` in `.env`. The app needs both to start. See [`.env.example`](.env.example) for commands to generate them.
+
+Build the image, create the database tables and start the app.
+
+```sh
 docker compose build
 docker compose run --rm migrate
 docker compose up -d
 ```
 
-Set `ADMIN_PASSWORD` (at least 12 characters) and `BETTER_AUTH_SECRET` in `.env` before the first start. The server refuses to start without either, and it refuses a password under 12 characters. Sign in at `http://localhost:3000/login` as `admin`, or on `BETTER_GIVING_PORT` when that is set, with the password from `.env`.
+Sign in at [localhost:3000/login](http://localhost:3000/login) as `admin` with the password you set in `.env`. If you set `BETTER_GIVING_PORT`, use that port instead of 3000.
 
-The dashboard opens. A form takes gifts once Organization has the organisation's registered name and EIN and one processor can settle a gift.
+Before you activate a form, enter your nonprofit’s registered name and EIN under **Organization**. [Set up a payment processor](docs/configuration.md#payments) and enable payment notifications for each processor you configure.
 
-## Go further
+## Documentation
 
-- [Configuration](docs/configuration.md): environment, mail, processors, the organisation
-- [Deployment](DEPLOY.md): a host of your own, Fly.io, backups, upgrades
+- [Configure email, payment processors and your organization](docs/configuration.md)
+- [Deploy, back up and upgrade your site](DEPLOY.md)
 - [Embed a form](docs/embed.md)
 - [Architecture](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md)

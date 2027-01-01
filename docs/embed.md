@@ -1,6 +1,9 @@
 # Embed a form
 
-Every deployment serves a donation page at its own address, `/` (`/donate` forwards there). To put the form on your own site as well:
+In `/admin`, open **Donation forms** and select **View** next to your form. Under **Embed this form**, copy both blocks.
+
+1. Paste the script and style once per page, just before `</body>`.
+2. Paste the form element where you want the form to appear. For each additional form on the same page, copy just its element.
 
 ```html
 <script src="https://donate.your-org.org/embed.js" async></script>
@@ -13,15 +16,19 @@ Every deployment serves a donation page at its own address, `/` (`/donate` forwa
 <bg-donate-form form="frm_…"></bg-donate-form>
 ```
 
-The script is `async`: the page lays out before the element exists, and an unknown element is an inline box of no size. Without the style block the page jumps by the height of the card. The rule stops applying once the element is defined. The height is the first step of a default form on a desktop card 480px wide; a form with more suggested amounts, labels under its amounts, a goal or a program to pick stands taller and moves the page down by the difference once, and a narrower card, on a phone, stands a little shorter.
+The stylesheet reserves space while the script loads. Without it, the content below the form jumps down. The default 480px fits a standard desktop form. Extra amounts, labels, a goal or a program picker can make the first step taller.
 
 If you know the height of your form's first step, set `--donate-reserve` in pixels on the element or an ancestor. For example, `bg-donate-form { --donate-reserve: 612px; }` replaces the 480px default before the script loads and while the form reads its configuration. The loading card clips content taller than the height you set. Even at the default height, it clips shadows and tooltips at its edges and positions any `position: fixed` content relative to the card. Once the form loads, each step takes its own height.
 
-Pasting into a CMS content block: put the rule in the theme stylesheet and paste only the script tag and the element. `<style>` is not valid inside `<body>`, and a CMS sanitizer strips it, leaving the jump with nothing on screen to say why.
+If you use a CMS, put the rule in the theme stylesheet and paste only the script and form element into the content block. Some editors strip `<style>` tags from the page body.
 
-`/admin` → Donation forms generates that snippet with the real form id and the deployment's own address: `BETTER_AUTH_URL` where it is set, or else the address you are reading it at. Open the form and find **Sites**. Pick a site from the suggestions, or, as the deployer, type a new address and press Enter. Each site appears below the field. Remove a site with its × to take this form off that site alone. **Home page**, the deployment's own address, is always included. Save the form before pasting its snippet on a new site. Check which deployment a snippet came from before pasting it anywhere real: it points at that deployment's address ([a rehearsal deployment](../DEPLOY.md#a-rehearsal-deployment)).
+Under **Sites**, select your site and save the form before you paste the snippet. Only the person who set up Better Giving can add a new address by typing it and pressing Enter. Removing a site affects only this form. **Home page** always stays on the list.
 
-**Wallets** (Stripe only; PayPal and Venmo need no hostname registered): Stripe shows Apple Pay and Google Pay only on hostnames registered in Stripe's dashboard, under Settings → Payments → Payment method domains. Saving a form's sites registers the deployment's own hostname and every site listed on a form. Payments → Stripe → Register all sites repairs a gap (a domain Stripe switched off, a save made while Stripe was unreachable). `www.example.org` is its own hostname: add it as its own site if donors reach the form there. Turning Link on in Stripe's dashboard does not add it to the form (`wallets.link` in `packages/form/src/embed/stripe.ts`).
+Check the address in the snippet before publishing. It uses `BETTER_AUTH_URL` if set, otherwise the address you opened. A snippet copied from a [rehearsal deployment](../DEPLOY.md#a-rehearsal-deployment) points to that deployment.
+
+**Apple Pay and Google Pay** require Stripe to register each hostname, including `www.example.org` separately from `example.org`. Saving a form’s sites registers those hostnames and the deployment’s own hostname. To retry, open **Stripe** under **Payments** and select **Register all sites**. Check **Payment method domains** in Stripe’s payment settings.
+
+PayPal and Venmo do not require hostname registration. Enabling Link in Stripe does not add it to the form (`packages/form/src/embed/stripe.ts`).
 
 The form is refused until the Organization page has a registered name and an EIN ([Configuration](configuration.md#your-organisations-profile)).
 

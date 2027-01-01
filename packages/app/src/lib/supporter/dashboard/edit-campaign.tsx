@@ -389,12 +389,25 @@ function Editor({
 				/>
 			</div>
 			<div className="adm-ownsave">
-				<p className="adm-ownsave__note" id={why}>
-					{held ??
-						`${version} of ${SEND_LIMIT} sends used. ${live ? 'Your page stays the same until these changes are approved.' : `Your page stays hidden until ${orgName} approves it.`}`}
-					{deletedAt &&
-						` We’ll delete this draft after ${longDay(deletedAt)} if you don’t send it.`}
-				</p>
+				<div className="adm-ownsave__note" id={why}>
+					{held ? (
+						<p>{held}</p>
+					) : (
+						<>
+							<p>
+								{version} of {SEND_LIMIT} submissions used.
+							</p>
+							<p>
+								{live
+									? 'Your page stays the same until these changes are approved.'
+									: `Your page stays hidden until ${orgName} approves it.`}
+							</p>
+						</>
+					)}
+					{deletedAt && (
+						<p>We’ll delete this draft after {longDay(deletedAt)} if you don’t send it.</p>
+					)}
+				</div>
 				{failed && (
 					<p
 						role="alert"

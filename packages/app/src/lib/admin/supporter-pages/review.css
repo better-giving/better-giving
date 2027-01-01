@@ -3,7 +3,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--admin-space-11) * 6));
 		align-items: start;
-		gap: var(--admin-space-7);
+		gap: var(--admin-gap-cards);
 	}
 	.adm-review-panel {
 		padding: var(--admin-space-7);
@@ -48,6 +48,7 @@
 		padding-inline-start: var(--admin-space-7);
 		list-style: revert;
 	}
+	.adm-review-options:has(> [role='alert']:only-child:empty),
 	.adm-review-aside :is([role='alert'], [role='status']):empty {
 		position: absolute;
 	}
@@ -58,8 +59,7 @@
 	.adm-review-check,
 	.adm-review-actions,
 	.adm-review-bulk,
-	.adm-review-address,
-	.adm-review-details > div {
+	.adm-review-address {
 		display: flex;
 		align-items: center;
 		gap: var(--admin-space-4);
@@ -68,7 +68,6 @@
 		flex-wrap: wrap;
 	}
 	.adm-review-bulk,
-	.adm-review-details > div,
 	.adm-review-address {
 		justify-content: space-between;
 	}
@@ -80,9 +79,15 @@
 	.adm-review-check {
 		align-items: start;
 	}
+	.adm-review-details {
+		grid-template-columns: fit-content(50%) minmax(0, 1fr);
+		column-gap: var(--admin-space-5);
+	}
 	.adm-review-details > div {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
 		align-items: baseline;
-		gap: var(--admin-space-5);
 	}
 	.adm-review-check {
 		overflow-wrap: anywhere;
@@ -99,7 +104,6 @@
 		margin-block-start: calc((1lh - var(--admin-mark-size)) / 2);
 	}
 	.adm-review-details dd {
-		text-align: end;
 		font-weight: var(--admin-label-weight);
 	}
 	.adm-review-details dt,
@@ -111,17 +115,9 @@
 		font-size: var(--admin-hint-size);
 		line-height: var(--admin-hint-lh);
 	}
-	.adm-review-identity {
-		padding-block-end: var(--admin-space-6);
-		border-block-end: var(--admin-rule);
-	}
 	.adm-review-end {
 		display: flex;
 		justify-content: flex-end;
-	}
-	.adm-review-goal {
-		border-block-start: var(--admin-rule);
-		padding-block-start: var(--admin-space-6);
 	}
 	.adm-review-by {
 		padding-block-start: var(--admin-space-3);
@@ -167,9 +163,6 @@
 	.adm-review-side {
 		font-weight: var(--admin-label-weight-strong);
 	}
-	.adm-review-pair {
-		border-block-start: var(--admin-rule);
-	}
 	/* the name takes the value's line height, so the two stand on one baseline. */
 	.adm-review-pair h3 {
 		line-height: var(--admin-body-lh);
@@ -193,9 +186,6 @@
 		overflow-wrap: anywhere;
 		flex-wrap: wrap;
 		padding-block: var(--admin-space-4);
-	}
-	.adm-review-address + .adm-review-address {
-		border-block-start: var(--admin-rule);
 	}
 	.adm-review-blocked {
 		padding-block-start: var(--admin-space-6);
@@ -250,9 +240,6 @@
 	@media (width < 40rem) {
 		.adm-review-panel {
 			padding: var(--admin-space-6);
-		}
-		.adm-review-grid {
-			gap: var(--admin-space-5);
 		}
 		.adm-review-columns {
 			display: none;

@@ -77,7 +77,7 @@ export function fieldsOf(
 }
 
 export async function sendHeld(db: Db, now: Date, supporterId: string, version: number) {
-	if (version >= SEND_LIMIT) return 'You’ve used all 3 sends for this campaign.';
+	if (version >= SEND_LIMIT) return 'You’ve used all 3 submissions for this campaign.';
 	return startHeld(db, now, supporterId, false);
 }
 

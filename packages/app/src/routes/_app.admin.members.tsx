@@ -128,9 +128,7 @@ const SEND_FAILED =
 
 const NOT_THE_DEPLOYER = 'Only whoever set up this site can invite or remove members.';
 
-const STAFF_KEPT =
-	'The deployer is the deployment rather than a member and cannot be removed. The sign-in ' +
-	'password is ADMIN_PASSWORD in .env.';
+const STAFF_KEPT = 'The admin account cannot be removed.';
 
 /** which write a landing reports, carried in the saved flash. */
 const LANDINGS = ['invited', 'removed'] as const;
@@ -560,11 +558,8 @@ function RemoveCard({
 function acceptedCard(who: string) {
 	return {
 		title: `Remove ${who}?`,
-		lines: [
-			'Signed out on every device, straight away.',
-			'Nothing they did is undone. Every gift, form and change stays exactly as it is.'
-		],
-		confirm: `Yes, remove ${who}`
+		lines: ['They’ll be signed out on every device immediately. Their work stays on the site.'],
+		confirm: 'Remove member'
 	};
 }
 
@@ -572,6 +567,6 @@ function invitedCard(email: string) {
 	return {
 		title: `Remove the invitation to ${email}?`,
 		lines: ['The link in their invitation stops working.'],
-		confirm: 'Yes, remove this invitation'
+		confirm: 'Remove invitation'
 	};
 }

@@ -24,20 +24,11 @@
  * defend against. a host running `html { font-size: 62.5% }` would otherwise move a 22rem
  * breakpoint to 220px and put three tiles in a 240px sidebar.
  *
- * every length here is a token from ./tokens.css. the exceptions are the five shapes rather than
- * measures — the segment's own track minimum, the reading measure the takeovers are held
- * to, the well the mandate scrolls in measured in lines, the box a host page holds before the
- * upgrade, and the smallest box that is still laid out, which carries a label to a screen reader
- * and nothing to the page — which are geometry rather than steps of a scale, and a token apiece
- * would be a scale nobody counts along.
- *
- * each of the five carries a `raw-length-ok:` note at its own rule, and so does every breakpoint:
- * that note is what carries a literal past the length sweep in ../element.dom.spec.ts, and the
- * silence a sixth would otherwise be written in is what that sweep refuses.
+ * breakpoints and fixed geometry, such as the mandate well measured in lines, carry a
+ * `raw-length-ok:` note for the length sweep in ../element.dom.spec.ts.
  *
  * the `100%`, `50%`, `1fr` and `1lh` written elsewhere are relative constructions rather than
- * values — a share of the box, of the grid's free space, of the line's own height. none of them is
- * what the count above is counting.
+ * values: a share of the box, of the grid's free space or of the line's own height.
  *
  * ../../package.json exports this file as `./styles/layout.css`, third of the four the card is
  * dressed from. it comes after ./parts.css so that `[hidden]` is the last word on what is on
@@ -320,17 +311,6 @@ form {
 }
 
 /*
- * the takeovers are prose — a thank-you, an error, an authorization — and past about 46
- * characters a line of prose stops being scannable. the numbered steps carry form controls rather
- * than prose and take the card's whole width at every size: a control stopping short of the card's
- * right edge reads as a defect rather than as a measure.
- */
-.takeover {
-	/* raw-length-ok: a measure in characters, which is what the paragraph above states it as. */
-	max-inline-size: 46ch;
-}
-
-/*
  * the end of a takeover: a pledge's emailed instructions, the control that starts a new card, or the
  * address screen's line saying where its details were sent. a pledge's thank-you draws the first two,
  * as one pair, and every other screen one of the three.
@@ -354,7 +334,6 @@ form {
 	display: flex;
 	flex-direction: column;
 	gap: var(--_sp4);
-	padding-block-start: var(--_sp5);
 }
 
 .employer-ask {
@@ -386,8 +365,9 @@ form {
 }
 
 /*
- * the two presses at every width: Skip in a third of the row, then the send in two thirds, at the
- * registry's md tier (`EMPLOYER_CLASS` in ../employer-ask.ts). on a narrow card each takes the touch
+ * `orderActions` in ../views.ts reads --_primary-first to keep tab order in step with the
+ * wider column. the employer buttons use the registry's md tier (`EMPLOYER_CLASS` in
+ * ../employer-ask.ts). on a narrow card each takes the touch
  * floor as its height, for which the registry has no tier, and half the registry's side padding,
  * which keeps the send's label on one line on a phone. in a row too narrow for that the label wraps.
  *
@@ -395,10 +375,17 @@ form {
  * primary on a wide card also keeps the busy ring's room clear on each side
  * (`[part~='action'].ds-btn-lg` in ./parts.css).
  */
-.employer-actions {
+.employer-actions,
+.gift-footer {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 	gap: var(--_sp2);
+}
+
+.employer-actions > .message {
+	grid-column: 1 / -1;
+	grid-row: 2;
+	text-align: end;
 }
 
 /* raw-length-ok: the card's wide breakpoint, as the query below states it. */
@@ -408,7 +395,18 @@ form {
 		padding-inline: var(--_sp4);
 	}
 
-	.employer-actions > * {
+	.employer-actions,
+	.gift-footer {
+		--_primary-first: 1;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	}
+
+	.employer-actions > .message {
+		grid-row: 1;
+		text-align: start;
+	}
+
+	.employer-actions > button {
 		min-block-size: var(--_row-min);
 		padding-inline: calc(var(--ds-spacing) * 3);
 		white-space: normal;
@@ -807,9 +805,6 @@ fieldset.group > .segment {
 	mask-image: linear-gradient(to bottom, var(--_n12) calc(100% - var(--_sp4)), transparent);
 }
 .gift-footer {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-	gap: var(--_sp2);
 	padding: var(--_sp3) var(--_gift-inset) var(--_sp5);
 	flex: none;
 }
@@ -1212,11 +1207,6 @@ fieldset.group > .segment {
 
 .pledge-summary .pledge-value {
 	text-align: end;
-}
-
-/* the takeover's measure is for prose, and a list of values reads as a defect cut against it. */
-.takeover:has(> .pledge:not([hidden])) {
-	max-inline-size: none;
 }
 
 /* the pledge screens' way out and emailed instructions are buttons, and take the column's width. */

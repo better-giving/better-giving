@@ -241,7 +241,7 @@ it('draws a record that is not there as the 404 inside the shell, with the way t
 	// the answer's own sentence, which says more than the stock one.
 	expect(state?.textContent).toContain('No form here.');
 	const way = state?.querySelector('.ds-page-state-actions a');
-	expect([way?.getAttribute('href'), way?.textContent]).toEqual(['/admin', 'Go back']);
+	expect([way?.getAttribute('href'), way?.textContent]).toEqual(['/admin', 'Go to dashboard']);
 });
 
 it('names the failure in the tab, with the organization’s name where one is saved', async () => {
@@ -285,8 +285,8 @@ it('draws a read that did not land as the 500 inside the shell, with its retry',
 
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('500');
-	expect(state?.querySelector('h1')?.textContent).toBe('Something went wrong');
-	expect(state?.textContent).toContain('Please try again. The app’s log has the cause:');
+	expect(state?.querySelector('h1')?.textContent).toBe('This page couldn’t load');
+	expect(state?.textContent).toContain('The app’s log has the cause:');
 	expect(state?.querySelector('button')?.textContent).toBe('Try again');
 });
 

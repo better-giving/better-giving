@@ -94,7 +94,7 @@ const SCREEN_TITLE = 'Add a donation';
  * a fresh pair, which nothing refuses — so it sends the operator to Donations first.
  */
 const WRITE_FAILED =
-	'Adding this donation failed, and it may have been recorded anyway. Press again with nothing changed, which cannot record it twice. Check Donations before pressing with changed details.';
+	'This donation may already be recorded. Retry without changing the details to avoid a duplicate. Check Donations before making changes.';
 
 /**
  * what a press is told when the ids it carried already stand for a different gift.
@@ -103,7 +103,7 @@ const WRITE_FAILED =
  * pressing again adds the boxes as they are.
  */
 const ID_HELD =
-	'This press matched an earlier gift with different details, so it was not added. Press again to add it.';
+	'The previous donation was recorded with different details. Try again only if you want to add a separate donation.';
 
 /** what a donor id no donor on file answers to is told, on the donor that was picked. */
 const NO_SUCH_DONOR = 'That donor is no longer on file. Choose someone else.';
@@ -943,11 +943,15 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						}))}
 					/>
 
-					<SelectWithNote
-						label={GIFT_FIELD_LABELS.program_id}
-						options={[NO_PROGRAM, ...programs]}
-						{...boxProps(fields.program_id)}
-					/>
+					{programs.length === 0 && fields.program_id.errors === undefined ? (
+						<input type="hidden" name={fields.program_id.name} value="" />
+					) : (
+						<SelectWithNote
+							label={GIFT_FIELD_LABELS.program_id}
+							options={[NO_PROGRAM, ...programs]}
+							{...boxProps(fields.program_id)}
+						/>
+					)}
 
 					<Field
 						label={GIFT_FIELD_LABELS.source}
@@ -968,7 +972,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 								label: GIFT_FIELD_LABELS.send_receipt,
 								checked: ticked && receiptBlocked === null,
 								disabled: receiptBlocked !== null,
-								note: receiptBlocked ?? undefined,
+								sub: receiptBlocked ?? undefined,
 								onChange: (event) => setTick({ for: donationId, on: event.currentTarget.checked })
 							}
 						]}
@@ -1010,7 +1014,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 								{adding ? null : recordedAgain ? (
 									<>
 										<StatusWord register="momentary" neutral>
-											Already recorded, from the earlier press.
+											Donation already recorded.
 										</StatusWord>
 										{/* only what this press's receipt did that is news: `not_sent` also answers a
 										    gift the earlier press already receipted, so it says nothing here. */}
@@ -1041,7 +1045,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						title="Add this donation?"
 						cancel="Cancel"
 						cancelProps={{ type: 'button', onClick: () => setAsking(null) }}
-						exit="Yes, add this donation"
+						exit="Add this donation"
 						exitProps={{
 							type: 'submit',
 							onClick: () => {

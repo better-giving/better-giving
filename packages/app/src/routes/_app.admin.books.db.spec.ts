@@ -318,8 +318,8 @@ describe('a different correction presented under an id the books already hold', 
 			expect(status).toBe(409);
 			expect(answer.outcome).toBeUndefined();
 			const [sentence] = answer.form?.result.error?.[''] ?? [];
-			expect(sentence).toContain('earlier try was posted');
-			expect(sentence).toContain('Press again');
+			expect(sentence).toContain('previous correction was posted');
+			expect(sentence).toContain('post another correction');
 			expect(answer.releasedId).toBe(CORRECTION.source_id);
 			expect(answer.freshId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
 		}
@@ -390,7 +390,7 @@ describe('a write that failed', () => {
 
 		expect(status).toBe(500);
 		const [sentence] = answer.form?.result.error?.[''] ?? [];
-		expect(sentence).toContain('Press again');
+		expect(sentence).toContain('Retry with the same details');
 		expect(sentence).not.toMatch(/nothing (was|has been) (recorded|posted)/i);
 		// the id this write was sent under may already hold it, so nothing here offers another.
 		expect(answer.freshId).toBeUndefined();

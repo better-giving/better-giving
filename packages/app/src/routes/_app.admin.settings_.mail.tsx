@@ -65,7 +65,7 @@ const DONOR_ADDRESS_FORM = defineForm({
 });
 
 /** what a test destination that is not one address is told. */
-const NOT_AN_ADDRESS = 'That is not an address this deployment can send to. Nothing was sent.';
+const NOT_AN_ADDRESS = 'use one address like maya@example.org';
 
 /**
  * the test send's destination. the caller's own, so a mail host is checked against an inbox
@@ -273,7 +273,6 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				<Field
 					{...marked(fields.to)}
 					label="Send a test email to"
-					hint="Nothing is recorded and no donor hears about it."
 					type="email"
 					beside={
 						// held with `aria-disabled` rather than `disabled`, so the focus stays on the press: one
@@ -300,7 +299,7 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 			>
 				{mail.delivers ? (
 					report?.outcome === 'sent' ? (
-						'Sent. Check that inbox for it.'
+						'Test email sent.'
 					) : null
 				) : (
 					<MarkedText text="Replace the placeholders in `.env` first." />
@@ -309,7 +308,7 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 			{report?.outcome === 'failed' ? (
 				<>
 					<Banner tone="blocker" word="Nothing was sent">
-						This deployment could not hand the message to its mail host.
+						Check the mail server settings and try again.
 					</Banner>
 					{report.detail === null ? null : (
 						<p className="adm-prose">

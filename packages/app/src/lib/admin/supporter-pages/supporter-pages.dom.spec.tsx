@@ -130,12 +130,21 @@ it('approves only the displayed request and holds an expired one for decline', (
 	const expired = detail({ state: 'expired', content: { ...fields, endDate: '2026-04-02' } });
 	expired.click('Approve');
 	expect(expired.sent).toHaveLength(0);
-	expect(expired.host.textContent).toContain('End date passed on Apr 2, 2026');
+	expect(expired.host.textContent).toContain('The end date passed on Apr 2, 2026');
 	expect(expired.host.textContent).not.toContain('Ends Apr 2, 2026');
 	const declined = detail({ state: 'declined', content: { ...fields, endDate: '2026-04-02' } });
 	expect(declined.host.textContent).not.toContain('Ends Apr 2, 2026');
 	expired.click('Decline');
-	expect(expired.dialog().textContent).toContain('used all 3 sends');
+	expect(expired.dialog().textContent).toContain('used all 3 submissions');
+
+	const liveExpired = detail({
+		state: 'expired',
+		live: { ...fields, endDate: '2026-04-02' },
+		proposed: { ...fields, title: 'Updated title', endDate: '2026-04-02' },
+		content: { ...fields, title: 'Updated title', endDate: '2026-04-02' }
+	});
+	expect(liveExpired.host.textContent).toContain('End date');
+	expect(liveExpired.host.textContent).toContain('Apr 2, 2026');
 });
 
 it('says when the page opens only while the organisation can take no gift', () => {
@@ -172,11 +181,11 @@ it('holds approval of changes to a page off public view, says why, and still tak
 	});
 	click('Approve changes');
 	expect(sent).toHaveLength(0);
-	expect(host.textContent).toContain('off public view, so these changes can’t be approved');
+	expect(host.textContent).toContain('You can’t approve changes while this page is hidden.');
 	expect(host.textContent).toContain('No changes to the approved campaign.');
 	click('Decline');
-	expect(dialog().textContent).toContain('They can’t send changes while the page is off');
-	expect(dialog().textContent).not.toContain('send it again');
+	expect(dialog().textContent).toContain('They can’t submit changes while the page is hidden.');
+	expect(dialog().textContent).not.toContain('submit it twice more');
 	click('Decline', dialog());
 	expect(sent[0]?.get('review_id')).toBe('review-3');
 });

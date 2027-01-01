@@ -132,7 +132,7 @@ ob_start();
 $settings->render_page();
 $empty_page_html = ob_get_clean();
 assert_true( false !== strpos( $empty_page_html, 'no active donation forms' ), 'reports a connected site with no active forms' );
-assert_true( preg_match( '/create.*form.*Donation forms/i', $empty_page_html ), 'explains where to create a form when none are active' );
+assert_true( preg_match( '/Donation forms.*create.*form.*\bActive\b/i', $empty_page_html ), 'explains how to create or activate a form when none are active' );
 
 $GLOBALS['wp_test_state']['remote_get'] = function () {
 	return new WP_Error( 'http_request_failed', 'timed out' );

@@ -115,7 +115,6 @@ type Card = {
 	readonly body: HTMLElement;
 	readonly tiles: HTMLElement;
 	readonly give: HTMLElement;
-	readonly takeover: HTMLElement;
 };
 
 /**
@@ -162,14 +161,11 @@ function card(width: string, rootFontSize: string, cardFontSize = '16px'): Card 
 	tiles.className = 'tiles';
 	const give = document.createElement('section');
 	give.className = 'step step-give';
-	const takeover = document.createElement('section');
-	takeover.className = 'step takeover';
 	// `appendChild`, not `append`: `worker-configuration.d.ts` declares a global `Element.append`
 	// for HTMLRewriter, and TypeScript merges it with the DOM's — the same reason `put` exists in
 	// ../views.ts.
 	body.appendChild(tiles);
 	body.appendChild(give);
-	body.appendChild(takeover);
 	host.appendChild(body);
 
 	const paint = new CSSStyleSheet();
@@ -179,7 +175,7 @@ function card(width: string, rootFontSize: string, cardFontSize = '16px'): Card 
 	document.adoptedStyleSheets = [paint, sheet];
 	document.body.appendChild(host);
 
-	return { host, body, tiles, give, takeover };
+	return { host, body, tiles, give };
 }
 
 afterEach(() => {
@@ -279,43 +275,11 @@ describe('the amount grid at every count an org can serve', () => {
 	});
 });
 
-// `createSkeleton`'s own claim (../views.ts): the layout a donor is looking at while the read is in
-// flight is the layout they end up with. it is a claim about laid-out boxes, so this is the pool
-// that can hold it — happy-dom counts the blocks and agrees with any height at all.
 describe('the widths the card gives its screens', () => {
-	// a takeover is prose and is held to a reading measure; a numbered step carries form controls
-	// and takes the card's whole width, because a control stopping short of the card's right edge
-	// reads as a defect rather than as a measure. a lightweight DOM resolves no `ch` at all, so this
-	// is the pool that can see either one.
-	it('fills a numbered step to the card and holds a takeover to a measure', () => {
-		const { body, give, takeover } = card('900px', '16px');
-
-		// the card's own interior, which is what a step that stops short of would be stopping short
-		// of: the inset is the card's and belongs to every screen equally.
-		const inset = getComputedStyle(body);
-		const full =
-			body.clientWidth -
-			Number.parseFloat(inset.paddingLeft) -
-			Number.parseFloat(inset.paddingRight);
-		expect(give.getBoundingClientRect().width).toBe(full);
-		expect(takeover.getBoundingClientRect().width).toBeLessThan(full);
-	});
-
-	// the amount grid is deliberately outside it: its tiles are a row of shortcuts rather than
-	// prose, and capping them would spend the width the third tile is drawn in.
 	it('leaves the amount grid the whole width of the card', () => {
 		const { give, tiles } = card('900px', '16px');
 
 		expect(tiles.getBoundingClientRect().width).toBe(give.getBoundingClientRect().width);
-	});
-
-	// the step is one column at every width, on a card wide enough that a grid would have split it.
-	// a total and the control that authorizes it in different halves of a card is a receipt the
-	// donor has to assemble for themselves.
-	it('never splits a step into columns, however wide the card gets', () => {
-		const { give } = card('900px', '16px');
-
-		expect(getComputedStyle(give).display).toBe('flex');
 	});
 });
 

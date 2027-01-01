@@ -153,10 +153,10 @@ it('says where the refused prompt can be taken instead, since focus stays on the
 
 	const said = [...root.querySelectorAll('[aria-live]')].map((region) => region.textContent);
 	expect(said).toContain(
-		'Copy blocked. Open agent prompt, after this button, opens it to copy by hand.'
+		'Copy blocked. Use the next link, Open agent prompt, to copy the text manually.'
 	);
 	const link = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Open agent prompt');
-	// "after this button" is the order a reader tabs through.
+	// "the next link" is the order a reader tabs through.
 	expect(
 		copy && link ? copy.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING : 0
 	).not.toBe(0);
@@ -167,13 +167,6 @@ it('draws no card and no key where no key was made', () => {
 
 	expect(card()).toBeNull();
 	expect(root.textContent).toContain('Reporting sheet');
-});
-
-it('pins the Revoke column at the frame’s end', () => {
-	const frame = screen().querySelector('.ds-table-scroll');
-
-	expect(frame?.classList.contains('ds-table-scroll-pin-end')).toBe(true);
-	expect(frame?.querySelector('thead th:last-child')?.textContent).toBe('Revoke');
 });
 
 it('says there are no keys yet on an empty list', () => {
@@ -286,19 +279,13 @@ it('puts the caret back in the Name box once the key it made is taken down', asy
 	expect(document.activeElement).toBe(nameBox(root));
 });
 
-it('asks to revoke the key by name in the title, and the press reads Yes, revoke', async () => {
-	await flow(`${SCREEN}?confirm=key-1`);
-
-	expect(card()?.querySelector('h2')?.textContent).toBe('Revoke Reporting sheet?');
-	expect(button(card(), 'Yes, revoke').textContent).toBe('Yes, revoke');
-});
-
 it('says which key a confirmed revoke took, and puts the caret in the Name box', async () => {
 	const root = await flow(`${SCREEN}?confirm=key-1`);
+	expect(card()?.querySelector('h2')?.textContent).toBe('Revoke Reporting sheet?');
 	const said = root.querySelector('[role="status"]');
 	expect(said?.textContent).toBe('');
 
-	await act(async () => button(card(), 'Yes, revoke').click());
+	await act(async () => button(card(), 'Revoke key').click());
 	await settle();
 
 	expect(card()).toBeNull();

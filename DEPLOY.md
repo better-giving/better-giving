@@ -1,6 +1,6 @@
 # Deploy
 
-How to run a deployment. What each environment value means is [Configuration](docs/configuration.md). What the process is made of is [Architecture](docs/architecture.md).
+Use [Configuration](docs/configuration.md) for environment variables and [Architecture](docs/architecture.md) for the server and database layout.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ One install serves one organisation. A second organisation is another install, w
 
 **One container, never scaled.** The rate limits, the cache, and the background work live in the one process. A second replica splits them, as Architecture describes.
 
-The dashboard opens after the first step below. A screen says so wherever something can't work yet. **Every value lives in `.env`**. A changed `.env` takes effect when the container is recreated:
+After changing `.env`, recreate the app container to load the new values.
 
 ```sh
 docker compose up -d --force-recreate app
@@ -21,10 +21,9 @@ docker compose up -d --force-recreate app
 
 ## 1. Start it
 
-`ADMIN_PASSWORD` and `BETTER_AUTH_SECRET` first ([Sign-in](docs/configuration.md#sign-in)).
+For a new installation, copy `.env.example` to `.env` and [set both sign-in values](docs/configuration.md#sign-in), `ADMIN_PASSWORD` and `BETTER_AUTH_SECRET`. Keep your existing `.env` when upgrading.
 
 ```sh
-cp .env.example .env
 docker compose build
 docker compose run --rm migrate
 docker compose up -d
@@ -52,14 +51,19 @@ Set `TRUSTED_PROXY_HEADER` to the header your proxy writes the client address in
 
 ## 3. Organisation, mail, payments
 
-In `/admin`, Organization, then Settings → Mail, then each processor. The order and the values are [Configuration](docs/configuration.md). The payment-notice command, from the directory that holds `compose.yaml`:
+In `/admin`, complete **Organization**, set up **Mail** under **Settings**, then open **Payments**. Follow [Configuration](docs/configuration.md#payments) for each processor. For Stripe, PayPal or Chariot, run the following command from the directory containing `compose.yaml`.
 
 ```sh
 docker compose run --rm app node scripts/setup-webhook.ts stripe     # or paypal, chariot
+```
+
+Save the output in `.env` before recreating the app container. [NOWPayments](docs/configuration.md#nowpayments) receives the notification address with each payment request.
+
+```sh
 docker compose up -d --force-recreate app
 ```
 
-Without the notice value, the form stays offline and no donor is charged. Payments in `/admin` says when notices are unset or not arriving.
+A form can only offer processors with payment notifications configured.
 
 ## 4. Embed
 
@@ -73,15 +77,11 @@ pnpm run doctor https://donate.example.org
 docker compose logs -f app
 ```
 
-`pnpm run doctor` runs from a checkout of this repository (`packages/app/scripts/doctor.js`). It is not in the container image, and Compose does not provide it. It posts a password and no username. The sign-in form requires both (`LOGIN_FORM` in `packages/app/src/routes/login.tsx`), so a deployment that is up answers 400 and the script reports a fault in itself. That answer does not prove the password or the database. Read the container logs and sign in at `/login`.
+Run `pnpm run doctor` from a checkout. It tests whether the sign-in page responds. Expect the check to fail with HTTP 400. It sends only a password, and the sign-in form also requires a username or email address. To verify sign-in, open `/login` and check the container logs if it fails.
 
-The script's other sentences name a console and `pnpm run db:migrate`. This deployment takes its password from `.env` ([Sign-in](docs/configuration.md#sign-in)) and its schema from [Start it](#1-start-it), or on Fly from [Fly.io](#flyio). A password the server will not accept never lets a production process listen.
+**Payments** shows which notifications are registered. To investigate a missing Stripe notification, open **Webhooks** under **Workbench** in Stripe and compare the endpoint’s signing secret with `STRIPE_WEBHOOK_SECRET`.
 
-`returned 404` means that URL is not serving this app. `redirected` means run the command against the host the message names. `rate limited` means wait a minute and run it again. `could not reach` means the URL did not answer.
-
-Payments shows whether notices are set and whether the processor still has them registered, but not whether the last delivery got through. On doubt, compare `STRIPE_WEBHOOK_SECRET` with the signing secret Stripe's dashboard reveals for this address's endpoint (Workbench → Webhooks).
-
-Nothing shows a refused PayPal delivery either. PayPal's own developer dashboard lists the deliveries it attempted. Re-running `setup-webhook paypal` is the answer on doubt ([PayPal](docs/configuration.md#paypal)).
+For PayPal, check attempted deliveries in the developer dashboard. To restore missing subscriptions, repeat the [registration command](docs/configuration.md#payments) with `paypal` as the last argument.
 
 ## Background work
 

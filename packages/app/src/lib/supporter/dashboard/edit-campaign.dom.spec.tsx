@@ -576,7 +576,7 @@ describe('approval requests', () => {
 			{ opens: false }
 		);
 		expect(root.textContent).toContain('Please describe the route.');
-		expect(root.textContent).toContain('2 of 3 sends used');
+		expect(root.textContent).toContain('2 of 3 submissions used');
 		writeStory(root, 'The Thursday route.');
 		await submit(one<HTMLFormElement>(root, 'form'));
 		expect(posted[0]?.get('version')).toBe('2');
@@ -621,7 +621,7 @@ describe('approval requests', () => {
 		);
 	});
 	it('holds an ineligible submission even on Enter', async () => {
-		const held = 'You’ve used all 3 sends for this campaign.';
+		const held = 'You’ve used all 3 submissions for this campaign.';
 		const { root, posted } = edit(
 			{ live: null, review: { ...WAITING, status: 'withdrawn', version: 3 }, held },
 			{ opens: false }
