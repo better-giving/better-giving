@@ -1155,7 +1155,9 @@ function Editor({
 								<>
 									<input type="hidden" name={settings.status.name} value={data.status} />
 									{!data.liveOffered ? (
-										<p className="adm-hint">Complete the setup above to make this form active.</p>
+										<p className="adm-hint">
+											Once the setup above is complete, you can make this form active.
+										</p>
 									) : null}
 								</>
 							) : (
@@ -1561,8 +1563,8 @@ function FormAction({
 	const heldId = `${form.id}-held`;
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
-	// phase is refused as already archived, and that refusal is not revalidated, so it would stand
-	// above a form still drawn as editable.
+	// phase would re-submit against a form already archived or disabled, and that refusal is not
+	// revalidated.
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const posting =
@@ -1579,13 +1581,12 @@ function FormAction({
 	// half, and without it a reader being read to is returned to the masthead by a press they made
 	// at the bottom of the page (WCAG 2.4.3).
 	//
-	// the landing after an archive is neither leg and cannot be: it redirects onto a record with no
-	// archive section left on it, and the banner reporting it takes focus in the screen component
-	// above.
+	// a confirmed archive or disable is neither leg: archive removes the archive section and focuses
+	// the banner above, and disable removes the disable action and focuses the heading above.
 	//
-	// only when the state changes, so a page opened straight at `?confirm=archive` — a reload, an
-	// address somebody pasted — lands where the browser puts it rather than being moved by a press
-	// nobody made.
+	// only when the state changes, so a page opened straight at `?confirm=archive` or
+	// `?confirm=disable` — a reload, an address somebody pasted — lands where the browser puts it
+	// rather than being moved by a press nobody made.
 	const ask = useRef<HTMLAnchorElement>(null);
 	const wasConfirming = useRef(confirming);
 	useEffect(() => {
@@ -1622,7 +1623,7 @@ function FormAction({
 					>
 						{disabling ? (
 							<p className="adm-prose">
-								This form will stop accepting donations on every site that uses it. You can make it
+								This form will stop accepting gifts on every site that uses it. You can make it
 								active again.
 							</p>
 						) : (
@@ -1636,7 +1637,7 @@ function FormAction({
 			) : held ? (
 				<>
 					<p className="adm-hint" id={heldId}>
-						Save or undo your changes before disabling this form.
+						Save or discard your changes before disabling this form.
 					</p>
 					<Button type="button" variant="quiet" {...heldFor(heldId)}>
 						Disable this form

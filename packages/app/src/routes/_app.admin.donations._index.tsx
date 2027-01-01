@@ -183,7 +183,7 @@ const MARK_RECEIVED_REFUSALS = {
 	],
 	write_failed: [
 		500,
-		'We couldn’t confirm whether the gift was recorded. Try again. This won’t record it twice.'
+		'Unable to confirm whether the gift was recorded. Try again. This won’t record it twice.'
 	]
 } as const satisfies Record<string, readonly [RejectionStatus, string]>;
 

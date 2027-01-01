@@ -28,7 +28,7 @@
  * `raw-length-ok:` note for the length sweep in ../element.dom.spec.ts.
  *
  * the `100%`, `50%`, `1fr` and `1lh` written elsewhere are relative constructions rather than
- * values: a share of the box, of the grid’s free space or of the line’s own height.
+ * values: a share of the box, of the grid's free space or of the line's own height.
  *
  * ../../package.json exports this file as `./styles/layout.css`, third of the four the card is
  * dressed from. it comes after ./parts.css so that `[hidden]` is the last word on what is on

@@ -943,7 +943,7 @@ export default function AddDonation({ loaderData, actionData }: Route.ComponentP
 						}))}
 					/>
 
-					{programs.length === 0 ? (
+					{programs.length === 0 && fields.program_id.errors === undefined ? (
 						<input type="hidden" name={fields.program_id.name} value="" />
 					) : (
 						<SelectWithNote

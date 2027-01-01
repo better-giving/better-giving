@@ -460,7 +460,10 @@ it('says a gift was filed under the donor already holding the address, and a rec
  * the screen under a router that answers its presses and hands the answer back as the route's own
  * action data — the loop a press goes round. `answer` returns what the action would.
  */
-function liveScreen(answer: (body: FormData) => unknown): {
+function liveScreen(
+	answer: (body: FormData) => unknown,
+	over: Partial<LoaderData> = {}
+): {
 	root: HTMLElement;
 	posted: FormData[];
 } {
@@ -476,7 +479,7 @@ function liveScreen(answer: (body: FormData) => unknown): {
 			},
 			Component: () =>
 				createElement(AddDonation as never, {
-					loaderData: loaderData(),
+					loaderData: loaderData(over),
 					actionData: useActionData(),
 					params: {},
 					matches: []
@@ -507,6 +510,41 @@ async function addThrough(root: HTMLElement): Promise<void> {
 
 it('says nothing on a plain visit', () => {
 	expect(status(screen().root)).toBe('');
+});
+
+it('keeps a program refusal visible when no active programs remain', async () => {
+	const { root } = liveScreen(
+		() =>
+			data(
+				{
+					form: {
+						id: 'donation-add',
+						result: {
+							status: 'error',
+							initialValue: {},
+							error: { program_id: ['That program is no longer offered.'] }
+						}
+					}
+				},
+				{ status: 400 }
+			),
+		{ programs: [] }
+	);
+	await searchFor(root, 'margaret');
+	await pick(root, 'Margaret');
+	await act(async () => {
+		fill(box(root, 'amount'), '250.00');
+		fill(box(root, 'received_on'), '2026-08-28');
+	});
+	const cheque = root.querySelector<HTMLInputElement>('input[name="method"][value="check"]');
+	await act(async () => cheque?.click());
+	await pressAdd(root);
+	await act(async () => buttonReading(root, 'Add this donation').click());
+	await settle();
+
+	expect(root.textContent).toContain('That program is no longer offered.');
+	const trigger = root.querySelector<HTMLElement>('[role="combobox"]');
+	expect(trigger?.getAttribute('aria-invalid')).toBe('true');
 });
 
 it('says a write failed without calling the gift not added, and keeps the ids', async () => {

@@ -253,6 +253,19 @@ it('shows a program refusal on the mode box when a sole program collapses the pr
 	expect(select(root, MODE).getAttribute('aria-invalid')).toBe('true');
 });
 
+it('keeps a program refusal visible when no active programs remain', () => {
+	const root = group({
+		programs: [],
+		mode: 'none',
+		programErrors: ['that program is no longer active']
+	});
+
+	expect(root.querySelector(`[id="${boxErrorId(MODE)}"]`)?.textContent).toBe(
+		'that program is no longer active'
+	);
+	expect(select(root, MODE).getAttribute('aria-invalid')).toBe('true');
+});
+
 it('says a refusal under the box it belongs to, and marks that box alone', () => {
 	const root = group({ mode: 'pinned', programErrors: ['is required'] });
 

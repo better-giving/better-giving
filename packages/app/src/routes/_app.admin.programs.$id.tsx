@@ -223,11 +223,10 @@ export async function loader({ context, params, request, url }: Route.LoaderArgs
 			imageId: record.imageId,
 			// what just landed here, told in a toast. `null` for a marker that names none of them.
 			landed: savedSection(flash?.marker ?? null, LANDINGS),
-			// whether the operator has asked to archive and is being asked again. the state lives in
-			// the URL because that is where a confirmation an operator can share, reload and back out
-			// of lives. never offered for a cause that is already archived: the action would refuse
-			// it, so a panel asking about it is a question with one wrong answer.
 			kept,
+			// confirmation state lives in the URL so a dialog stays reloadable without writing.
+			// each is withheld where the action would refuse it: delete on an archived program in use,
+			// and archive on a program already archived.
 			confirmDelete: !kept && url.searchParams.get('confirm') === 'delete',
 			confirmArchive: !archived && url.searchParams.get('confirm') === 'archive',
 			// the version the save is written against, carried back in the `<form>` so a tab drawn
@@ -340,7 +339,7 @@ export async function action(args: Route.ActionArgs) {
 			removal = await removeProgram(context.get(database), id);
 		} catch (e) {
 			console.error('deleting a program failed:', e);
-			return invalid(500, unread(PROGRAM_DELETE, 'Reload the program list before trying again.'));
+			return invalid(500, unread(PROGRAM_DELETE, 'Reload the page before trying again.'));
 		}
 		if (removal === 'kept')
 			return invalid(
@@ -529,7 +528,7 @@ function Editor({
 
 	// which form is being submitted right now, read off the body the router is carrying rather than
 	// off the navigation state alone: several forms post to one address, and a bare `submitting` would
-	// put the dots on the archive as well.
+	// put the dots on Save during an archive or delete as well.
 	//
 	// the whole navigation the press started, not its `submitting` half: a save answers with a
 	// redirect, and a button pressable again while the landing loads would send a second press
@@ -713,8 +712,8 @@ function ProgramAction({
 	const verb = deleting ? 'Delete' : 'Archive';
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
-	// phase is refused as already archived, and that refusal is not revalidated, so it would stand
-	// above a cause still drawn as editable.
+	// phase would re-submit against a row already archived or deleted, and a refused archive is not
+	// revalidated.
 	const navigation = useNavigation();
 	const here = useFormAction();
 	const posting =
@@ -731,12 +730,12 @@ function ProgramAction({
 	// half, and without it a reader being read to is returned to the masthead by a press they made
 	// at the bottom of the page (WCAG 2.4.3).
 	//
-	// the landing after an archive is neither leg and cannot be: it redirects onto a record with no
-	// archive section left on it, and the title takes focus in the screen component above.
+	// a confirmed archive or delete is neither leg: archive lands on a record with no archive
+	// section left (the title takes focus above), and delete redirects to the programs list.
 	//
-	// only when the state changes, so a page opened straight at `?confirm=archive` — a reload, an
-	// address somebody pasted — lands where the browser puts it rather than being moved by a press
-	// nobody made.
+	// only when the state changes, so a page opened straight at `?confirm=archive` or
+	// `?confirm=delete` — a reload, an address somebody pasted — lands where the browser puts it
+	// rather than being moved by a press nobody made.
 	const ask = useRef<HTMLAnchorElement>(null);
 	const wasConfirming = useRef(confirming);
 	useEffect(() => {

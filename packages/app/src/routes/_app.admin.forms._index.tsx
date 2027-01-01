@@ -315,7 +315,7 @@ function NewFormCard({
 				onDismiss={() => navigate(list, { preventScrollReset: true })}
 			>
 				<div className="adm-stack">
-					{programs.length === 0 ? (
+					{programs.length === 0 && programError === undefined ? (
 						<input type="hidden" name={fields.program_id.name} value="" />
 					) : (
 						<SelectWithNote

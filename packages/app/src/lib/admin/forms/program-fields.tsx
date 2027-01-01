@@ -32,8 +32,8 @@ type FormProgramFieldsProps = {
 	 * the archived program this form is still pinned to, where it is pinned to one.
 	 *
 	 * it is not in `programs` and may not be added to it: a retired cause is not offered to a form
-	 * that is not already on it. the select appends it as the choice it holds until another is
-	 * made, and says so.
+	 * that is not already on it. with active programs present, the second select appends it until
+	 * another is chosen; when it is the only program, `programChoices` shows it in the mode select.
 	 */
 	readonly retired?: ProgramOption | null;
 };
@@ -60,7 +60,14 @@ export function FormProgramFields({ boxes, programs, retired }: FormProgramField
 	// program box on the screen, so nothing appeared and a reader is told nothing on arrival.
 	const [revealed, setRevealed] = useState('');
 
-	if (!programs.length && !retired && (boxes.program_mode.defaultValue ?? 'none') === 'none') {
+	const programError = boxes.program_id.errors?.[0];
+	const noPrograms = !programs.length && !retired;
+	if (
+		noPrograms &&
+		(boxes.program_mode.defaultValue ?? 'none') === 'none' &&
+		boxes.program_mode.errors?.[0] === undefined &&
+		programError === undefined
+	) {
 		return (
 			<>
 				<input type="hidden" name={boxes.program_mode.name} value="none" />
@@ -74,9 +81,9 @@ export function FormProgramFields({ boxes, programs, retired }: FormProgramField
 		retired,
 		boxes.program_mode.defaultValue
 	);
-	const programError = boxes.program_id.errors?.[0];
 	const modeError =
-		boxes.program_mode.errors?.[0] ?? (sole && mode === 'pinned' ? programError : undefined);
+		boxes.program_mode.errors?.[0] ??
+		(sole !== undefined || mode !== 'pinned' ? programError : undefined);
 
 	return (
 		<div className="adm-stack">
@@ -119,7 +126,6 @@ export function FormProgramFields({ boxes, programs, retired }: FormProgramField
 						defaultValue={boxes.program_id.defaultValue}
 						options={[{ value: '', label: CHOOSE }, ...programs]}
 						retired={retired ?? undefined}
-						hint={programs.length === 0 ? 'Add a program under Programs first.' : undefined}
 						error={programError === undefined ? undefined : <MarkedText text={programError} />}
 					/>
 				</div>

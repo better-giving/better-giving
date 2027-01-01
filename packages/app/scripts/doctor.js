@@ -61,7 +61,7 @@ async function main() {
 		if (res.headers.getSetCookie().length > 0) {
 			console.error('FAILED: The sign-in page redirected and set a cookie.');
 			console.error(
-				'  Check the server logs. If the public test password worked, change ADMIN_PASSWORD immediately and recreate the app.'
+				'  Check the app logs. If the public test password worked, change ADMIN_PASSWORD immediately and recreate the app.'
 			);
 			return 1;
 		}
@@ -83,7 +83,7 @@ async function main() {
 	if (res.status === 400) {
 		console.error(`FAILED: ${endpoint} rejected the test request (400).`);
 		console.error(
-			'  This check sends no username. Verify sign-in at /login and check the server logs.'
+			'  This check sends no username. Verify sign-in at /login, and check the app logs if it fails.'
 		);
 		return 1;
 	}

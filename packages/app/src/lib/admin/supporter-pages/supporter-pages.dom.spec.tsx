@@ -136,6 +136,15 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(declined.host.textContent).not.toContain('Ends Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 submissions');
+
+	const liveExpired = detail({
+		state: 'expired',
+		live: { ...fields, endDate: '2026-04-02' },
+		proposed: { ...fields, title: 'Updated title', endDate: '2026-04-02' },
+		content: { ...fields, title: 'Updated title', endDate: '2026-04-02' }
+	});
+	expect(liveExpired.host.textContent).toContain('End date');
+	expect(liveExpired.host.textContent).toContain('Apr 2, 2026');
 });
 
 it('says when the page opens only while the organisation can take no gift', () => {

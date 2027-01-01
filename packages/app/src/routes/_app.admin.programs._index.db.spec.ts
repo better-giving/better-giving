@@ -252,7 +252,7 @@ describe('/admin/programs/:id delete', () => {
 		await insertProgram({ id: WATER, name: 'Clean Water' });
 		const response = await refusing('delete', () => remove(WATER));
 		expect(response.status).toBe(500);
-		expect(await refusal(response)).toBe('Reload the program list before trying again.');
+		expect(await refusal(response)).toBe('Reload the page before trying again.');
 		expect(await readProgram(db, WATER)).toMatchObject({ status: 'active' });
 	});
 

@@ -40,7 +40,7 @@ export const PROGRAM_CHOICE_NOTE =
 
 type ProgramOption = { readonly value: string; readonly label: string };
 
-/** With one possible destination, show its name in the mode list and submit its ID directly. */
+/** with one possible destination, show its name in the mode list and submit its id directly. */
 export function programChoices(
 	options: readonly ProgramOption[],
 	programs: readonly ProgramOption[],

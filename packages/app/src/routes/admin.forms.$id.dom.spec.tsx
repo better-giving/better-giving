@@ -1,6 +1,6 @@
 import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData } from 'react-router';
+import { createRoutesStub, redirect, useLoaderData, useNavigate } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
@@ -422,7 +422,9 @@ it('keeps a status refusal visible even when readiness drops before the answer l
 });
 
 it('replaces the confirm step on Escape so Back skips the dismissed Disable dialog', async () => {
+	let back: () => void = () => {};
 	const Stub = createRoutesStub([
+		{ path: '/previous', Component: () => 'Previous page' },
 		{
 			id: 'record',
 			path: '/admin/forms/:id',
@@ -433,25 +435,36 @@ it('replaces the confirm step on Escape so Back skips the dismissed Disable dial
 					confirmDisable: params.get('confirm') === 'disable'
 				};
 			},
-			Component: () =>
-				createElement(DonationForm as never, {
+			Component: () => {
+				const navigate = useNavigate();
+				back = () => {
+					void navigate(-1);
+				};
+				return createElement(DonationForm as never, {
 					loaderData: useLoaderData(),
 					actionData: undefined,
 					params: { id: FORM_ID },
 					matches: []
-				})
+				});
+			}
 		}
 	]);
 	const root = mount(
 		createElement(Stub, {
-			initialEntries: [`${RECORD}?confirm=disable`],
+			initialEntries: ['/previous', RECORD],
 			hydrationData: {
 				loaderData: {
-					record: { ...record(false, 'live'), confirmDisable: true }
+					record: record(false, 'live')
 				}
 			}
 		})
 	);
+	const disableLink = [...root.querySelectorAll('a')].find(
+		(a) => a.textContent === 'Disable this form'
+	);
+	expect(disableLink).toBeDefined();
+	if (disableLink) await press(disableLink);
+
 	const dialog = root.querySelector('dialog');
 	expect(dialog).not.toBeNull();
 
@@ -466,6 +479,11 @@ it('replaces the confirm step on Escape so Back skips the dismissed Disable dial
 	const ask = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Disable this form');
 	expect(ask).toBeDefined();
 	expect(document.activeElement).toBe(ask);
+
+	await act(async () => {
+		back();
+	});
+	expect(root.textContent).toBe('Previous page');
 });
 
 it.each([
@@ -511,7 +529,12 @@ it('opens Disable on the active record and keeps the saved status when editing t
 		`${RECORD}?confirm=disable`
 	);
 	type(root, 'name', 'Fall appeal');
-	expect(buttonReading(root, 'Disable this form').getAttribute('aria-disabled')).toBe('true');
+	const disable = buttonReading(root, 'Disable this form');
+	expect(disable.getAttribute('aria-disabled')).toBe('true');
+	const heldId = disable.getAttribute('aria-describedby') ?? '';
+	expect(document.getElementById(heldId)?.textContent).toBe(
+		'Save or discard your changes before disabling this form.'
+	);
 	await press(saveIn(root, 'settings'));
 	expect(bodies[0]?.get('status')).toBe('live');
 });
@@ -539,7 +562,7 @@ it('offers the script and element separately and links to the allowed sites', ()
 	expect(address('Archive this form')).toBe(`${RECORD}?status=active&confirm=archive`);
 });
 
-it('states where donations will stop and sends only the disable request once', async () => {
+it('states where gifts will stop and sends only the disable request once', async () => {
 	const { root, posted } = screen({
 		status: 'live',
 		fragment: '?status=active&confirm=disable',
@@ -1187,7 +1210,9 @@ it('says why an inactive form cannot take gifts, and why Active is missing', () 
 	expect(band?.textContent).toContain('This form can’t take gifts yet');
 	expect(band?.querySelector('a')?.getAttribute('href')).toBe('/admin/settings/organisation');
 	expect(root.querySelector('h1')?.parentElement?.textContent).toContain('Inactive');
-	expect(root.textContent).toContain('Complete the setup above to make this form active.');
+	expect(root.textContent).toContain(
+		'Once the setup above is complete, you can make this form active.'
+	);
 	expect(root.querySelector('[data-part="item"][data-value="live"]')).toBeNull();
 });
 

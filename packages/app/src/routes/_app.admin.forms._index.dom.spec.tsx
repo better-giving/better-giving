@@ -296,6 +296,25 @@ describe('Create form', () => {
 		expect(box('program_id')?.value).toBe('');
 	});
 
+	it('keeps a program refusal visible even when no active programs remain', async () => {
+		screen(
+			'?new',
+			{ creating: { ...CREATING, programs: [] } },
+			{ form: 'form-create', error: { program_id: ['Choose an active program.'] } }
+		);
+		(box('name') as HTMLInputElement).value = 'in example.org';
+
+		await press(named('Create donation form'));
+
+		const describedBy = (
+			dialog()?.querySelector('[role="combobox"]')?.getAttribute('aria-describedby') ?? ''
+		)
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent)
+			.join();
+		expect(describedBy).toContain('Choose an active program.');
+	});
+
 	it('keeps what was typed when the server refuses, and says why', async () => {
 		screen(
 			'?new',

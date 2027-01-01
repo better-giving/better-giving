@@ -27,7 +27,14 @@ export function ProgramPair({
 	const [mode, setMode] = useState(modeBox.defaultValue ?? 'none');
 	const marked = (said: string | undefined) =>
 		said === undefined ? undefined : <MarkedText text={said} />;
-	if (!programs.length && !retired && (modeBox.defaultValue ?? 'none') === 'none') {
+	const programError = program.errors?.[0];
+	const noPrograms = !programs.length && !retired;
+	if (
+		noPrograms &&
+		(modeBox.defaultValue ?? 'none') === 'none' &&
+		modeBox.errors?.[0] === undefined &&
+		programError === undefined
+	) {
 		return (
 			<>
 				<input type="hidden" name={modeBox.name} value="none" />
@@ -47,7 +54,8 @@ export function ProgramPair({
 				options={modes}
 				onValueChange={setMode}
 				error={marked(
-					modeBox.errors?.[0] ?? (sole && mode === 'pinned' ? program.errors?.[0] : undefined)
+					modeBox.errors?.[0] ??
+						(sole !== undefined || mode !== 'pinned' ? programError : undefined)
 				)}
 			/>
 			{mode !== 'pinned' || sole ? (
@@ -64,8 +72,7 @@ export function ProgramPair({
 					defaultValue={program.defaultValue}
 					options={[{ value: '', label: 'Choose a program' }, ...programs]}
 					retired={retired ?? undefined}
-					hint={programs.length === 0 ? 'Add a program under Programs first.' : undefined}
-					error={marked(program.errors?.[0])}
+					error={marked(programError)}
 				/>
 			)}
 		</div>
