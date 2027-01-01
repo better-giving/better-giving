@@ -97,8 +97,8 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 	// ark's menu scrolls only its outer content panel, whereas the choices here scroll inside
 	// `.ds-menu-scroller`, whose 1px top border (`clientTop`) is part of its box. keep a row
 	// reached by keyboard inside that scrollport without shifting the page or chasing a pointer.
-	// `.ds-menu` opens on a `scale` animation (`ds-popup-in` in menu-css.css), so measured
-	// distances are divided by that scale before adding to `scrollTop`.
+	// `.ds-menu` opens on a `scale` animation (menu-css.css), so measured distances are divided by
+	// that scale before adding to `scrollTop`.
 	useLayoutEffect(() => {
 		if (!visible || !fromKey.current || keyHighlight === null) return;
 		const scroll = () => {
