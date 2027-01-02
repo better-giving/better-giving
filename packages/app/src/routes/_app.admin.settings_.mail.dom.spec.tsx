@@ -16,7 +16,6 @@ type Drawn = {
 	readonly mail: {
 		readonly from: string;
 		readonly host: string;
-		readonly delivers: boolean;
 	} | null;
 };
 
@@ -100,8 +99,7 @@ async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
 
 const SET = {
 	from: 'giving@riverbanktrust.org',
-	host: 'smtp.riverbanktrust.org',
-	delivers: true
+	host: 'smtp.riverbanktrust.org'
 };
 
 describe('the Mail screen', () => {
@@ -113,37 +111,6 @@ describe('the Mail screen', () => {
 		expect(notice?.textContent).toContain('Mail isn’t set up on the server yet.');
 		expect(notice?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('mail'));
 		expect(mail.querySelector('input[name="to"]')).toBeNull();
-	});
-
-	it('identifies placeholder values and links to the mail setup guide', () => {
-		const mail = mailScreen({
-			mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false }
-		});
-		const mailCard = mail.querySelector('[aria-labelledby="settings-mail-title"]');
-		const notice = mailCard?.querySelector('[role="status"]');
-		expect(notice?.textContent).toContain('Receipts and member alerts aren’t being sent');
-		expect(notice?.textContent).toContain('placeholder mail settings');
-		expect(notice?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('mail'));
-		expect(mail.textContent).toContain('donations@example.org');
-		expect(mail.textContent).toContain('smtp.example.org');
-		expect(mail.textContent).not.toContain('go out from this address');
-	});
-
-	it('holds the test send while a placeholder is left, and says so beside it', async () => {
-		const sent: unknown[] = [];
-		const mail = mailScreen(
-			{ mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false } },
-			sent
-		);
-
-		const send = await pressSend(mail);
-
-		expect(sent).toEqual([]);
-		expect(document.activeElement).toBe(send);
-		expect(send.getAttribute('aria-disabled')).toBe('true');
-		expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'Finish mail setup before sending a test email.'
-		);
 	});
 
 	it('sends the test email to the address typed, with mail set', async () => {

@@ -765,15 +765,7 @@ const USDT = {
 
 /** the config a live form on a fully configured deployment produces. */
 
-/** the four placeholders `.env.example` ships. */
-const PLACEHOLDER_MAIL = {
-	SMTP_HOST: 'smtp.example.org',
-	SMTP_USERNAME: 'REPLACE_ME',
-	SMTP_PASSWORD: 'REPLACE_ME',
-	MAIL_FROM: 'donations@example.org'
-};
-
-/** a host, login, password and from-address that are not those placeholders. */
+/** mail variables configured on the deployment. */
 const DELIVERING_MAIL = {
 	SMTP_HOST: 'mail.example.org',
 	SMTP_USERNAME: 'apikey',
@@ -1322,11 +1314,11 @@ describe('publishedConfig — the config it serves', () => {
 		expect(withoutReceipts(read)).toEqual(withoutReceipts(config));
 	});
 
-	it('serves receipts as false when mail is still the placeholders', () => {
-		expect(served({ env: { ...STRIPE, ...PLACEHOLDER_MAIL } })).toMatchObject({ receipts: false });
+	it('serves receipts as false when mail variables are not set', () => {
+		expect(served({ env: { ...STRIPE } })).toMatchObject({ receipts: false });
 	});
 
-	it('serves receipts as true when mail is a real host, login, password and from-address', () => {
+	it('serves receipts as true when all four mail variables are set', () => {
 		expect(served({ env: { ...STRIPE, ...DELIVERING_MAIL } })).toMatchObject({ receipts: true });
 	});
 

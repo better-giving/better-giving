@@ -6365,19 +6365,14 @@
 		justify-self: end;
 	}
 
-	/* 8px under the logo's tile, and under the row holding mail's test send. */
+	/* 8px under the logo's tile. */
 	.adm-dropsquare ~ .adm-held {
 		margin-block-start: var(--admin-space-4);
 	}
 
-	.adm-sendnote.adm-held {
-		margin-block-start: calc(var(--admin-space-4) - var(--admin-space-6));
-	}
-
-	/* a record's presses, and the test send, stand at their row's end from here. */
+	/* a record's presses stand at their row's end from here. */
 	@media (min-width: 44rem) {
-		.adm-record > .adm-held,
-		.adm-sendnote.adm-held {
+		.adm-record > .adm-held {
 			justify-self: end;
 		}
 	}
