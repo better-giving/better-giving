@@ -117,6 +117,19 @@
 	block-size: var(--_glyph-beside);
 }
 
+/*
+ * the search glyph and the picked row's tick (../unit-panel.ts), seams on `combobox-css`, which
+ * declares `color` directly on each `<svg>`. forced colors leaves an author `color` set on `<svg>`
+ * alone, so both stay dark on a dark forced-colors theme. the block goes once the registry handles
+ * forced colors there.
+ */
+@media (forced-colors: active) {
+	.ds-combobox-box > svg,
+	.ds-combobox-tick > svg {
+		color: CanvasText;
+	}
+}
+
 /* last, so an element's own `display` above never outranks the attribute that takes it off screen. */
 [hidden] {
 	display: none;

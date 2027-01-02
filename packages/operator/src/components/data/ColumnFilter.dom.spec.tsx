@@ -326,4 +326,154 @@ describe('the list', () => {
 		expect(onAll).toHaveBeenCalledTimes(1);
 		expect(trigger?.getAttribute('aria-expanded')).toBe('true');
 	});
+
+	function mockScroller(list: HTMLElement, opts: { scale?: number; painted?: () => boolean } = {}) {
+		const FRAME_TOP = 100;
+		const CLIENT_TOP = 1;
+		const VIEW_HEIGHT = 110;
+		const ROW_HEIGHT = 36;
+		const ROW_PITCH = 38;
+		const scale = opts.scale ?? 1;
+		const isPainted = opts.painted ?? (() => true);
+		const scroller = list.querySelector('.ds-menu-scroller') as HTMLElement;
+		const rows = [...scroller.children] as HTMLElement[];
+		vi.spyOn(scroller, 'clientTop', 'get').mockReturnValue(CLIENT_TOP);
+		vi.spyOn(scroller, 'clientHeight', 'get').mockImplementation(() =>
+			isPainted() ? VIEW_HEIGHT : 0
+		);
+		vi.spyOn(scroller, 'offsetHeight', 'get').mockImplementation(() =>
+			isPainted() ? VIEW_HEIGHT + CLIENT_TOP : 0
+		);
+		scroller.getBoundingClientRect = () =>
+			isPainted()
+				? new DOMRect(0, FRAME_TOP, 200 * scale, (VIEW_HEIGHT + CLIENT_TOP) * scale)
+				: new DOMRect(0, 0, 0, 0);
+		for (const [i, row] of rows.entries()) {
+			row.getBoundingClientRect = () =>
+				isPainted()
+					? new DOMRect(
+							0,
+							FRAME_TOP + (CLIENT_TOP + i * ROW_PITCH - scroller.scrollTop) * scale,
+							200 * scale,
+							ROW_HEIGHT * scale
+						)
+					: new DOMRect(0, 0, 0, 0);
+		}
+		return {
+			scroller,
+			rows,
+			topEdge: FRAME_TOP + CLIENT_TOP,
+			bottomEdge: FRAME_TOP + CLIENT_TOP + VIEW_HEIGHT
+		};
+	}
+
+	const tenMethods = Array.from({ length: 10 }, (_, i) => ({
+		value: `m${i + 1}`,
+		label: `Method ${i + 1}`
+	}));
+
+	it('scrolls a row reached by keyboard into view inside the scroller, past its 1px top edge, and resets on Home', async () => {
+		const root = render(ColumnFilter, {
+			filter: status({ options: tenMethods, selected: [], all: true }),
+			placement: 'head'
+		});
+		const funnel = root.querySelector('button');
+		act(() => funnel?.focus());
+		await press('ArrowDown');
+
+		const list = listOf(funnel);
+		await vi.waitFor(() => expect(document.activeElement).toBe(list));
+		const { scroller, rows, topEdge, bottomEdge } = mockScroller(list);
+
+		// last row's bottom (101 + 9 * 38 + 36 = 479) minus bottomEdge (211) gives scrollTop 268.
+		for (let i = 0; i < 10; i++) {
+			await press('ArrowDown');
+		}
+		expect(rows[9]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(rows[9]?.getBoundingClientRect().bottom).toBe(bottomEdge);
+		expect(scroller.scrollTop).toBe(268);
+
+		for (let i = 0; i < 9; i++) {
+			await press('ArrowUp');
+		}
+		expect(rows[0]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(rows[0]?.getBoundingClientRect().top).toBe(topEdge);
+		expect(scroller.scrollTop).toBe(0);
+
+		await press('End');
+		expect(rows[9]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(scroller.scrollTop).toBe(268);
+		await press('Home');
+		expect(list.firstElementChild?.hasAttribute('data-highlighted')).toBe(true);
+		expect(scroller.scrollTop).toBe(0);
+	});
+
+	it('scrolls the full distance when ArrowUp opens to the last row during the popup scale animation', async () => {
+		const root = render(ColumnFilter, {
+			filter: status({ options: tenMethods, selected: [], all: true }),
+			placement: 'toolbar'
+		});
+		const trigger = root.querySelector('button');
+		const list = listOf(trigger);
+		let painted = false;
+		const { scroller, rows } = mockScroller(list, { scale: 0.95, painted: () => painted });
+
+		const frames: FrameRequestCallback[] = [];
+		const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+			frames.push(cb);
+			return frames.length;
+		});
+		try {
+			act(() => trigger?.focus());
+			await press('ArrowUp');
+			expect(rows[9]?.hasAttribute('data-highlighted')).toBe(true);
+			expect(scroller.scrollTop).toBe(0);
+
+			// on the opening commit the panel is still hidden (`clientHeight === 0`); on the next frame
+			// it paints at `scale: 0.95` and scrolls the full unscaled distance.
+			painted = true;
+			act(() => {
+				for (const cb of frames.splice(0)) cb(16);
+			});
+
+			expect(scroller.scrollTop).toBe(268);
+		} finally {
+			raf.mockRestore();
+		}
+	});
+
+	it('does not scroll on mouse hover or click after keyboard open, then scrolls again on arrow keys', async () => {
+		const root = render(ColumnFilter, {
+			filter: status({ options: tenMethods, selected: [], all: true }),
+			placement: 'head'
+		});
+		const funnel = root.querySelector('button');
+		act(() => funnel?.focus());
+		await press('ArrowDown');
+
+		const list = listOf(funnel);
+		await vi.waitFor(() => expect(document.activeElement).toBe(list));
+		const { scroller, rows } = mockScroller(list);
+
+		// rows[3] and rows[4] sit below the 110px viewport, so keyboard mode would scroll to them.
+		await act(async () => {
+			rows[3]?.dispatchEvent(
+				new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true })
+			);
+		});
+		expect(rows[3]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(scroller.scrollTop).toBe(0);
+
+		await act(async () => {
+			rows[4]?.dispatchEvent(
+				new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })
+			);
+		});
+		expect(rows[4]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(scroller.scrollTop).toBe(0);
+
+		await press('End');
+		expect(rows[9]?.hasAttribute('data-highlighted')).toBe(true);
+		expect(scroller.scrollTop).toBe(268);
+	});
 });

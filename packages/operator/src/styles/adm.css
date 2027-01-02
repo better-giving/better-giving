@@ -6458,21 +6458,26 @@
 	/* a card's footer of presses, each on its own form or a link (the employer match card,
 	   packages/app/src/lib/admin/donations/gift-detail.tsx). under the middle breakpoint a column of
 	   full-width presses, as a phone's thumb wants them; from it one row, each press its label's
-	   width on one line. a refusal there stands over the row, from its own press's start to the
-	   row's end, so the presses stay together. */
+	   width on one line. a refusal stands in the first row over the presses across the card's full
+	   width rather than between them, so the presses stay 8px apart and the line has room at every
+	   width. */
 	.adm-cardpresses {
-		flex-direction: column;
-		align-items: stretch;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-4);
 	}
 
-	.adm-cardpresses > * {
+	.adm-cardpresses > :has(> .adm-pressanswer),
+	.adm-cardpresses .adm-pressanswer {
+		display: contents;
+	}
+
+	.adm-cardpresses .adm-btn {
 		inline-size: 100%;
 	}
 
-	/* a press between two others: its refusal stands clear of the one above it. */
-	.adm-cardpresses .adm-pressanswer:has(> :nth-child(2)) {
-		margin-block-start: var(--admin-space-4);
+	.adm-cardpresses .adm-pressanswer > :nth-last-child(2) {
+		grid-row: 1;
 	}
 
 	/* where a run opens or closes the box it stands in, its outer row takes no room of its own there:
@@ -6488,14 +6493,8 @@
 
 	@media (min-width: 44rem) {
 		.adm-cardpresses {
-			display: grid;
 			grid-template-columns: repeat(2, max-content) minmax(0, 1fr);
 			row-gap: 0;
-		}
-
-		.adm-cardpresses > :has(> .adm-pressanswer),
-		.adm-cardpresses .adm-pressanswer {
-			display: contents;
 		}
 
 		.adm-cardpresses .adm-btn {
@@ -6506,13 +6505,8 @@
 		}
 
 		.adm-cardpresses .adm-pressanswer > :nth-last-child(2) {
-			grid-row: 1;
 			grid-column: 1 / -1;
 			margin-block-end: var(--admin-space-4);
-		}
-
-		.adm-cardpresses > :nth-child(2) > .adm-pressanswer > :nth-last-child(2) {
-			grid-column: 2 / -1;
 		}
 
 		/* the elements whose arrangement changes here rather than at the shell's width: a paired

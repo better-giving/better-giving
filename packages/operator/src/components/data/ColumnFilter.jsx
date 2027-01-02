@@ -66,20 +66,82 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
 export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 	const tip = useId();
 	const [expanded, setExpanded] = useState(false);
+	const [keyHighlight, setKeyHighlight] = useState(
+		/** @type {{ readonly value: string } | null} */ (null)
+	);
 	const visible = open ?? expanded;
 	const trigger = useRef(/** @type {HTMLButtonElement | null} */ (null));
 	const layer = useRef(/** @type {HTMLElement | null} */ (null));
+	const scroller = useRef(/** @type {HTMLDivElement | null} */ (null));
+	const fromKey = useRef(false);
 	const hold = useRef(heldAnchor());
+	const isNavKey = (/** @type {import('react').KeyboardEvent} */ event) =>
+		!event.metaKey &&
+		!event.ctrlKey &&
+		!event.altKey &&
+		event.key !== 'Tab' &&
+		event.key !== 'Escape' &&
+		event.key !== 'Shift';
+	const triggerInput = {
+		onKeyDown: (/** @type {import('react').KeyboardEvent} */ event) => {
+			if (isNavKey(event)) fromKey.current = true;
+		},
+		onPointerDown: () => {
+			fromKey.current = false;
+		}
+	};
 	// read in a layout effect because the portal reads it in a passive one, which runs after.
 	useLayoutEffect(() => {
 		layer.current = trigger.current?.closest('dialog') ?? null;
 	}, []);
+	// ark's menu scrolls only its outer content panel, whereas the choices here scroll inside
+	// `.ds-menu-scroller`, whose 1px top border (`clientTop`) is part of its box. keep a row
+	// reached by keyboard inside that scrollport without shifting the page or chasing a pointer.
+	// `.ds-menu` opens on a `scale` animation (menu-css.css), so measured distances are divided by
+	// that scale before adding to `scrollTop`.
+	useLayoutEffect(() => {
+		if (!visible || !fromKey.current || keyHighlight === null) return;
+		const scroll = () => {
+			const box = scroller.current;
+			if (!box || !fromKey.current) return false;
+			if (keyHighlight.value === 'all') {
+				box.scrollTop = 0;
+				return true;
+			}
+			const row = box.querySelector('[data-highlighted]');
+			if (!(row instanceof HTMLElement) || box.clientHeight === 0) return false;
+			const frame = box.getBoundingClientRect();
+			const item = row.getBoundingClientRect();
+			const scale = box.offsetHeight > 0 && frame.height > 0 ? frame.height / box.offsetHeight : 1;
+			const top = frame.top + box.clientTop * scale;
+			const bottom = top + box.clientHeight * scale;
+			const above = (item.top - top) / scale;
+			const below = (item.bottom - bottom) / scale;
+			if (above < -0.01) {
+				box.scrollTop += Math.floor(above + 0.01);
+			} else if (below > 0.01) {
+				box.scrollTop += Math.ceil(below - 0.01);
+			}
+			return true;
+		};
+		if (scroll()) return;
+		const frameId = requestAnimationFrame(() => {
+			scroll();
+		});
+		return () => cancelAnimationFrame(frameId);
+	}, [visible, keyHighlight]);
 	return (
 		<ArkMenu.Root
 			open={visible}
 			onOpenChange={({ open: next }) => {
 				if (next) hold.current = heldAnchor();
+				else setKeyHighlight(null);
 				setExpanded(next);
+			}}
+			onHighlightChange={({ highlightedValue }) => {
+				if (fromKey.current && highlightedValue !== null) {
+					setKeyHighlight({ value: highlightedValue });
+				}
 			}}
 			closeOnSelect={false}
 			positioning={{
@@ -99,6 +161,7 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 						data-filter-trigger={filter.param}
 						data-active={filter.active ? 'true' : undefined}
 						aria-label={filter.name}
+						{...triggerInput}
 					>
 						<Mark name="funnel" />
 					</button>
@@ -109,6 +172,7 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 						data-filter-trigger={filter.param}
 						aria-label={toolbarLabel ?? filter.name}
 						aria-description={toolbarLabel ? filter.name : undefined}
+						{...triggerInput}
 					>
 						{toolbarLabel ?? filter.label}
 						<Mark name="chevron-down" className="ds-btn-chevron" />
@@ -134,7 +198,18 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 						className="ds-menu adm-filtermenu"
 						// the machine swallows Tab, and column-filter-css has it close the list.
 						onKeyDown={(event) => {
-							if (event.key === 'Tab') setExpanded(false);
+							if (event.key === 'Tab') {
+								setKeyHighlight(null);
+								setExpanded(false);
+								return;
+							}
+							if (isNavKey(event)) fromKey.current = true;
+						}}
+						onPointerMoveCapture={(event) => {
+							if (event.pointerType === 'mouse') fromKey.current = false;
+						}}
+						onPointerDownCapture={() => {
+							fromKey.current = false;
 						}}
 					>
 						<ArkMenu.CheckboxItem
@@ -148,7 +223,7 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 							<span>{filter.allLabel}</span>
 						</ArkMenu.CheckboxItem>
 						<ArkMenu.Separator className="ds-menu-separator" />
-						<div className="ds-menu-scroller" role="presentation">
+						<div className="ds-menu-scroller" role="presentation" ref={scroller}>
 							{filter.options.map((o) => {
 								const checked = filter.selected.includes(o.value);
 								return (

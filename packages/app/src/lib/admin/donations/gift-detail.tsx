@@ -360,16 +360,12 @@ function MatchCard({
 				)}
 			</div>
 			{/* the presses, while there is a claim left to act on: none once the employer's money
-			    arrived or the match was closed. Mark filed goes once it is filed — pressed again it
-			    would change nothing. Mark matched stands before filed as well, since staff can see the
-			    employer's money before the donor says they filed. */}
+			    arrived or the match was closed. Mark matched stands first as the main act and is
+			    available before the gift is filed, since staff can see the employer's money before the
+			    donor says they filed. Mark filed goes once it is filed — pressed again it would change
+			    nothing — and Void stands last. */}
 			{live ? (
 				<footer className="ds-card-footer adm-cardpresses">
-					{filed ? null : (
-						<PressForm intent="filed" pending={pending('filed')} result={result}>
-							Mark filed
-						</PressForm>
-					)}
 					<PressForm
 						intent="matched"
 						variant="primary"
@@ -378,6 +374,11 @@ function MatchCard({
 					>
 						Mark matched
 					</PressForm>
+					{filed ? null : (
+						<PressForm intent="filed" pending={pending('filed')} result={result}>
+							Mark filed
+						</PressForm>
+					)}
 					{/* a link and not a button: it writes nothing, it asks. `preventScrollReset` because
 					    the question opens at this same address. */}
 					<Button

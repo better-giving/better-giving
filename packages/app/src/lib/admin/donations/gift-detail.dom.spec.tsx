@@ -110,8 +110,8 @@ describe('the presses', () => {
 		});
 
 		expect(buttons(footer(root) ?? document.createElement('div'))).toEqual([
-			'Mark filed',
 			'Mark matched',
+			'Mark filed',
 			'Void'
 		]);
 	});
@@ -338,8 +338,8 @@ describe('an answered press', () => {
 			document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
 		]);
 		expect(described).toEqual([
-			['Mark filed', said],
-			['Mark matched', undefined]
+			['Mark matched', undefined],
+			['Mark filed', said]
 		]);
 		expect(root.textContent?.split(said)).toHaveLength(2);
 	});
