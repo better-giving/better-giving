@@ -36,6 +36,8 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--admin-space-7);
+		inline-size: 100%;
+		max-inline-size: var(--admin-measure-column);
 		overflow-wrap: anywhere;
 	}
 
@@ -98,10 +100,13 @@
 		margin-block-start: var(--admin-space-2);
 	}
 
-	/* the last press on its page, clear of the review controls. */
+	/* the last press on its page, parted from the form above by a hairline on the same column edges. */
 	.adm-ownend {
-		justify-self: start;
-		margin-block-start: calc(var(--admin-space-12) - var(--admin-space-7));
+		display: grid;
+		justify-items: start;
+		margin-block-start: var(--admin-space-5);
+		padding-block-start: var(--admin-space-8);
+		border-block-start: var(--admin-rule);
 	}
 
 	/* ── a form's last row ── */
@@ -127,28 +132,55 @@
 	}
 
 	.adm-ownsave__refused {
-		justify-self: end;
+		justify-self: start;
 	}
 
 	.adm-ownsave__refused:empty {
 		position: absolute;
 	}
 
-	.adm-ownedit .adm-ownsave > .ds-form-section-actions {
+	.adm-ownsave > .ds-form-section-actions {
+		justify-content: flex-start;
 		gap: var(--admin-space-4);
 	}
 
-	/* on phones, put the main action first and Reset last. where supported, reading-flow keeps Tab
-	   and screen readers in that order. */
+	/* keep natural button widths rather than form-section-css's <48rem share split. */
+	.adm-ownsave > .ds-form-section-actions > * {
+		flex: 0 0 auto;
+	}
+
+	/* reserve the resting label's width so Saving… and Saved never shrink the button mid-flight. */
+	.adm-ownsave__face {
+		display: inline-grid;
+		place-items: center;
+	}
+
+	.adm-ownsave__face::before {
+		content: attr(data-measure);
+		grid-area: 1 / 1;
+		block-size: 0;
+		overflow: hidden;
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	.adm-ownsave__label {
+		grid-area: 1 / 1;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--admin-space-4);
+	}
+
 	@media (width < 40rem) {
-		.adm-ownsave__refused {
-			justify-self: start;
+		.adm-ownsave > .ds-form-section-actions {
+			flex-flow: column nowrap;
+			align-items: stretch;
 		}
 
-		.adm-ownedit .adm-ownsave > .ds-form-section-actions {
-			flex-flow: column-reverse nowrap;
-			align-items: stretch;
-			reading-flow: flex-visual;
+		.adm-ownsave > .ds-form-section-actions > .ds-btn,
+		.adm-ownend > .ds-btn {
+			min-block-size: var(--admin-touch-min);
 		}
 	}
 

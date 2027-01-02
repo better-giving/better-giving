@@ -35,7 +35,7 @@ import { useFormPost } from '../area/use-form-post';
 import { usePressOnce } from '../area/use-press-once';
 import { CopyLink } from './copy-link';
 import { CampaignDialog, WITHDRAW_FAILED } from './end-dialog';
-import { SaveRow } from './save-row';
+import { SaveRow, useResetFocus } from './save-row';
 
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 
@@ -173,11 +173,11 @@ export function EditCampaign(props: EditCampaignProps) {
 			)}
 			{waiting ? <Submitted {...props} review={review} /> : <Editor {...props} />}
 			{live && (
-				<>
+				<div className="adm-ownend">
 					<button
 						ref={endPress}
 						type="button"
-						className="ds-btn ds-btn-destructive-outline adm-btn adm-ownend"
+						className="ds-btn ds-btn-destructive-outline adm-btn"
 						disabled={sending !== null && sending !== INTENTS.end}
 						onClick={() => setEnding(true)}
 					>
@@ -194,7 +194,7 @@ export function EditCampaign(props: EditCampaignProps) {
 							fallbackFocus={endPress}
 						/>
 					)}
-				</>
+				</div>
 			)}
 		</div>
 	);
@@ -336,12 +336,14 @@ function Editor({
 				defaultMode === 'fixed' && page.goalMinor !== null
 					? groupedEntry(page.goalMinor, FORM_CURRENCY)
 					: '',
-			story: page.story,
+			story: JSON.stringify(storyDocument(page.story)),
 			photo_id: page.photoId ?? '',
 			end_date: page.endDate,
 			time_zone: ''
-		}
+		},
+		ignoreDirty: ['time_zone']
 	});
+	const dirty = form.dirty;
 	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode);
 	const intent = live ? INTENTS.save : INTENTS.submitReview;
 	const post = useFormPost(sending === intent, lastResult ?? savedAt ?? refused);
@@ -349,6 +351,7 @@ function Editor({
 	const version = review?.version ?? 0;
 	const why = useId();
 	const failed = refused === intent && !busy;
+	const draftFocus = useResetFocus(!live && dirty);
 	const formProps = getFormProps(form);
 	return (
 		<Form
@@ -392,6 +395,7 @@ function Editor({
 			</div>
 			{live ? (
 				<SaveRow
+					dirty={dirty}
 					savedAt={savedAt}
 					saving={busy}
 					held={held}
@@ -429,18 +433,28 @@ function Editor({
 						</p>
 					)}
 					<div className="ds-form-section-actions">
-						<button type="reset" className="ds-btn ds-btn-secondary adm-btn" disabled={busy}>
-							Reset changes
-						</button>
 						<button
+							ref={draftFocus.primary}
 							type={held ? 'button' : 'submit'}
 							className="ds-btn ds-btn-primary adm-btn"
 							aria-busy={busy || undefined}
 							{...(held ? heldFor(why) : {})}
 							aria-describedby={failed ? `${why} ${why}-error` : why}
+							{...draftFocus.primaryFocus}
 						>
 							{REVIEW_PRESS}
 						</button>
+						{dirty ? (
+							<button
+								ref={draftFocus.reset}
+								type="reset"
+								className="ds-btn ds-btn-secondary adm-btn"
+								disabled={busy}
+								{...draftFocus.resetFocus}
+							>
+								Reset changes
+							</button>
+						) : null}
 					</div>
 					<p className="ds-sr-only" role="status">
 						{busy ? 'Sending for approval…' : null}
