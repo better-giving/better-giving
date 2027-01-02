@@ -1737,7 +1737,8 @@ describe('settleDelivery() — a send that faults after the delivery was dealt w
 
 		const report = mail.sent.find((m) => m.subject.includes('Emails about a payment failed'));
 		expect(report?.text).toContain('send this email to whoever set up this site');
-		expect(report?.text).toMatch(/[^`]docker compose logs app[^`]/);
+		expect(report?.text).toContain('the server logs show where it happened.');
+		expect(report?.text).not.toContain('docker compose');
 		expect(report?.text).not.toContain('pnpm');
 	});
 

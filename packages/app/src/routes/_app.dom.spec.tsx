@@ -286,7 +286,7 @@ it('draws a read that did not land as the 500 inside the shell, with its retry',
 	expect(root.querySelector('.ds-shell-sidebar')).not.toBeNull();
 	expect(state?.querySelector('.ds-page-state-code')?.textContent).toBe('500');
 	expect(state?.querySelector('h1')?.textContent).toBe('This page couldn’t load');
-	expect(state?.textContent).toContain('The app’s log has the cause:');
+	expect(state?.textContent).toContain('Check the server logs for the cause.');
 	expect(state?.querySelector('button')?.textContent).toBe('Try again');
 });
 
