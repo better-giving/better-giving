@@ -757,30 +757,29 @@ function unusableEndpointUrl(url: string): PaymentFailure | null {
  */
 function classify(error: unknown): PaymentFailure {
 	if (error instanceof Stripe.errors.StripeAuthenticationError) {
+		const said = quoteProvider(error.message);
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'Stripe rejected this deployment’s credentials: `STRIPE_SECRET_KEY` is not a key this ' +
-				`account accepts. Stripe said: ${quoteProvider(error.message)}`
+			detail: `Stripe rejected this site’s Stripe secret key.${said ? ` Stripe said: ${said}` : ''}`
 		};
 	}
 
 	if (error instanceof Stripe.errors.StripePermissionError) {
+		const said = quoteProvider(error.message);
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'Stripe accepted this deployment’s key and refused the call: `STRIPE_SECRET_KEY` is a ' +
-				`restricted key without the permissions this app needs. Stripe said: ${quoteProvider(error.message)}`
+			detail: `Stripe refused this call because the Stripe secret key on the server lacks required permissions.${said ? ` Stripe said: ${said}` : ''}`
 		};
 	}
 
 	if (error instanceof Stripe.errors.StripeRateLimitError) {
+		const said = quoteProvider(error.message);
 		return {
 			ok: false,
 			reason: 'rate_limited',
-			detail: `Stripe is rate limiting this account. Stripe said: ${quoteProvider(error.message)}`
+			detail: `Stripe is rate limiting this account.${said ? ` Stripe said: ${said}` : ''}`
 		};
 	}
 

@@ -2700,17 +2700,20 @@ describe('how PayPal’s refusals are read', () => {
 	 *
 	 * Orders and Payments answer every 403 as `NOT_AUTHORIZED` with no issue code, and the catalog's
 	 * and subscriptions' `PERMISSION_DENIED` fits either cause (`classifyStatus` in ./paypal.ts), so
-	 * the detail names both rather than picking one.
+	 * the detail points to app permissions and credentials without blaming a mismatched pair.
 	 */
-	it('reads a 403 as a hedged refusal naming a missing feature or another account’s record', async () => {
+	it('reads a 403 as not_configured without claiming a single cause', async () => {
 		recording([{ status: 403, json: { name: 'NOT_AUTHORIZED' } }]);
 
 		const result = await createPaypalProvider(CREDENTIALS).createIntent(REQUEST);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('feature');
-		expect(result.ok === false && result.detail).toContain('another account');
+		expect(result.ok === false && result.detail).toContain(
+			'PayPal app permissions and credentials'
+		);
+		expect(result.ok === false && result.detail).toContain('NOT_AUTHORIZED');
 		expect(result.ok === false && result.detail).not.toContain('are not a pair');
+		expect(result.ok === false && result.detail).not.toContain('PayPal refused the call');
 	});
 
 	/**
@@ -2730,8 +2733,10 @@ describe('how PayPal’s refusals are read', () => {
 		const result = await createPaypalProvider(CREDENTIALS).createIntent(REQUEST);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('are not a pair');
-		expect(result.ok === false && result.detail).toContain('PAYPAL_API_URL');
+		expect(result.ok === false && result.detail).toContain('credentials');
+		expect(result.ok === false && result.detail).toContain('API address');
+		expect(result.ok === false && result.detail).not.toContain('PAYPAL_CLIENT_ID');
+		expect(result.ok === false && result.detail).not.toContain('PAYPAL_API_URL');
 		expect(result.ok === false && result.detail).toContain('invalid_client');
 	});
 

@@ -137,7 +137,7 @@ describe('createSmtpProvider — nothing escapes as an exception', () => {
 		expect(result.addressRefused).toBe(true);
 	});
 
-	it('reports a refused sender as rejected, naming MAIL_FROM', async () => {
+	it('reports a refused sender as rejected and points to the mail setup guide', async () => {
 		const result = await send(
 			stubTransport(() =>
 				Promise.reject(
@@ -152,7 +152,9 @@ describe('createSmtpProvider — nothing escapes as an exception', () => {
 		);
 		if (result.ok) throw new Error('a refused sender reported a send');
 		expect(result.reason).toBe('rejected');
-		expect(result.detail).toContain('MAIL_FROM');
+		expect(result.detail).toContain('sender address');
+		expect(result.detail).not.toContain('MAIL_FROM');
+		expect(result.docSection).toBe('mail-sender-address');
 	});
 
 	it('reports a refused body as rejected, with nothing delivered', async () => {
@@ -195,19 +197,36 @@ describe('createSmtpProvider — what it refuses before dialling', () => {
 	};
 
 	it.each([
-		{ label: 'no host', config: { ...CONFIG, host: undefined } },
-		{ label: 'no password', config: { ...CONFIG, password: undefined } },
-		{ label: 'port 587', config: { ...CONFIG, port: '587' } },
-		{ label: 'port 25', config: { ...CONFIG, port: '25' } },
-		{ label: 'a port that is not a number', config: { ...CONFIG, port: 'submission' } },
-		{ label: 'an unreachable host', config: { ...CONFIG, host: '127.1' } },
-		{ label: 'a From with a display name', config: { ...CONFIG, from: 'Hope <a@b.org>' } }
-	])('refuses $label as not_configured, without opening a transport', async ({ config }) => {
-		const result = await send(neverConnects, config);
-		if (result.ok) throw new Error('a bad configuration reported a send');
-		expect(result.reason).toBe('not_configured');
-		expect(result.indeterminate).toBe(false);
-	});
+		{ label: 'no host', config: { ...CONFIG, host: undefined }, docSection: 'mail' },
+		{ label: 'no password', config: { ...CONFIG, password: undefined }, docSection: 'mail' },
+		{ label: 'port 587', config: { ...CONFIG, port: '587' }, docSection: 'mail-port' },
+		{ label: 'port 25', config: { ...CONFIG, port: '25' }, docSection: 'mail-port' },
+		{
+			label: 'a port that is not a number',
+			config: { ...CONFIG, port: 'submission' },
+			docSection: 'mail-port'
+		},
+		{ label: 'an unreachable host', config: { ...CONFIG, host: '127.1' }, docSection: 'mail-host' },
+		{
+			label: 'a From with a display name',
+			config: { ...CONFIG, from: 'Hope <a@b.org>' },
+			docSection: 'mail-sender-address'
+		},
+		{
+			label: 'an unreadable From address',
+			config: { ...CONFIG, from: 'not-an-address' },
+			docSection: 'mail-sender-address'
+		}
+	])(
+		'refuses $label as not_configured, without opening a transport',
+		async ({ config, docSection }) => {
+			const result = await send(neverConnects, config);
+			if (result.ok) throw new Error('a bad configuration reported a send');
+			expect(result.reason).toBe('not_configured');
+			expect(result.indeterminate).toBe(false);
+			expect(result.docSection).toBe(docSection);
+		}
+	);
 
 	/**
 	 * the message is checked before the socket, and it is its own reason. a CR/LF that reaches an

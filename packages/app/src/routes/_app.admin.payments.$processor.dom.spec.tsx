@@ -181,23 +181,93 @@ describe('Stripe’s page', () => {
 		expect(methods?.textContent).toContain('www.hope.example Stripe refused it.');
 	});
 
-	it('says which reads it lost and the port’s sentence, and draws the rest', () => {
+	it('says which reads it lost, renders plain failure detail with a setup guide link, and draws the rest', () => {
 		const stripe = screen({
 			...STRIPE,
 			rails: null,
 			wallets: null,
 			unreadable: {
 				says: ['which ways of paying it can take', 'which sites draw wallet buttons'],
-				detail: 'Stripe refused `STRIPE_SECRET_KEY`.'
+				detail: 'Stripe rejected this site’s credentials.',
+				docSection: 'stripe'
 			}
 		}).root;
 
 		expect(stripe.textContent).toContain(
 			'This site couldn’t read your Stripe account, so it can’t say which ways of paying it can take or which sites draw wallet buttons.'
 		);
-		expect(stripe.querySelector('code')?.textContent).toBe('STRIPE_SECRET_KEY');
+		expect(stripe.textContent).toContain('Stripe rejected this site’s credentials.');
+		const guide = [...stripe.querySelectorAll('a')].find(
+			(link) => link.getAttribute('href') === configurationDocUrl('stripe-keys')
+		);
+		expect(guide?.textContent).toContain('Stripe setup guide');
 		expect(block(stripe, 'Donation methods')).toBeUndefined();
 		expect(block(stripe, 'Recurring donations')).toBeDefined();
+	});
+
+	it.each([
+		{
+			processor: 'stripe' as const,
+			label: 'Stripe',
+			section: 'stripe-keys' as const
+		},
+		{
+			processor: 'paypal' as const,
+			label: 'PayPal',
+			section: 'paypal-credentials-and-api-url' as const
+		},
+		{
+			processor: 'chariot' as const,
+			label: 'Chariot',
+			section: 'chariot-credentials-and-api-url' as const
+		},
+		{
+			processor: 'nowpayments' as const,
+			label: 'NOWPayments',
+			section: 'nowpayments-credentials-and-payout-currency' as const
+		}
+	])(
+		'links $label unreadable credential errors straight to #$section',
+		({ processor, label, section }) => {
+			const root = screen({
+				...STRIPE,
+				processor,
+				label,
+				rails: null,
+				wallets: null,
+				unreadable: {
+					says: ['which ways of paying it can take'],
+					detail: `${label} rejected this site’s credentials.`,
+					docSection: processor
+				}
+			}).root;
+
+			const guide = [...root.querySelectorAll('a')].find(
+				(link) => link.getAttribute('href') === configurationDocUrl(section)
+			);
+			expect(guide?.textContent).toContain(`${label} setup guide`);
+		}
+	);
+
+	it('links to the Stripe setup guide when wallet registration fails on credentials', async () => {
+		const { root } = screen(
+			{ ...STRIPE, wallets: 'not_everywhere' },
+			{
+				wallets: {
+					state: 'unreadable',
+					detail: 'Stripe rejected this site’s credentials.',
+					docSection: 'stripe'
+				}
+			}
+		);
+		const methods = block(root, 'Donation methods');
+
+		await press(methods, 'Register all sites');
+
+		expect(methods?.textContent).toContain('Stripe rejected this site’s credentials.');
+		expect(methods?.querySelector('a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe-keys')
+		);
 	});
 });
 
@@ -227,34 +297,36 @@ describe('payment notices', () => {
 			'Donation forms leave Stripe out until it can tell this site about payments.'
 		);
 		expect(banner?.textContent).not.toContain('Donors are being charged');
-		expect(banner?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('stripe'));
+		expect(banner?.querySelector('a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe-payment-notices')
+		);
 	});
 
-	it('tells the deployer to keep an existing Stripe endpoint and links to the setup guide', () => {
+	it('tells the deployer to keep an existing Stripe endpoint and links to the payment notices guide', () => {
 		const notices = block(
 			screen({ ...STRIPE, notices: 'unset', endpointListed: true }).root,
 			'Payment notices'
 		);
 
 		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
-			'Stripe already lists an endpoint for this address under Webhooks in Workbench. Keep it'
+			'Stripe already lists a payment-notice endpoint for this address.'
 		);
 		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
-			configurationDocUrl('stripe')
+			configurationDocUrl('stripe-payment-notices')
 		);
 	});
 
-	it('warns to keep any listed Stripe endpoint when Stripe could not say whether one exists', () => {
+	it('warns before creating a duplicate endpoint when Stripe could not say whether one exists', () => {
 		const notices = block(
 			screen({ ...STRIPE, notices: 'unset', endpointListed: null }).root,
 			'Payment notices'
 		);
 
 		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
-			'If Stripe already lists an endpoint for this address under Webhooks in Workbench, keep it rather than replacing it.'
+			'This site couldn’t check whether Stripe already lists a payment-notice endpoint for this address.'
 		);
 		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
-			configurationDocUrl('stripe')
+			configurationDocUrl('stripe-payment-notices')
 		);
 	});
 
@@ -272,7 +344,7 @@ describe('payment notices', () => {
 			'repair payment notices'
 		);
 		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
-			configurationDocUrl('stripe')
+			configurationDocUrl('stripe-payment-notices')
 		);
 	});
 
@@ -286,14 +358,14 @@ describe('payment notices', () => {
 		endpointListed: null
 	};
 
-	it('says what an unset IPN secret costs crypto gifts and links to the NOWPayments setup guide', () => {
+	it('says what an unset IPN secret costs crypto gifts and links to the NOWPayments IPN guide', () => {
 		const nowpayments = screen({ ...NOWPAYMENTS, notices: 'unset' }).root;
 		const notices = block(nowpayments, 'Payment notices');
 		expect(notices?.querySelector('.adm-banner')?.textContent).toContain(
 			'Donation forms leave NOWPayments out until it can tell this site about payments.'
 		);
 		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
-			configurationDocUrl('nowpayments')
+			configurationDocUrl('nowpayments-ipn-secret')
 		);
 	});
 
@@ -310,42 +382,47 @@ describe('payment notices', () => {
 });
 
 it.each([
-	['paypal', 'PayPal'],
-	['chariot', 'Chariot']
-] as const)('says donation forms leave %s out where its notices are unset', (processor, label) => {
-	const { root } = screen({
-		...STRIPE,
-		processor,
-		label,
-		rails: null,
-		wallets: null,
-		notices: 'unset'
-	});
+	['paypal', 'PayPal', 'paypal-payment-notices'],
+	['chariot', 'Chariot', 'chariot-payment-notices']
+] as const)(
+	'says donation forms leave %s out where its notices are unset',
+	(processor, label, docSection) => {
+		const { root } = screen({
+			...STRIPE,
+			processor,
+			label,
+			rails: null,
+			wallets: null,
+			notices: 'unset'
+		});
 
-	const notices = block(root, 'Payment notices')?.querySelector('.adm-banner');
-	expect(notices?.textContent).toContain(
-		`Donation forms leave ${label} out until it can tell this site about payments.`
-	);
-	expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(processor));
-});
+		const notices = block(root, 'Payment notices')?.querySelector('.adm-banner');
+		expect(notices?.textContent).toContain(
+			`Donation forms leave ${label} out until it can tell this site about payments.`
+		);
+		expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(docSection));
+	}
+);
 
 // PayPal captures a one-time gift only when its notice arrives, and marking a fund gift received
 // reaches this site only as a notice, so neither can say what Stripe's page says.
 it.each([
 	[
 		'paypal',
-		'One-time gifts aren’t being charged. Recurring gifts are, but they aren’t recorded as paid here.'
+		'One-time gifts aren’t being charged. Recurring gifts are, but they aren’t recorded as paid here.',
+		'paypal-payment-notices'
 	],
 	[
 		'chariot',
-		'Fund gifts stay pending here, even once you mark them received in Chariot’s dashboard.'
+		'Fund gifts stay pending here, even once you mark them received in Chariot’s dashboard.',
+		'chariot-payment-notices'
 	]
-] as const)('says what notices not arriving from %s costs', (processor, cost) => {
+] as const)('says what notices not arriving from %s costs', (processor, cost, docSection) => {
 	const { root } = screen({ ...STRIPE, processor, wallets: null, notices: 'failing' });
 	const notices = block(root, 'Payment notices')?.querySelector('.adm-banner');
 
 	expect(notices?.textContent).toContain(cost);
-	expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(processor));
+	expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(docSection));
 });
 
 describe('Set up recurring gifts', () => {
@@ -371,12 +448,13 @@ describe('Set up recurring gifts', () => {
 		);
 	});
 
-	it('says it could not, with the processor’s sentence, where the press failed', async () => {
+	it('says it could not, with the processor’s sentence and setup guide link when credentials fail', async () => {
 		const { root } = screen(ABSENT, {
 			recurring: {
 				label: 'Stripe',
 				outcome: 'failed',
-				detail: 'Stripe holds an archived product.'
+				detail: 'Stripe rejected this site’s credentials. Stripe said: Invalid API Key',
+				docSection: 'stripe'
 			}
 		});
 		const recurring = block(root, 'Recurring donations');
@@ -386,7 +464,39 @@ describe('Set up recurring gifts', () => {
 		expect(recurring?.textContent).toContain(
 			'This site couldn’t set up recurring gifts on your Stripe account, and nothing was changed.'
 		);
-		expect(recurring?.textContent).toContain('Stripe holds an archived product.');
+		expect(recurring?.textContent).toContain(
+			'Stripe rejected this site’s credentials. Stripe said: Invalid API Key. See the Stripe setup guide'
+		);
+		expect(recurring?.querySelector('a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe-keys')
+		);
+	});
+
+	it('links to the Stripe setup guide beside a per-host wallet registration refusal', async () => {
+		const { root } = screen(
+			{ ...STRIPE, wallets: 'not_everywhere' },
+			{
+				wallets: {
+					state: 'levelled',
+					failed: [
+						{
+							host: 'give.example',
+							detail: 'Stripe rejected this site’s credentials. Stripe said: Invalid API Key',
+							docSection: 'stripe'
+						}
+					]
+				}
+			}
+		);
+		const methods = block(root, 'Donation methods');
+		await press(methods, 'Register all sites');
+
+		expect(methods?.textContent).toContain(
+			'give.example Stripe rejected this site’s credentials. Stripe said: Invalid API Key. See the Stripe setup guide'
+		);
+		expect(methods?.querySelector('a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe-keys')
+		);
 	});
 
 	it('is not offered where the account already holds it', () => {
@@ -420,7 +530,9 @@ describe('PayPal’s page', () => {
 		const standard = screen({ ...PAYPAL, charityRate: false }).root;
 		expect(lines(standard, 'Charity rate')).toEqual([['Standard rate', '']]);
 		const charity = block(standard, 'Charity rate');
-		expect(charity?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('paypal'));
+		expect(charity?.querySelector('a')?.getAttribute('href')).toBe(
+			configurationDocUrl('paypal-charity-rate')
+		);
 	});
 
 	it('draws no charity rate on a processor that has none', () => {

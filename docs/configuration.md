@@ -62,11 +62,21 @@ If donors get something back for a gift (a gala ticket, member perks), fill in B
 
 ## Mail
 
-Set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`, then recreate the container. In **Settings**, open **Mail** and select **Send test email**. Use a bare address for `MAIL_FROM` because it also serves as the envelope sender. You can omit `SMTP_PORT`.
+Set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`, then recreate the container. In **Settings**, open **Mail** and select **Send test email**. You can omit `SMTP_PORT`.
 
 Until you configure mail, donors won’t receive receipts. Send your own written acknowledgment in the meantime. A donor needs one to deduct a gift of $250 or more.
 
-Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if a strippable `STARTTLS` offer survives the path. This app refuses every other port. Postmark documents no 465 and cannot be used. A local mail catcher cannot be used either: a host on `localhost` or a private network is refused by name. Paste a key or password exactly as the provider shows it. The four values are separate so that nothing in a credential needs escaping.
+### Mail port
+
+This app dials port 465 and nothing else. Leave `SMTP_PORT` unset or set it to `465`. Port 465 is encrypted from the first byte (implicit TLS). Port 25 (server-to-server relay) and port 587 are refused: 587 opens in the clear and upgrades only if the server offers `STARTTLS` in a plaintext reply, so anything on the network path can strip that offer and receive credentials in the clear. Almost every provider offers 465 alongside 587 (Resend, Amazon SES, Mailgun, SendGrid, and ZeptoMail all do); Postmark documents no 465 and cannot be used here.
+
+### Mail host
+
+Set `SMTP_HOST` to a bare submission hostname (for example `smtp.resend.com`), never a full `smtp://…` URL or a `host:port` pair. A local mail catcher or address on `localhost`, a private network, or link-local range is refused by name. The host must present a valid TLS certificate that is in date, issued for that hostname, and signed by a public certificate authority; self-signed certificates are refused.
+
+### Mail credentials
+
+Set `SMTP_USERNAME` and `SMTP_PASSWORD` separately and paste each key or password verbatim as the provider shows it without escaping. For providers whose credential is an API key, paste the API key as `SMTP_PASSWORD`.
 
 | Provider | `SMTP_HOST` | `SMTP_USERNAME` | `SMTP_PASSWORD` |
 | --- | --- | --- | --- |
@@ -76,6 +86,10 @@ Port 465 and no other, 587 included. 587 opens in the clear and upgrades only if
 | SendGrid | `smtp.sendgrid.net` | `apikey` | `SG.xxxxxxxx` |
 | ZeptoMail | `smtp.zeptomail.com` | `emailapikey` | the Mail Agent's send-mail token |
 | your own MTA | `mail.example.org` | `user` | `password` |
+
+### Mail sender address
+
+Set `MAIL_FROM` to a bare email address such as `donate@example.org` (never `Name <donate@example.org>`) because it also serves as the SMTP envelope sender. The address must be authorized for the configured SMTP login. If the mail host refuses messages over SPF, DKIM, or DMARC, update the DNS records for your sending domain. A `5.7.x` relay or policy refusal can also mean the [mail credentials](#mail-credentials) are wrong or missing relay permission for this sender address.
 
 ## Payments
 
@@ -96,7 +110,11 @@ On Fly.io the same command runs over SSH and the printed line is imported as a s
 
 ### Stripe
 
-Use `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from the same Stripe account and mode. In Stripe, open **API keys** under **Developers**. Check that the publishable key starts with `pk_`. The form sends this key to the browser. Stripe rejects mismatched keys on the first charge.
+#### Stripe keys
+
+Use `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from the same Stripe account and mode. In Stripe, open **API keys** under **Developers**. Check that the publishable key starts with `pk_`. The form sends this key to the browser. Stripe rejects mismatched keys on the first charge. If you use a restricted key (`rk_`) instead of a standard secret key (`sk_`), grant read and write permissions for payment intents, customers, products, prices, subscriptions, payment method domains, and webhook endpoints, plus read permissions for account settings, payment method configurations, charges, invoices, refunds, disputes, and balance transactions.
+
+#### Stripe payment notices
 
 **Before you repeat the [registration command](#payments) for Stripe**, check whether you can fix the endpoint in Stripe instead. Under **Workbench**, open **Webhooks** and select your endpoint to re-enable it or reveal its signing secret. Test and live endpoints use different secrets.
 
@@ -108,21 +126,43 @@ Bank debits: a donor whose bank could not be verified instantly confirms a depos
 
 ### PayPal
 
-`PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`, one pair from one app in PayPal's developer dashboard. `PAYPAL_API_URL` is optional: unset is `https://api-m.paypal.com`, and a sandbox app takes `https://api-m.sandbox.paypal.com`. The [registration command](#payments) with `paypal` as the last argument registers the listener on that app, subscribed to every event this deployment reads, and prints `PAYPAL_WEBHOOK_ID`. A listener already at this address is kept and its subscription brought level, so a re-run is the repair after an upgrade adds an event. Without a listener, a one-off PayPal gift stays approved and is not captured. The capture is made from `CHECKOUT.ORDER.APPROVED` (`packages/app/src/lib/server/payments/paypal.ts`). A repeating gift is still collected by PayPal on its own schedule, and this deployment does not hear about it. Two refusals need something from you: a `BETTER_AUTH_URL` that is not `https://`, and an app already holding PayPal's cap of ten listeners. Delete one you no longer use, or use another app's credentials. Switch Customer disputes on for the app in PayPal's developer dashboard. A new app often already has it selected ([Refunds and disputes](../DEPLOY.md#refunds-and-disputes)).
+#### PayPal credentials and API URL
+
+Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`, one pair from one app in PayPal's developer dashboard. `PAYPAL_API_URL` is optional: unset is `https://api-m.paypal.com`, and a sandbox app takes `https://api-m.sandbox.paypal.com` (an `https` origin with no path, query, or fragment). Make sure the credentials and API URL match the same environment (live or sandbox). If PayPal returns `403` (`NOT_AUTHORIZED` or `PERMISSION_DENIED`), check that required features such as Subscriptions and Webhooks are enabled on the PayPal app and that the record belongs to the same PayPal account.
+
+#### PayPal payment notices
+
+The [registration command](#payments) with `paypal` as the last argument registers the listener on that app, subscribed to every event this deployment reads, and prints `PAYPAL_WEBHOOK_ID`. A listener already at this address is kept and its subscription brought level, so a re-run is the repair after an upgrade adds an event. Without a listener, a one-off PayPal gift stays approved and is not captured. The capture is made from `CHECKOUT.ORDER.APPROVED` (`packages/app/src/lib/server/payments/paypal.ts`). A repeating gift is still collected by PayPal on its own schedule, and this deployment does not hear about it. Two refusals need something from you: a `BETTER_AUTH_URL` that is not `https://`, and an app already holding PayPal's cap of ten listeners. Delete one you no longer use, or use another app's credentials. Switch Customer disputes on for the app in PayPal's developer dashboard. A new app often already has it selected ([Refunds and disputes](../DEPLOY.md#refunds-and-disputes)).
 
 PayPal retries a failed payment under a repeating gift on its own, up to twice in a billing cycle, and counts one failure when the second retry fails. After one cycle fails (`PAYMENT_FAILURE_THRESHOLD` in `packages/app/src/lib/server/payments/paypal.ts`), PayPal suspends the gift, it reads Payment failed here, and PayPal stops trying until the gift is restarted in PayPal. Each failed payment under a repeating gift that has already collected is sent to the webhook destinations subscribed to Recurring charge failed.
 
-Charity rate: PayPal reports on no call which rate an account is on, so set `PAYPAL_CHARITY_RATE_APPROVED=true` only if PayPal has approved this organisation for it. Set wrongly, a donor covering fees is quoted less than the gift costs and the org nets less than the donor gave. Left unset on an approved account, the surplus reaches the org. PayPal's page under Payments shows which rate is quoted.
+#### PayPal charity rate
+
+PayPal reports on no call which rate an account is on, so set `PAYPAL_CHARITY_RATE_APPROVED=true` only if PayPal has approved this organisation for it. Set wrongly, a donor covering fees is quoted less than the gift costs and the org nets less than the donor gave. Left unset on an approved account, the surplus reaches the org. PayPal's page under Payments shows which rate is quoted.
 
 ### Chariot
 
-Gifts from a donor-advised fund, one-time only. Chariot issues keys by email: sandbox keys from support@givechariot.com, and live keys from integrations@givechariot.com after Chariot reviews a test form's address, a recording of a gift made on it, a fund that is not yet integrated, and a go-live date. Set `CHARIOT_API_KEY` and `MAIL_FROM`, save the organisation's EIN in Organization, then run the [registration command](#payments) with `chariot`. It finds the organisation in Chariot's directory by that EIN, connects it with `MAIL_FROM` as Chariot's contact, and prints `CHARIOT_CONNECT_ID` and `CHARIOT_WEBHOOK_SECRET`, one line each. An ID alone does not mean the connection is active. Donors can give only after Chariot activates it. A re-run with `CHARIOT_CONNECT_ID` in `.env` reads neither Organization nor Chariot's directory: it replaces the notice subscription and prints only the new `CHARIOT_WEBHOOK_SECRET`. Without it, a re-run gets back the Connect Chariot already holds, so the printed `CHARIOT_CONNECT_ID` is the same one. Take a sandbox id out of `.env` before using live keys. Sandbox and live are different servers, and a set id skips creating the Connect (`packages/app/src/lib/server/payments/webhook-setup.ts`). `CHARIOT_API_URL` is optional: unset is `https://api.givechariot.com`, and sandbox keys take `https://sandboxapi.givechariot.com`. Without the notice address registered, a grant never reads received, so a re-run is the repair.
+Gifts from a donor-advised fund, one-time only.
+
+#### Chariot credentials and API URL
+
+Chariot issues keys by email: sandbox keys from support@givechariot.com, and live keys from integrations@givechariot.com after Chariot reviews a test form's address, a recording of a gift made on it, a fund that is not yet integrated, and a go-live date. Set `CHARIOT_API_KEY` and `MAIL_FROM`. `CHARIOT_API_URL` is optional: unset is `https://api.givechariot.com`, and sandbox keys take `https://sandboxapi.givechariot.com`. Make sure the key and API URL match the same environment (live or sandbox).
+
+#### Chariot payment notices
+
+Save the organisation's EIN in Organization, then run the [registration command](#payments) with `chariot`. It finds the organisation in Chariot's directory by that EIN, connects it with `MAIL_FROM` as Chariot's contact, and prints `CHARIOT_CONNECT_ID` and `CHARIOT_WEBHOOK_SECRET`, one line each. An ID alone does not mean the connection is active. Donors can give only after Chariot activates it. A re-run with `CHARIOT_CONNECT_ID` in `.env` reads neither Organization nor Chariot's directory: it replaces the notice subscription and prints only the new `CHARIOT_WEBHOOK_SECRET`. Without it, a re-run gets back the Connect Chariot already holds, so the printed `CHARIOT_CONNECT_ID` is the same one. Take a sandbox id out of `.env` before using live keys. Sandbox and live are different servers, and a set id skips creating the Connect (`packages/app/src/lib/server/payments/webhook-setup.ts`). Without the notice address registered, a grant never reads received, so a re-run is the repair.
 
 A gift reads pending until you mark it received. The organisation matches the arriving payment by the tracking id `/admin` Donations shows beside it and marks the grant received in Chariot's dashboard, and only then does it reach the books, with Chariot's fee. The donor gets an email when the grant request is sent and a thank-you when it is received. Neither is a tax receipt, because the fund's provider receipted the donor's contribution to the fund. A grant cancelled before it was received reads cancelled and emails nobody. One cancelled after it was marked received, through Chariot's support, reads Refunded: the whole gift comes out of the donor's total and the books as any refund does ([Refunds and disputes](../DEPLOY.md#refunds-and-disputes)), and the donor, thanked at receipt, is sent the refund notice. A grant received and cancelled before this deployment recorded the receipt is booked and refunded in one delivery, and nobody is emailed.
 
 ### NOWPayments
 
-One-time crypto gifts. Set `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, and `NOWPAYMENTS_OUTCOME_CURRENCY`. NOWPayments notifies the address each payment names, so a gift is registered when it is created, not by `setup-webhook`. The payout currency is the lowercase code of the outcome wallet set in NOWPayments' dashboard, such as `usdttrc20`. A gift's minimum is priced against it, so a code that disagrees with the wallet quotes minimums for the wrong coin. A gift is valued at what arrived, not at what was quoted. NOWPayments has no sandbox this deployment reaches: the key is the live account's, and rehearsing is [a second deployment](../DEPLOY.md#a-rehearsal-deployment).
+One-time crypto gifts.
+
+#### NOWPayments credentials and payout currency
+
+Set `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, and `NOWPAYMENTS_OUTCOME_CURRENCY`. NOWPayments notifies the address each payment names, so a gift is registered when it is created, not by `setup-webhook`. The payout currency is the lowercase code of the outcome wallet set in NOWPayments' dashboard, such as `usdttrc20`. A gift's minimum is priced against it, so a code that disagrees with the wallet quotes minimums for the wrong coin. A gift is valued at what arrived, not at what was quoted. NOWPayments runs against the live API only (a sandbox key is rejected), and rehearsing is [a second deployment](../DEPLOY.md#a-rehearsal-deployment).
+
+#### NOWPayments IPN secret
 
 Set these in NOWPayments' dashboard before the first gift. Its help pages call the settings area Payment Settings in some places and Store Settings in others.
 
@@ -155,6 +195,8 @@ Donation forms and the form for starting a supporter campaign use ALTCHA. The br
 
 Optional. QuickBooks posts every settled gift and every correcting entry into the organisation's own books, and every refund and dispute of a gift it received. A deployment that never connects it still takes gifts through its processors.
 
+### QuickBooks app credentials
+
 Register an app with Intuit first. At [developer.intuit.com](https://developer.intuit.com), create an app and take its client id and secret from Keys and credentials. Each app carries two pairs: Development, which works only against sandbox companies, and Production, which works only against real ones. The Production pair does not exist until Intuit approves the questionnaire behind it. Take both halves from the same pair: a Development client id beside a Production secret is refused at the first call.
 
 Register the return address on that same app, under Redirect URIs: this deployment's address followed by `/quickbooks/callback`, for example `https://donate.example.org/quickbooks/callback`. Without it registered, Intuit refuses the round trip and no company can be connected: the address sent to Intuit has to match one on the app to the character. A Development pair accepts a localhost redirect, so connecting a sandbox company from `pnpm dev` needs no tunnel. A Production pair accepts only `https` and refuses localhost and an IP address. A rehearsal deployment answers at its own address, so register that one too, or use a second app for it.
@@ -162,6 +204,8 @@ Register the return address on that same app, under Redirect URIs: this deployme
 Set `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_API_URL` in `.env`, then recreate the app. Use `https://sandbox-quickbooks.api.intuit.com` for a sandbox company with Development credentials and `https://quickbooks.api.intuit.com` for a real company with Production credentials.
 
 Only the deployer can connect the company. In `/admin`, open **QuickBooks** under **Integrations**.
+
+### QuickBooks shared return address
 
 One Intuit app can serve many deployments through a shared return address. Intuit matches redirect URIs exactly and takes no wildcard, so an app shared by many deployments registers one address, and that address sends each browser on to its own deployment's `/quickbooks/callback`. Set `QUICKBOOKS_REDIRECT_URI` to that registered address (an `http` or `https` URL with no `#` fragment, which Intuit refuses) and `QUICKBOOKS_SITE_LABEL` to this deployment's label there (lowercase letters, digits and inner hyphens, at most 63 characters). Set both or neither: with only one set, or either in the wrong form, no company can be connected until it is fixed. Set `BETTER_AUTH_URL` to the public origin where the connection starts, for example `https://give.example.org`. The shared return address must forward the browser to that same host for this site label. Otherwise the browser won’t send the `state` cookie and the connection will fail. With both set, the consent screen and the code exchange both send the shared address, every OAuth `state` opens with the label and a `.`, and this deployment registers no address of its own. The client id, secret and API address all come from whoever runs the shared app: keys from a new app would not match the registered address. Whatever the address forwards, this deployment still checks the state's signature, label and expiry against the cookie it set before it exchanges the code.
 

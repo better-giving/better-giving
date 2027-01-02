@@ -49,7 +49,7 @@ import type { StripeUnreadableReason } from '@better-giving/operator/console/str
 
 /** one processor, as this module has to know it: what it cannot be called without, and how. */
 type Processor = {
-	/** the variables this processor cannot be called without, for the sentence and for `configured`. */
+	/** the variables this processor cannot be called without, used to check whether it is configured. */
 	readonly requires: readonly (keyof ConfigEnv)[];
 	/**
 	 * the adapter, which answers `null` for a value it is short of.
@@ -689,30 +689,25 @@ function unbuildable(name: ProcessorName): PaymentProvider {
 }
 
 function build(env: ConfigEnv, name: ProcessorName): PaymentProvider {
-	const { requires, build: adapter, unusable } = PROCESSORS[name];
+	const { build: adapter, unusable } = PROCESSORS[name];
 	const refused = unusable?.(env) ?? null;
 	if (refused !== null) {
 		return refusing(
 			name,
 			'not_configured',
-			`This deployment cannot take a payment through ${PROCESSOR_LABELS[name]}: ${refused.clause}. ` +
-				'Correct it in `.env`, then recreate the app.'
+			`This site can’t connect to ${PROCESSOR_LABELS[name]}: ${refused.clause}. ` +
+				'Update it on the server.'
 		);
 	}
 	const built = adapter(env);
 	if (built !== null) return built;
 
-	// the variables this call cannot be made without, and nothing about the rest of the setup: what
-	// a deployment is short of beyond these is the Payments screen's to report.
-	const unset = requires.filter((variable) => !env[variable]);
-	const one = unset.length === 1;
+	// the Payments screen reports anything else this processor is short of beyond its required
+	// credentials.
 	return refusing(
 		name,
 		'not_configured',
-		`This deployment cannot take a payment through ${PROCESSOR_LABELS[name]}: ` +
-			`\`${unset.join('` and `')}\` ${one ? 'is' : 'are'} not set. Add ` +
-			`${unset.map((variable) => `\`${envLine(variable)}\``).join(' and ')} to \`.env\`, then ` +
-			'recreate the app.'
+		`This site can’t connect to ${PROCESSOR_LABELS[name]} because required credentials aren’t configured on the server.`
 	);
 }
 

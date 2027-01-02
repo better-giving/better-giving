@@ -583,15 +583,20 @@ describe('a connected company', () => {
 		expect(deferred.pending()).toBe(0);
 	});
 
-	it('says the keys a connected company is short of go in `.env`, never on a console', async () => {
+	it('reports missing server keys with quickbooks-app-credentials docSection and no `.env` wording', async () => {
 		await connect();
 		stub.accounts = null;
 
 		const chart = (await drawn(deployer, envWith())).quickbooks.chart;
 
-		expect(chart).toMatchObject({ state: 'unreadable', recourse: null });
+		expect(chart).toMatchObject({
+			state: 'unreadable',
+			recourse: null,
+			why: { docSection: 'quickbooks-app-credentials' }
+		});
 		const why = JSON.stringify(chart?.state === 'unreadable' ? chart.why : '');
-		expect(why).toContain('`.env`');
+		expect(why).not.toContain('.env');
+		expect(why).not.toContain('QUICKBOOKS_');
 		expect(why).not.toContain('console');
 	});
 
@@ -874,12 +879,28 @@ describe('the accounts press', () => {
 		});
 	});
 
-	it('gives the next step a refusal names for itself', async () => {
+	it('gives the next step a refusal names for itself, with its setup guide section when set', async () => {
 		await connect();
 		stub.accounts = failed('reconnect_needed', STOPPED.problem, STOPPED);
 
-		expect(await refusedBoxes(await press('quickbooks-accounts', PICKS))).toEqual({
+		const plain = await press('quickbooks-accounts', PICKS);
+		expect(await plain.clone().json()).toMatchObject({ refusalDocSection: null });
+		expect(await refusedBoxes(plain)).toEqual({
 			'': ['The QuickBooks subscription has ended. Resubscribe in QuickBooks.']
+		});
+
+		stub.accounts = failed(
+			'not_connected',
+			'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server.',
+			{ fix: 'Finish QuickBooks setup on the server and try again.', docSection: 'quickbooks' }
+		);
+
+		const withGuide = await press('quickbooks-accounts', PICKS);
+		expect(await withGuide.clone().json()).toMatchObject({ refusalDocSection: 'quickbooks' });
+		expect(await refusedBoxes(withGuide)).toEqual({
+			'': [
+				'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server. Finish QuickBooks setup on the server and try again.'
+			]
 		});
 	});
 

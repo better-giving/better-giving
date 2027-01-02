@@ -1,4 +1,10 @@
-import type { PaymentProvider, Wallet, WalletDomain, WalletStanding } from './provider';
+import type {
+	PaymentProvider,
+	ProcessorName,
+	Wallet,
+	WalletDomain,
+	WalletStanding
+} from './provider';
 import { WALLETS } from './provider';
 
 // what a caller asks the payment port about the hostnames a deployment wants wallet buttons drawn
@@ -100,7 +106,11 @@ export type WalletDomainStanding =
  * member of its own because a console draws a wallet section for one and none at all for the other.
  */
 export type WalletDomainsReading =
-	| { readonly state: 'unreadable'; readonly detail: string }
+	| {
+			readonly state: 'unreadable';
+			readonly detail: string;
+			readonly docSection?: ProcessorName;
+	  }
 	| { readonly state: 'undrawn' }
 	| { readonly state: 'read'; readonly hosts: readonly WalletDomainStanding[] };
 
@@ -122,7 +132,11 @@ export async function readWalletDomains(
 		// no wallet here, and a console reading that state draws no section for it to stand in.
 		return registered.reason === 'unsupported'
 			? { state: 'undrawn' }
-			: { state: 'unreadable', detail: registered.detail };
+			: {
+					state: 'unreadable',
+					detail: registered.detail,
+					...(registered.reason === 'not_configured' ? { docSection: provider.processor } : {})
+				};
 	}
 
 	return { state: 'read', hosts: hosts.map((host) => standingOf(host, registered.value)) };
@@ -152,6 +166,7 @@ export type LevelledDomain = {
 	 */
 	readonly changed: boolean;
 	readonly detail: string | null;
+	readonly docSection?: ProcessorName;
 };
 
 /**
@@ -162,7 +177,11 @@ export type LevelledDomain = {
  * not land means nothing was attempted at all.
  */
 export type WalletDomainsLevelling =
-	| { readonly state: 'unreadable'; readonly detail: string }
+	| {
+			readonly state: 'unreadable';
+			readonly detail: string;
+			readonly docSection?: ProcessorName;
+	  }
 	| { readonly state: 'levelled'; readonly hosts: readonly LevelledDomain[] };
 
 /**
@@ -182,7 +201,13 @@ export async function levelWalletDomains(
 	hosts: readonly string[]
 ): Promise<WalletDomainsLevelling> {
 	const registered = await provider.listWalletDomains();
-	if (!registered.ok) return { state: 'unreadable', detail: registered.detail };
+	if (!registered.ok) {
+		return {
+			state: 'unreadable',
+			detail: registered.detail,
+			...(registered.reason === 'not_configured' ? { docSection: provider.processor } : {})
+		};
+	}
 
 	const levelled: LevelledDomain[] = [];
 	for (const host of hosts) {
@@ -201,7 +226,12 @@ export async function levelWalletDomains(
 		if (!pressed.ok) {
 			// what was already there rather than nothing, so the row goes on saying where the hostname
 			// stands underneath the reason the press did not move it.
-			levelled.push({ standing: before, changed: false, detail: pressed.detail });
+			levelled.push({
+				standing: before,
+				changed: false,
+				detail: pressed.detail,
+				...(pressed.reason === 'not_configured' ? { docSection: provider.processor } : {})
+			});
 			continue;
 		}
 

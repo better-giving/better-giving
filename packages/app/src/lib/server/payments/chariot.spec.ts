@@ -840,8 +840,10 @@ describe('what the account is approved for', () => {
 		const result = await createChariotProvider(CREDENTIALS).readAccountChargeability();
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('CHARIOT_API_KEY');
-		expect(result.ok === false ? result.detail : '').toContain('CHARIOT_API_URL');
+		expect(result.ok === false ? result.detail : '').toContain('API key');
+		expect(result.ok === false ? result.detail : '').toContain('Chariot API address');
+		expect(result.ok === false ? result.detail : '').not.toContain('CHARIOT_API_KEY');
+		expect(result.ok === false ? result.detail : '').not.toContain('CHARIOT_API_URL');
 	});
 
 	it('reports the daf rail switched on, asking nothing', async () => {
@@ -1236,6 +1238,7 @@ describe('the organisation’s Connect', () => {
 		);
 
 		expect(connected).toMatchObject({ ok: false, reason: 'not_configured' });
-		expect(connected.ok ? '' : connected.detail).toContain('CHARIOT_API_KEY');
+		expect(connected.ok ? '' : connected.detail).toContain('API key');
+		expect(connected.ok ? '' : connected.detail).not.toContain('CHARIOT_API_KEY');
 	});
 });

@@ -38,17 +38,24 @@ export const TEST_SEND_OUTCOMES = ['sent', 'failed'] as const;
 
 export type TestSendOutcome = (typeof TEST_SEND_OUTCOMES)[number];
 
+/** anchored sections under `## Mail` in `docs/configuration.md`. */
+export type MailDocSection =
+	| 'mail'
+	| 'mail-port'
+	| 'mail-host'
+	| 'mail-credentials'
+	| 'mail-sender-address';
+
 /** what a test send reports back, in one total shape whichever arm produced it. */
 export interface TestSendReport {
 	readonly outcome: TestSendOutcome;
 	/**
-	 * what went wrong, verbatim from the deployment.
-	 *
-	 * those sentences name the offending value and the command that sets it, and a console that
-	 * paraphrased one into something friendlier would throw away the only actionable part. `null`
-	 * on the one arm where nothing went wrong.
+	 * what went wrong, verbatim from the deployment, or `null` on the one arm where nothing went
+	 * wrong.
 	 */
 	readonly detail: string | null;
+	/** configuration-guide section to link beside the failure when the fix lives on the server. */
+	readonly docSection?: MailDocSection;
 	/**
 	 * the address the message was addressed to: what the press named, echoed back.
 	 *

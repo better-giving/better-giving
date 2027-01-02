@@ -26,7 +26,7 @@ import type { EmailMessage, SendResult } from './provider';
 // Runtime) and hands it in.
 //
 // it holds no credential and answers with none. the SMTP password reaches ./smtp.ts and nothing
-// here; what a failure carries is the port's own sentence, which names the variable to set.
+// here; what a failure carries is the port's own plain-language detail and optional guide anchor.
 
 /** the message, with somewhere to go. the destination is the caller's and nothing else is. */
 async function testMessage(to: string): Promise<EmailMessage> {
@@ -49,11 +49,15 @@ export async function sendTestEmail(inputs: {
 
 	// every way this does not send is a failure, and none of them is "mail is off" — no such result
 	// exists (see the reason set in ./provider.ts). a deployment with no mail settings is incomplete
-	// rather than configured, so pressing this on one is worth a red answer naming the variables to
-	// set.
+	// rather than configured, so pressing this on one returns a failure pointing to the mail guide.
 	return result.ok
 		? { outcome: 'sent', detail: null, to: inputs.to }
-		: { outcome: 'failed', detail: result.detail, to: inputs.to };
+		: {
+				outcome: 'failed',
+				detail: result.detail,
+				to: inputs.to,
+				...(result.docSection === undefined ? {} : { docSection: result.docSection })
+			};
 }
 
 /**

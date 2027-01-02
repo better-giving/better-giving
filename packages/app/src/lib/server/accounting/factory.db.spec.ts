@@ -33,25 +33,29 @@ const CONFIGURED = {
 };
 
 describe('a deployment short of the values Intuit is called with', () => {
-	it('refuses as a company nobody has connected, naming all three where it holds none', async () => {
+	it('refuses as a company nobody has connected without raw env vars and points to the QuickBooks guide', async () => {
 		const provider = createAccountingProvider({}, db);
 
-		expect(await provider.readCompany()).toEqual({
+		const result = await provider.readCompany();
+		expect(result).toEqual({
 			ok: false,
 			reason: 'not_connected',
 			retryable: false,
 			detail: {
-				problem: expect.stringContaining(
-					'`QUICKBOOKS_CLIENT_ID` and `QUICKBOOKS_CLIENT_SECRET` and `QUICKBOOKS_API_URL` are not set'
-				),
-				fix: expect.stringContaining('`.env`'),
+				problem: expect.stringContaining('aren’t configured on the server'),
+				fix: expect.stringContaining('Finish QuickBooks setup on the server'),
 				message: null,
-				code: null
+				code: null,
+				docSection: 'quickbooks-app-credentials'
 			}
 		});
+		if (!result.ok) {
+			expect(result.detail.problem).not.toContain('QUICKBOOKS_');
+			expect(result.detail.fix).not.toContain('.env');
+		}
 	});
 
-	it('refuses to start a connection, naming the value that has to be set first', async () => {
+	it('refuses to start a connection when credentials are incomplete', async () => {
 		const { QUICKBOOKS_CLIENT_ID: _unset, ...halfway } = CONFIGURED;
 
 		// the same sentence every other arm gives, because it is the same absence: the route that
@@ -65,11 +69,14 @@ describe('a deployment short of the values Intuit is called with', () => {
 		).toMatchObject({
 			ok: false,
 			reason: 'not_connected',
-			detail: { problem: expect.stringContaining('`QUICKBOOKS_CLIENT_ID` is not set') }
+			detail: {
+				problem: expect.stringContaining('Intuit app settings'),
+				docSection: 'quickbooks-app-credentials'
+			}
 		});
 	});
 
-	it('names the one value that is short and not the two the operator has set', async () => {
+	it('refuses listAccounts when the API address is missing', async () => {
 		const { QUICKBOOKS_API_URL: _unset, ...halfway } = CONFIGURED;
 
 		const refusal = await createAccountingProvider(halfway, db).listAccounts();
@@ -77,11 +84,14 @@ describe('a deployment short of the values Intuit is called with', () => {
 		expect(refusal).toMatchObject({
 			ok: false,
 			reason: 'not_connected',
-			detail: { problem: expect.stringContaining('`QUICKBOOKS_API_URL` is not set') }
+			detail: {
+				problem: expect.stringContaining('Intuit app settings'),
+				docSection: 'quickbooks-app-credentials'
+			}
 		});
-		expect(refusal).not.toMatchObject({
-			detail: { problem: expect.stringContaining('CLIENT_ID') }
-		});
+		if (!refusal.ok) {
+			expect(refusal.detail.problem).not.toContain('QUICKBOOKS_');
+		}
 	});
 });
 

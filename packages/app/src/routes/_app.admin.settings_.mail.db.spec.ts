@@ -161,13 +161,22 @@ type TestSent = { testSend?: { outcome: string; detail: string | null; to: strin
 describe('sending a test email', () => {
 	const sendTest = (to: string) => post(deployer, to, withoutMail());
 
-	it('names the values to set when this deployment cannot send, and where it would have gone', async () => {
+	it('reports missing server mail configuration with mail docSection and no raw env vars', async () => {
 		const response = await sendTest('ops@hope.example');
 
 		expect(response.status).toBe(500);
-		const answer = (await response.clone().json()) as TestSent;
-		expect(answer.testSend).toMatchObject({ outcome: 'failed', to: 'ops@hope.example' });
-		expect((await refusal(response))['']?.join(' ')).toContain('SMTP_HOST');
+		const answer = (await response.clone().json()) as TestSent & {
+			testSend?: { docSection?: string };
+		};
+		expect(answer.testSend).toMatchObject({
+			outcome: 'failed',
+			to: 'ops@hope.example',
+			docSection: 'mail'
+		});
+		const message = (await refusal(response))['']?.join(' ') ?? '';
+		expect(message).toContain('Mail isn’t fully configured on the server');
+		expect(message).not.toContain('SMTP_');
+		expect(message).not.toContain('.env');
 	});
 
 	it('sends where the press said', async () => {

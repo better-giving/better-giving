@@ -1,3 +1,4 @@
+import type { MailDocSection } from '@better-giving/operator/console/test-send';
 import type { SendFailureReason } from './provider';
 
 // turning whatever came out of the SMTP client into one of the port's reasons.
@@ -26,6 +27,8 @@ export interface SmtpFailure {
 	readonly indeterminate: boolean;
 	/** see `SendResult` — the host refused the recipient's mailbox itself. */
 	readonly addressRefused?: true;
+	/** configuration-guide section to link beside the failure when the fix lives on the server. */
+	readonly docSection?: MailDocSection;
 }
 
 /**
@@ -60,8 +63,7 @@ const NOT_CONFIGURED = /connections? to port 25|port 25 (?:is|are) prohibited/i;
  * alternatives below are the phrases that mean a credential and nothing else: the five
  * `worker-mailer` throws itself, the enhanced status code RFC 4954 reserves for a bad
  * credential, and the wordings the large hosts put after the reply code. anything vaguer
- * belongs to `rejected`, whose sentence — a MAIL_FROM the host will not send as — is already
- * the right advice for a DMARC refusal.
+ * belongs to `rejected`, whose message quotes the host reply and links to `#mail`.
  *
  * read off `ownWords`, never the host's quoted reply: a greeting or `HELO` refused with
  * "authentication failed" in its prose is a session that never reached `AUTH`. so the enhanced
@@ -173,11 +175,9 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 	if (NOT_CONFIGURED.test(message)) {
 		return {
 			reason: 'not_configured',
-			detail:
-				`The connection to the mail host was refused on port 25: ${message}. ` +
-				'This app sends on port 465 only. Remove `SMTP_PORT` from `.env`, which leaves it at ' +
-				'465, then recreate the app.',
-			indeterminate
+			detail: `The mail host refused the connection on port 25: ${message}. This app only sends on port 465.`,
+			indeterminate,
+			docSection: 'mail-port'
 		};
 	}
 
@@ -188,10 +188,9 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 	if (SENDER_REFUSED.test(message)) {
 		return {
 			reason: 'rejected',
-			detail:
-				`The mail host refused the sender address: ${message}. ` +
-				'The most common cause is a `MAIL_FROM` address the host is not authorised to send as.',
-			indeterminate: false
+			detail: `The mail host refused the sender address: ${message}.`,
+			indeterminate: false,
+			docSection: 'mail-sender-address'
 		};
 	}
 
@@ -208,35 +207,27 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 	if (BODY_REFUSED.test(message)) {
 		return {
 			reason: 'rejected',
-			detail:
-				`The mail host received the message and refused it, so nothing was delivered: ${message}. ` +
-				"The host's reply says why. A refusal over SPF, DKIM or DMARC is fixed in the DNS " +
-				'records of the domain in `MAIL_FROM`.',
-			indeterminate: false
+			detail: `The mail host received the message and refused it, so nothing was delivered: ${message}.`,
+			indeterminate: false,
+			docSection: 'mail'
 		};
 	}
 
 	if (AUTH_FAILED.test(ownWords)) {
 		return {
 			reason: 'auth_failed',
-			detail:
-				`The mail host refused the credential: ${message}. ` +
-				'Check `SMTP_USERNAME` and `SMTP_PASSWORD` in `.env`. For a provider ' +
-				'whose credential is an API key, the key goes in `SMTP_PASSWORD`, and it is offered to ' +
-				'the host exactly as you typed it, so nothing in it needs escaping.',
-			indeterminate
+			detail: `The mail host refused the server’s mail credentials: ${message}.`,
+			indeterminate,
+			docSection: 'mail-credentials'
 		};
 	}
 
 	if (TLS_FAILED.test(ownWords)) {
 		return {
 			reason: 'connect_failed',
-			detail:
-				`Could not open a secure connection to the mail host in \`SMTP_HOST\`: ${message}. ` +
-				'The connection never opened, so nothing was delivered. The certificate the host ' +
-				'presents must be in date, issued for the name in `SMTP_HOST` and signed by a public ' +
-				'authority; a self-signed certificate is refused.',
-			indeterminate: false
+			detail: `Could not open a secure connection to the configured mail host: ${message}. Nothing was delivered.`,
+			indeterminate: false,
+			docSection: 'mail-host'
 		};
 	}
 
@@ -249,39 +240,38 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 		return {
 			reason: 'connect_failed',
 			detail:
-				`Could not reach the mail host in \`SMTP_HOST\`: ${message}. ` +
+				`Could not reach the configured mail host: ${message}. ` +
 				(neverOpened
 					? 'The connection never opened, so nothing was delivered.'
 					: 'The connection failed part-way through, so it is not possible to tell whether ' +
 						'the host had already accepted the message. Assume it may have gone out before ' +
 						'sending it again.'),
-			indeterminate: !neverOpened
+			indeterminate: !neverOpened,
+			...(neverOpened ? { docSection: 'mail-host' as const } : {})
 		};
 	}
 
 	return {
 		reason: 'rejected',
-		detail:
-			`The mail host accepted the connection and refused the message: ${message}. ` +
-			'The most common cause is a `MAIL_FROM` address the host is not authorised to send as.',
-		indeterminate
+		detail: `The mail host accepted the connection and refused the message: ${message}.`,
+		indeterminate,
+		docSection: 'mail'
 	};
 }
 
 function recipientRefusal(
 	recipient: string,
 	message: string
-): Pick<SmtpFailure, 'detail' | 'indeterminate' | 'addressRefused'> {
+): Pick<SmtpFailure, 'detail' | 'indeterminate' | 'addressRefused' | 'docSection'> {
 	const refused = `The mail host refused the recipient ${recipient}: ${message}. `;
 	const [, basic, enhanced] = RECIPIENT_REPLY.exec(message) ?? [];
 	if (enhanced !== undefined && POLICY_STATUS.test(enhanced)) {
 		return {
 			detail:
 				refused +
-				'The host will not carry mail to this address for this connection, so the address is ' +
-				'not what is wrong. Check that `SMTP_USERNAME` and `SMTP_PASSWORD` are set in `.env`, ' +
-				'and that `MAIL_FROM` is an address that login may send as.',
-			indeterminate: false
+				'The host will not carry mail to this address for this connection, so the recipient address isn’t what’s wrong.',
+			indeterminate: false,
+			docSection: 'mail-sender-address'
 		};
 	}
 	if ((enhanced !== undefined && MAILBOX_STATUS.test(enhanced)) || basic === '553') {

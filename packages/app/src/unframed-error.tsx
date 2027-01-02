@@ -49,9 +49,8 @@ function isDonorPage(routeId: string): boolean {
  * screen — a donor page included — still arrives dressed.
  */
 export function UnframedError() {
-	// the failures able to reach here are written where the failure is known and mark their
-	// commands and variable names with backticks — the message for a pin that names no address
-	// names `BETTER_AUTH_URL` and how to set it ($lib/server/auth/pin.ts). a 4xx is the app
+	// the failures able to reach here are written where the failure is known — e.g. a pin that
+	// names no address ($lib/server/auth/pin.ts). a 4xx is the app
 	// answering, not failing: the form layer refuses a hand-built body with a 400
 	// ($lib/server/conform.ts), and its sentence is drawn as page copy on every page this boundary
 	// replaces, a donor page included.

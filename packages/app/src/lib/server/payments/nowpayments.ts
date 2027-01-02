@@ -768,10 +768,8 @@ function outcomeUnknown(outcome: string): PaymentFailure {
 		ok: false,
 		reason: 'not_configured',
 		detail:
-			`\`NOWPAYMENTS_OUTCOME_CURRENCY\` is \`${outcome}\`, which is no coin code NOWPayments knows, so ` +
-			'no crypto gift can be checked against its minimum and none is taken. Set it to the ' +
-			'lowercase code of the payout wallet under Payment Settings in the NOWPayments dashboard, ' +
-			'such as `usdttrc20`.'
+			`The configured payout currency (\`${outcome}\`) isn’t a coin code NOWPayments knows, so ` +
+			'no crypto gift can be checked against its minimum and none is taken.'
 	};
 }
 
@@ -1403,9 +1401,7 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'NOWPayments rejected this deployment’s key: `NOWPAYMENTS_API_KEY` is not a key the account ' +
-				`accepts. A sandbox key is the usual cause, since this deployment calls the live API. ${said}`
+			detail: `NOWPayments rejected this site’s API key. ${said}`
 		};
 	}
 	if (status === 404) return { ok: false, reason: 'not_found', detail: said };

@@ -1150,7 +1150,6 @@
 		display: grid;
 		gap: var(--admin-space-2);
 		min-inline-size: 0;
-		max-inline-size: var(--admin-measure-prose);
 	}
 
 	.adm-reason__wrong {
@@ -1192,7 +1191,6 @@
 	.adm-said {
 		display: grid;
 		gap: var(--admin-space-1);
-		max-inline-size: var(--admin-measure-prose);
 		font-size: var(--admin-caption-size);
 		line-height: var(--admin-lh-body);
 		color: var(--admin-ink-2);

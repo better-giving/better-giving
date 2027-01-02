@@ -47,7 +47,11 @@ import {
  * silently missing from a second list.
  */
 export type RecurringProvision =
-	| { readonly state: 'unreadable'; readonly detail: string }
+	| {
+			readonly state: 'unreadable';
+			readonly detail: string;
+			readonly docSection?: ProcessorName;
+	  }
 	| { readonly state: RecurringGiftStanding };
 
 /**
@@ -66,7 +70,13 @@ export async function readRecurringProvision(
 	provider: PaymentProvider
 ): Promise<RecurringProvision> {
 	const standing = await provider.readRecurringGiftProvision();
-	if (!standing.ok) return { state: 'unreadable', detail: standing.detail };
+	if (!standing.ok) {
+		return {
+			state: 'unreadable',
+			detail: standing.detail,
+			...(standing.reason === 'not_configured' ? { docSection: provider.processor } : {})
+		};
+	}
 	return { state: standing.value };
 }
 
@@ -77,12 +87,11 @@ export type RecurringSetupOutcome = 'set_up' | 'already_set_up' | 'failed';
 export type RecurringSetup = {
 	readonly outcome: RecurringSetupOutcome;
 	/**
-	 * what went wrong, verbatim from the port. those sentences name the offending value and the
-	 * command that fixes it, which is what CLAUDE.md asks of anything that lands in a 4xx body, and a
-	 * friendlier paraphrase would throw away the only actionable part. `null` on both arms that
-	 * worked.
+	 * what went wrong, verbatim from the port, paired with `docSection` when server setup is needed.
+	 * `null` on both arms that worked.
 	 */
 	readonly detail: string | null;
+	readonly docSection?: ProcessorName;
 };
 
 /**
@@ -100,7 +109,13 @@ export type RecurringSetup = {
  */
 export async function setUpRecurringGifts(provider: PaymentProvider): Promise<RecurringSetup> {
 	const provisioned = await provider.prepareRecurringGifts();
-	if (!provisioned.ok) return { outcome: 'failed', detail: provisioned.detail };
+	if (!provisioned.ok) {
+		return {
+			outcome: 'failed',
+			detail: provisioned.detail,
+			...(provisioned.reason === 'not_configured' ? { docSection: provider.processor } : {})
+		};
+	}
 
 	return {
 		outcome: provisioned.value.created ? 'set_up' : 'already_set_up',

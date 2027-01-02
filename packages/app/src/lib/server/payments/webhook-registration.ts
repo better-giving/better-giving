@@ -1,6 +1,7 @@
 import type {
 	PaymentProvider,
 	PaymentResult,
+	ProcessorName,
 	RegisteredWebhookEndpoint,
 	WebhookEndpointSummary
 } from './provider';
@@ -47,7 +48,11 @@ import type {
  * deployment's own.
  */
 export type WebhookRegistration =
-	| { readonly state: 'unreadable'; readonly detail: string }
+	| {
+			readonly state: 'unreadable';
+			readonly detail: string;
+			readonly docSection?: ProcessorName;
+	  }
 	| { readonly state: 'unregistered' }
 	| {
 			readonly state: 'registered';
@@ -103,7 +108,13 @@ export async function readWebhookRegistration(
 	url: string
 ): Promise<WebhookRegistration> {
 	const registry = await provider.listWebhookEndpoints();
-	if (!registry.ok) return { state: 'unreadable', detail: registry.detail };
+	if (!registry.ok) {
+		return {
+			state: 'unreadable',
+			detail: registry.detail,
+			...(registry.reason === 'not_configured' ? { docSection: provider.processor } : {})
+		};
+	}
 
 	const { endpoints, requiredEventTypes } = registry.value;
 	// matched on the URL and on nothing else, because that is the only fact this deployment holds

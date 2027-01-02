@@ -63,23 +63,24 @@ describe('the test send', () => {
 	});
 
 	/**
-	 * CLAUDE.md: a body that reports a failure names the offending value and where to fix it. those
-	 * sentences are written once, in the port, and a friendlier paraphrase would throw away the only
-	 * actionable part.
+	 * failures carry the port's own sentence and optional `docSection` verbatim: those sentences
+	 * are written once in the port, and paraphrasing them would drop the actionable detail.
 	 */
-	it('repeats the port’s own sentence verbatim when the send did not land', async () => {
+	it('repeats the port’s own sentence and docSection when the send did not land', async () => {
 		const report = await sendTestEmail({
 			to: 'ops@hope.example',
 			send: async () => ({
 				ok: false,
 				reason: 'not_configured',
-				detail: 'SMTP_HOST is not set. Add `SMTP_HOST=<value>` to `.env`, then recreate the app.',
-				indeterminate: false
+				detail: 'Mail isn’t fully configured on the server, so no message can be sent.',
+				indeterminate: false,
+				docSection: 'mail'
 			})
 		});
 
 		expect(report.outcome).toBe('failed');
-		expect(report.detail).toContain('SMTP_HOST');
+		expect(report.detail).toContain('Mail isn’t fully configured on the server');
+		expect(report.docSection).toBe('mail');
 		// and where it would have gone, so Settings reports the address it actually tried.
 		expect(report.to).toBe('ops@hope.example');
 	});

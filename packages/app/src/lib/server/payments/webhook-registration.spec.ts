@@ -246,7 +246,8 @@ describe('readWebhookRegistration', () => {
 
 		expect(registration).toEqual({
 			state: 'unreadable',
-			detail: 'This deployment cannot take a payment: `STRIPE_SECRET_KEY` is not set.'
+			detail: 'This deployment cannot take a payment: `STRIPE_SECRET_KEY` is not set.',
+			docSection: 'stripe'
 		});
 	});
 

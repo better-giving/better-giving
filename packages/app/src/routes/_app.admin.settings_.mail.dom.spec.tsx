@@ -23,7 +23,8 @@ type Drawn = {
 function mailScreen(
 	drawn: Drawn,
 	sent: unknown[] = [],
-	addressActions: { readonly posted: unknown[]; readonly refusal?: string } = { posted: [] }
+	addressActions: { readonly posted: unknown[]; readonly refusal?: string } = { posted: [] },
+	testSendAnswer: unknown = null
 ): HTMLElement {
 	const data = { askDonorAddress: false, ...drawn };
 	const Stub = createRoutesStub([
@@ -46,7 +47,7 @@ function mailScreen(
 					return { donorAddress: { enabled: form.get('enabled') === 'true' } };
 				}
 				sent.push(form.get('to'));
-				return null;
+				return testSendAnswer;
 			},
 			Component: () =>
 				createElement(Mail as never, {
@@ -131,6 +132,41 @@ describe('the Mail screen', () => {
 		expect(mail.querySelector('input[name="to"]')).not.toBeNull();
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
 	});
+
+	it.each([
+		{ docSection: 'mail' as const, label: 'mail setup guide' },
+		{ docSection: 'mail-port' as const, label: 'mail port setup guide' },
+		{ docSection: 'mail-host' as const, label: 'mail host setup guide' },
+		{ docSection: 'mail-credentials' as const, label: 'mail credentials setup guide' },
+		{ docSection: 'mail-sender-address' as const, label: 'mail sender address setup guide' }
+	])(
+		'shows plain failure details and a clickable #$docSection link when a test send fails',
+		async ({ docSection, label }) => {
+			const mail = mailScreen(
+				{ mail: SET },
+				[],
+				{ posted: [] },
+				{
+					testSend: {
+						outcome: 'failed',
+						to: 'staff@riverbanktrust.org',
+						detail: 'The mail host refused the send.',
+						docSection
+					}
+				}
+			);
+
+			await pressSend(mail);
+
+			await vi.waitFor(() => {
+				expect(mail.textContent).toContain('Nothing was sent');
+				expect(mail.textContent).toContain('The mail host refused the send.');
+				const link = mail.querySelector<HTMLAnchorElement>('a[href]');
+				expect(link?.getAttribute('href')).toBe(configurationDocUrl(docSection));
+				expect(link?.textContent).toContain(label);
+			});
+		}
+	);
 
 	it('toggles the donor address switch and displays a refusal when saving fails', async () => {
 		const posted: unknown[] = [];

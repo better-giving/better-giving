@@ -5,12 +5,11 @@ import { type AuthEnv, readPin } from './env';
 /**
  * what a caller is told where `BETTER_AUTH_URL` names no address. `readPin`'s own message quotes
  * the value and is logged, never sent: the pin is read before anybody is signed in, so whoever
- * reads this may be anonymous. the fix it gives is ./env.ts `readPin`'s, without the value.
+ * reads this may be anonymous.
  */
 export const PIN_UNUSABLE =
-	'`BETTER_AUTH_URL` names no http(s) origin, so no one can be signed in. Set it to the address ' +
-	'the deployment answers on, scheme included (`https://donate.example.org`), or unset it so the ' +
-	`origin is read off each request (DEPLOY.md, .env.example). ${LOGS_SAY_WHY}`;
+	'This site’s public address setting on the server is invalid, so no one can be signed in. ' +
+	`Ask whoever runs the server to fix it. ${LOGS_SAY_WHY}`;
 
 /**
  * the pinned origin, or null where none is pinned — thrown as a 500 where the pin names no

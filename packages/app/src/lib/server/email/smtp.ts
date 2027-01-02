@@ -88,13 +88,20 @@ export function createSmtpProvider(
 					ok: false,
 					reason: 'not_configured',
 					detail: endpoint.detail,
-					indeterminate: false
+					indeterminate: false,
+					docSection: endpoint.docSection ?? 'mail'
 				};
 			}
 
 			const from = parseMailFrom(config.from);
 			if (!from.ok) {
-				return { ok: false, reason: 'not_configured', detail: from.detail, indeterminate: false };
+				return {
+					ok: false,
+					reason: 'not_configured',
+					detail: from.detail,
+					indeterminate: false,
+					docSection: from.docSection ?? 'mail-sender-address'
+				};
 			}
 
 			// the message is checked before the socket is opened: a CR/LF that reaches the SMTP

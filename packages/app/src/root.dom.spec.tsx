@@ -204,13 +204,12 @@ it('offers a next step when another refusal carries no sentence', async () => {
 	expect(root.textContent).toContain('Return to the previous page and try again.');
 });
 
-it('names the log and the command that reads it when a failure carries no sentence', async () => {
+it('directs operators to server logs without raw CLI commands when a failure carries no sentence', async () => {
 	const root = await boundaryOver(new Error('the database is not answering'));
 
-	expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-		'The app’s log has the cause:'
-	);
-	expect(root.querySelector('code')?.textContent).toBe('docker compose logs app');
+	const alert = root.querySelector('[role="alert"]')?.textContent ?? '';
+	expect(alert).toContain('Check the server logs for the cause.');
+	expect(alert).not.toContain('docker compose');
 });
 
 /** the tab names the failure the panel draws. */

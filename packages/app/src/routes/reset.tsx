@@ -11,8 +11,8 @@ import { Form, Link, useNavigation } from 'react-router';
 import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { defineForm } from '$lib/forms/definition';
 import {
 	isRateLimited,
@@ -119,7 +119,7 @@ const LINK_DEAD = 'This link has expired or was already used.';
  * is the pointer rather than the answer.
  */
 const UNAVAILABLE =
-	'Your password could not be changed: something is wrong with this deployment rather than ' +
+	'Your password could not be changed: something is wrong with this site rather than ' +
 	`with what you typed. Ask whoever set up this site to look into it. ${LOGS_SAY_WHY}`;
 
 export const links = operatorLinks;

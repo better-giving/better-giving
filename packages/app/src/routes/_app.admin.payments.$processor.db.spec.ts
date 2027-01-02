@@ -304,7 +304,8 @@ describe('a Stripe account this deployment could not read', () => {
 				'whether Stripe is telling it when a gift is paid',
 				'whether recurring gifts are set up'
 			],
-			detail: 'The account’s own approvals could not be read. Stripe refused STRIPE_SECRET_KEY.'
+			detail: 'The account’s own approvals could not be read. Stripe refused STRIPE_SECRET_KEY.',
+			docSection: 'stripe'
 		});
 		expect([stripe.rails, stripe.wallets, stripe.notices, stripe.recurring]).toEqual([
 			null,
@@ -321,7 +322,8 @@ describe('a Stripe account this deployment could not read', () => {
 
 		expect(stripe.unreadable).toEqual({
 			says: ['whether recurring gifts are set up'],
-			detail: 'Stripe refused STRIPE_SECRET_KEY.'
+			detail: 'Stripe refused STRIPE_SECRET_KEY.',
+			docSection: 'stripe'
 		});
 		expect(stripe.notices).toBe('working');
 	});
@@ -555,7 +557,7 @@ describe('a deployment set up on NOWPayments', () => {
 		stub.ports.nowpayments = nowpaymentsAccount({
 			ok: false,
 			reason: 'not_configured',
-			detail: 'NOWPayments did not accept NOWPAYMENTS_API_KEY.'
+			detail: 'NOWPayments rejected this site’s API key.'
 		});
 
 		const card = await cardOf('nowpayments', NOWPAYMENTS_ONLY);
@@ -563,7 +565,8 @@ describe('a deployment set up on NOWPayments', () => {
 		expect(card.unreadable).toEqual({
 			says: ['which ways of paying it can take'],
 			detail:
-				'The account’s own approvals could not be read. NOWPayments did not accept NOWPAYMENTS_API_KEY.'
+				'The account’s own approvals could not be read. NOWPayments rejected this site’s API key.',
+			docSection: 'nowpayments'
 		});
 	});
 
@@ -771,7 +774,7 @@ describe('Set up recurring gifts', () => {
 		);
 	});
 
-	it('answers a refusal from the processor with its own sentence', async () => {
+	it('answers a refusal from the processor with its own sentence, and adds docSection when not configured', async () => {
 		stub.ports.stripe = await recurringAccount(
 			{ ok: false, reason: 'invalid_request', detail: 'Stripe holds an archived product.' },
 			[]
@@ -784,6 +787,21 @@ describe('Set up recurring gifts', () => {
 			label: 'Stripe',
 			outcome: 'failed',
 			detail: 'Stripe holds an archived product.'
+		});
+
+		stub.ports.stripe = await recurringAccount(
+			{ ok: false, reason: 'not_configured', detail: 'Stripe rejected this site’s credentials.' },
+			[]
+		);
+
+		const unconfigured = await post('stripe', deployer, bodyOf('payments-recurring'), STRIPE_SET);
+
+		expect(unconfigured.status).toBe(500);
+		expect(((await unconfigured.json()) as { recurring: unknown }).recurring).toEqual({
+			label: 'Stripe',
+			outcome: 'failed',
+			detail: 'Stripe rejected this site’s credentials.',
+			docSection: 'stripe'
 		});
 	});
 
@@ -871,6 +889,30 @@ describe('Register all sites', () => {
 		expect(((await response.json()) as { wallets: { failed: unknown } }).wallets.failed).toEqual([
 			{ host: 'give.example', detail: 'Stripe refused give.example.' }
 		]);
+
+		stub.ports.stripe = {
+			...(await stripeAccount({ domains: { ok: true, value: [] } })),
+			registerWalletDomain: async () => ({
+				ok: false,
+				reason: 'not_configured',
+				detail: 'Stripe rejected this site’s credentials.'
+			})
+		};
+		const unconfigured = await post('stripe', deployer, bodyOf('payments-wallets'), STRIPE_SET);
+		expect(
+			((await unconfigured.json()) as { wallets: { failed: unknown } }).wallets.failed
+		).toEqual([
+			{
+				host: 'give.example',
+				detail: 'Stripe rejected this site’s credentials.',
+				docSection: 'stripe'
+			},
+			{
+				host: 'www.hope.example',
+				detail: 'Stripe rejected this site’s credentials.',
+				docSection: 'stripe'
+			}
+		]);
 	});
 
 	it('registers nothing and says why where the account could not be read', async () => {
@@ -889,7 +931,8 @@ describe('Register all sites', () => {
 		expect(response.status).toBe(500);
 		expect(((await response.json()) as { wallets: unknown }).wallets).toEqual({
 			state: 'unreadable',
-			detail: 'Stripe refused STRIPE_SECRET_KEY.'
+			detail: 'Stripe refused STRIPE_SECRET_KEY.',
+			docSection: 'stripe'
 		});
 		expect(registered).toEqual([]);
 	});

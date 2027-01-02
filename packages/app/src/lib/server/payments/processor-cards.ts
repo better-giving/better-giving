@@ -75,7 +75,11 @@ export type WalletsStanding = 'everywhere' | 'not_everywhere';
  * the reads of a processor that could not be made, said once, and the port's sentence for the first
  * of them.
  */
-export type Unreadable = { readonly says: readonly string[]; readonly detail: string };
+export type Unreadable = {
+	readonly says: readonly string[];
+	readonly detail: string;
+	readonly docSection?: ProcessorName;
+};
 
 /** one set-up processor. `null` on a member is that reading having nothing to draw. */
 export type ProcessorCard = {
@@ -204,21 +208,34 @@ async function readCard(
 	const notices = noticesStanding(secret, registration, confirmed);
 
 	// in the order the page draws them, so the sentence names them as a reader meets them.
-	const lost: { says: string; detail: string }[] = [];
+	const lost: { says: string; detail: string; docSection?: ProcessorName }[] = [];
 	if (chargeability.state === 'unreadable') {
-		lost.push({ says: 'which ways of paying it can take', detail: chargeability.detail });
+		lost.push({
+			says: 'which ways of paying it can take',
+			detail: chargeability.detail,
+			...(chargeability.docSection === undefined ? {} : { docSection: chargeability.docSection })
+		});
 	}
 	if (domains.state === 'unreadable') {
-		lost.push({ says: 'which sites draw wallet buttons', detail: domains.detail });
+		lost.push({
+			says: 'which sites draw wallet buttons',
+			detail: domains.detail,
+			...(domains.docSection === undefined ? {} : { docSection: domains.docSection })
+		});
 	}
 	if (notices === null && registration.state === 'unreadable') {
 		lost.push({
 			says: `whether ${label} is telling it when a gift is paid`,
-			detail: registration.detail
+			detail: registration.detail,
+			...(registration.docSection === undefined ? {} : { docSection: registration.docSection })
 		});
 	}
 	if (recurring?.state === 'unreadable') {
-		lost.push({ says: 'whether recurring gifts are set up', detail: recurring.detail });
+		lost.push({
+			says: 'whether recurring gifts are set up',
+			detail: recurring.detail,
+			...(recurring.docSection === undefined ? {} : { docSection: recurring.docSection })
+		});
 	}
 	const [first] = lost;
 	const standing = recurring === null || recurring.state === 'unreadable' ? null : recurring.state;
@@ -229,7 +246,13 @@ async function readCard(
 		// the first read's sentence, which is the account-level one where more than one failed and
 		// so the one whose cause the others inherit.
 		unreadable:
-			first === undefined ? null : { says: lost.map((one) => one.says), detail: first.detail },
+			first === undefined
+				? null
+				: {
+						says: lost.map((one) => one.says),
+						detail: first.detail,
+						...(first.docSection === undefined ? {} : { docSection: first.docSection })
+					},
 		rails: rails.length === 0 ? null : rails,
 		wallets: walletsStanding(domains),
 		notices,

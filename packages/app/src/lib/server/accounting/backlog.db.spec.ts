@@ -13,6 +13,7 @@ import {
 } from '../db/schema';
 import { post, postingStatements } from '../ledger/posting';
 import { readQuickbooksBacklog, retryFailedEntries } from './backlog';
+import type { RefusalWords } from './provider';
 import { client, run, stmt } from '$lib/server/db/database.testing';
 
 // what the QuickBooks page says about the queue, and the one press that acts on it — against a real database,
@@ -203,7 +204,7 @@ async function settledUpOnGift(giftGroup: string): Promise<void> {
 /** a queued entry QuickBooks refused with `why`. */
 async function refused(
 	status: 'failed' | 'pending',
-	why: Partial<typeof CLOSED>,
+	why: Partial<RefusalWords>,
 	leased = false
 ): Promise<void> {
 	const entryGroupId = await queued({ status, minutesAgo: 10 });
@@ -345,6 +346,37 @@ describe('the backlog the QuickBooks page reads', () => {
 		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
 
 		expect(failedReasons).toMatchObject([{ entries: 2, held: { refunds: 2, gifts: 2 } }]);
+	});
+
+	it('preserves docSection and deduplicates matching QuickBooks answers when merging refusals', async () => {
+		await refused('failed', {
+			problem: 'Intuit app settings aren’t configured on the server.',
+			fix: 'Finish QuickBooks setup on the server and try again.',
+			code: '401',
+			message: 'invalid_client',
+			docSection: 'quickbooks'
+		});
+		await refused('failed', {
+			problem: 'Intuit app settings aren’t configured on the server.',
+			fix: 'Finish QuickBooks setup on the server and try again.',
+			code: '401',
+			message: 'invalid_client'
+		});
+
+		const { failedReasons } = await readQuickbooksBacklog(db, NOW);
+
+		expect(failedReasons).toEqual([
+			{
+				reason: {
+					problem: 'Intuit app settings aren’t configured on the server.',
+					fix: 'Finish QuickBooks setup on the server and try again.',
+					docSection: 'quickbooks',
+					said: [{ code: '401', message: 'invalid_client' }]
+				},
+				entries: 2,
+				held: null
+			}
+		]);
 	});
 });
 

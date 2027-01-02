@@ -344,7 +344,7 @@ describe('listPayableCoins — the coins the account takes', () => {
 		expect(calls.every((call) => call.key === 'notarealnowpaymentskey')).toBe(true);
 	});
 
-	it('refuses as unconfigured where NOWPayments rejects the key, naming it', async () => {
+	it('refuses as unconfigured where NOWPayments rejects the key, without naming the env var', async () => {
 		serving(() => ({
 			status: 403,
 			json: { status: false, statusCode: 403, code: 'INVALID_API_KEY', message: 'Invalid api key' }
@@ -353,7 +353,8 @@ describe('listPayableCoins — the coins the account takes', () => {
 		const result = await createNowpaymentsProvider(CREDENTIALS).listPayableCoins();
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('NOWPAYMENTS_API_KEY');
+		expect(result.ok === false ? result.detail : '').toContain('API key');
+		expect(result.ok === false ? result.detail : '').not.toContain('NOWPAYMENTS_API_KEY');
 		expect(result.ok === false ? result.detail : '').not.toContain('notarealnowpaymentskey');
 	});
 
@@ -367,7 +368,9 @@ describe('listPayableCoins — the coins the account takes', () => {
 		}).listPayableCoins();
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('NOWPAYMENTS_OUTCOME_CURRENCY');
+		expect(result.ok === false ? result.detail : '').toContain('payout currency');
+		expect(result.ok === false ? result.detail : '').toContain('usdtrc20');
+		expect(result.ok === false ? result.detail : '').not.toContain('NOWPAYMENTS_OUTCOME_CURRENCY');
 	});
 
 	// the rails read and the coin list are one config load on one provider, built per request.
@@ -828,7 +831,7 @@ describe('createIntent — a payment minted to an address', () => {
 	});
 
 	// a mistyped payout coin makes every minimum refuse, which would read as every donor's coin refused.
-	it('refuses as unconfigured where the payout coin is no code NOWPayments knows, naming the variable', async () => {
+	it('refuses as unconfigured where the payout coin is no code NOWPayments knows, without naming the env var', async () => {
 		const calls = serving(minting());
 
 		const result = await createNowpaymentsProvider({
@@ -837,8 +840,9 @@ describe('createIntent — a payment minted to an address', () => {
 		}).createIntent(REQUEST);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('NOWPAYMENTS_OUTCOME_CURRENCY');
+		expect(result.ok === false ? result.detail : '').toContain('payout currency');
 		expect(result.ok === false ? result.detail : '').toContain('usdt-trc20');
+		expect(result.ok === false ? result.detail : '').not.toContain('NOWPAYMENTS_OUTCOME_CURRENCY');
 		expect(calls.some((call) => call.method === 'POST')).toBe(false);
 	});
 });

@@ -56,8 +56,8 @@ const DEPLOYED = { ...env, ADMIN_PASSWORD: PASSWORD };
 const PINNED_NOWHERE = { ...DEPLOYED, BETTER_AUTH_URL: 'localhost:8787' };
 
 /**
- * what that deployment throws: the sentence as a 500's data, which the error boundary draws. the
- * caller is anonymous, so it names the variable and the fix and never the value.
+ * what that deployment throws: the plain-language 500 refusal the error boundary draws. the
+ * caller is anonymous, so it never echoes the pin value or raw env var instructions.
  */
 const PIN_REFUSAL = { data: PIN_UNUSABLE, init: { status: 500 } };
 
@@ -172,7 +172,7 @@ describe('GET /login — a visitor who is already signed in', () => {
 		expect(answer).not.toBeInstanceOf(Response);
 	});
 
-	it('names a pin that names no address, and logs its value rather than sending it', async () => {
+	it('refuses a pin that names no address, and logs its value rather than sending it', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			await expect(loader(args(get(), PINNED_NOWHERE))).rejects.toMatchObject(PIN_REFUSAL);
@@ -522,7 +522,7 @@ describe('POST /login — what the browser gets back', () => {
 		expect(await sessions()).toBe(0);
 	});
 
-	it('names a pin that names no address, and logs its value rather than sending it', async () => {
+	it('refuses a pin that names no address, and logs its value rather than sending it', async () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const answer = await refused(typed(PASSWORD), { deployed: PINNED_NOWHERE });

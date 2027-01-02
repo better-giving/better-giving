@@ -17,6 +17,7 @@
 // nothing here imports a transport, a binding or a template. `./factory.ts` is what turns
 // a deployment's config into one of these, per request.
 
+import type { MailDocSection } from '@better-giving/operator/console/test-send';
 import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 
 /** subject line and both body arms — what a template produces, before it has a recipient. */
@@ -107,8 +108,10 @@ export type SendResult =
 	| {
 			readonly ok: false;
 			readonly reason: SendFailureReason;
-			/** what went wrong, naming the value to fix. read by an operator and by an agent. */
+			/** what went wrong. read by an operator and by an agent. */
 			readonly detail: string;
+			/** configuration-guide section to link beside the failure when the fix lives on the server. */
+			readonly docSection?: MailDocSection;
 			/**
 			 * whether the message may have gone out anyway. `false` means nothing was handed to a
 			 * host — a refused config, a refused message, a connection that never opened.
@@ -230,10 +233,20 @@ export function logProviderFault(context: string, error: unknown): void {
  * `indeterminate` is `false` and is not a parameter: nothing here opens a socket, so there is
  * never a message that might have gone out.
  */
-export function refusing(reason: SendFailureReason, detail: string): EmailProvider {
+export function refusing(
+	reason: SendFailureReason,
+	detail: string,
+	docSection?: MailDocSection
+): EmailProvider {
 	return {
 		async send(): Promise<SendResult> {
-			return { ok: false, reason, detail, indeterminate: false };
+			return {
+				ok: false,
+				reason,
+				detail,
+				indeterminate: false,
+				...(docSection === undefined ? {} : { docSection })
+			};
 		}
 	};
 }

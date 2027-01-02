@@ -457,10 +457,7 @@ const RESOLUTION_CENTER_PATH = '/resolutioncenter';
 
 /** what is wrong with an address {@link paypalApiOrigin} refuses, as a clause a sentence carries. */
 export function unusablePaypalAddress(apiUrl: string): string {
-	return (
-		`\`PAYPAL_API_URL\` is \`${apiUrl}\`, which is not an https origin with nothing after the ` +
-		`host, such as \`${PAYPAL_DEFAULT_API_URL}\``
-	);
+	return `the configured PayPal API address (${apiUrl}) isn’t valid`;
 }
 
 /**
@@ -3614,11 +3611,10 @@ function issuesOf(body: unknown): readonly string[] {
  * the status alone does not say which of those it is, so the detail does not read it alone. a wrong
  * pair is refused at the token endpoint, as a 401 carrying OAuth's `invalid_client`, and only that
  * answer names the pair. a 401 on any other call comes after PayPal issued a token for the pair, so
- * it is the token that was refused. a 403 is hedged between its two documented causes, because no
- * issue code tells them apart: Orders and Payments answer every 403 as `NOT_AUTHORIZED` with none,
- * and the catalog and subscriptions answer `PERMISSION_DENIED`, described as no permission on "this
- * resource", which fits either (the `403` and `error_403` schemas in each spec under
- * https://github.com/paypal/paypal-rest-api-specifications/tree/main/openapi).
+ * it is the token that was refused. a 403 does not pick one cause: Orders and Payments answer every
+ * 403 as `NOT_AUTHORIZED` with no issue code, and the catalog and subscriptions answer
+ * `PERMISSION_DENIED`, so the detail points to app permissions and credentials while
+ * `docs/configuration.md#paypal-credentials-and-api-url` covers both causes.
  *
  * everything in the 4xx range that is not one of those is `invalid_request` — this app built the
  * request, so repeating it answers the same way — except 404, which is a `not_found` a caller
@@ -3631,11 +3627,7 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'PayPal refused this deployment’s credentials at its token endpoint: ' +
-				'`PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are not a pair the account at ' +
-				'`PAYPAL_API_URL` accepts. The usual cause is keys from an app at another of PayPal’s ' +
-				`addresses. ${said}`
+			detail: `PayPal rejected this site’s credentials for the configured API address. ${said}`
 		};
 	}
 
@@ -3643,22 +3635,17 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'PayPal refused the access token it issued for `PAYPAL_CLIENT_ID` and ' +
-				'`PAYPAL_CLIENT_SECRET`: the pair was accepted, and the token it was exchanged for was ' +
-				`refused on this call. ${said}`
+			detail: `PayPal refused this site’s access token. ${said}`
 		};
 	}
 
 	if (status === 403) {
+		const quote =
+			context === 'PayPal refused the call' ? `PayPal said: ${quoteProvider(body)}` : said;
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'PayPal accepted `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` but refused this call. ' +
-				'Usually either a feature is not turned on for the app those keys belong to (on ' +
-				'PayPal’s developer dashboard), or the record was made under another account’s keys, ' +
-				`which these keys cannot reach. ${said}`
+			detail: `PayPal refused this call. Check the PayPal app permissions and credentials. ${quote}`
 		};
 	}
 

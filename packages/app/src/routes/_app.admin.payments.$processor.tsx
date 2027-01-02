@@ -151,11 +151,23 @@ export async function action(args: Route.ActionArgs) {
 		const levelled = await levelWalletDomains(stripe, asked.hosts);
 		if (levelled.state === 'unreadable') {
 			return invalid(500, submission.reject(), {
-				wallets: { state: 'unreadable' as const, detail: levelled.detail }
+				wallets: {
+					state: 'unreadable' as const,
+					detail: levelled.detail,
+					...(levelled.docSection === undefined ? {} : { docSection: levelled.docSection })
+				}
 			});
 		}
 		const failed = levelled.hosts.flatMap((host) =>
-			host.detail === null ? [] : [{ host: host.standing.host, detail: host.detail }]
+			host.detail === null
+				? []
+				: [
+						{
+							host: host.standing.host,
+							detail: host.detail,
+							...(host.docSection === undefined ? {} : { docSection: host.docSection })
+						}
+					]
 		);
 		return { wallets: { state: 'levelled' as const, failed } };
 	}
@@ -231,45 +243,57 @@ const WEBHOOKS: Partial<Record<ProcessorName, { path: string; events: readonly s
 /** the two cadences a donor may repeat a gift at. both stand on the one item, so on one standing. */
 const CADENCES = ['Monthly', 'Yearly'] as const;
 
+const CREDENTIAL_DOC_SECTION = {
+	stripe: 'stripe-keys',
+	paypal: 'paypal-credentials-and-api-url',
+	chariot: 'chariot-credentials-and-api-url',
+	nowpayments: 'nowpayments-credentials-and-payout-currency'
+} as const;
+
+const NOTICES_DOC_SECTION = {
+	stripe: 'stripe-payment-notices',
+	paypal: 'paypal-payment-notices',
+	chariot: 'chariot-payment-notices',
+	nowpayments: 'nowpayments-ipn-secret'
+} as const;
+
 /**
- * setup guide pointer inside a payment notices banner. Stripe keeps an existing endpoint in
- * Workbench rather than replacing it, because a deleted endpoint's queued deliveries are not
- * retried (docs/configuration.md → Stripe).
+ * setup guide pointer inside a payment notices banner. Stripe keeps an existing endpoint rather
+ * than replacing it, because a deleted endpoint's queued deliveries are not retried
+ * (`docs/configuration.md#stripe-payment-notices`).
  */
 function NoticesGuide({ card }: { readonly card: Card }) {
-	const docs = configurationDocUrl(card.processor);
+	const docs = configurationDocUrl(NOTICES_DOC_SECTION[card.processor]);
 	const repair = card.notices === 'failing';
-	if (card.processor === 'stripe') {
-		if (card.endpointListed === true) {
-			return (
-				<p>
-					Stripe already lists an endpoint for this address under Webhooks in Workbench. Keep it,
-					switch it on if it is off, and check its events and signing secret on the server using the{' '}
-					<ExtLink href={docs}>Stripe setup guide</ExtLink>.
-				</p>
-			);
-		}
-		if (card.endpointListed === null) {
-			return (
-				<p>
-					If Stripe already lists an endpoint for this address under Webhooks in Workbench, keep it
-					rather than replacing it. Follow the <ExtLink href={docs}>Stripe setup guide</ExtLink> to{' '}
-					{repair ? 'repair payment notices' : 'finish setup'} on the server.
-				</p>
-			);
-		}
+	if (card.processor === 'stripe' && card.endpointListed === true) {
+		return (
+			<p>
+				Stripe already lists a payment-notice endpoint for this address. Follow the{' '}
+				<ExtLink href={docs}>Stripe payment notices guide</ExtLink> to check or re-enable it without
+				replacing it.
+			</p>
+		);
+	}
+	if (card.processor === 'stripe' && card.endpointListed === null) {
+		return (
+			<p>
+				This site couldn’t check whether Stripe already lists a payment-notice endpoint for this
+				address. Follow the <ExtLink href={docs}>Stripe payment notices guide</ExtLink> before
+				creating a new one.
+			</p>
+		);
 	}
 	if (card.processor === 'nowpayments') {
 		return (
 			<p>
-				Follow the <ExtLink href={docs}>NOWPayments setup guide</ExtLink> to add your IPN secret on
-				the server.
+				Follow the <ExtLink href={docs}>NOWPayments IPN setup guide</ExtLink> to finish setup on the
+				server.
 			</p>
 		);
 	}
 	return (
 		<p>
-			Follow the <ExtLink href={docs}>{`${card.label} setup guide`}</ExtLink> to{' '}
+			Follow the <ExtLink href={docs}>{`${card.label} payment notices guide`}</ExtLink> to{' '}
 			{repair ? 'repair' : 'set up'} payment notices on the server.
 		</p>
 	);
@@ -277,9 +301,36 @@ function NoticesGuide({ card }: { readonly card: Card }) {
 
 const orList = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 
+function sentenceEnd(text: string): string {
+	const trimmed = text.trimEnd();
+	return trimmed.length === 0 || /[.!?…]$/.test(trimmed) ? '' : '.';
+}
+
+function SetupGuideNote({
+	section,
+	label,
+	afterText
+}: {
+	readonly section: ProcessorName;
+	readonly label: string;
+	readonly afterText?: string | null;
+}) {
+	const hasText = afterText !== undefined && afterText !== null && afterText.trim().length > 0;
+	return (
+		<>
+			{hasText ? `${sentenceEnd(afterText)} ` : null}
+			See the{' '}
+			<ExtLink href={configurationDocUrl(CREDENTIAL_DOC_SECTION[section])}>
+				{`${label} setup guide`}
+			</ExtLink>
+			.
+		</>
+	);
+}
+
 /**
  * the reads the page lost, said once rather than as a row in each: they go through one port with
- * one set of keys, so several failing is one fact. the port's sentence names the value to fix.
+ * one set of keys, so several failing is one fact.
  */
 function Unreadable({
 	label,
@@ -296,6 +347,13 @@ function Unreadable({
 			</FieldMessage>
 			<p className="adm-prose adm-prose--full">
 				<MarkedText text={unreadable.detail} />
+				{unreadable.docSection ? (
+					<SetupGuideNote
+						section={unreadable.docSection}
+						label={label}
+						afterText={unreadable.detail}
+					/>
+				) : null}
 			</p>
 		</div>
 	);
@@ -305,8 +363,19 @@ function Unreadable({
 type WalletsAnswer = {
 	readonly form?: FormRejection;
 	readonly wallets?:
-		| { readonly state: 'levelled'; readonly failed: readonly { host: string; detail: string }[] }
-		| { readonly state: 'unreadable'; readonly detail: string };
+		| {
+				readonly state: 'levelled';
+				readonly failed: readonly {
+					host: string;
+					detail: string;
+					docSection?: ProcessorName;
+				}[];
+		  }
+		| {
+				readonly state: 'unreadable';
+				readonly detail: string;
+				readonly docSection?: ProcessorName;
+		  };
 };
 
 /**
@@ -382,6 +451,13 @@ function WalletsOutcome({ answer }: { readonly answer: WalletsAnswer | undefined
 				</FieldMessage>
 				<p className="adm-prose adm-prose--full">
 					<MarkedText text={wallets.detail} />
+					{wallets.docSection ? (
+						<SetupGuideNote
+							section={wallets.docSection}
+							label="Stripe"
+							afterText={wallets.detail}
+						/>
+					) : null}
 				</p>
 			</>
 		);
@@ -390,6 +466,9 @@ function WalletsOutcome({ answer }: { readonly answer: WalletsAnswer | undefined
 	return wallets.failed.map((one) => (
 		<FieldMessage key={one.host}>
 			<CodeChip>{one.host}</CodeChip> <MarkedText text={one.detail} />
+			{one.docSection ? (
+				<SetupGuideNote section={one.docSection} label="Stripe" afterText={one.detail} />
+			) : null}
 		</FieldMessage>
 	));
 }
@@ -453,6 +532,7 @@ type RecurringAnswer = {
 		readonly label: string;
 		readonly outcome: 'set_up' | 'already_set_up' | 'failed';
 		readonly detail: string | null;
+		readonly docSection?: ProcessorName;
 	};
 };
 
@@ -524,9 +604,16 @@ function RecurringDonations({ card }: { readonly card: Card }) {
 						This site couldn’t set up recurring gifts on your {report.label} account, and nothing
 						was changed.
 					</FieldMessage>
-					{report.detail === null ? null : (
+					{report.detail === null && report.docSection === undefined ? null : (
 						<p className="adm-prose adm-prose--full">
-							<MarkedText text={report.detail} />
+							{report.detail === null ? null : <MarkedText text={report.detail} />}
+							{report.docSection ? (
+								<SetupGuideNote
+									section={report.docSection}
+									label={report.label}
+									afterText={report.detail}
+								/>
+							) : null}
 						</p>
 					)}
 				</>
@@ -567,7 +654,10 @@ function CharityRate({ approved }: { readonly approved: boolean | null }) {
 							<>
 								A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this
 								organization for its charity rate, enable it on the server using the{' '}
-								<ExtLink href={configurationDocUrl('paypal')}>PayPal setup guide</ExtLink>.
+								<ExtLink href={configurationDocUrl('paypal-charity-rate')}>
+									PayPal charity rate guide
+								</ExtLink>
+								.
 							</>
 						}
 					/>

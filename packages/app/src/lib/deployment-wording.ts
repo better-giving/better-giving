@@ -22,11 +22,26 @@ export const CONFIGURATION_DOCS_URL =
 /** every `docs/configuration.md` section an admin screen links to. */
 export const CONFIGURATION_DOC_SECTIONS = [
 	'mail',
+	'mail-port',
+	'mail-host',
+	'mail-credentials',
+	'mail-sender-address',
 	'quickbooks',
+	'quickbooks-app-credentials',
+	'quickbooks-shared-return-address',
 	'stripe',
+	'stripe-keys',
+	'stripe-payment-notices',
 	'paypal',
+	'paypal-credentials-and-api-url',
+	'paypal-payment-notices',
+	'paypal-charity-rate',
 	'chariot',
-	'nowpayments'
+	'chariot-credentials-and-api-url',
+	'chariot-payment-notices',
+	'nowpayments',
+	'nowpayments-credentials-and-payout-currency',
+	'nowpayments-ipn-secret'
 ] as const;
 
 export type ConfigurationDocSection = (typeof CONFIGURATION_DOC_SECTIONS)[number];
@@ -37,19 +52,18 @@ export function configurationDocUrl(section: ConfigurationDocSection): string {
 }
 
 /** where an answer ending with this sentence sends its reader for the cause it withholds. */
-export const LOGS_SAY_WHY = 'The app’s log has the cause: `docker compose logs app`.';
+export const LOGS_SAY_WHY = 'Check the server logs for the cause.';
 
 /** where a processor's own answer went, for a `fix` whose `message` no longer carries it. */
-export const PROCESSOR_ANSWER_LOGGED =
-	'The processor’s answer is in the app’s log (`docker compose logs app`)';
+export const PROCESSOR_ANSWER_LOGGED = 'The processor’s answer is in the server logs';
 
 /**
  * what follows `TEST_THE_SMTP_SETTINGS` in an operational alert email where sending threw rather
- * than answering: the alert's Reason is the error, and the app's log holds where it was thrown.
+ * than answering: the alert's Reason is the error, and the server logs hold where it was thrown.
  */
 export const ALERT_LOG_FOLLOWUP =
 	' If the test works, send this email to whoever set up this site. The Reason is the error, and ' +
-	'`docker compose logs app` shows where it happened.';
+	'the server logs show where it happened.';
 
 /**
  * what a loader that could not read the database tells an operator, in the one place every /admin
@@ -57,17 +71,11 @@ export const ALERT_LOG_FOLLOWUP =
  *
  * the subject is the caller's because it is the one part that is not shared: a reader who landed
  * on a 500 is told which screen failed rather than that "a page" did.
- *
- * the fix is on the server, so the sentence names whoever runs the server and gives them the
- * command: the compose form migrates the `data` volume's file, and a checkout's dev server reads
- * `packages/app/.env`'s `DATABASE_URL`, which only `pnpm db:migrate` reaches.
  */
 export function loadFailureMessage(subject: string): string {
 	return (
 		`${subject} could not be loaded. If this site was just set up or updated, its database may ` +
-		'be behind: whoever runs the server updates it with `docker compose run --rm migrate`, or ' +
-		'`pnpm db:migrate` from a checkout. ' +
-		LOGS_SAY_WHY
+		`be behind. ${UPDATE_DATABASE_FIX} ${LOGS_SAY_WHY}`
 	);
 }
 
@@ -76,15 +84,15 @@ export function loadFailureMessage(subject: string): string {
  * cannot be written.
  */
 export const UPDATE_DATABASE_FIX =
-	'Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from a checkout.';
+	'Ask whoever runs the server to apply pending database migrations.';
 
 /**
  * what any caller is told when the signing key cannot be read, wherever it is read. whoever reads
  * this may be anonymous, so it carries the fix and the pointer and nothing the database said.
  *
  * written to hold for every arm that sends it, including a database that throws during sign-in
- * after the key is read (`src/routes/login.tsx`), so it names what to do rather than what failed,
- * and names the migrate commands rather than a migration filename.
+ * after the key is read (`src/routes/login.tsx`), so it names what to do rather than what failed
+ * and keeps database/CLI details in the server log.
  */
 export const SIGNING_KEY_UNREADABLE =
 	'This deployment’s database is not ready, so no one can be signed in and no signed link can ' +

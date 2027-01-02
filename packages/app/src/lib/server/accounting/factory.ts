@@ -71,7 +71,7 @@ export function createAccountingProvider(source: unknown, db: Db): AccountingPro
 	const clientSecret = env.QUICKBOOKS_CLIENT_SECRET;
 	const apiBaseUrl = env.QUICKBOOKS_API_URL;
 	if (clientId === undefined || clientSecret === undefined || apiBaseUrl === undefined) {
-		return unconfigured(REQUIRED.filter((name) => env[name] === undefined));
+		return unconfigured();
 	}
 	return createQuickbooksProvider({ clientId, clientSecret, apiBaseUrl }, quickbooksStore(db));
 }
@@ -87,13 +87,13 @@ export function createAccountingProvider(source: unknown, db: Db): AccountingPro
  * a delivery that mailed about it on every run would be this app reporting a deliberate absence as
  * an outage.
  */
-function unconfigured(unset: readonly (keyof ConfigEnv)[]): AccountingProvider {
-	const one = unset.length === 1;
+function unconfigured(): AccountingProvider {
 	const refusal = failed(
 		'not_connected',
-		`This deployment can’t reach QuickBooks: \`${unset.join('` and `')}\` ${one ? 'is' : 'are'} not set.`,
+		'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server.',
 		{
-			fix: `Put ${one ? 'it' : 'them'} in \`.env\` (docs/configuration.md, QuickBooks) and recreate the app.`
+			fix: 'Finish QuickBooks setup on the server and try again.',
+			docSection: 'quickbooks-app-credentials'
 		}
 	);
 	return {

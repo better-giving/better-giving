@@ -54,6 +54,7 @@ import { moveQuickbooksStartAt, previewQuickbooksStartAt } from '$lib/server/acc
 import {
 	ACCOUNT_ROLES,
 	type AccountRole,
+	type QuickBooksDocSection,
 	type RefusalWords
 } from '$lib/server/accounting/provider';
 import { fitsRole } from '$lib/server/accounting/quickbooks-accounts';
@@ -297,7 +298,9 @@ export async function action({ context, request }: Route.ActionArgs) {
 				chart.reason === 'reconnect_needed' && fix === null
 					? { ...chart.detail, fix: 'Reload the page, then sign in again.' }
 					: chart.detail;
-			return invalid(500, submission.reject({ formErrors: [saysWhy(detail)] }));
+			return invalid(500, submission.reject({ formErrors: [saysWhy(detail)] }), {
+				refusalDocSection: detail.docSection ?? null
+			});
 		}
 
 		const refused: Record<string, string[]> = {};
@@ -370,7 +373,10 @@ type DisconnectAnswer = Refused & {
 	readonly disconnected?: { readonly revoked: boolean };
 };
 type RetryAnswer = Refused & { readonly retried?: number };
-type AccountsAnswer = Refused & { readonly saved?: true };
+type AccountsAnswer = Refused & {
+	readonly saved?: true;
+	readonly refusalDocSection?: QuickBooksDocSection | null;
+};
 type PreviewAnswer = Refused & {
 	readonly preview?: { readonly startOn: string; readonly ask: StartDateAsk | null };
 };
@@ -379,9 +385,6 @@ type MoveAnswer = Refused & { readonly moved?: string };
 /** what a press's form-wide refusal says, or nothing. */
 const formRefusal = (form: { readonly id: string }, answer: Refused | undefined) =>
 	resultFor(form, answer)?.error?.['']?.[0];
-
-/** where an operator finds the Intuit app’s keys for `.env` (docs/configuration.md). */
-const INTUIT_DEVELOPER = 'https://developer.intuit.com/';
 
 const PICK_ROLES = [
 	'income',
@@ -477,9 +480,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 					body={
 						<div className="adm-reason">
 							<p className="adm-reason__wrong">{screen.stopped.problem}</p>
-							{screen.stopped.fix === null ? null : (
-								<p className="adm-reason__do">{screen.stopped.fix}</p>
-							)}
+							<ReasonFix fix={screen.stopped.fix} docSection={screen.stopped.docSection} />
 							<FoldedAnswer why={screen.stopped} />
 						</div>
 					}
@@ -528,9 +529,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 								<Stack tight>
 									<div className="adm-reason" role="alert">
 										<p className="adm-reason__wrong">{turnedDown.problem}</p>
-										{turnedDown.fix === null ? null : (
-											<p className="adm-reason__do">{turnedDown.fix}</p>
-										)}
+										<ReasonFix fix={turnedDown.fix} docSection={turnedDown.docSection} />
 									</div>
 									<ConnectPress label="Sign in again" />
 									<FoldedAnswer why={turnedDown} />
@@ -622,45 +621,32 @@ const SETUP_NOTE: Record<SetupFault, string> = {
  * the redirect URI copy control stays beside it when this deployment registers its own Intuit app.
  */
 function SetupGuide({ fault }: { readonly fault: SetupFault }) {
-	const docs = configurationDocUrl('quickbooks');
+	const credentialsDocs = configurationDocUrl('quickbooks-app-credentials');
+	const sharedDocs = configurationDocUrl('quickbooks-shared-return-address');
 	return (
 		<p className="adm-prose adm-prose--full">
-			{fault === 'app' ? (
+			{fault === 'app' || fault === 'api' ? (
 				<>
-					Open your existing app at <ExtLink href={INTUIT_DEVELOPER}>Intuit Developer</ExtLink>, or
-					create one if you don’t have one, then follow the{' '}
-					<ExtLink href={docs}>QuickBooks setup guide</ExtLink> to finish setup on the server.
-				</>
-			) : fault === 'shared' ? (
-				<>
-					Use the shared Intuit app’s keys from whoever runs it, not a new app’s. See the{' '}
-					<ExtLink href={docs}>QuickBooks setup guide</ExtLink>.
-				</>
-			) : fault === 'api' ? (
-				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it.
-				</>
-			) : fault === 'sharedApi' ? (
-				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it on the server.
+					Follow the <ExtLink href={credentialsDocs}>QuickBooks setup guide</ExtLink> to finish
+					setup.
 				</>
 			) : (
 				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to fix the shared return
-					settings.
+					Follow the <ExtLink href={sharedDocs}>QuickBooks shared return address guide</ExtLink> to
+					finish setup.
 				</>
 			)}
 		</p>
 	);
 }
 
-/** the address to register at Intuit, copied out from here. */
+/** the callback URL to copy for QuickBooks server setup. */
 function RedirectAddress({ address }: { readonly address: string }) {
 	const caption = `${useId()}-redirect`;
 	return (
 		<div className="adm-stated adm-break">
 			<span className="adm-field__label" id={caption}>
-				Add this to your Intuit app’s redirect URIs
+				Callback URL for QuickBooks setup
 			</span>
 			<CodeSlab oneline copyable content={address} copyLabel="Copy address" labelledBy={caption} />
 		</div>
@@ -884,6 +870,7 @@ function AccountsForm({
 		company.awaitingAccounts || PICK_ROLES.some((role) => picks[role] !== stored[role]);
 	const save = useSaveState({ landed: answer?.saved === true, changed, pending: busy });
 	const refused = formRefusal(ACCOUNTS_FORM, answer);
+	const refusedDoc = answer?.refusalDocSection ?? null;
 	const boxError = (role: Role) => resultFor(ACCOUNTS_FORM, answer)?.error?.[role]?.[0];
 	const id = useId();
 
@@ -959,7 +946,14 @@ function AccountsForm({
 			</fieldset>
 			<PressAnswer
 				id={`${id}-refusal`}
-				refusal={refused === undefined ? null : <FieldMessage>{refused}</FieldMessage>}
+				refusal={
+					refused === undefined ? null : (
+						<FieldMessage>
+							{refused}
+							{refusedDoc ? <QuickBooksGuideLink section={refusedDoc} leadingSpace /> : null}
+						</FieldMessage>
+					)
+				}
 			>
 				<div className="adm-actions">
 					<SaveButton
@@ -1115,8 +1109,9 @@ function Reasons({
 		// biome-ignore lint/a11y/noRedundantRoles: base.css takes the marker off every list, which stops a browser reporting this as one.
 		<ul className="adm-reasons adm-column" role="list" aria-labelledby={labelledBy}>
 			{reasons.map((line) => {
-				const { fix, said } = line.reason;
-				const opens = fix !== null || line.held !== null || said.length > 0;
+				const { fix, docSection, said } = line.reason;
+				const opens =
+					fix !== null || docSection !== undefined || line.held !== null || said.length > 0;
 				return row(line, opens ? <Remedy line={line} /> : null);
 			})}
 			{unpicked.map((line) =>
@@ -1157,11 +1152,50 @@ function ReasonsInFull({ reasons }: { readonly reasons: readonly GivenUp[] }) {
 	);
 }
 
+/** clickable pointer to the relevant QuickBooks section of the configuration guide. */
+function QuickBooksGuideLink({
+	section,
+	leadingSpace = false
+}: {
+	readonly section: QuickBooksDocSection;
+	readonly leadingSpace?: boolean;
+}) {
+	const label =
+		section === 'quickbooks-shared-return-address'
+			? 'QuickBooks shared return address guide'
+			: 'QuickBooks setup guide';
+	return (
+		<>
+			{leadingSpace ? ' ' : null}
+			See the <ExtLink href={configurationDocUrl(section)}>{label}</ExtLink>.
+		</>
+	);
+}
+
+/** a refusal's fix line, its setup-guide link, or both when only one is present. */
+function ReasonFix({
+	fix,
+	docSection
+}: {
+	readonly fix: string | null;
+	readonly docSection?: QuickBooksDocSection | undefined;
+}) {
+	if (fix === null && docSection === undefined) return null;
+	return (
+		<p className="adm-reason__do">
+			{fix}
+			{docSection === undefined ? null : (
+				<QuickBooksGuideLink section={docSection} leadingSpace={fix !== null} />
+			)}
+		</p>
+	);
+}
+
 /** what to do about a reason, what waits behind it, then QuickBooks' own codes and messages. */
 function Remedy({ line: { reason, held } }: { readonly line: GivenUp }) {
 	return (
 		<>
-			{reason.fix === null ? null : <p className="adm-reason__do">{reason.fix}</p>}
+			<ReasonFix fix={reason.fix} docSection={reason.docSection} />
 			{held === null ? null : <HeldBehind held={held} />}
 			{reason.said.map(({ code, message }) => (
 				<div key={JSON.stringify([code, message])} className="adm-said">

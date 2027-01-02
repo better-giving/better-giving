@@ -8,16 +8,15 @@
 // is also the half that must never be skipped, because the alternative to refusing a bad value
 // here is a nodemailer error four layers down that names none of it.
 //
-// two rules about where mail may go, each refused here by name with the fix in the message
-// rather than left to fail at connect time as a socket error an operator cannot act on:
-//   - port 465 only (`parseSmtpEndpoint`). 25 gets its own sentence, since it is the port an
-//     operator copies from a relay's docs.
+// two rules about where mail may go, each refused here with a short message and a doc-section
+// anchor rather than left to fail at connect time as a socket error an operator cannot act on:
+//   - port 465 only (`parseSmtpEndpoint`).
 //   - no loopback, private-network or link-local host (`isUnreachableHost`): mail leaves through
 //     a real submission host.
 
 import { mailFromFault } from '@better-giving/operator/console/mail-from';
 import { EMAIL } from '@better-giving/operator/console/org-rules';
-import { envLine, type DeployValueName } from '@better-giving/operator/deploy-split';
+import type { MailDocSection } from '@better-giving/operator/console/test-send';
 import { IDENTITY_FOLD } from '@better-giving/operator/setup-folds';
 import { redact } from '../../redact';
 
@@ -56,37 +55,13 @@ export interface SmtpEndpoint {
  */
 export type SmtpConfigResult<T> =
 	| { readonly ok: true; readonly value: T }
-	| { readonly ok: false; readonly detail: string };
+	| { readonly ok: false; readonly detail: string; readonly docSection?: MailDocSection };
 
 /**
  * the only port this app dials. 465 is implicit TLS — encrypted from the first byte — which
  * is the whole of the reason it is the only one; see `parseSmtpEndpoint`.
  */
 const IMPLICIT_TLS_PORT = 465;
-
-/** where the connection variables named by the caller are set: a line each in `.env`. */
-function fix(...names: readonly DeployValueName[]): string {
-	return `Add ${marked(names.map(envLine))} to \`.env\`, then recreate the app.`;
-}
-
-/**
- * a list of variable names, each marked, joined as prose.
- *
- * the marking rule is `codeSpans` in `@better-giving/operator/code-spans`: a variable name is
- * marked wherever it is written, and these sentences are rendered beside the send-test button,
- * where an unmarked name sits next to a marked one in the line under it.
- */
-function marked(names: readonly string[]): string {
-	return names.map((name) => `\`${name}\``).join(' and ');
-}
-
-/**
- * how to fix `SMTP_PORT`, which is the one variable whose right answer is usually to remove it.
- * absent means 465, and `readConfigEnv` in ../config/env.ts reads a value set to the empty string
- * as absent too.
- */
-const PORT_NAME = 'SMTP_PORT' satisfies DeployValueName;
-const PORT_FIX = `Remove its line from \`.env\`, or set \`${PORT_NAME}=465\`, then recreate the app.`;
 
 /**
  * `SMTP_PORT` as a number, or `null` if it is not one.
@@ -117,7 +92,8 @@ function parsePort(value: string): number | null {
  * than a simplification.
  *
  * `SMTP_PORT` is optional and defaults to 465; any other value — including 587 — is refused
- * with a sentence saying why. there is exactly one connection mode: TLS from the first byte,
+ * with a short message and the `mail-port` doc anchor (`docs/configuration.md#mail-port` carries
+ * the full explanation). there is exactly one connection mode: TLS from the first byte,
  * `secureTransport: 'on'`, no plaintext phase at any point in the session.
  *
  * what 587 costs. STARTTLS is opportunistic by construction: the client opens in the clear,
@@ -139,20 +115,19 @@ function parsePort(value: string): number | null {
  */
 export function parseSmtpEndpoint(fields: SmtpFields): SmtpConfigResult<SmtpEndpoint> {
 	// total, though both callers filter for absent variables first. an open relay is not a
-	// deployment shape worth supporting, and "SMTP_PASSWORD is not set" is a far
+	// deployment shape worth supporting, and stating which setting is missing is a far
 	// better message than the AUTH failure it would otherwise become — so this refuses rather
 	// than trusting the two lists upstream to stay in step with this one.
-	const absent: DeployValueName[] = [
-		...(fields.host ? [] : ['SMTP_HOST' as const]),
-		...(fields.username ? [] : ['SMTP_USERNAME' as const]),
-		...(fields.password ? [] : ['SMTP_PASSWORD' as const])
+	const absent = [
+		...(fields.host ? [] : ['mail host']),
+		...(fields.username ? [] : ['username']),
+		...(fields.password ? [] : ['password'])
 	];
 	if (absent.length > 0) {
 		return {
 			ok: false,
-			detail:
-				`${marked(absent)} ${absent.length === 1 ? 'is' : 'are'} not set, so there is ` +
-				`nothing to dial or no credential to offer, and no mail can be sent. ${fix(...absent)}`
+			detail: `Mail server settings are incomplete: ${absent.join(', ')} missing.`,
+			docSection: 'mail'
 		};
 	}
 
@@ -161,32 +136,23 @@ export function parseSmtpEndpoint(fields: SmtpFields): SmtpConfigResult<SmtpEndp
 	if (isUnreachableHost(host)) {
 		return {
 			ok: false,
-			detail:
-				`\`SMTP_HOST\` is \`${redact(host)}\`, a loopback, private-network or link-local ` +
-				'address, which this app does not send mail to. Use a real submission host, such as ' +
-				`\`smtp.resend.com\`, on port 465. ${fix('SMTP_HOST')}`
+			detail: `The configured mail host (\`${redact(host)}\`) isn’t supported by this app.`,
+			docSection: 'mail-host'
 		};
 	}
 
 	/**
-	 * `SMTP_HOST` is a hostname, and this is the check the operator most needs.
-	 *
-	 * the value goes to `connect({ hostname, port })` as it stands, so anything that is not a
-	 * name a resolver can answer for fails as an opaque socket error — which `./smtp-failure.ts`
-	 * reads as `connect_failed`, "transient, waiting will help", the wrong instruction for a
-	 * value that can never work. the two shapes that get pasted are a whole `smtp://…` URL and
-	 * the `host:port` pair on every provider's setup card, so the sentence names the hostname
-	 * alone and says where a port goes, rather than only refusing.
+	 * `SMTP_HOST` is a hostname, and this is the check the operator most needs: the value goes to
+	 * `connect({ hostname, port })` as it stands, so anything a resolver cannot answer for fails as
+	 * an opaque socket error that `./smtp-failure.ts` reads as transient `connect_failed`. the two
+	 * common pasted shapes are a whole `smtp://…` URL and a `host:port` pair (`#mail-host` covers
+	 * the hostname-only format).
 	 */
 	if (!isHostnameShaped(host)) {
 		return {
 			ok: false,
-			detail:
-				`\`SMTP_HOST\` is \`${redact(host)}\`, which is not a hostname. It takes the hostname on ` +
-				'its own: `smtp.resend.com`, not `smtp://user:pw@smtp.resend.com:465` and not ' +
-				'`smtp.resend.com:465`: no scheme, no credentials, no path, no port. The port is ' +
-				'`SMTP_PORT`, and it almost certainly wants to be unset: 465 is the default and the ' +
-				`only value it accepts. ${fix('SMTP_HOST')}`
+			detail: `The configured mail host (\`${redact(host)}\`) isn’t a valid hostname.`,
+			docSection: 'mail-host'
 		};
 	}
 
@@ -197,39 +163,26 @@ export function parseSmtpEndpoint(fields: SmtpFields): SmtpConfigResult<SmtpEndp
 	if (port === null) {
 		return {
 			ok: false,
-			detail:
-				`\`SMTP_PORT\` is \`${redact(fields.port ?? '')}\`, which is not a port number. It is ` +
-				`optional. Unset, this app dials 465, the only port it dials. ${PORT_FIX}`
+			detail: `The configured mail port (\`${redact(fields.port ?? '')}\`) isn’t a valid port number.`,
+			docSection: 'mail-port'
 		};
 	}
 
 	if (port === 25) {
 		return {
 			ok: false,
-			detail:
-				'`SMTP_PORT` is 25, the port mail servers relay to each other on, and this app dials ' +
-				'port 465 and nothing else. Use 465, which is TLS from the first byte. ' +
-				PORT_FIX
+			detail: 'The configured mail port (`25`) isn’t supported. This app only sends on port 465.',
+			docSection: 'mail-port'
 		};
 	}
 
-	/**
-	 * any port but 465 is refused, and 587 is the one this sentence is written for. it is the
-	 * port every provider's own instructions lead with, so an operator reaching it here has
-	 * done nothing wrong and needs the reason rather than a rule.
-	 */
 	if (port !== IMPLICIT_TLS_PORT) {
 		return {
 			ok: false,
 			detail:
-				`\`SMTP_PORT\` is \`${redact(fields.port ?? '')}\`, and this app dials port 465 and ` +
-				'nothing else. 465 is encrypted from the first byte. Port 587 is not: it opens in the clear and ' +
-				'upgrades only if the server offers STARTTLS in a plaintext reply, so anything on ' +
-				'the network path can remove that offer, and the SMTP client then sends your ' +
-				'username and password in the clear and reports the message as delivered. That ' +
-				'password is usually a live API key. Almost every provider offers 465 alongside 587 ' +
-				'(Resend, Amazon SES, Mailgun and SendGrid all do); Postmark is the exception and ' +
-				`cannot be used here. ${PORT_FIX}`
+				`The configured mail port (\`${redact(fields.port ?? '')}\`) isn’t supported. ` +
+				'This app only sends on port 465.',
+			docSection: 'mail-port'
 		};
 	}
 
@@ -438,15 +391,13 @@ function isUnreachableIpv6(hextets: readonly number[]): boolean {
 	return (first & 0xffc0) === 0xfe80;
 }
 
-const FROM_FIX = `Correct its line in \`.env\`, then recreate the app.`;
-
 /**
  * validates `MAIL_FROM` — the From address of every message.
  *
  * **what makes a value wrong is `mailFromFault`'s and what is said about it is this
  * function's.** the reason a display name is refused at all is written at `mailFromFault`.
- * the sentences are written for a deployment log — they name the variable, quote the value
- * through {@link redact} and say where to set it.
+ * the sentences describe the sender address in plain language and quote the value through
+ * {@link redact}.
  *
  * it is a deploy-time var and not a settings row, even though it carries no credential.
  * the address is authorised by the same third party that issued the SMTP password — the SPF
@@ -461,15 +412,14 @@ export function parseMailFrom(value: string): SmtpConfigResult<string> {
 		case 'display-name':
 			return {
 				ok: false,
-				detail:
-					`\`MAIL_FROM\` is \`${redact(address)}\`, but it must be a bare address: ` +
-					`\`donate@example.org\`, ` +
-					`not \`Name <donate@example.org>\`. ${FROM_FIX}`
+				detail: `The configured sender address (\`${redact(address)}\`) must be a bare email address.`,
+				docSection: 'mail-sender-address'
 			};
 		case 'not-an-address':
 			return {
 				ok: false,
-				detail: `\`MAIL_FROM\` is \`${redact(address)}\`, which is not an email address. ${FROM_FIX}`
+				detail: `The configured sender address (\`${redact(address)}\`) isn’t a valid email address.`,
+				docSection: 'mail-sender-address'
 			};
 		case null:
 			return { ok: true, value: address };

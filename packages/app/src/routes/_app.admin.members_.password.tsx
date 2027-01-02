@@ -13,9 +13,9 @@ import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
-import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { screenTitle } from '$lib/admin/screen-title';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { defineForm } from '$lib/forms/definition';
 import {
 	isRateLimited,
@@ -166,7 +166,7 @@ const NO_PASSWORD =
  * answer. already logged where it was classified ($lib/server/auth/members.ts).
  */
 const UNAVAILABLE =
-	'Your password could not be changed: something is wrong with this deployment rather than with ' +
+	'Your password could not be changed: something is wrong with this site rather than with ' +
 	`what you typed. Ask whoever set up this site to look into it. ${LOGS_SAY_WHY}`;
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
