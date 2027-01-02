@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, useLoaderData } from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import Mail from './_app.admin.settings_.mail';
 
 // what the Mail screen says about the one thing a deployment can be missing without any box on it
@@ -15,7 +16,6 @@ type Drawn = {
 	readonly mail: {
 		readonly from: string;
 		readonly host: string;
-		readonly delivers: boolean;
 	} | null;
 };
 
@@ -78,7 +78,7 @@ function mailScreen(
 }
 
 /** types an address and presses Send test email, then lets the press settle. */
-async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
+async function pressSend(mail: HTMLElement): Promise<void> {
 	const box = mail.querySelector<HTMLInputElement>('input[name="to"]');
 	const send = mail.querySelector<HTMLButtonElement>('button[type="submit"]');
 	if (box === null || send === null) throw new Error('no test send');
@@ -90,58 +90,25 @@ async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
 		box.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 	await act(async () => {
-		send.focus();
 		send.click();
 		await new Promise((settled) => setTimeout(settled, 20));
 	});
-	return send;
 }
 
 const SET = {
 	from: 'giving@riverbanktrust.org',
-	host: 'smtp.riverbanktrust.org',
-	delivers: true
+	host: 'smtp.riverbanktrust.org'
 };
 
 describe('the Mail screen', () => {
-	it('explains how to set up missing mail and omits the test send', () => {
+	it('links to the mail setup guide when mail is missing and omits the test send', () => {
 		const mail = mailScreen({ mail: null });
 		const mailCard = mail.querySelector('[aria-labelledby="settings-mail-title"]');
-		const notice = mailCard?.querySelector('[role="status"]')?.textContent;
-		expect(notice).toContain('Receipts and member alerts aren’t being sent');
-		expect(notice).toContain('Add the mail settings to .env');
-		expect(notice).toContain('docker compose up -d --force-recreate app');
+		const notice = mailCard?.querySelector('[role="status"]');
+		expect(notice?.textContent).toContain('Receipts and member alerts aren’t being sent');
+		expect(notice?.textContent).toContain('Mail isn’t set up on the server yet.');
+		expect(notice?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('mail'));
 		expect(mail.querySelector('input[name="to"]')).toBeNull();
-	});
-
-	it('identifies placeholder values and explains how to replace them', () => {
-		const mail = mailScreen({
-			mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false }
-		});
-		const mailCard = mail.querySelector('[aria-labelledby="settings-mail-title"]');
-		const notice = mailCard?.querySelector('[role="status"]')?.textContent;
-		expect(notice).toContain('Receipts and member alerts aren’t being sent');
-		expect(notice).toContain('Replace the placeholders from .env.example');
-		expect(mail.textContent).toContain('donations@example.org');
-		expect(mail.textContent).toContain('smtp.example.org');
-		expect(mail.textContent).not.toContain('go out from this address');
-	});
-
-	it('holds the test send while a placeholder is left, and says so beside it', async () => {
-		const sent: unknown[] = [];
-		const mail = mailScreen(
-			{ mail: { from: 'donations@example.org', host: 'smtp.example.org', delivers: false } },
-			sent
-		);
-
-		const send = await pressSend(mail);
-
-		expect(sent).toEqual([]);
-		expect(document.activeElement).toBe(send);
-		expect(send.getAttribute('aria-disabled')).toBe('true');
-		expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-			'Replace the placeholders in .env first.'
-		);
 	});
 
 	it('sends the test email to the address typed, with mail set', async () => {

@@ -246,12 +246,11 @@ describe('GET /admin/members — who may invite and remove', () => {
 		expect(screen.mayManage).toBe(true);
 	});
 
-	it('can invite only while mail is set up, a placeholder being no setup', async () => {
+	it('can invite only while mail is set up', async () => {
 		const invites = async (mail: Record<string, string>) =>
 			(await visit(staffSession, '', mail)).invites;
 
-		expect(await invites({ ...MAIL_CONFIGURED, SMTP_HOST: 'smtp.riverbanktrust.org' })).toBe(true);
-		expect(await invites(MAIL_CONFIGURED)).toBe(false);
+		expect(await invites(MAIL_CONFIGURED)).toBe(true);
 		expect(await invites({})).toBe(false);
 	});
 

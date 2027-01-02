@@ -234,11 +234,11 @@ async function formRefusal(response: Response): Promise<string | undefined> {
 }
 
 describe('POST /admin/members/password — a press that is not a member’s', () => {
-	it('is refused, and points at where that password is set instead', async () => {
+	it('is refused, saying the admin password is set on the server', async () => {
 		const answer = await post(staffSession, changeBody(PASSWORD, NEW_PASSWORD));
 
 		expect(answer.status).toBe(403);
-		expect(await formRefusal(answer)).toContain('ADMIN_PASSWORD');
+		expect(await formRefusal(answer)).toContain('set on the server');
 	});
 });
 

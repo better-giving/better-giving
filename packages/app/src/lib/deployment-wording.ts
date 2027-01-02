@@ -1,13 +1,40 @@
-// server, database, and log error wording for this deployment.
+// server, database, log error wording, and configuration-guide links for this deployment.
 //
-// one module holds the app's failure sentences that name how this deployment reads logs, migrates
-// its database, or checks sign-in settings (deploy-time variable names and setup commands live in
-// `@better-giving/operator/deploy-split`). outside `$lib/server` because the root error boundary
-// (`$lib/error-state.tsx`) draws `LOGS_SAY_WHY` in the browser alongside the server answers that
-// end with it.
+// one module holds the app's deployment-variant strings: the configuration-guide URL seam admin
+// screens link to (`CONFIGURATION_DOCS_URL` / `configurationDocUrl`), plus the failure sentences
+// that name how this deployment reads logs, migrates its database, or checks sign-in settings
+// (deploy-time variable names and setup commands live in `@better-giving/operator/deploy-split`).
+// outside `$lib/server` because admin screens and the root error boundary (`$lib/error-state.tsx`)
+// read it in the browser alongside the server answers that use it.
 //
-// keeping these sentences in one place lets each deployment variant replace this module without
+// keeping these values in one place lets each deployment variant replace this module without
 // patching route or domain files.
+
+/**
+ * GitHub URL for this deployment's configuration guide (`docs/configuration.md`).
+ *
+ * each deployment variant replaces this one URL so every admin setup link opens its own
+ * repository's guide without patching route or component files.
+ */
+export const CONFIGURATION_DOCS_URL =
+	'https://github.com/better-giving/better-giving/blob/main/docs/configuration.md';
+
+/** every `docs/configuration.md` section an admin screen links to. */
+export const CONFIGURATION_DOC_SECTIONS = [
+	'mail',
+	'quickbooks',
+	'stripe',
+	'paypal',
+	'chariot',
+	'nowpayments'
+] as const;
+
+export type ConfigurationDocSection = (typeof CONFIGURATION_DOC_SECTIONS)[number];
+
+/** the GitHub link to one section of this deployment's configuration guide. */
+export function configurationDocUrl(section: ConfigurationDocSection): string {
+	return `${CONFIGURATION_DOCS_URL}#${section}`;
+}
 
 /** where an answer ending with this sentence sends its reader for the cause it withholds. */
 export const LOGS_SAY_WHY = 'The app’s log has the cause: `docker compose logs app`.';
@@ -32,9 +59,8 @@ export const ALERT_LOG_FOLLOWUP =
  * on a 500 is told which screen failed rather than that "a page" did.
  *
  * the fix is on the server, so the sentence names whoever runs the server and gives them the
- * command (AGENTS.md → Boundaries): the compose form migrates the `data` volume's file, and a
- * checkout's dev server reads `packages/app/.env`'s `DATABASE_URL`, which only `pnpm db:migrate`
- * reaches.
+ * command: the compose form migrates the `data` volume's file, and a checkout's dev server reads
+ * `packages/app/.env`'s `DATABASE_URL`, which only `pnpm db:migrate` reaches.
  */
 export function loadFailureMessage(subject: string): string {
 	return (
@@ -88,5 +114,4 @@ export function signingKeyMissingLog(reason: string): string {
  * (such as an unconfigured staff credential). the detail stays in the app's log.
  */
 export const SIGN_IN_UNAVAILABLE =
-	'Sign-in is unavailable. Whoever set up this site can check `ADMIN_PASSWORD` in `.env`, then ' +
-	`recreate the app. ${LOGS_SAY_WHY}`;
+	'Sign-in is unavailable. Ask whoever set up this site to check the sign-in configuration and server logs.';

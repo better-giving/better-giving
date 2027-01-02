@@ -4,27 +4,28 @@ import {
 } from '@better-giving/operator/chariot/webhook-subscription';
 import type { Tone } from '@better-giving/operator/components/closed-sets';
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { CodeChip, CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
+import { CodeChip, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
 import { Disclosure } from '@better-giving/operator/components/data/Disclosure';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
 import { Column } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusLedger, StatusLine } from '@better-giving/operator/components/status/StatusLine';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
-import { envLine, RECREATE_APP, setupWebhookCommand } from '@better-giving/operator/deploy-split';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import {
 	STRIPE_WEBHOOK_PATH,
 	SUBSCRIBED_EVENT_TYPES
 } from '@better-giving/operator/stripe/webhook-endpoint';
-import { Fragment, type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { href, useFetcher } from 'react-router';
 import { z } from 'zod';
 import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
+import { ExtLink } from '$lib/admin/ext-link';
 import { SetupSteps } from '$lib/admin/payments/setup-steps';
 import { screenTitle } from '$lib/admin/screen-title';
 import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import { defineForm, type FormRejection } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { invalid, parseForm, submittedForm } from '$lib/server/conform';
@@ -46,7 +47,7 @@ import type { Route } from './+types/_app.admin.payments.$processor';
 
 // one payment processor's page, opened from its card on ./_app.admin.payments._index.tsx: where it
 // stands on this deployment and the presses that put it right, or, while its keys are not in `.env`,
-// the steps that put them there.
+// a link to its setup guide.
 
 const NOT_HERE = 'Only whoever set up this site can open Payments.';
 
@@ -213,70 +214,6 @@ const STANDING: Record<
 	account_cannot_charge: { word: 'Blocked', tone: 'blocker' }
 };
 
-/** the server half of a notices banner, for a processor `scripts/setup-webhook.ts` registers. */
-const scripted = (processor: Parameters<typeof setupWebhookCommand>[0]) => [
-	{
-		says: 'Run this, put the line it prints in `.env`, and recreate the app:',
-		commands: [setupWebhookCommand(processor), RECREATE_APP]
-	}
-];
-
-/** what to do, with the commands it takes. more than one part is one way or another. */
-type ServerPart = { readonly says: string; readonly commands: readonly string[] };
-
-/** where Stripe's dashboard keeps an endpoint's signing secret. */
-const STRIPE_SECRET_AT =
-	'Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench';
-
-/**
- * Stripe's server steps, by whether its account lists an endpoint at this address. a re-run of the
- * script replaces the endpoint (`rerun` in $lib/server/payments/webhook-setup.ts), and a deleted
- * endpoint's queued deliveries are never retried, so an endpoint that is there is kept and its
- * secret revealed.
- */
-const STRIPE_STEPS: Record<'listed' | 'none' | 'unknown', readonly ServerPart[]> = {
-	listed: [
-		{
-			says: `${STRIPE_SECRET_AT}. Keep it: switch it on there if it is off, reveal its signing secret, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\`, then recreate the app:`,
-			commands: [RECREATE_APP]
-		}
-	],
-	none: scripted('stripe'),
-	unknown: [
-		{
-			says: `If ${STRIPE_SECRET_AT}, keep it. Reveal its signing secret, put it in \`.env\` as \`${envLine('STRIPE_WEBHOOK_SECRET')}\`, and recreate the app:`,
-			commands: [RECREATE_APP]
-		},
-		{
-			says: 'Only if none is listed, run this, put the line it prints in `.env`, and recreate the app:',
-			commands: [setupWebhookCommand('stripe'), RECREATE_APP]
-		}
-	]
-};
-
-/**
- * the server half of each processor's notices banner. NOWPayments has no listener to register: its
- * IPN secret is generated in its own dashboard.
- */
-function noticesSteps(card: Card): readonly ServerPart[] {
-	switch (card.processor) {
-		case 'stripe':
-			return STRIPE_STEPS[
-				card.endpointListed === null ? 'unknown' : card.endpointListed ? 'listed' : 'none'
-			];
-		case 'paypal':
-		case 'chariot':
-			return scripted(card.processor);
-		case 'nowpayments':
-			return [
-				{
-					says: `Generate an IPN secret under Instant Payment Notifications in your NOWPayments dashboard and put it in \`.env\` as \`${envLine('NOWPAYMENTS_IPN_SECRET')}\`. NOWPayments shows it once, and generating a new one replaces the old. Then recreate the app:`,
-					commands: [RECREATE_APP]
-				}
-			];
-	}
-}
-
 /**
  * what unset notices cost, on every processor. a processor missing its notice value is not served
  * (`settlementReady` in $lib/server/payments/factory.ts), so no donor is charged.
@@ -294,32 +231,47 @@ const WEBHOOKS: Partial<Record<ProcessorName, { path: string; events: readonly s
 /** the two cadences a donor may repeat a gift at. both stand on the one item, so on one standing. */
 const CADENCES = ['Monthly', 'Yearly'] as const;
 
-/** the part of a banner for whoever runs the server: what to do, then each command to copy. */
-function ServerSteps({ parts }: { readonly parts: readonly ServerPart[] }) {
+/**
+ * setup guide pointer inside a payment notices banner. Stripe keeps an existing endpoint in
+ * Workbench rather than replacing it, because a deleted endpoint's queued deliveries are not
+ * retried (docs/configuration.md → Stripe).
+ */
+function NoticesGuide({ card }: { readonly card: Card }) {
+	const docs = configurationDocUrl(card.processor);
+	const repair = card.notices === 'failing';
+	if (card.processor === 'stripe') {
+		if (card.endpointListed === true) {
+			return (
+				<p>
+					Stripe already lists an endpoint for this address under Webhooks in Workbench. Keep it,
+					switch it on if it is off, and check its events and signing secret on the server using the{' '}
+					<ExtLink href={docs}>Stripe setup guide</ExtLink>.
+				</p>
+			);
+		}
+		if (card.endpointListed === null) {
+			return (
+				<p>
+					If Stripe already lists an endpoint for this address under Webhooks in Workbench, keep it
+					rather than replacing it. Follow the <ExtLink href={docs}>Stripe setup guide</ExtLink> to{' '}
+					{repair ? 'repair payment notices' : 'finish setup'} on the server.
+				</p>
+			);
+		}
+	}
+	if (card.processor === 'nowpayments') {
+		return (
+			<p>
+				Follow the <ExtLink href={docs}>NOWPayments setup guide</ExtLink> to add your IPN secret on
+				the server.
+			</p>
+		);
+	}
 	return (
-		<>
-			<h3 className="adm-banner__head">For whoever runs the server</h3>
-			{parts.map(({ says, commands }) => (
-				<Fragment key={says}>
-					<p>
-						<MarkedText text={says} />
-					</p>
-					{commands.map((command) => (
-						<CodeSlab
-							key={command}
-							oneline
-							content={command}
-							copyable
-							copyLabel={
-								command === RECREATE_APP
-									? 'Copy the recreate command'
-									: 'Copy the payment notices command'
-							}
-						/>
-					))}
-				</Fragment>
-			))}
-		</>
+		<p>
+			Follow the <ExtLink href={docs}>{`${card.label} setup guide`}</ExtLink> to{' '}
+			{repair ? 'repair' : 'set up'} payment notices on the server.
+		</p>
 	);
 }
 
@@ -479,7 +431,7 @@ function PaymentNotices({ card }: { readonly card: Card }) {
 							{card.notices === 'unset' ? 'Not set up' : 'Not arriving'}
 						</>
 					}
-					body={<ServerSteps parts={noticesSteps(card)} />}
+					body={<NoticesGuide card={card} />}
 				>
 					{card.notices === 'unset'
 						? unsetNotices(card.label)
@@ -612,7 +564,11 @@ function CharityRate({ approved }: { readonly approved: boolean | null }) {
 						label="Standard rate"
 						tone="note"
 						note={
-							<MarkedText text="A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this organization for its charity rate, set `PAYPAL_CHARITY_RATE_APPROVED` to `true` in `.env` and recreate the app." />
+							<>
+								A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this
+								organization for its charity rate, enable it on the server using the{' '}
+								<ExtLink href={configurationDocUrl('paypal')}>PayPal setup guide</ExtLink>.
+							</>
 						}
 					/>
 				)}

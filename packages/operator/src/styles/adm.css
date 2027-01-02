@@ -1026,15 +1026,6 @@
 		padding-inline-start: var(--admin-space-7);
 	}
 
-	/* the name of the body's second part, a label rather than a heading rank: it is a line inside
-	   the band, and the band's word above it outranks it. */
-	.adm-banner__head {
-		font-family: var(--admin-font-sans);
-		font-size: var(--admin-label-size);
-		font-weight: var(--admin-label-weight-strong);
-		color: var(--admin-ink);
-	}
-
 	.adm-banner--blocker {
 		background: var(--admin-tone-blocker-tint);
 	}
@@ -6374,19 +6365,14 @@
 		justify-self: end;
 	}
 
-	/* 8px under the logo's tile, and under the row holding mail's test send. */
+	/* 8px under the logo's tile. */
 	.adm-dropsquare ~ .adm-held {
 		margin-block-start: var(--admin-space-4);
 	}
 
-	.adm-sendnote.adm-held {
-		margin-block-start: calc(var(--admin-space-4) - var(--admin-space-6));
-	}
-
-	/* a record's presses, and the test send, stand at their row's end from here. */
+	/* a record's presses stand at their row's end from here. */
 	@media (min-width: 44rem) {
-		.adm-record > .adm-held,
-		.adm-sendnote.adm-held {
+		.adm-record > .adm-held {
 			justify-self: end;
 		}
 	}

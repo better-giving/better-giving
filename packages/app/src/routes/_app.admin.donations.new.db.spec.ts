@@ -554,20 +554,18 @@ describe('the screen as it is served', () => {
 	});
 
 	it('says why no receipt can be sent, for mail not set up and then for what the organization lacks', async () => {
-		const mail = {
+		const withoutMail = {
 			...bindings,
-			SMTP_HOST: 'smtp.riverbanktrust.org',
-			SMTP_USERNAME: 'apikey',
-			SMTP_PASSWORD: 'mail-secret',
-			MAIL_FROM: 'giving@riverbanktrust.org'
-		} as Env;
-		expect((await visit()).receiptsHeld).toBe('Mail isn’t set up on this site.');
-		expect((await visit(null, mail)).receiptsHeld).toBeNull();
+			SMTP_HOST: undefined,
+			SMTP_USERNAME: undefined,
+			SMTP_PASSWORD: undefined,
+			MAIL_FROM: undefined
+		} as unknown as Env;
+		expect((await visit(null, withoutMail)).receiptsHeld).toBe('Mail isn’t set up on this site.');
+		expect((await visit()).receiptsHeld).toBeNull();
 
 		await run(stmt('update org_profile set tax_id = null, city = null'));
-		expect((await visit(null, mail)).receiptsHeld).toBe(
-			'Organization is missing the EIN and city.'
-		);
+		expect((await visit()).receiptsHeld).toBe('Organization is missing the EIN and city.');
 	});
 });
 

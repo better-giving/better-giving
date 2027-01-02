@@ -56,7 +56,7 @@ describe('a banner mounted into a document', () => {
 			children: 'Ask whoever set up this site to add it.',
 			body: (
 				<>
-					<h3 className="adm-banner__head">For whoever runs the server</h3>
+					<h3>For whoever runs the server</h3>
 					<p>Add the mail values, then recreate the app.</p>
 				</>
 			)

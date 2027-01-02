@@ -1,5 +1,4 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
 import { Column } from '@better-giving/operator/components/shell/Layout';
@@ -7,15 +6,15 @@ import { SettingsLayout } from '@better-giving/operator/components/shell/Setting
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
-import { RECREATE_APP } from '@better-giving/operator/deploy-split';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
 import { z } from 'zod';
+import { ScreenHeading } from '$lib/admin/crumbs';
+import { ExtLink } from '$lib/admin/ext-link';
 import { screenTitle } from '$lib/admin/screen-title';
 import { DonorAddressCard } from '$lib/admin/settings/donor-address-card';
 import { marked } from '$lib/admin/settings/settings-card';
-import { ScreenHeading } from '$lib/admin/crumbs';
 import { formPress } from '$lib/admin/unreached';
 import {
 	type AdminActionData,
@@ -23,6 +22,7 @@ import {
 	useAdminForm,
 	whichForm
 } from '$lib/admin/use-admin-form';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
@@ -33,7 +33,6 @@ import {
 	readDonorAddressEnabled,
 	setDonorAddressEnabled
 } from '$lib/server/donations/donor-address-setting';
-import { mailDelivers } from '$lib/server/email/delivers';
 import { createEmailProvider } from '$lib/server/email/factory';
 import { sendTestEmail } from '$lib/server/email/test-send';
 import { database, platform, staff } from '../context';
@@ -41,11 +40,10 @@ import type { Route } from './+types/_app.admin.settings_.mail';
 
 // site-wide Settings cards: the Donations card toggling `donor_address_setting` on change, and
 // what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
-// the screen states the sender and the host, never the username or the password. values present is
-// the setup reading's `smtp` line ($lib/server/config/readiness.ts); whether anything is delivered
-// is `mailDelivers` ($lib/server/email/delivers.ts), which is false for the placeholders
-// `.env.example` ships. both cards answer through a fetcher (the switch saves on change, and the
-// test send writes nothing), so the screen has no save row.
+// the screen states the sender and the host, never the username or the password. presence is the
+// setup reading's `smtp` line ($lib/server/config/readiness.ts). both cards answer through a
+// fetcher (the switch saves on change, and the test send writes nothing), so the screen has no
+// save row.
 //
 // **only the deployer's session reaches this page**, the predicate ./_app.admin.members.tsx reads —
 // `context.get(staff).id === STAFF_USER_ID` — read by the loader and by the action alike. a
@@ -109,9 +107,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 	const mailSet = state.lines.find((line) => line.id === 'smtp')?.state === 'ready';
 	return {
 		askDonorAddress,
-		mail: mailSet
-			? { from: config.MAIL_FROM ?? '', host: config.SMTP_HOST ?? '', delivers: mailDelivers(env) }
-			: null
+		mail: mailSet ? { from: config.MAIL_FROM ?? '', host: config.SMTP_HOST ?? '' } : null
 	};
 }
 
@@ -172,8 +168,7 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 							<h2 className="adm-cardtitle" id="settings-mail-title">
 								Mail
 							</h2>
-							{!mail?.delivers && <MailSetup placeholders={mail !== null} />}
-							{mail && <MailSet mail={mail} />}
+							{mail === null ? <MailSetup /> : <MailSet mail={mail} />}
 						</div>
 					</section>
 				</SettingsLayout>
@@ -212,26 +207,13 @@ function DonorAddressSetting({ enabled }: { readonly enabled: boolean }) {
 	);
 }
 
-function MailSetup({ placeholders }: { readonly placeholders: boolean }) {
+function MailSetup() {
+	const docs = configurationDocUrl('mail');
 	return (
-		<Banner
-			tone="attention"
-			word="Receipts and member alerts aren’t being sent"
-			body={
-				<>
-					<p>
-						<MarkedText
-							text={
-								placeholders
-									? 'Replace the placeholders from `.env.example` in `.env`, then recreate the app.'
-									: 'Add the mail settings to `.env` using the Mail section of `docs/configuration.md`, then recreate the app.'
-							}
-						/>
-					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
-				</>
-			}
-		/>
+		<Banner tone="attention" word="Receipts and member alerts aren’t being sent">
+			Mail isn’t set up on the server yet. Follow the{' '}
+			<ExtLink href={docs}>mail setup guide</ExtLink> to configure it.
+		</Banner>
 	);
 }
 
@@ -246,8 +228,6 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 		defaultValue: { to: '' }
 	});
 	const sending = fetcher.state !== 'idle';
-	const held = sending || !mail.delivers;
-	const noteId = `${TEST_EMAIL_FORM.id}-note`;
 	// the answer to the last press, and nothing while the next one is away: the outcome of the send,
 	// or, for a press that never reached the server, the form's refusal saying so.
 	const report = sending ? undefined : fetcher.data?.testSend;
@@ -259,11 +239,9 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				<StatedValue label="Sends from" value={mail.from} />
 				<StatedValue label="Mail host" value={mail.host} />
 			</div>
-			{mail.delivers ? (
-				<p className="adm-hint">
-					Receipts to donors and notices to members go out from this address.
-				</p>
-			) : null}
+			<p className="adm-hint">
+				Receipts to donors and notices to members go out from this address.
+			</p>
 			<fetcher.Form method="post" {...getFormProps(form)}>
 				<input {...whichForm(TEST_EMAIL_FORM.id)} />
 				<Field
@@ -271,15 +249,14 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 					label="Send a test email to"
 					type="email"
 					beside={
-						// held with `aria-disabled` rather than `disabled`, so the focus stays on the press: one
-						// press is one message, and none can go while the settings hold a placeholder.
+						// held with `aria-disabled` rather than `disabled`, so the focus stays on the press:
+						// one press is one message while a send is in flight.
 						<Button
 							type="submit"
 							aria-busy={sending || undefined}
-							aria-disabled={held || undefined}
-							aria-describedby={mail.delivers ? undefined : noteId}
+							aria-disabled={sending || undefined}
 							onClick={(event) => {
-								if (held) event.preventDefault();
+								if (sending) event.preventDefault();
 							}}
 						>
 							Send test email
@@ -288,18 +265,8 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				/>
 			</fetcher.Form>
 			{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
-			<p
-				className={mail.delivers ? 'adm-hint adm-sendnote' : 'adm-hint adm-sendnote adm-held'}
-				id={noteId}
-				role="status"
-			>
-				{mail.delivers ? (
-					report?.outcome === 'sent' ? (
-						'Test email sent.'
-					) : null
-				) : (
-					<MarkedText text="Replace the placeholders in `.env` first." />
-				)}
+			<p className="adm-hint adm-sendnote" role="status">
+				{report?.outcome === 'sent' ? 'Test email sent.' : null}
 			</p>
 			{report?.outcome === 'failed' ? (
 				<>

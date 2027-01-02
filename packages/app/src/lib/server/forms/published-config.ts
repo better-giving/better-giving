@@ -763,8 +763,7 @@ export function publishedConfig(sources: PublishedConfigSources): PublishedConfi
 		...(program === null ? {} : { program }),
 		// omitted rather than sent empty, and only beside the rail that reads it.
 		...(paymentMethods.includes('crypto') ? { coins } : {}),
-		// true only when this deployment can deliver mail (`mailDelivers` in ../email/delivers.ts).
-		// the placeholders `.env.example` ships count as set and still do not deliver.
+		// true when every mail variable is set (`mailDelivers` in ../email/delivers.ts).
 		receipts: mailDelivers(sources.env),
 		...(sources.askDonorAddress === true ? { askDonorAddress: true } : {}),
 		// omitted rather than sent empty: absent is the form's own thank-you screen.

@@ -235,7 +235,7 @@ describe('a pledge waiting to arrive', () => {
 
 		expect(screen.waiting).toEqual({
 			total: 2,
-			receipts: false,
+			receipts: true,
 			pledges: [
 				{
 					id: STOCK_PLEDGE,
@@ -261,10 +261,9 @@ describe('a pledge waiting to arrive', () => {
 		});
 	});
 
-	// the Mark received dialog states the donor's receipt only where one can be sent.
+	// the Mark received dialog states the donor's receipt only where mail is configured.
 	it.each([
 		['delivers mail', { SMTP_HOST: 'mail.cedarfork.org' }, true],
-		['holds the placeholder host `.env.example` ships', { SMTP_HOST: 'smtp.example.org' }, false],
 		['holds no mail settings', { SMTP_HOST: undefined, MAIL_FROM: undefined }, false]
 	] as const)(
 		'says whether receipts are sent, on a deployment that %s',
