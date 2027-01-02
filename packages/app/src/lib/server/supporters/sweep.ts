@@ -23,9 +23,9 @@ export const LINK_KEEP_PAST_EXPIRY_MS = 24 * 60 * 60_000;
 
 /**
  * how old a photo nothing holds must be before it is freed: a photo box stores each crop when it is
- * made (src/routes/fundraise.photo.ts) and a page names it only once saved, so an edit left open
- * this long and saved after loses its photo to `photo_missing`
- * (`submitReview` in ./review.ts).
+ * made (src/routes/fundraise.photo.ts) and a page or review names it only once saved or sent, so
+ * an edit left open this long loses its photo to `photo_missing`
+ * (`editOwnFundraiser` in ./pages.ts, `submitReview` in ./review.ts).
  */
 export const UNHELD_PHOTO_KEEP_MS = 24 * 60 * 60_000;
 

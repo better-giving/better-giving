@@ -69,7 +69,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 	const [state, ownPassword, waiting] = await Promise.all([
 		readSetupState(db, context.get(platform).env),
 		!deployer && hasPasswordCredential(db, user.id),
-		waitingCount(db, new Date())
+		waitingCount(db)
 	]);
 
 	// the shell's head draws the organization's logo and name: `null` where there is no row or the

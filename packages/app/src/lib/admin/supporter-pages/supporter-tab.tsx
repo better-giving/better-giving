@@ -71,7 +71,7 @@ export function SupporterTab(props: TabProps) {
 		<Stack tight>
 			{tab.enabled && count >= tab.queueLimit && (
 				<Banner tone="attention" word={`${count} requests waiting`}>
-					New supporter campaigns and changes are paused until you approve or decline some requests.
+					New supporter campaigns are paused until you approve or decline some requests.
 				</Banner>
 			)}
 			<span role="status" className="ds-sr-only">
@@ -286,9 +286,7 @@ function CampaignTable({ tab, listedUnder, onLoadMore, filtering, reviewAction }
 					onCancel={() => setConfirming(false)}
 				>
 					<input type="hidden" name="ids" value={selected.join(',')} />
-					<p className="adm-prose">
-						We’ll email each supporter. Campaigns already live will stay as they are.
-					</p>
+					<p className="adm-prose">We’ll email each supporter.</p>
 				</Decision>
 			)}
 		</>

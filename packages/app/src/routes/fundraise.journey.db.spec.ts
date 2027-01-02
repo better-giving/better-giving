@@ -371,17 +371,16 @@ async function edited(browser: ReturnType<typeof cookieJar>, pageId: string) {
 }
 
 describe('a fundraiser’s life, from its first edit to its end', () => {
-	it('edits, gets approval, raises, outlives the setting, and ends', async () => {
+	it('edits directly once live, raises, outlives the setting, and ends', async () => {
 		const { browser, pageId, formId, slug } = await liveFundraiser(db, mailed);
 
-		// proposed edits leave the donor page untouched.
+		// once approved and live, edits save straight to the donor page.
 		const saved = await call(
 			edit.action,
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
 				body: form({
-					intent: 'submit-review',
-					version: '1',
+					intent: 'save',
 					title: 'Run for the new shelter',
 					goal_mode: 'fixed',
 					goal: '750',
@@ -393,16 +392,27 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			}),
 			{ id: pageId }
 		);
-		expect(saved.status).toBe(303);
-		await lastWork.settled();
+		expect(saved.status).toBe(200);
+		expect(saved.data).toEqual({ savedAt: expect.any(Number) });
 		const staff = await signInAsDeployer(db);
 		expect((await visitFundraiser(slug)).data).toMatchObject({
-			fundraiser: { title: STARTED.title }
+			fundraiser: { title: 'Run for the new shelter' }
 		});
-		await approvePending(staff, pageId);
 		expect(await edited(browser, pageId)).toMatchObject({
 			title: 'Run for the new shelter',
 			goalMinor: 75_000
+		});
+		expect(
+			(await call(list.loader, request('/fundraise/pages', { cookie: browser.header() }))).data
+		).toMatchObject({
+			pages: [{ id: pageId, title: 'Run for the new shelter', reviewStatus: null }]
+		});
+		expect(
+			await (await adminScreen.get('/admin/campaigns?tab=supporters', staff)).json()
+		).toMatchObject({
+			supporters: {
+				pages: [{ id: pageId, title: 'Run for the new shelter', status: 'live', reviewId: null }]
+			}
 		});
 
 		// their name, edited on their profile, signs the page.
@@ -548,9 +558,28 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			{ id: pageId }
 		);
 		expect(shown.data).toMatchObject({
-			held: expect.stringContaining('took this page off public view'),
+			held: 'You can’t save changes while this page is off public view.',
 			page: { hidden: true, opens: false }
 		});
+		const blockedSave = await call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie: browser.header(),
+				body: form({
+					intent: 'save',
+					title: 'Should not save',
+					goal_mode: 'fixed',
+					goal: '500',
+					story: 'Still hidden.',
+					photo_id: '',
+					end_date: '',
+					time_zone: ''
+				})
+			}),
+			{ id: pageId }
+		);
+		expect([blockedSave.status, blockedSave.data]).toEqual([409, { refused: 'save' }]);
+		expect(await edited(browser, pageId)).toMatchObject({ title: STARTED.title });
 
 		const ended = await pressWithMail(await signInAsMember(db), {
 			[WHICH_FORM]: 'supporter-page-end',
@@ -631,8 +660,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
 				body: form({
-					intent: 'submit-review',
-					version: '1',
+					intent: 'save',
 					title: STARTED.title,
 					goal_mode: 'smart',
 					goal: '',
@@ -644,9 +672,7 @@ describe('a fundraiser’s life, from its first edit to its end', () => {
 			}),
 			{ id: pageId }
 		);
-		expect(saved.status).toBe(303);
-		await lastWork.settled();
-		await approvePending(await signInAsMember(db), pageId);
+		expect(saved.status).toBe(200);
 		expect((await ownPagesList(browser)).pages).toMatchObject([{ id: pageId, goalMinor: 20_000 }]);
 		expect(await edited(browser, pageId)).toMatchObject({
 			goalMinor: null,
@@ -763,8 +789,7 @@ describe('a supporter campaign with a planned end date', () => {
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
 				body: form({
-					intent: 'submit-review',
-					version: '1',
+					intent: 'save',
 					title: 'Try reopen',
 					goal_mode: 'fixed',
 					goal: '500',

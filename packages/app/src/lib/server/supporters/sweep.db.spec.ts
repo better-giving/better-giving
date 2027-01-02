@@ -210,10 +210,13 @@ describe('sweeping fundraisers nobody confirmed', () => {
 		expect(await stored(db, photoId)).toEqual({ row: true, bytes: true });
 	});
 
-	it('keeps a day-old photo that only an edit awaiting approval holds', async () => {
+	it('keeps a day-old photo that only a draft submission awaiting approval holds', async () => {
 		const sent = new Date(STARTED_AT.getTime() + 60_000);
-		const { token } = await pendingPage(db);
-		const { supporterId, pageId } = await approveLink(db, token, sent);
+		const { pageId } = await pendingPage(db);
+		const [owner] = await all<{ supporter_id: string }>(
+			stmt('select supporter_id from supporter_page where id = ?', pageId)
+		);
+		const supporterId = owner?.supporter_id ?? '';
 		const photoId = await createImage(
 			db,
 			{ kind: 'photo', contentType: 'image/webp', width: 1200, height: 800, alt: null },
@@ -226,7 +229,7 @@ describe('sweeping fundraisers nobody confirmed', () => {
 			story: 'A new photo.',
 			photo_id: photoId
 		});
-		expect(await submitReview(db, supporterId, pageId, 1, edit, sent)).toMatchObject({ ok: true });
+		expect(await submitReview(db, supporterId, pageId, 0, edit, sent)).toMatchObject({ ok: true });
 
 		await sweepSupporterLeftovers(db, new Date(sent.getTime() + 25 * HOUR));
 

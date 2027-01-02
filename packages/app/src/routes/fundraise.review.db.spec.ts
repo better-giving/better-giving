@@ -116,6 +116,13 @@ async function start(email = 'maya@example.org') {
 				version: String(version),
 				...changes
 			}),
+		save: (changes: Fields = {}) =>
+			post({
+				...STARTED,
+				photo_id: '',
+				intent: 'save',
+				...changes
+			}),
 		withdraw: (review_id: string) => post({ intent: 'withdraw', review_id }),
 		inspect: (cookie: string, env?: Env) =>
 			staffRequest(reviewRoute, reviewPath, cookie, undefined, env),
@@ -132,7 +139,7 @@ async function start(email = 'maya@example.org') {
 	};
 }
 
-it('mails staff a private review link, then one summary counting new pages and edits on the next arrival after 24 hours', async () => {
+it('mails staff a private review link, then one summary on the next arrival after 24 hours', async () => {
 	const clock = Date.parse('2026-11-11T12:00:00Z');
 	vi.useFakeTimers({ toFake: ['Date'], now: clock });
 	const staff = await signInAsMember(db);
@@ -150,9 +157,14 @@ it('mails staff a private review link, then one summary counting new pages and e
 	expect(await (await campaign.decide(staff, id)).json()).toMatchObject({ landed: 'approved' });
 	expect(mailed.at(-1)?.subject).toContain('Your campaign is live: Run for the shelter');
 	expect(mailed.at(-1)?.text).toContain(`${ORIGIN}/f/run-for-the-shelter`);
-	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
+	expect(mailed.at(-1)?.text).toContain(
+		'You can edit your page while it’s live, and changes show right away.'
+	);
+	// a live edit sends no staff notice.
+	expect(await campaign.save({ title: 'Longer run' })).toBe(200);
+	expect(notices()).toHaveLength(1);
+	await start('alex@example.org');
 	expect(notices()).toHaveLength(2);
-	expect(notices()[1]?.subject).toContain('changes to review');
 	const nextDay = clock + 24 * 60 * 60 * 1000;
 	vi.setSystemTime(nextDay - 1);
 	await start('sam@example.org');
@@ -161,7 +173,7 @@ it('mails staff a private review link, then one summary counting new pages and e
 	await start('jo@example.org');
 	expect(notices()).toHaveLength(3);
 	expect(notices()[2]?.subject).toContain('3 supporter campaigns');
-	expect(notices()[2]?.text).toContain('2 new campaigns and 1 set of changes');
+	expect(notices()[2]?.text).toContain('3 new campaigns to review.');
 	expect(notices()[2]?.text).toContain(ORIGIN + queue);
 	await start('ben@example.org');
 	expect(notices()).toHaveLength(3);
@@ -194,9 +206,6 @@ it('promises no open page to staff or the supporter while the organisation can t
 	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
 		publicHref: '/f/run-for-the-shelter'
 	});
-	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
-	expect(await approve()).toBe(200);
-	expect(mailed.at(-1)?.subject).toContain('Your campaign changes were approved');
 	for (const letter of mailed.filter(({ subject }) => subject.includes('approved'))) {
 		expect(letter.text).toMatch(/Your page opens once .+ can take gifts online\./);
 		expect(letter.text).not.toContain('/f/run-for-the-shelter');
@@ -246,11 +255,9 @@ it('logs why a supporter’s email was refused, and never their address', async 
 	]);
 });
 
-it('offers no send again when changes to a page off public view are declined', async () => {
+it('offers no send again when a hidden draft is declined', async () => {
 	const staff = await signInAsMember(db);
 	const campaign = await start();
-	expect((await campaign.decide(staff, await campaign.current())).status).toBe(200);
-	expect(await campaign.send(1, { title: 'Longer run' })).toBe(303);
 	await db.update(supporterPage).set({ hiddenAt: new Date() });
 	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
 		hidden: true,
@@ -260,16 +267,14 @@ it('offers no send again when changes to a page off public view are declined', a
 	expect((await campaign.decide(staff, id)).status).toBe(409);
 	expect((await campaign.decide(staff, id, {})).status).toBe(200);
 	const letter = mailed.at(-1);
-	expect(letter?.subject).toContain('Your campaign changes were declined');
-	expect(letter?.text).not.toContain('send it again');
+	expect(letter?.subject).toContain('Your campaign was declined');
+	expect(letter?.text).not.toContain('resubmit');
 	expect(letter?.text).not.toContain(campaign.path);
 });
 
-it('reviews a linked story beside the live page and publishes only the replacement after a withdrawal', async () => {
+it('publishes a withdrawn-and-resubmitted draft, then saves live edits directly to the public page', async () => {
 	const staff = await signInAsMember(db);
 	const campaign = await start();
-	const first = await campaign.current();
-	expect((await campaign.decide(staff, first)).status).toBe(200);
 	const slug = 'run-for-the-shelter';
 	const story = JSON.stringify({
 		type: 'doc',
@@ -286,45 +291,39 @@ it('reviews a linked story beside the live page and publishes only the replaceme
 			}
 		]
 	});
-	expect(await campaign.send(1, { story, title: 'Half marathon' })).toBe(303);
 	const withdrawn = await campaign.current();
-	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
-		state: 'changes',
-		live: { story: STARTED.story },
-		proposed: { title: 'Half marathon', story },
-		approvedVersion: 1,
-		approvedBy: 'Nadia Hart'
-	});
-	expect((await visitFundraiser(slug)).data).toMatchObject({
-		fundraiser: { title: STARTED.title, story: STARTED.story }
-	});
 	expect(await campaign.withdraw(withdrawn)).toBe(303);
 	expect(await campaign.read()).toMatchObject({
 		review: { status: 'withdrawn' },
-		page: { title: 'Half marathon', story }
+		page: { title: STARTED.title }
 	});
-	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
-		state: 'live',
-		reviewId: null,
-		content: { title: STARTED.title, story: STARTED.story }
-	});
-	expect(await campaign.send(2, { story, title: 'Marathon' })).toBe(303);
+	expect(await campaign.send(1, { story, title: 'Half marathon' })).toBe(303);
 	const replacement = await campaign.current();
 	const before = mailed.length;
 	expect(await campaign.withdraw(withdrawn)).toBe(409);
 	expect((await campaign.decide(staff, withdrawn)).status).toBe(409);
 	expect(mailed).toHaveLength(before);
-	expect((await visitFundraiser(slug)).data).toMatchObject({
-		fundraiser: { title: STARTED.title }
-	});
 	expect((await campaign.decide(staff, replacement)).status).toBe(200);
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		state: 'live',
+		published: true,
+		reviewId: null,
+		approvedBy: 'Nadia Hart',
+		content: { title: 'Half marathon', story }
+	});
+	expect((await visitFundraiser(slug)).data).toMatchObject({
+		fundraiser: { title: 'Half marathon', story }
+	});
+	expect(await campaign.save({ story, title: 'Marathon' })).toBe(200);
+	expect(await campaign.send(2, { story, title: 'Should refuse' })).toBe(409);
 	expect((await visitFundraiser(slug)).data).toMatchObject({
 		fundraiser: { title: 'Marathon', story }
 	});
-	const reply = mailed.at(-1);
-	expect(reply?.subject).toContain('Your campaign changes are live: Marathon');
-	expect(reply?.text).toContain(`${ORIGIN}/f/${slug}`);
-	expect(reply?.text).not.toContain('You can still edit');
+	expect(await (await campaign.inspect(staff)).json()).toMatchObject({
+		state: 'live',
+		reviewId: null,
+		content: { title: 'Marathon', story }
+	});
 });
 
 it('blocks an address on decline, then allows editing after unblock and stops after the final decline', async () => {
@@ -375,19 +374,17 @@ it('blocks an address on decline, then allows editing after unblock and stops af
 	expect(await campaign.send(3)).toBe(409);
 });
 
-it('declines only selected requests, including changes, and refuses staff attempts on a different campaign', async () => {
+it('declines only selected requests and refuses staff attempts on a different campaign', async () => {
 	const staff = await signInAsMember(db);
-	const live = await start();
-	await live.decide(staff, await live.current());
-	expect(await live.send(1, { title: 'Proposed change' })).toBe(303);
+	const firstCampaign = await start();
 	const other = await start('sam@example.org');
 	const kept = await start('jo@example.org');
-	const first = await live.current();
+	const first = await firstCampaign.current();
 	const second = await other.current();
 	const third = await kept.current();
 	const before = mailed.length;
-	expect((await live.decide(staff, second)).status).toBe(409);
-	expect((await live.decide('', first)).headers.get('location')).toMatch(/^\/login/);
+	expect((await firstCampaign.decide(staff, second)).status).toBe(409);
+	expect((await firstCampaign.decide('', first)).headers.get('location')).toMatch(/^\/login/);
 	const message = 'Please include the date.';
 	const decline = (ids: string[]) =>
 		staffRequest(listRoute, queue, staff, {
@@ -402,11 +399,8 @@ it('declines only selected requests, including changes, and refuses staff attemp
 	expect(replies.map((m) => m.to).sort()).toEqual(['maya@example.org', 'sam@example.org']);
 	for (const reply of replies) expect(reply.text).toContain(message);
 	expect(replies.find((m) => m.to === 'maya@example.org')?.subject).toContain(
-		'Your campaign changes were declined'
+		'Your campaign was declined'
 	);
-	expect((await visitFundraiser('run-for-the-shelter')).data).toMatchObject({
-		fundraiser: { title: STARTED.title }
-	});
 	expect(await kept.read()).toMatchObject({ review: { status: 'waiting' } });
 });
 

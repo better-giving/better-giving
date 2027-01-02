@@ -12,7 +12,7 @@ import { dayWords } from '$lib/page/end-date';
 import { imageSrc } from '$lib/page/image-src';
 import type { SupporterReviewStatus } from '$lib/server/db/schema';
 import { RichText } from '$lib/rich-text/render';
-import { Comparison, goalWords, type ReviewFields } from '$lib/supporters/comparison';
+import { goalWords, type ReviewFields } from '$lib/supporters/preview';
 import { storyDocument } from '$lib/supporters/story';
 import { SEND_LIMIT, supporterGoalMode } from '$lib/supporters/input';
 import { CampaignBoxes } from '../area/campaign-boxes';
@@ -23,6 +23,7 @@ import {
 	giftCount,
 	longDay,
 	money,
+	NOT_SAVED,
 	REVIEW_PRESS,
 	type Refusal,
 	statusBadge
@@ -34,10 +35,12 @@ import { useFormPost } from '../area/use-form-post';
 import { usePressOnce } from '../area/use-press-once';
 import { CopyLink } from './copy-link';
 import { CampaignDialog, WITHDRAW_FAILED } from './end-dialog';
+import { SaveRow } from './save-row';
 
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 
 export type EditedCampaign = ReviewFields & {
+	readonly status: 'pending' | 'live';
 	readonly raisedMinor: number;
 	readonly gifts: number;
 	readonly currency: string;
@@ -56,14 +59,17 @@ type Review = {
 	readonly version: number;
 	readonly expired: boolean;
 };
-type Post = typeof INTENTS.submitReview | typeof INTENTS.withdraw | typeof INTENTS.end;
+type Post =
+	| typeof INTENTS.save
+	| typeof INTENTS.submitReview
+	| typeof INTENTS.withdraw
+	| typeof INTENTS.end;
 
 export type EditCampaignProps = {
 	readonly orgName: string;
 	readonly page: EditedCampaign;
-	readonly live: ReviewFields | null;
 	readonly review: Review | null;
-	/** whether the organization takes campaigns and changes now. */
+	/** whether the organization accepts new supporter campaigns now. */
 	readonly accepting: boolean;
 	readonly held: string | null;
 	/** the last day a draft never sent is kept, ISO 8601; null for any other. */
@@ -74,6 +80,8 @@ export type EditCampaignProps = {
 	readonly uploadUrl: string;
 	readonly lastResult?: FormResult;
 	readonly photoRefused?: Refusal | undefined;
+	/** when the last direct live save landed (ms since the epoch), or null. */
+	readonly savedAt?: number | null;
 	/** the press the last answer failed. */
 	readonly refused: Post | null;
 	/** the press whose post is in flight. */
@@ -81,22 +89,21 @@ export type EditCampaignProps = {
 };
 
 export function EditCampaign(props: EditCampaignProps) {
-	const { page, live, review, orgName, listHref, here, refused, sending } = props;
-	const waiting = review?.status === 'waiting';
-	const declined = review?.status === 'declined';
-	const submitted = !live && waiting;
+	const { page, review, orgName, listHref, here, refused, sending } = props;
+	const live = page.status === 'live';
+	const waiting = !live && review?.status === 'waiting';
+	const declined = !live && review?.status === 'declined';
 	const [ending, setEnding] = useState(false);
 	const endPress = useRef<HTMLButtonElement>(null);
 
-	const title = live?.title ?? page.title;
 	const shown = statusBadge(page.hidden ? 'hidden' : 'live');
 	return (
 		<div className="adm-ownedit">
 			<PageHeading
-				title={waiting ? title : EDIT_CAMPAIGN_TITLE}
+				title={waiting ? page.title : EDIT_CAMPAIGN_TITLE}
 				crumbs={[
 					{ href: listHref, label: CAMPAIGNS_TITLE },
-					{ href: here, label: submitted ? 'Submitted page' : title }
+					{ href: here, label: waiting ? 'Submitted page' : page.title }
 				]}
 				status={
 					live ? (
@@ -142,13 +149,9 @@ export function EditCampaign(props: EditCampaignProps) {
 						: `It opens once ${orgName} can take gifts online.`}
 				</NoticeCard>
 			)}
-			{declined && (review.message || live) && (
-				<NoticeCard
-					tone="destructive"
-					title={live ? 'Your changes were declined' : `Message from ${orgName}`}
-				>
-					{live && <p>Your page hasn’t changed.</p>}
-					{review.message && <p className="adm-review-message">{review.message}</p>}
+			{declined && review.message && (
+				<NoticeCard tone="destructive" title={`Message from ${orgName}`}>
+					<p className="adm-review-message">{review.message}</p>
 				</NoticeCard>
 			)}
 			{refused === INTENTS.withdraw && !sending && !waiting && (
@@ -159,6 +162,13 @@ export function EditCampaign(props: EditCampaignProps) {
 			{waiting && refused === INTENTS.submitReview && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">
 					Another version was already sent. This is the request waiting for approval.
+				</p>
+			)}
+			{live && refused === INTENTS.submitReview && !sending && (
+				<p role="alert" className="ds-block-note ds-block-note-error">
+					{props.held
+						? 'This campaign is already approved, so that request wasn’t sent.'
+						: 'This campaign is already approved, so that request wasn’t sent. Save any edits directly below.'}
 				</p>
 			)}
 			{waiting ? <Submitted {...props} review={review} /> : <Editor {...props} />}
@@ -175,9 +185,8 @@ export function EditCampaign(props: EditCampaignProps) {
 					</button>
 					{ending && (
 						<CampaignDialog
-							title={live.title}
+							title={page.title}
 							raised={`${money(page.raisedMinor, page.currency)} from ${giftCount(page.gifts)}`}
-							waiting={waiting}
 							hidden={page.hidden}
 							refused={refused === INTENTS.end}
 							sending={sending === INTENTS.end}
@@ -193,18 +202,13 @@ export function EditCampaign(props: EditCampaignProps) {
 
 function Submitted({
 	page,
-	live,
 	review,
 	orgName,
 	accepting,
 	sending,
 	refused
 }: EditCampaignProps & { review: Review }) {
-	const label = live
-		? 'Withdraw changes'
-		: review.version >= SEND_LIMIT
-			? 'Withdraw request'
-			: 'Withdraw to edit';
+	const label = review.version >= SEND_LIMIT ? 'Withdraw request' : 'Withdraw to edit';
 	const [confirming, setConfirming] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const busy = sending === INTENTS.withdraw;
@@ -213,10 +217,10 @@ function Submitted({
 		review.version >= SEND_LIMIT
 			? 'This was your last send. You won’t be able to submit this campaign again.'
 			: page.hidden
-				? `${orgName} took this page off public view, so you can’t send changes again until it’s back.`
+				? `${orgName} took this page off public view, so you can’t send it again until it’s back.`
 				: accepting
 					? null
-					: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
+					: `${orgName} isn’t accepting new campaigns right now, so you can’t send this again until they do.`;
 	const expired = review.expired;
 	const canResend = review.version < SEND_LIMIT && !page.hidden && accepting;
 	const actionClass =
@@ -225,13 +229,7 @@ function Submitted({
 		<>
 			<NoticeCard
 				tone={expired ? 'warning' : 'info'}
-				title={
-					expired
-						? live
-							? 'Changes expired'
-							: 'Request expired'
-						: `${orgName} is reviewing your ${live ? 'changes' : 'page'}`
-				}
+				title={expired ? 'Request expired' : `${orgName} is reviewing your page`}
 				className="ds-notice-card-inline"
 				actions={
 					warning ? (
@@ -260,18 +258,12 @@ function Submitted({
 				}
 			>
 				{expired
-					? live
-						? canResend
-							? 'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
-							: 'The end date has passed, so these changes can’t be approved.'
-						: canResend
-							? 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
-							: 'The end date has passed, so this can’t be approved.'
+					? canResend
+						? 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+						: 'The end date has passed, so this can’t be approved.'
 					: page.hidden
-						? 'These changes can’t be approved while your page is off public view.'
-						: live
-							? 'Your page stays the same until these changes are approved.'
-							: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
+						? 'This campaign can’t be approved while it’s off public view.'
+						: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">
@@ -282,7 +274,6 @@ function Submitted({
 				<CampaignDialog
 					title={page.title}
 					reviewId={review.id}
-					live={Boolean(live) && !page.hidden}
 					warning={warning}
 					refused={refused === INTENTS.withdraw}
 					sending={busy}
@@ -290,47 +281,34 @@ function Submitted({
 					fallbackFocus={trigger}
 				/>
 			)}
-			{live ? (
-				<Comparison
-					live={live}
-					proposed={page}
-					currency={page.currency}
-					closed={!page.opens}
-					expired={expired}
-					supporter
-				/>
-			) : (
-				<>
-					<dl className="adm-ownsent">
-						<div>
-							<dt>Sent</dt>
-							<dd>
-								<time dateTime={review.submittedAt}>{longDay(review.submittedAt)}</time>
-							</dd>
-						</div>
-						{(page.goalSmart || page.goalMinor !== null) && (
-							<div>
-								<dt>Goal</dt>
-								<dd>{goalWords(page, page.currency)}</dd>
-							</div>
-						)}
-						{page.endDate && (
-							<div>
-								<dt>End date</dt>
-								<dd>
-									<time dateTime={page.endDate}>{dayWords(page.endDate)}</time>
-								</dd>
-							</div>
-						)}
-					</dl>
-					{page.photoId && (
-						<img className="adm-review-photo" src={imageSrc(page.photoId)} alt={page.title} />
-					)}
-					<div className="adm-review-story">
-						<RichText doc={storyDocument(page.story)} />
+			<dl className="adm-ownsent">
+				<div>
+					<dt>Sent</dt>
+					<dd>
+						<time dateTime={review.submittedAt}>{longDay(review.submittedAt)}</time>
+					</dd>
+				</div>
+				{(page.goalSmart || page.goalMinor !== null) && (
+					<div>
+						<dt>Goal</dt>
+						<dd>{goalWords(page, page.currency)}</dd>
 					</div>
-				</>
+				)}
+				{page.endDate && (
+					<div>
+						<dt>End date</dt>
+						<dd>
+							<time dateTime={page.endDate}>{dayWords(page.endDate)}</time>
+						</dd>
+					</div>
+				)}
+			</dl>
+			{page.photoId && (
+				<img className="adm-review-photo" src={imageSrc(page.photoId)} alt={page.title} />
 			)}
+			<div className="adm-review-story">
+				<RichText doc={storyDocument(page.story)} />
+			</div>
 		</>
 	);
 }
@@ -339,15 +317,16 @@ function Editor({
 	page,
 	orgName,
 	review,
-	live,
 	held,
 	deletedAt,
+	savedAt = null,
 	sending,
 	refused,
 	lastResult,
 	photoRefused,
 	uploadUrl
 }: EditCampaignProps) {
+	const live = page.status === 'live';
 	const defaultMode = supporterGoalMode(page);
 	const [form, fields] = useAdminForm(EDIT, answered(EDIT, lastResult), {
 		defaultValue: {
@@ -364,11 +343,12 @@ function Editor({
 		}
 	});
 	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode);
-	const post = useFormPost(sending === INTENTS.submitReview, lastResult ?? refused);
-	const busy = sending === INTENTS.submitReview || post.waiting !== null;
+	const intent = live ? INTENTS.save : INTENTS.submitReview;
+	const post = useFormPost(sending === intent, lastResult ?? savedAt ?? refused);
+	const busy = sending === intent || post.waiting !== null;
 	const version = review?.version ?? 0;
 	const why = useId();
-	const failed = refused === INTENTS.submitReview && !busy;
+	const failed = refused === intent && !busy;
 	const formProps = getFormProps(form);
 	return (
 		<Form
@@ -378,8 +358,12 @@ function Editor({
 			aria-label={EDIT_CAMPAIGN_TITLE}
 			className="ds-form-section"
 		>
-			<input type="hidden" name={INTENT} value={INTENTS.submitReview} />
-			<input type="hidden" name="version" value={version} />
+			{!live && (
+				<>
+					<input type="hidden" name={INTENT} value={INTENTS.submitReview} />
+					<input type="hidden" name="version" value={version} />
+				</>
+			)}
 			<div className="ds-form-section-body">
 				<CampaignBoxes
 					title={boxOf(fields.title)}
@@ -406,55 +390,63 @@ function Editor({
 					timeZoneName={fields.time_zone.name}
 				/>
 			</div>
-			<div className="adm-ownsave">
-				<div className="adm-ownsave__note" id={why}>
-					{held ? (
-						<p>{held}</p>
-					) : (
-						<>
-							<p>
-								{version} of {SEND_LIMIT} submissions used.
-							</p>
-							<p>
-								{live
-									? 'Your page stays the same until these changes are approved.'
-									: `Your page stays hidden until ${orgName} approves it.`}
-							</p>
-						</>
+			{live ? (
+				<SaveRow
+					savedAt={savedAt}
+					saving={busy}
+					held={held}
+					refused={
+						failed ? (held ? { wrong: 'Your changes weren’t saved.' } : NOT_SAVED) : undefined
+					}
+					refusedId={why}
+				/>
+			) : (
+				<div className="adm-ownsave">
+					<div className="adm-ownsave__note" id={why}>
+						{held ? (
+							<p>{held}</p>
+						) : (
+							<>
+								<p>
+									{version} of {SEND_LIMIT} submissions used.
+								</p>
+								<p>Visitors can’t open your page unless {orgName} approves it.</p>
+							</>
+						)}
+						{deletedAt && (
+							<p>We’ll delete this draft after {longDay(deletedAt)} if you don’t send it.</p>
+						)}
+					</div>
+					{failed && (
+						<p
+							role="alert"
+							id={`${why}-error`}
+							className="ds-block-note ds-block-note-error adm-ownsave__refused"
+						>
+							{held
+								? 'This version wasn’t sent.'
+								: 'Couldn’t send this version. Check the latest campaign status before trying again.'}
+						</p>
 					)}
-					{deletedAt && (
-						<p>We’ll delete this draft after {longDay(deletedAt)} if you don’t send it.</p>
-					)}
-				</div>
-				{failed && (
-					<p
-						role="alert"
-						id={`${why}-error`}
-						className="ds-block-note ds-block-note-error adm-ownsave__refused"
-					>
-						{held
-							? 'This version wasn’t sent.'
-							: 'Couldn’t send this version. Check the latest campaign status before trying again.'}
+					<div className="ds-form-section-actions">
+						<button type="reset" className="ds-btn ds-btn-secondary adm-btn" disabled={busy}>
+							Reset changes
+						</button>
+						<button
+							type={held ? 'button' : 'submit'}
+							className="ds-btn ds-btn-primary adm-btn"
+							aria-busy={busy || undefined}
+							{...(held ? heldFor(why) : {})}
+							aria-describedby={failed ? `${why} ${why}-error` : why}
+						>
+							{REVIEW_PRESS}
+						</button>
+					</div>
+					<p className="ds-sr-only" role="status">
+						{busy ? 'Sending for approval…' : null}
 					</p>
-				)}
-				<div className="ds-form-section-actions">
-					<button type="reset" className="ds-btn ds-btn-secondary adm-btn" disabled={busy}>
-						Reset changes
-					</button>
-					<button
-						type={held ? 'button' : 'submit'}
-						className="ds-btn ds-btn-primary adm-btn"
-						aria-busy={busy || undefined}
-						{...(held ? heldFor(why) : {})}
-						aria-describedby={failed ? `${why} ${why}-error` : why}
-					>
-						{REVIEW_PRESS}
-					</button>
 				</div>
-				<p className="ds-sr-only" role="status">
-					{busy ? 'Sending for approval…' : null}
-				</p>
-			</div>
+			)}
 		</Form>
 	);
 }

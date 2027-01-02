@@ -46,9 +46,7 @@ export function headers() {
 export function links() {
 	return [{ rel: 'stylesheet', href: reviewStyles }];
 }
-/** the name the screen's heading carries: the approved one, until a new one is approved. */
-const titleOf = ({ live, content }: Route.ComponentProps['loaderData']) =>
-	live?.title ?? content.title;
+const titleOf = ({ content }: Route.ComponentProps['loaderData']) => content.title;
 export function meta({ loaderData, matches }: Route.MetaArgs) {
 	return [{ title: screenTitle(loaderData ? titleOf(loaderData) : 'Review campaign', matches) }];
 }

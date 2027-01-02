@@ -1,5 +1,5 @@
 // any signed-in member may review, decline, unblock or end. only the deployer decides whether
-// supporters may start campaigns or send changes.
+// supporters may start campaigns.
 
 import { desc, eq, and } from 'drizzle-orm';
 import { supporterBlock, supporterReview } from '../db/schema';
@@ -72,7 +72,7 @@ export async function readSupporterTab(db: Db, staffId: string, search: URLSearc
 		const [enabled, pages, waiting, blocks] = await Promise.all([
 			supporterFundraisersEnabled(db),
 			staffBatch(db, null, readSupporterPageStatuses(search)),
-			db.select({ id: supporterReview.id }).from(supporterReview).where(waitingSql(db, new Date())),
+			db.select({ id: supporterReview.id }).from(supporterReview).where(waitingSql(db)),
 			db.select().from(supporterBlock).orderBy(desc(supporterBlock.blockedAt))
 		]);
 		return {

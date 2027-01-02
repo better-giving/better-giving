@@ -13,7 +13,7 @@ import { formatMinorBrief } from '$lib/donations/money';
 import type { FormReadinessLine } from '$lib/forms/readiness';
 import { dayWords } from '$lib/page/end-date';
 import { imageSrc } from '$lib/page/image-src';
-import { Comparison, goalWords, PreviewStory, type ReviewFields } from '$lib/supporters/comparison';
+import { goalWords, PreviewStory, type ReviewFields } from '$lib/supporters/preview';
 import type { ReviewState } from '$lib/supporters/page-status';
 import { PAGE_ID_FIELD } from '$lib/supporters/pages-forms';
 import {
@@ -31,11 +31,10 @@ type Campaign = {
 	readonly id: string;
 	readonly accepting: boolean;
 	readonly state: ReviewState;
+	readonly published: boolean;
 	readonly orgName: string;
 	readonly logo: { imageId: string } | null;
 	readonly content: ReviewFields;
-	readonly live: ReviewFields | null;
-	readonly proposed: ReviewFields | null;
 	readonly supporterName: string;
 	readonly supporterEmail: string;
 	readonly supporterPhotoId: string | null;
@@ -45,9 +44,8 @@ type Campaign = {
 	readonly message: string | null;
 	readonly approvedAt: string | null;
 	readonly approvedBy: string | null;
-	readonly approvedVersion: number | null;
 	readonly endedOn: string | null;
-	/** off public view, so no changes to it can be approved or sent. */
+	/** off public view. */
 	readonly hidden: boolean;
 	/** whether the organisation can take gifts online, which an approved page needs to open. */
 	readonly takesGifts: boolean;
@@ -72,13 +70,13 @@ function SupporterPhoto({ campaign }: { campaign: Campaign }) {
 }
 
 function Preview({ campaign }: { campaign: Campaign }) {
-	const { orgName, logo, live, content, supporterName, raisedMinor, targetMinor, currency } =
+	const { orgName, logo, published, content, supporterName, raisedMinor, targetMinor, currency } =
 		campaign;
 	const percent = targetMinor ? Math.floor((100 * raisedMinor) / targetMinor) : 0;
 	const filled = Math.min(100, percent);
 	return (
 		<section className="adm-review-preview">
-			<h2 className="adm-review-heading">{live ? 'Campaign page' : 'Page preview'}</h2>
+			<h2 className="adm-review-heading">{published ? 'Campaign page' : 'Page preview'}</h2>
 			<div className="adm-review-identity">
 				{logo && <img className="adm-review-logo" src={imageSrc(logo.imageId)} alt="" />}
 				<strong>{orgName}</strong>
@@ -93,7 +91,7 @@ function Preview({ campaign }: { campaign: Campaign }) {
 			{content.photoId && (
 				<img className="adm-review-photo" src={imageSrc(content.photoId)} alt={content.title} />
 			)}
-			<PreviewStory story={content.story} />
+			<PreviewStory story={content.story} className="adm-review-story" />
 			<div className="adm-review-goal">
 				<p>
 					<strong>{formatMinorBrief(raisedMinor, currency)}</strong> raised
@@ -128,34 +126,22 @@ function Preview({ campaign }: { campaign: Campaign }) {
 }
 
 function Details({ campaign }: { campaign: Campaign }) {
-	const {
-		state,
-		live,
-		proposed,
-		reviewId,
-		submittedAt,
-		version,
-		approvedAt,
-		approvedBy,
-		approvedVersion,
-		endedOn,
-		content,
-		currency
-	} = campaign;
+	const { published, submittedAt, version, approvedAt, approvedBy, endedOn, content, currency } =
+		campaign;
 	return (
 		<dl className="adm-review-details">
-			{(!live || reviewId) && (
+			{!published && (
 				<div>
-					<dt>{live ? 'Changes sent' : 'Sent'}</dt>
+					<dt>Sent</dt>
 					<dd>
 						<LocalTime style="us-day" at={submittedAt} />
 					</dd>
 				</div>
 			)}
-			{live && approvedAt ? (
+			{published && approvedAt ? (
 				<>
 					<div>
-						<dt>Last approved</dt>
+						<dt>Approved</dt>
 						<dd>
 							<LocalTime style="us-day" at={approvedAt} />
 						</dd>
@@ -164,21 +150,19 @@ function Details({ campaign }: { campaign: Campaign }) {
 						<dt>Approved by</dt>
 						<dd>{approvedBy ?? 'Former staff member'}</dd>
 					</div>
-					<div>
-						<dt>Version</dt>
-						<dd>{approvedVersion}</dd>
-					</div>
 				</>
-			) : live ? null : (
+			) : published ? null : (
 				<>
 					<div>
 						<dt>Submissions</dt>
 						<dd>{version} of 3</dd>
 					</div>
-					<div>
-						<dt>Goal</dt>
-						<dd>{goalWords(content, currency)}</dd>
-					</div>
+					{(content.goalSmart || content.goalMinor === null) && (
+						<div>
+							<dt>Goal</dt>
+							<dd>{goalWords(content, currency)}</dd>
+						</div>
+					)}
 				</>
 			)}
 			{endedOn ? (
@@ -186,13 +170,11 @@ function Details({ campaign }: { campaign: Campaign }) {
 					<dt>Ended</dt>
 					<dd>{dayWords(endedOn)}</dd>
 				</div>
-			) : (
-				(!live || !reviewId || (state === 'expired' && live.endDate === proposed?.endDate)) && (
-					<div>
-						<dt>End date</dt>
-						<dd>{content.endDate ? dayWords(content.endDate) : 'None'}</dd>
-					</div>
-				)
+			) : content.endDate ? null : (
+				<div>
+					<dt>End date</dt>
+					<dd>None</dd>
+				</div>
 			)}
 		</dl>
 	);
@@ -203,12 +185,11 @@ function decisionWords({
 	content,
 	supporterName,
 	version,
-	live,
 	accepting,
 	hidden,
 	takesGifts
 }: Campaign) {
-	if (hidden) return 'You can’t approve changes while this page is hidden.';
+	if (hidden) return 'You can’t approve this campaign while it’s hidden.';
 	if (state === 'expired')
 		return (
 			<>
@@ -217,11 +198,9 @@ function decisionWords({
 					? 'This campaign has reached its limit of 3 submissions.'
 					: accepting
 						? `Decline so ${supporterName} can pick a new date.`
-						: 'New campaigns and changes are paused.'}
+						: 'New campaigns are paused.'}
 			</>
 		);
-	if (live)
-		return `The ${takesGifts ? 'live' : 'approved'} version stays the same unless you approve.`;
 	return `Approval makes the page public${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
 }
 
@@ -278,16 +257,15 @@ export function StaffCampaign({
 }) {
 	const {
 		state,
+		published,
 		reviewId,
 		content,
-		live,
-		proposed,
 		publicHref,
 		supporterName,
 		supporterEmail,
 		version
 	} = campaign;
-	const title = live?.title ?? content.title;
+	const title = content.title;
 	const [confirming, setConfirming] = useState<
 		{ kind: 'decline'; id: string } | { kind: 'end' } | null
 	>(null);
@@ -306,7 +284,7 @@ export function StaffCampaign({
 	const left = 3 - version;
 	const held = expired || campaign.hidden;
 	// approved, but nobody can open it: no status word calls it live, and a line below says why.
-	const closed = live && !ended && !campaign.hidden && !campaign.takesGifts;
+	const closed = published && !ended && !campaign.hidden && !campaign.takesGifts;
 	const landed = pending ? null : answer?.landed;
 	// approve goes once it lands, so the heading takes its focus. the dialogs do the same as they close.
 	useEffect(() => {
@@ -321,7 +299,7 @@ export function StaffCampaign({
 					campaign.hidden ? (
 						<StatusWord tone="attention">Hidden</StatusWord>
 					) : closed ? undefined : (
-						<ReviewStatus detail state={live && !ended ? 'live' : state} />
+						<ReviewStatus detail state={state} />
 					)
 				}
 				primary={
@@ -340,16 +318,7 @@ export function StaffCampaign({
 			/>
 			<div className="adm-review-grid">
 				<div className="ds-card adm-review-panel">
-					{live && proposed ? (
-						<Comparison
-							live={live}
-							proposed={proposed}
-							currency={campaign.currency}
-							closed={campaign.hidden || !campaign.takesGifts}
-						/>
-					) : (
-						<Preview campaign={campaign} />
-					)}
+					<Preview campaign={campaign} />
 				</div>
 				<aside className="ds-card adm-review-panel adm-review-aside">
 					<div className="adm-review-identity">
@@ -395,13 +364,13 @@ export function StaffCampaign({
 									onClick={() => {
 										if (pending || held) return;
 										setDid({
-											words: live ? 'Changes approved.' : 'Campaign approved.',
+											words: 'Campaign approved.',
 											before: answer
 										});
 										reviewAction.submit(reviewBody(APPROVE, { review_id: reviewId }));
 									}}
 								>
-									{live ? 'Approve changes' : 'Approve'}
+									Approve
 								</Button>
 								<Button
 									type="button"
@@ -428,7 +397,7 @@ export function StaffCampaign({
 					)}
 				</aside>
 			</div>
-			{live && !ended && (
+			{published && !ended && (
 				<div className="adm-review-end">
 					<Button
 						type="button"
@@ -456,7 +425,7 @@ export function StaffCampaign({
 							reviewAction.submit(body);
 						}
 					}}
-					title={live ? 'Decline these changes?' : 'Decline this campaign?'}
+					title="Decline this campaign?"
 					confirm="Decline"
 					onCancel={() => setConfirming(null)}
 					messageLabel={`Message to ${supporterName}`}
@@ -465,16 +434,14 @@ export function StaffCampaign({
 						left === 0
 							? 'They’ve used all 3 submissions for this campaign.'
 							: campaign.hidden
-								? 'They can’t submit changes while the page is hidden.'
+								? 'They can’t submit this campaign while it’s hidden.'
 								: campaign.accepting
 									? `They can edit the page and submit it ${left === 1 ? 'once' : 'twice'} more.`
-									: 'New campaigns and changes are paused.'
+									: 'New campaigns are paused.'
 					}
 				>
 					<input type="hidden" name="review_id" value={reviewId} />
-					<p className="adm-prose">
-						We’ll email {supporterName}. {live ? 'The campaign will stay as it is. ' : ''}
-					</p>
+					<p className="adm-prose">We’ll email {supporterName}.</p>
 				</Decision>
 			)}
 			{/* it stays up over a campaign somebody else ended meanwhile, with the text typed in it. */}
@@ -502,9 +469,6 @@ export function StaffCampaign({
 						This campaign won’t take new gifts and can’t be reopened. Recurring gifts started on it
 						keep charging until they’re stopped.
 					</p>
-					{!ended && reviewId && (
-						<p className="adm-prose">The changes waiting for approval will be withdrawn.</p>
-					)}
 					{!ended && <p className="adm-prose">We’ll email {supporterName}.</p>}
 				</Decision>
 			)}

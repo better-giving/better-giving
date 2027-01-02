@@ -67,7 +67,7 @@ it('keeps all choices intact on stale bulk declines, then declines exactly the s
 	expect(await withdrawReview(db, first.supporterId, second.pageId, first.id, later)).toBe(false);
 	expect(await withdrawReview(db, first.supporterId, first.pageId, first.id, later)).toBe(true);
 	expect(await decideReviews(db, [second.id, first.id], 'staff', decline, later)).toEqual([]);
-	expect(await waitingCount(db, later)).toBe(2);
+	expect(await waitingCount(db)).toBe(2);
 	const retry = await submitReview(db, first.supporterId, first.pageId, 1, edit, later);
 	if (!retry.ok) throw new Error(retry.reason);
 	expect(await decideReviews(db, [first.id], 'staff', { kind: 'approve' }, later)).toEqual([]);
@@ -75,7 +75,7 @@ it('keeps all choices intact on stale bulk declines, then declines exactly the s
 		{ status: 'declined', message: 'Needs work' },
 		{ status: 'declined', message: 'Needs work' }
 	]);
-	expect(await waitingCount(db, later)).toBe(1);
+	expect(await waitingCount(db)).toBe(1);
 	expect(
 		await decideReviews(db, [retry.review.id], 'staff', { kind: 'approve' }, later)
 	).toMatchObject([{ version: 2, title: edit.title }]);
@@ -107,13 +107,13 @@ it('keeps the queue when switching off unless every current version is confirmed
 	expect(await supporterFundraisersEnabled(db)).toBe(true);
 	expect(await turnOffFundraisers(db, 'admin', null, later)).toEqual([]);
 	expect(await supporterFundraisersEnabled(db)).toBe(false);
-	expect(await waitingCount(db, later)).toBe(2);
+	expect(await waitingCount(db)).toBe(2);
 	await setSupporterFundraisersEnabled(db, true);
 	expect(await off([first.id, second.id])).toMatchObject([
 		{ message: 'On pause' },
 		{ message: 'On pause' }
 	]);
-	expect(await waitingCount(db, later)).toBe(0);
+	expect(await waitingCount(db)).toBe(0);
 	expect(await supporterFundraisersEnabled(db)).toBe(false);
 });
 
@@ -130,7 +130,7 @@ it('admits only one of two confirmations for the last place and keeps the other 
 	expect(results.filter((result) => result.ok)).toHaveLength(1);
 	const held = pages[results.findIndex((result) => !result.ok && result.reason === 'closed')];
 	if (!held) throw new Error('Missing held confirmation');
-	expect(await waitingCount(db, now)).toBe(25);
+	expect(await waitingCount(db)).toBe(25);
 	await withdrawReview(db, first.supporterId, first.pageId, first.id, later);
 	expect(await signInWithLink(db, fromCaller(), held.token, later)).toMatchObject({
 		ok: true,
@@ -146,70 +146,22 @@ it('marks the first arrival and a single summary on the first later arrival at 2
 	expect((await requested('next@example.org', new Date(tomorrow + 1))).notification).toBeNull();
 });
 
-it('never changes a public page on decline or after end even if staff left the review open', async () => {
+it('refuses review submissions once a campaign is live or ended', async () => {
 	const first = await requested();
-	const approve = (id: string) => decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
-	await approve(first.id);
-	const proposal = await submitReview(db, first.supporterId, first.pageId, 1, edit, later);
-	if (!proposal.ok) throw new Error(proposal.reason);
-	expect(await decideReviews(db, [proposal.review.id], 'staff', decline, later)).toHaveLength(1);
-	expect(await readOwnFundraiser(db, first.supporterId, first.pageId, later)).toMatchObject({
-		title: first.title,
-		status: 'live'
+	expect(await decideReviews(db, [first.id], 'staff', { kind: 'approve' }, later)).toHaveLength(1);
+	expect(await submitReview(db, first.supporterId, first.pageId, 1, edit, later)).toMatchObject({
+		ok: false,
+		reason: 'refused'
 	});
-	const last = await submitReview(db, first.supporterId, first.pageId, 2, edit, later);
-	if (!last.ok) throw new Error(last.reason);
 	await endOwnFundraiser(db, first.supporterId, first.pageId, later);
-	expect(await waitingCount(db, later)).toBe(0);
-	expect(await approve(last.review.id)).toEqual([]);
-	expect(await readOwnFundraiser(db, first.supporterId, first.pageId, later)).toMatchObject({
-		title: first.title,
-		status: 'ended'
+	expect(await submitReview(db, first.supporterId, first.pageId, 1, edit, later)).toMatchObject({
+		ok: false,
+		reason: 'refused'
 	});
+	expect(await waitingCount(db)).toBe(0);
 });
 
-it('restores the approved end instant and zone after withdrawing a date change', async () => {
-	const page = await pendingPage(db, {
-		end_date: '2027-01-07',
-		time_zone: 'America/Los_Angeles'
-	});
-	const opened = await signInWithLink(db, fromCaller(), page.token, now);
-	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
-	const { supporterId, pageId, id, endsAt, endsZone, version } = opened.review;
-	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
-	const proposal = await submitReview(
-		db,
-		supporterId,
-		pageId,
-		version,
-		SUPPORTER_EDIT_INPUT.parse({
-			...edit,
-			photo_id: '',
-			end_date: '2027-01-08',
-			time_zone: 'America/Los_Angeles'
-		}),
-		later
-	);
-	if (!proposal.ok) throw new Error(proposal.reason);
-	expect(await withdrawReview(db, supporterId, pageId, proposal.review.id, later)).toBe(true);
-	const restored = await submitReview(
-		db,
-		supporterId,
-		pageId,
-		proposal.review.version,
-		SUPPORTER_EDIT_INPUT.parse({
-			...edit,
-			photo_id: '',
-			end_date: '2027-01-07',
-			time_zone: 'America/New_York'
-		}),
-		later
-	);
-	if (!restored.ok) throw new Error(restored.reason);
-	expect(restored.review).toMatchObject({ endsAt, endsZone });
-});
-
-it('keeps a proposed end date and zone when sent again unchanged from another zone', async () => {
+it('keeps a draft end date and zone when resubmitted unchanged from another zone', async () => {
 	const page = await pendingPage(db, {
 		end_date: '2027-01-07',
 		time_zone: 'America/Los_Angeles'
@@ -217,8 +169,8 @@ it('keeps a proposed end date and zone when sent again unchanged from another zo
 	const opened = await signInWithLink(db, fromCaller(), page.token, now);
 	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
 	const { supporterId, pageId, id, version } = opened.review;
-	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
-	const proposal = await submitReview(
+	expect(await withdrawReview(db, supporterId, pageId, id, later)).toBe(true);
+	const changed = await submitReview(
 		db,
 		supporterId,
 		pageId,
@@ -231,13 +183,13 @@ it('keeps a proposed end date and zone when sent again unchanged from another zo
 		}),
 		later
 	);
-	if (!proposal.ok) throw new Error(proposal.reason);
-	expect(await withdrawReview(db, supporterId, pageId, proposal.review.id, later)).toBe(true);
+	if (!changed.ok) throw new Error(changed.reason);
+	expect(await withdrawReview(db, supporterId, pageId, changed.review.id, later)).toBe(true);
 	const sentAgain = await submitReview(
 		db,
 		supporterId,
 		pageId,
-		proposal.review.version,
+		changed.review.version,
 		SUPPORTER_EDIT_INPUT.parse({
 			...edit,
 			photo_id: '',
@@ -248,8 +200,8 @@ it('keeps a proposed end date and zone when sent again unchanged from another zo
 	);
 	if (!sentAgain.ok) throw new Error(sentAgain.reason);
 	expect(sentAgain.review).toMatchObject({
-		endsAt: proposal.review.endsAt,
-		endsZone: proposal.review.endsZone
+		endsAt: changed.review.endsAt,
+		endsZone: changed.review.endsZone
 	});
 });
 
@@ -267,36 +219,5 @@ it('prevents approval after the proposed date but accepts a corrected date after
 	expect(await submitReview(db, supporterId, pageId, 1, edit, endsAt)).toMatchObject({
 		ok: true,
 		review: { version: 2, endsAt: null }
-	});
-});
-
-it('frees the waiting place when a campaign with a waiting edit passes its end date', async () => {
-	const open = await requested();
-	await decideReviews(db, [open.id], 'staff', { kind: 'approve' }, later);
-	const dated = await pendingPage(db, { end_date: '2026-11-12', time_zone: 'UTC' }, later);
-	const opened = await signInWithLink(db, fromCaller(), dated.token, later);
-	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
-	const { supporterId, pageId, id, endsAt } = opened.review;
-	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
-	const stuck = await submitReview(db, supporterId, pageId, 1, edit, later);
-	if (!stuck.ok) throw new Error(stuck.reason);
-	expect(await submitReview(db, supporterId, open.pageId, 1, edit, endsAt)).toMatchObject({
-		ok: true,
-		review: { status: 'waiting' }
-	});
-});
-
-it('lets a confirm link send a new campaign after a dated one with a waiting edit ended', async () => {
-	const first = await pendingPage(db, { end_date: '2026-11-12', time_zone: 'UTC' });
-	const opened = await signInWithLink(db, fromCaller(), first.token, now);
-	if (!opened.ok || !opened.review?.endsAt) throw new Error('Missing dated submission');
-	const { supporterId, pageId, id, endsAt } = opened.review;
-	await decideReviews(db, [id], 'staff', { kind: 'approve' }, later);
-	const stuck = await submitReview(db, supporterId, pageId, 1, edit, later);
-	if (!stuck.ok) throw new Error(stuck.reason);
-	const next = await pendingPage(db, {}, endsAt);
-	expect(await signInWithLink(db, fromCaller(), next.token, endsAt)).toMatchObject({
-		ok: true,
-		review: { status: 'waiting' }
 	});
 });

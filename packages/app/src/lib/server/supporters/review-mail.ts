@@ -1,16 +1,16 @@
 import { supporterReview as letters } from '@better-giving/emails';
 import { renderEmail } from '@better-giving/emails/render';
-import { and, eq, lt } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { href } from 'react-router';
 import { APP_NAME } from '../../app-name';
 import type { Db } from '../db/client';
-import { supporter, supporterPage, supporterReview } from '../db/schema';
+import { supporter, supporterPage } from '../db/schema';
 import { mailOperator, unsentBecause } from '../email/alert';
 import { createEmailProvider } from '../email/factory';
 import { readOrgProfile } from '../org/queries';
 import { pageTakesGifts } from '../pages/view';
 import { supporterLinkOrigin } from './area';
-import { type Review, SEND_LIMIT, waitingSql } from './review';
+import { type Review, SEND_LIMIT, waitingCount } from './review';
 import { sendHeld } from './review-views';
 
 async function campaign(db: Db, review: Review) {
@@ -27,16 +27,7 @@ async function campaign(db: Db, review: Review) {
 		.innerJoin(supporter, eq(supporter.id, supporterPage.supporterId))
 		.where(eq(supporterPage.id, review.pageId));
 	if (!row) throw new Error('Campaign missing during notification');
-	const edit =
-		(await db.$count(
-			supporterReview,
-			and(
-				eq(supporterReview.pageId, review.pageId),
-				lt(supporterReview.version, review.version),
-				eq(supporterReview.status, 'approved')
-			)
-		)) > 0;
-	return { ...row, edit, title: review.title };
+	return { ...row, title: review.title };
 }
 
 export async function sendArrival(db: Db, env: Env, review: Review) {
@@ -47,14 +38,13 @@ export async function sendArrival(db: Db, env: Env, review: Review) {
 		const orgName = (await readOrgProfile(db))?.legalName ?? APP_NAME;
 		const deps = { db, email: createEmailProvider(env) };
 		if (review.notification === 'first') {
-			const { name, title, edit, currency } = await campaign(db, review);
+			const { name, title, currency } = await campaign(db, review);
 			await mailOperator(
 				deps,
 				letters.request({
 					orgName,
 					name,
 					title,
-					edit,
 					currency,
 					goalMinor: review.goalMinor,
 					smart: review.goalSmart,
@@ -64,18 +54,13 @@ export async function sendArrival(db: Db, env: Env, review: Review) {
 				})
 			);
 		} else {
-			const rows = await db
-				.select({ published: supporterPage.publishedAt })
-				.from(supporterReview)
-				.innerJoin(supporterPage, eq(supporterPage.id, supporterReview.pageId))
-				.where(waitingSql(db, new Date()));
-			if (rows.length)
+			const total = await waitingCount(db);
+			if (total)
 				await mailOperator(
 					deps,
 					letters.summary({
 						orgName,
-						total: rows.length,
-						changes: rows.filter((row) => row.published).length,
+						total,
 						url: `${pin.origin + href('/admin/campaigns')}?tab=supporters`
 					})
 				);
@@ -90,12 +75,12 @@ export async function sendDecisions(db: Db, env: Env, reviews: Review[]) {
 	for (const review of reviews) {
 		try {
 			const orgName = (await readOrgProfile(db))?.legalName ?? APP_NAME;
-			const { to, name, title, edit, slug, formId, hiddenAt } = await campaign(db, review);
+			const { to, name, title, slug, formId, hiddenAt } = await campaign(db, review);
 			const approved = review.status === 'approved';
-			// a page off public view takes no changes either (`insertReview` in ./review.ts).
+			// a draft off public view can't be resubmitted (`insertReview` in ./review.ts).
 			const held =
-				hiddenAt !== null ||
-				(await sendHeld(db, new Date(), review.supporterId, review.version)) !== null;
+				!approved &&
+				(hiddenAt !== null || (await sendHeld(db, review.supporterId, review.version)) !== null);
 			// an approved page answers 404 until the organisation can take a gift through it.
 			const opens =
 				!pin.ok ||
@@ -108,11 +93,10 @@ export async function sendDecisions(db: Db, env: Env, reviews: Review[]) {
 					orgName,
 					name,
 					title,
-					edit,
 					approved,
 					opens,
 					message: review.message,
-					remaining: held ? 0 : SEND_LIMIT - review.version,
+					remaining: approved || held ? 0 : SEND_LIMIT - review.version,
 					url: pin.ok && (approved ? opens : !held) ? pin.origin + path : null
 				})
 			);

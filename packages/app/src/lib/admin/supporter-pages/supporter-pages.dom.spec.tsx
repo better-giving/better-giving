@@ -23,11 +23,10 @@ const campaign: Campaign = {
 	id: 'winter',
 	accepting: true,
 	state: 'waiting',
+	published: false,
 	orgName: 'Food Center',
 	logo: null,
 	content: fields,
-	live: null,
-	proposed: fields,
 	supporterName: 'Maya Reyes',
 	supporterEmail: 'maya@example.org',
 	supporterPhotoId: null,
@@ -37,7 +36,6 @@ const campaign: Campaign = {
 	message: null,
 	approvedAt: null,
 	approvedBy: null,
-	approvedVersion: null,
 	endedOn: null,
 	hidden: false,
 	takesGifts: true,
@@ -113,7 +111,7 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 	return { host, sent, click, message, dialog, answered };
 }
 
-const LIVE = { live: fields, state: 'live', proposed: null, reviewId: null } as const;
+const LIVE = { published: true, state: 'live', reviewId: null } as const;
 
 function detail(
 	over: Partial<Campaign> = {},
@@ -145,15 +143,6 @@ it('approves only the displayed request and holds an expired one for decline', (
 	expect(declined.host.textContent).not.toContain('Ends Apr 2, 2026');
 	expired.click('Decline');
 	expect(expired.dialog().textContent).toContain('used all 3 submissions');
-
-	const liveExpired = detail({
-		state: 'expired',
-		live: { ...fields, endDate: '2026-04-02' },
-		proposed: { ...fields, title: 'Updated title', endDate: '2026-04-02' },
-		content: { ...fields, title: 'Updated title', endDate: '2026-04-02' }
-	});
-	expect(liveExpired.host.textContent).toContain('End date');
-	expect(liveExpired.host.textContent).toContain('Apr 2, 2026');
 });
 
 it('says when the page opens only while the organisation can take no gift', () => {
@@ -244,31 +233,56 @@ it('gives members who to ask and the site owner the link matching why gifts are 
 });
 
 it('calls an approved page live only while visitors can open it', () => {
-	const changes = { live: fields, state: 'changes' } as const;
-	const open = detail(changes).host;
+	const open = detail(LIVE).host;
 	expect(open.querySelector('header .ds-badge')?.textContent).toBe('Live');
-	expect(open.textContent).toContain('The live version stays the same unless you approve.');
-	expect(open.textContent).toContain('No changes to the live campaign.');
-	const shut = detail({ ...changes, takesGifts: false }).host.textContent;
-	expect(shut).toContain('The approved version stays the same unless you approve.');
-	expect(shut).toContain('No changes to the approved campaign.');
-	for (const text of [shut, detail({ ...LIVE, takesGifts: false }).host.textContent])
-		expect(text).not.toMatch(/live/i);
+	const shut = detail({ ...LIVE, takesGifts: false }).host.textContent;
+	expect(shut).not.toMatch(/live/i);
 });
 
-it('holds approval of changes to a page off public view, says why, and still takes a decline', () => {
+it('shows review details on drafts and live/ended metadata with End campaign only on live pages', () => {
+	const draft = detail({ content: { ...fields, goalMinor: null } }).host;
+	expect(draft.querySelector('h2')?.textContent).toBe('Page preview');
+	expect(draft.textContent).toContain('Sent');
+	expect(draft.textContent).toContain('Submissions');
+	expect(draft.textContent).toContain('Goal');
+	expect(draft.textContent).toContain('End date');
+	expect(draft.textContent).not.toContain('End campaign');
+
+	const live = detail({
+		...LIVE,
+		approvedAt: '2026-04-04T12:00:00Z',
+		approvedBy: 'Alex Park',
+		publicHref: '/f/pantry-trucks'
+	}).host;
+	expect(live.querySelector('h2')?.textContent).toBe('Campaign page');
+	expect(live.textContent).toContain('Approved');
+	expect(live.textContent).toContain('Alex Park');
+	expect(live.textContent).toContain('View live page');
+	expect(live.textContent).toContain('End campaign');
+	expect(live.textContent).not.toContain('Submissions');
+
+	const ended = detail({
+		...LIVE,
+		state: 'ended',
+		endedOn: '2026-04-10',
+		publicHref: '/f/pantry-trucks'
+	}).host;
+	expect(ended.querySelector('h2')?.textContent).toBe('Campaign page');
+	expect(ended.textContent).toContain('View public page');
+	expect(ended.textContent).not.toContain('End campaign');
+});
+
+it('holds approval of a hidden pending draft, says why, and still takes a decline', () => {
 	const { click, sent, host, dialog } = detail({
-		live: fields,
-		state: 'changes',
+		state: 'waiting',
 		version: 1,
 		hidden: true
 	});
-	click('Approve changes');
+	click('Approve');
 	expect(sent).toHaveLength(0);
-	expect(host.textContent).toContain('You can’t approve changes while this page is hidden.');
-	expect(host.textContent).toContain('No changes to the approved campaign.');
+	expect(host.textContent).toContain('You can’t approve this campaign while it’s hidden.');
 	click('Decline');
-	expect(dialog().textContent).toContain('They can’t submit changes while the page is hidden.');
+	expect(dialog().textContent).toContain('They can’t submit this campaign while it’s hidden.');
 	expect(dialog().textContent).not.toContain('submit it twice more');
 	click('Decline', dialog());
 	expect(sent[0]?.get('review_id')).toBe('review-3');
@@ -283,30 +297,28 @@ it('says why an approval was refused, beside the decision', () => {
 	expect(host.querySelector('aside [role="alert"]')?.textContent).toContain(stale);
 });
 
-it('shows a link-only edit as both full addresses without opening the submitted link', () => {
-	const story = (href: string) =>
-		JSON.stringify({
-			type: 'doc',
-			content: [
-				{
-					type: 'paragraph',
-					content: [{ type: 'text', text: 'Volunteer', marks: [{ type: 'link', attrs: { href } }] }]
-				}
-			]
-		});
-	const live = { ...fields, story: story('https://pantry.example/volunteer') };
-	const proposed = { ...fields, story: story('https://new.example/another') };
-	const { host, click, sent } = detail({
-		state: 'changes',
-		live,
-		proposed,
-		content: proposed,
-		publicHref: '/f/pantry'
+it('shows links in a submitted draft as full addresses without live anchors', () => {
+	const story = JSON.stringify({
+		type: 'doc',
+		content: [
+			{
+				type: 'paragraph',
+				content: [
+					{
+						type: 'text',
+						text: 'Volunteer',
+						marks: [{ type: 'link', attrs: { href: 'https://new.example/another' } }]
+					}
+				]
+			}
+		]
 	});
-	expect(host.textContent).toContain('https://pantry.example/volunteer');
+	const { host, click, sent } = detail({
+		content: { ...fields, story }
+	});
 	expect(host.textContent).toContain('https://new.example/another');
 	expect(host.querySelector('a[href^="https:"]')).toBeNull();
-	click('Approve changes');
+	click('Approve');
 	expect(sent[0]?.get(WHICH_FORM)).toBe('supporter-page-approve');
 });
 
@@ -403,22 +415,18 @@ it('shows a goal as met only once it is', () => {
 	expect(percent(50_000)).toBe('100% of goal');
 });
 
-it.each([
-	[{}, 'Approve', 'Campaign approved.'],
-	[{ live: fields }, 'Approve changes', 'Changes approved.']
-])('says which was approved, a campaign or changes to one', (over, name, said) => {
-	// once approved, the campaign is read again, and it reads as live either way.
+it('announces when a campaign is approved', () => {
 	let reread = () => {};
 	const { click, host, answered } = mount((reviewAction) => {
 		const [approved, setApproved] = useState(false);
 		reread = () => setApproved(true);
-		const now = { ...campaign, ...over, ...(approved ? LIVE : {}) };
+		const now = { ...campaign, ...(approved ? LIVE : {}) };
 		return <StaffCampaign campaign={now} deployer={true} reviewAction={reviewAction} />;
 	});
-	click(name);
+	click('Approve');
 	act(() => reread());
 	answered({ pending: false, answer: { landed: 'approved' } });
-	expect(outcome(host)).toBe(said);
+	expect(outcome(host)).toBe('Campaign approved.');
 });
 
 it.each([
@@ -431,16 +439,6 @@ it.each([
 	click('Decline', dialog());
 	answered({ pending: false, answer: { landed: 'declined' } });
 	expect(outcome(host)).toBe(said);
-});
-
-it('says an end withdraws changes only where some are waiting', () => {
-	const withdrawn = 'The changes waiting for approval will be withdrawn.';
-	const none = detail(LIVE);
-	none.click('End campaign');
-	expect(none.dialog().textContent).not.toContain(withdrawn);
-	const waiting = detail({ ...LIVE, state: 'changes', proposed: fields, reviewId: 'review-3' });
-	waiting.click('End campaign');
-	expect(waiting.dialog().textContent).toContain(withdrawn);
 });
 
 it('moves focus to the heading once an approval takes its own press away', () => {
@@ -592,7 +590,7 @@ const queue: ComponentProps<typeof SupporterTab>['tab'] = {
 			status: 'waiting'
 		},
 		{ id: 'spring', reviewId: null, supporterName: 'Jay', title: 'Spring', status: 'live' },
-		{ id: 'fall', reviewId: 'second', supporterName: 'Sam', title: 'Fall', status: 'changes' }
+		{ id: 'fall', reviewId: 'second', supporterName: 'Sam', title: 'Fall', status: 'waiting' }
 	],
 	total: 3,
 	next: null,

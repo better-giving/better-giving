@@ -1,5 +1,6 @@
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { heldFor } from '$lib/admin/held-press';
 import { SETTLE_MS } from '$lib/donate/sections/share';
 import type { Refusal } from '../area/copy';
 import { INTENT, INTENTS } from '../area/forms';
@@ -12,6 +13,7 @@ import { INTENT, INTENTS } from '../area/forms';
 export function SaveRow({
 	savedAt,
 	saving,
+	held = null,
 	refused,
 	refusedId
 }: {
@@ -19,6 +21,8 @@ export function SaveRow({
 	readonly savedAt: number | null;
 	/** the save is out, or waits for a photo on its way. */
 	readonly saving: boolean;
+	/** why saving is held right now, or null. */
+	readonly held?: string | null;
 	/** why the last press did not land; undefined for none. */
 	readonly refused: Refusal | undefined;
 	/** the id the refusal is said under, for a press it describes. */
@@ -26,6 +30,7 @@ export function SaveRow({
 }) {
 	const reset = useRef<HTMLButtonElement>(null);
 	const save = useRef<HTMLButtonElement>(null);
+	const heldId = useId();
 	const [shownFor, setShownFor] = useState<number | null>(null);
 	useEffect(() => {
 		if (savedAt === null) return;
@@ -36,31 +41,49 @@ export function SaveRow({
 		return () => clearTimeout(gone);
 	}, [savedAt]);
 	const saved = shownFor !== null && shownFor === savedAt && !saving;
+	const describedBy = [held ? heldId : null, refused === undefined ? null : refusedId]
+		.filter(Boolean)
+		.join(' ');
 	return (
 		<div className="adm-ownsave">
-			{refused === undefined ? null : (
-				<div className="adm-ownsave__refused" id={refusedId} role="alert">
-					<p className="ds-block-note ds-block-note-error">{refused.wrong}</p>
-					{refused.fix === undefined ? null : <p className="ds-field-help">{refused.fix}</p>}
+			{held && (
+				<div className="adm-ownsave__note" id={heldId}>
+					<p>{held}</p>
 				</div>
 			)}
+			<div className="adm-ownsave__refused" id={refusedId} role="alert">
+				{refused === undefined ? null : (
+					<>
+						<p className="ds-block-note ds-block-note-error">{refused.wrong}</p>
+						{refused.fix === undefined ? null : <p className="ds-field-help">{refused.fix}</p>}
+					</>
+				)}
+			</div>
 			<div className="ds-form-section-actions">
 				{saved ? null : (
-					<button ref={reset} type="reset" className="ds-btn ds-btn-secondary adm-btn">
+					<button
+						ref={reset}
+						type="reset"
+						className="ds-btn ds-btn-secondary adm-btn"
+						disabled={saving}
+					>
 						Reset changes
 					</button>
 				)}
 				<button
 					ref={save}
-					type="submit"
-					name={INTENT}
-					value={INTENTS.save}
+					type={held ? 'button' : 'submit'}
+					name={held ? undefined : INTENT}
+					value={held ? undefined : INTENTS.save}
 					className="ds-btn ds-btn-primary adm-btn"
 					aria-busy={saving || undefined}
-					aria-describedby={refused === undefined ? undefined : refusedId}
+					{...(held ? heldFor(heldId) : {})}
+					aria-describedby={describedBy || undefined}
 					data-done={saved}
 				>
-					{saved ? (
+					{saving ? (
+						'Saving…'
+					) : saved ? (
 						<>
 							<Mark name="check" />
 							Saved
@@ -71,7 +94,7 @@ export function SaveRow({
 				</button>
 			</div>
 			<p className="ds-sr-only" role="status">
-				{saved ? 'Saved.' : null}
+				{saving ? 'Saving…' : saved ? 'Saved.' : null}
 			</p>
 		</div>
 	);

@@ -18,30 +18,23 @@ export type Review = typeof supporterReview.$inferSelect;
 export const QUEUE_LIMIT = 25;
 export { SEND_LIMIT };
 
-const openPage = (now: Date) =>
-	or(
-		eq(supporterPage.status, 'pending'),
-		and(
-			eq(supporterPage.status, 'live'),
-			or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now))
-		)
-	);
+const pendingPage = () => eq(supporterPage.status, 'pending');
 
-/** an expired proposal still needs a decline. an ended public page can never change again. */
-export function waitingSql(db: Db, now: Date) {
+/** only pending drafts wait for review; an expired draft still needs a decline or withdrawal. */
+export function waitingSql(db: Db) {
 	return and(
 		eq(supporterReview.status, 'waiting'),
 		exists(
 			db
 				.select({ id: supporterPage.id })
 				.from(supporterPage)
-				.where(and(eq(supporterPage.id, supporterReview.pageId), openPage(now)))
+				.where(and(eq(supporterPage.id, supporterReview.pageId), pendingPage()))
 		)
 	);
 }
 
-export async function waitingCount(db: Db, now: Date) {
-	return db.$count(supporterReview, waitingSql(db, now));
+export async function waitingCount(db: Db) {
+	return db.$count(supporterReview, waitingSql(db));
 }
 
 export function neverSent(db: Db) {
@@ -53,15 +46,15 @@ export function neverSent(db: Db) {
 	);
 }
 
-function eligible(db: Db, owner: SQL | string, now: Date) {
+function eligible(db: Db, owner: SQL | string) {
 	return and(
 		supporterFundraisersEnabledSql(db),
-		sql`${db.$count(supporterReview, waitingSql(db, now))} < ${QUEUE_LIMIT}`,
+		sql`${db.$count(supporterReview, waitingSql(db))} < ${QUEUE_LIMIT}`,
 		notExists(
 			db
 				.select({ id: supporterReview.id })
 				.from(supporterReview)
-				.where(and(eq(supporterReview.supporterId, owner), waitingSql(db, now)))
+				.where(and(eq(supporterReview.supporterId, owner), waitingSql(db)))
 		),
 		notExists(
 			db
@@ -73,9 +66,9 @@ function eligible(db: Db, owner: SQL | string, now: Date) {
 	);
 }
 
-export function mayStart(db: Db, owner: SQL, now: Date) {
+export function mayStart(db: Db, owner: SQL) {
 	return and(
-		eligible(db, owner, now),
+		eligible(db, owner),
 		notExists(
 			db
 				.select({ id: supporterPage.id })
@@ -95,7 +88,7 @@ export function mayStart(db: Db, owner: SQL, now: Date) {
 function notice(db: Db, now: Date) {
 	const priorDay = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 	const waiting = exists(
-		db.select({ id: supporterReview.id }).from(supporterReview).where(waitingSql(db, now))
+		db.select({ id: supporterReview.id }).from(supporterReview).where(waitingSql(db))
 	);
 	const recent = exists(
 		db
@@ -109,34 +102,6 @@ function notice(db: Db, now: Date) {
 			)
 	);
 	return sql`case when not ${waiting} then 'first' when not ${recent} then 'summary' end`;
-}
-
-/**
- * withdraws waiting requests on ended campaigns, by hand or by date, freeing the supporter's one
- * waiting place.
- */
-export function closeEnded(
-	db: Db,
-	now: Date,
-	subject: { supporterId: SQL | string } | { pageId: string }
-) {
-	return db
-		.update(supporterReview)
-		.set({ status: 'withdrawn', decidedAt: now })
-		.where(
-			and(
-				eq(supporterReview.status, 'waiting'),
-				'pageId' in subject
-					? eq(supporterReview.pageId, subject.pageId)
-					: eq(supporterReview.supporterId, subject.supporterId),
-				notExists(
-					db
-						.select({ id: supporterPage.id })
-						.from(supporterPage)
-						.where(and(eq(supporterPage.id, supporterReview.pageId), openPage(now)))
-				)
-			)
-		);
 }
 
 type Contents = Pick<
@@ -188,9 +153,9 @@ function insertReview(
 					and(
 						eq(supporterPage.id, pageId),
 						eq(supporterPage.supporterId, owner),
-						openPage(now),
+						pendingPage(),
 						isNull(supporterPage.hiddenAt),
-						eligible(db, owner, now),
+						eligible(db, owner),
 						sql`${db.$count(supporterReview, eq(supporterReview.pageId, pageId))} = ${version}`,
 						allowed
 					)
@@ -207,10 +172,7 @@ export function firstReview(db: Db, pageId: SQL, owner: SQL, now: Date) {
 		0,
 		now,
 		null,
-		and(
-			eq(supporterPage.status, 'pending'),
-			or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now))
-		)
+		or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now))
 	);
 }
 
@@ -239,6 +201,7 @@ export async function submitReview(
 	// the stored zone stays with an unchanged date, even when an editor travels.
 	const [held] = await db
 		.select({
+			status: supporterPage.status,
 			endsAt: supporterPage.endsAt,
 			endsZone: supporterPage.endsZone,
 			previous: supporterReview.id,
@@ -252,6 +215,7 @@ export async function submitReview(
 		)
 		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.supporterId, supporterId)));
 	if (!held) return { ok: false, reason: 'not_found', error: 'Campaign not found.' };
+	if (held.status !== 'pending') return refused;
 	const end = resolveSupporterEndDate({
 		day: input.end_date,
 		timeZone: input.time_zone,
@@ -271,25 +235,22 @@ export async function submitReview(
 	} as const;
 	const allowed = photo === null ? undefined : unheldBeyond(photo, { supporterPage: pageId });
 	try {
-		const [, [review]] = await db.batch([
-			closeEnded(db, now, { supporterId }),
-			insertReview(
-				db,
-				supporterId,
-				pageId,
-				version,
-				now,
-				{
-					title: input.title,
-					story: input.story,
-					photoId: photo,
-					...resolveSupporterGoal(input),
-					endsAt: end.endsAt,
-					endsZone: end.endsZone
-				},
-				allowed
-			)
-		]);
+		const [review] = await insertReview(
+			db,
+			supporterId,
+			pageId,
+			version,
+			now,
+			{
+				title: input.title,
+				story: input.story,
+				photoId: photo,
+				...resolveSupporterGoal(input),
+				endsAt: end.endsAt,
+				endsZone: end.endsZone
+			},
+			allowed
+		);
 		if (review) return { ok: true, review };
 		if (allowed && !(await db.$count(supporterPage, and(eq(supporterPage.id, pageId), allowed))))
 			return photoMissing;
@@ -321,7 +282,7 @@ export async function decideReviews(
 	const decisionId = uuidv7();
 	const allowed = and(
 		eq(supporterReview.id, id),
-		waitingSql(db, now),
+		waitingSql(db),
 		or(isNull(supporterReview.endsAt), gt(supporterReview.endsAt, now)),
 		exists(
 			db
@@ -332,6 +293,7 @@ export async function decideReviews(
 				.where(
 					and(
 						eq(supporterPage.id, supporterReview.pageId),
+						pendingPage(),
 						isNull(supporterPage.hiddenAt),
 						isNull(supporterBlock.email)
 					)
@@ -348,7 +310,7 @@ export async function decideReviews(
 			.update(supporterPage)
 			.set({
 				status: 'live',
-				publishedAt: sql`coalesce(${supporterPage.publishedAt},${now.getTime()})`,
+				publishedAt: now,
 				title: sql`${supporterReview.title}`,
 				story: sql`${supporterReview.story}`,
 				photoId: sql`${supporterReview.photoId}`,
@@ -362,6 +324,7 @@ export async function decideReviews(
 			.where(
 				and(
 					eq(supporterPage.id, supporterReview.pageId),
+					pendingPage(),
 					eq(supporterReview.id, id),
 					eq(supporterReview.decisionId, decisionId)
 				)
@@ -385,7 +348,7 @@ export async function withdrawReview(
 				eq(supporterReview.id, reviewId),
 				eq(supporterReview.supporterId, supporterId),
 				eq(supporterReview.pageId, pageId),
-				waitingSql(db, now)
+				waitingSql(db)
 			)
 		)
 		.returning({ id: supporterReview.id });
@@ -409,7 +372,7 @@ async function declineReviews(
 	also: 'block' | 'turnOff' | null
 ) {
 	const decisionId = uuidv7();
-	const selected = and(inArray(supporterReview.id, [...ids]), waitingSql(db, now));
+	const selected = and(inArray(supporterReview.id, [...ids]), waitingSql(db));
 	// never decline a replacement submission or silently apply only part of a selection.
 	const decline = db
 		.update(supporterReview)
@@ -421,7 +384,7 @@ async function declineReviews(
 				also === 'turnOff'
 					? and(
 							supporterFundraisersEnabledSql(db),
-							sql`${db.$count(supporterReview, waitingSql(db, now))} = ${ids.length}`
+							sql`${db.$count(supporterReview, waitingSql(db))} = ${ids.length}`
 						)
 					: undefined
 			)

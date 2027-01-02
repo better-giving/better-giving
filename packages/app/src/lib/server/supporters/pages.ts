@@ -1,14 +1,17 @@
 import { and, desc, eq, gt, isNull, ne, or, type SQL } from 'drizzle-orm';
-import { effectiveStatus } from '../../supporters/end-date';
+import { effectiveStatus, resolveSupporterEndDate } from '../../supporters/end-date';
+import { resolveSupporterGoal, type SupporterEdit } from '../../supporters/input';
 import type { Db } from '../db/client';
+import { sqliteResultCode } from '../db/rejection';
 import { supporterPage, type SupporterPageStatus } from '../db/schema';
+import { freeLetGoStatements, unheldBeyond } from '../images/free';
 import { readRaisedThroughFundraisers } from '../ledger/queries';
-import { closeEnded } from './review';
 import { smartGoal } from '../pages/goal';
 
-// a supporter's own fundraisers: what each has raised, the list, one page whole, and the supporter’s
-// final end. every read and write takes the signed-in supporter and answers only for their own
-// pages, so another supporter's page id is not-found here exactly as an unknown one is.
+// a supporter's own fundraisers: what each has raised, the list, one page whole, direct edits to a
+// live page, and the supporter’s final end. every read and write takes the signed-in supporter and
+// answers only for their own pages, so another supporter's page id is not-found here exactly as an
+// unknown one is.
 
 /** the ledger supplies the amount, gift count and distinct donor count on every read. */
 export type Raised = {
@@ -166,6 +169,102 @@ export async function readOwnFundraiser(
 /** whether the page has not reached any planned end date as of `now`. */
 const notExpired = (now: Date) => or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
 
+/** what a live campaign's direct save returns. */
+export type OwnEdit =
+	| 'saved'
+	| 'photo_missing'
+	| 'not_found'
+	| { readonly kind: 'end_date_invalid'; readonly error: string };
+
+async function editableLiveState(
+	db: Db,
+	supporterId: string,
+	pageId: string,
+	now: Date
+): Promise<{
+	readonly photoId: string | null;
+	readonly endsAt: Date | null;
+	readonly endsZone: string | null;
+} | null> {
+	const [row] = await db
+		.select({
+			photoId: supporterPage.photoId,
+			endsAt: supporterPage.endsAt,
+			endsZone: supporterPage.endsZone
+		})
+		.from(supporterPage)
+		.where(
+			and(
+				owned(supporterId, pageId),
+				eq(supporterPage.status, 'live'),
+				isNull(supporterPage.hiddenAt),
+				notExpired(now)
+			)
+		);
+	return row ?? null;
+}
+
+/**
+ * writes a supporter's edit directly onto their live page's title, goal, story, photo and planned
+ * end date, in one `batch()` with any replaced photo freed where nothing else names it
+ * (../images/free.ts). guarded on the page being live, visible, not past its end date, and still
+ * holding the photo read before the write.
+ */
+export async function editOwnFundraiser(
+	db: Db,
+	supporterId: string,
+	pageId: string,
+	input: SupporterEdit,
+	now: Date
+): Promise<OwnEdit> {
+	let before = await editableLiveState(db, supporterId, pageId, now);
+	while (before !== null) {
+		const end = resolveSupporterEndDate({
+			day: input.end_date,
+			timeZone: input.time_zone,
+			now: now.getTime(),
+			held: before
+		});
+		if (!end.ok) return { kind: 'end_date_invalid', error: end.error };
+		const held = before.photoId;
+		const allowed = and(
+			owned(supporterId, pageId),
+			eq(supporterPage.status, 'live'),
+			isNull(supporterPage.hiddenAt),
+			notExpired(now),
+			held === null ? isNull(supporterPage.photoId) : eq(supporterPage.photoId, held),
+			input.photo_id === null ? undefined : unheldBeyond(input.photo_id, { supporterPage: pageId })
+		);
+		const goal = resolveSupporterGoal(input);
+		try {
+			const [written] = await db.batch([
+				db
+					.update(supporterPage)
+					.set({
+						title: input.title,
+						goalMinor: goal.goalMinor,
+						goalSmart: goal.goalSmart,
+						story: input.story,
+						photoId: input.photo_id,
+						endsAt: end.endsAt,
+						endsZone: end.endsZone,
+						updatedAt: now
+					})
+					.where(allowed)
+					.returning({ id: supporterPage.id }),
+				...freeLetGoStatements(db, [held], [input.photo_id])
+			]);
+			if (written.length > 0) return 'saved';
+		} catch (error) {
+			if (sqliteResultCode(error) === 'SQLITE_CONSTRAINT_FOREIGNKEY') return 'photo_missing';
+			throw error;
+		}
+		before = await editableLiveState(db, supporterId, pageId, now);
+		if (before !== null && before.photoId === held) return 'photo_missing';
+	}
+	return 'not_found';
+}
+
 /**
  * ends a supporter's page for good: live to `ended`, stamped `now`. `ended` too for a page
  * already ended (by hand or by its planned end date), which leaves the row unchanged; `not_found`
@@ -177,14 +276,11 @@ export async function endOwnFundraiser(
 	pageId: string,
 	now: Date
 ): Promise<'ended' | 'not_found'> {
-	const [written] = await db.batch([
-		db
-			.update(supporterPage)
-			.set({ status: 'ended', endedAt: now, updatedAt: now })
-			.where(and(owned(supporterId, pageId), eq(supporterPage.status, 'live'), notExpired(now)))
-			.returning({ id: supporterPage.id }),
-		closeEnded(db, now, { supporterId })
-	]);
+	const written = await db
+		.update(supporterPage)
+		.set({ status: 'ended', endedAt: now, updatedAt: now })
+		.where(and(owned(supporterId, pageId), eq(supporterPage.status, 'live'), notExpired(now)))
+		.returning({ id: supporterPage.id });
 	if (written.length > 0) return 'ended';
 	const [still] = await db
 		.select({ id: supporterPage.id })

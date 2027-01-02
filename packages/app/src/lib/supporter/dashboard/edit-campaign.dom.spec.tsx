@@ -1,5 +1,5 @@
 import { parseWithZod } from '@conform-to/zod/v4';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub, data, Form, useActionData } from 'react-router';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -19,7 +19,7 @@ import {
 	submitTwice
 } from '../area/area.testing';
 import { PHOTO_NOT_STORED } from '../area/copy';
-import { EDIT_FORM, PHOTO_FILE_FIELD } from '../area/forms';
+import { EDIT_FORM, INTENTS, PHOTO_FILE_FIELD } from '../area/forms';
 import { shouldRevalidate } from '../../../routes/_supporter.fundraise.pages.$id._index';
 import { EditCampaign, type EditCampaignProps, type EditedCampaign } from './edit-campaign';
 
@@ -64,6 +64,7 @@ const WAITING = {
 const BASE: EditCampaignProps = {
 	orgName: 'Harbor Light',
 	page: {
+		status: 'live',
 		title: 'Keep the pantry trucks running this winter',
 		goalMinor: 500_000,
 		goalSmart: false,
@@ -81,25 +82,21 @@ const BASE: EditCampaignProps = {
 		address: '/f/keep-the-pantry-trucks-7k2p',
 		url: 'https://give.example.org/f/keep-the-pantry-trucks-7k2p'
 	},
-
-	live: {
-		title: 'Keep the pantry trucks running this winter',
-		story: STORY,
-		photoId: 'img-1',
-		goalMinor: 500_000,
-		goalSmart: false,
-		endDate: ''
-	},
-	review: { ...WAITING, status: 'approved', version: 1 },
+	review: null,
 	accepting: true,
 	held: null,
 	deletedAt: null,
 	listHref: '/fundraise/pages',
 	here: '/fundraise/pages/p1',
 	uploadUrl: '/fundraise/photos',
-
+	savedAt: null,
 	refused: null,
 	sending: null
+};
+
+const DRAFT_PAGE: Partial<EditedCampaign> = {
+	status: 'pending',
+	opens: false
 };
 
 const edit = (props: Partial<EditCampaignProps> = {}, page: Partial<EditedCampaign> = {}) =>
@@ -233,7 +230,7 @@ describe('editing a page', () => {
 		}
 	});
 
-	it('seeds End date from the campaign and posts it for approval', async () => {
+	it('seeds End date from the campaign and saves it directly on a live page', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-30T12:00:00Z') });
 		try {
 			const { root, posted } = edit({}, { endDate: '2027-03-01' });
@@ -241,6 +238,7 @@ describe('editing a page', () => {
 			expect(endDate.value).toBe('2027-03-01');
 			await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 			expect(posted[0]?.get('end_date')).toBe('2027-03-01');
+			expect(posted[0]?.get('intent')).toBe('save');
 		} finally {
 			vi.useRealTimers();
 		}
@@ -276,15 +274,74 @@ describe('editing a page', () => {
 		expect(posted).toHaveLength(0);
 	});
 
-	it('submits the displayed version for review', async () => {
+	it('saves edits directly on a live campaign', async () => {
 		const { root, posted } = edit();
+		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
+		expect(posted).toHaveLength(1);
+		expect(posted[0]?.get('intent')).toBe('save');
+		expect(posted[0]?.get('goal')).toBe('5,000');
+		expect(posted[0]?.get('photo_id')).toBe('img-1');
+		expect(posted[0]?.has(PHOTO_FILE_FIELD)).toBe(false);
+	});
+
+	it('keeps a newly saved live story after revalidation and resets back to that saved story', async () => {
+		let updateStory: (next: string) => void = () => {};
+		const { root } = mountScreen(() => {
+			const [story, setStory] = useState(STORY);
+			const [savedAt, setSavedAt] = useState<number | null>(null);
+			updateStory = (next) => {
+				setStory(next);
+				setSavedAt(1_000);
+			};
+			return <EditCampaign {...BASE} savedAt={savedAt} page={{ ...BASE.page, story }} />;
+		});
+		const nextStory = 'Updated Thursday route story.';
+		await act(async () => {
+			updateStory(nextStory);
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(storyBox(root).textContent).toBe(nextStory);
+		expect(one<HTMLInputElement>(root, 'input[name="story"]').value).toContain(nextStory);
+		await writeStory(root, 'Temporary unsaved draft.');
+		expect(storyBox(root).textContent).toBe('Temporary unsaved draft.');
+		await act(async () => {
+			one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`).reset();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(storyBox(root).textContent).toBe(nextStory);
+	});
+
+	it('explains when a draft submit landed after the campaign was already approved', () => {
+		const { root } = edit({ refused: INTENTS.submitReview });
+		expect(one(root, '[role="alert"]').textContent).toContain(
+			'This campaign is already approved, so that request wasn’t sent.'
+		);
+	});
+
+	it('holds Save changes and blocks submit on a hidden live campaign', async () => {
+		const held = 'You can’t save changes while this page is off public view.';
+		const { root, posted } = edit({ held }, { hidden: true, opens: false });
+		const save = button(root, 'Save changes');
+		expect(save.getAttribute('aria-disabled')).toBe('true');
+		expect(root.textContent).toContain(held);
+		act(() => save.click());
+		act(() => {
+			one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`).dispatchEvent(
+				new Event('submit', { bubbles: true, cancelable: true })
+			);
+		});
+		expect(posted).toHaveLength(0);
+	});
+
+	it('submits a pending draft for review with its version', async () => {
+		const { root, posted } = edit(
+			{ review: { ...WAITING, status: 'declined', version: 1 } },
+			DRAFT_PAGE
+		);
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted).toHaveLength(1);
 		expect(posted[0]?.get('intent')).toBe('submit-review');
 		expect(posted[0]?.get('version')).toBe('1');
-		expect(posted[0]?.get('goal')).toBe('5,000');
-		expect(posted[0]?.get('photo_id')).toBe('img-1');
-		expect(posted[0]?.has(PHOTO_FILE_FIELD)).toBe(false);
 	});
 
 	it('uploads a new crop to the upload address and posts the id it answers', async () => {
@@ -309,7 +366,7 @@ describe('editing a page', () => {
 		expect(posted[0]?.has(PHOTO_FILE_FIELD)).toBe(false);
 	});
 
-	it('keeps a submission queued while a photo is being added, and sends it once the photo is in', async () => {
+	it('keeps a save queued while a photo is being added, and sends it once the photo is in', async () => {
 		let answer: (response: Response) => void = () => {};
 		vi.stubGlobal(
 			'fetch',
@@ -321,15 +378,15 @@ describe('editing a page', () => {
 		expect(one(root, '.ds-dropzone[aria-busy="true"]').textContent).toBe('Adding your photo…');
 		await submit(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted).toHaveLength(0);
-		expect(button(root, 'Send for approval').getAttribute('aria-busy')).toBe('true');
+		expect(button(root, 'Saving…').getAttribute('aria-busy')).toBe('true');
 
 		await act(async () => answer(Response.json({ id: 'img-2' })));
 		expect(posted.map((body) => [body.get('intent'), body.get('photo_id')])).toEqual([
-			['submit-review', 'img-2']
+			['save', 'img-2']
 		]);
 	});
 
-	it('drops that submission where the photo is turned down', async () => {
+	it('drops that save where the photo is turned down', async () => {
 		let answer: (response: Response) => void = () => {};
 		vi.stubGlobal(
 			'fetch',
@@ -341,7 +398,7 @@ describe('editing a page', () => {
 		await act(async () => answer(Response.json({ error: 'no' }, { status: 500 })));
 		expect(posted).toHaveLength(0);
 		expect(photoRefusal(root)[0]).toBe('That photo didn’t upload.');
-		expect(button(root, 'Send for approval').hasAttribute('aria-busy')).toBe(false);
+		expect(button(root, 'Save changes').hasAttribute('aria-busy')).toBe(false);
 	});
 
 	it('puts the keyboard on the photo’s area when Remove takes itself away', () => {
@@ -373,7 +430,7 @@ describe('editing a page', () => {
 		expect(photoRefusal(root)).toEqual(['That photo didn’t upload.', 'Add it again.']);
 	});
 
-	it('posts once on a double press of Send for approval', async () => {
+	it('posts once on a double press of Save changes', async () => {
 		const { root, posted } = edit();
 		await submitTwice(one<HTMLFormElement>(root, `form#${EDIT_FORM.id}`));
 		expect(posted).toHaveLength(1);
@@ -402,10 +459,16 @@ describe('editing a page', () => {
 		expect(one<HTMLInputElement>(root, 'input[name="photo_id"]').value).toBe('img-1');
 	});
 
-	it('says over the presses that a submission failed, keeping what was typed', async () => {
+	it('says over the presses that a draft submission failed, keeping what was typed', async () => {
 		const { root } = mountScreen(
 			function Answered() {
-				return <EditCampaign {...BASE} refused={useActionData<'submit-review'>() ?? null} />;
+				return (
+					<EditCampaign
+						{...BASE}
+						page={{ ...BASE.page, ...DRAFT_PAGE }}
+						refused={useActionData<'submit-review'>() ?? null}
+					/>
+				);
 			},
 			() => 'submit-review'
 		);
@@ -420,9 +483,9 @@ describe('editing a page', () => {
 		expect(boxLabelled(root, 'Campaign name').value).toBe('Keep both trucks running');
 	});
 
-	it('says a send was refused once the campaign is held, beside why', () => {
+	it('says a draft send was refused once the campaign is held, beside why', () => {
 		const held = 'Harbor Light is reviewing other supporter campaigns right now.';
-		const { root } = edit({ held, refused: 'submit-review' });
+		const { root } = edit({ held, refused: 'submit-review' }, DRAFT_PAGE);
 		expect(one(root, '.adm-ownsave [role="alert"]').textContent).toBe('This version wasn’t sent.');
 		expect(one(root, '.adm-ownsave').textContent).toContain(held);
 	});
@@ -451,14 +514,20 @@ describe('editing a page', () => {
 		await vi.waitFor(() => expect(reads).toHaveBeenCalledOnce());
 	});
 
-	it('marks Send for approval busy while the submission is in flight', () => {
-		const { root } = edit({ sending: 'submit-review' });
-		expect(button(root, 'Send for approval').getAttribute('aria-busy')).toBe('true');
+	it('marks Save changes busy while a live save is in flight and Send for approval busy for a draft', () => {
+		const saving = edit({ sending: 'save' }).root;
+		expect(button(saving, 'Saving…').getAttribute('aria-busy')).toBe('true');
+		expect(one(saving, '.adm-ownsave [role="status"]').textContent).toBe('Saving…');
+		expect(
+			button(edit({ sending: 'submit-review' }, DRAFT_PAGE).root, 'Send for approval').getAttribute(
+				'aria-busy'
+			)
+		).toBe('true');
 	});
 });
 
 describe('a live page', () => {
-	it('groups Copy link and View page in the header without a separate live banner, and leaves End campaign for last', () => {
+	it('groups Copy link and View page in the header, uses Save changes, and leaves End campaign for last', () => {
 		const { root } = edit();
 		const actions = one(root, '.ds-page-actions');
 		expect(button(actions, 'Copy link')).toBeTruthy();
@@ -470,7 +539,8 @@ describe('a live page', () => {
 		expect(one(root, '.adm-ownaddress').textContent).toBe(BASE.page.url);
 		expect(root.querySelector('.ds-notice-card')).toBeNull();
 		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
-		expect(presses(root)).toEqual(['Reset changes', 'Send for approval']);
+		expect(presses(root)).toEqual(['Reset changes', 'Save changes']);
+		expect(root.textContent).not.toContain('submissions used');
 		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
 		expect(all.at(-1)?.textContent).toBe('End campaign');
 	});
@@ -496,10 +566,10 @@ describe('a live page', () => {
 });
 
 describe('approval requests', () => {
-	it('tells the supporter when a waiting request’s end date has passed, and omits the resend step when resending is blocked', () => {
+	it('tells the supporter when a waiting draft’s end date has passed, and omits the resend step when resending is blocked', () => {
 		const resendable = edit(
-			{ live: null, review: { ...WAITING, expired: true } },
-			{ opens: false, endDate: '2026-12-28' }
+			{ review: { ...WAITING, expired: true } },
+			{ ...DRAFT_PAGE, endDate: '2026-12-28' }
 		);
 		expect(resendable.root.querySelector('.ds-page-header .ds-badge')).toBeNull();
 		expect(one(resendable.root, '.ds-notice-card h2').textContent).toBe('Request expired');
@@ -510,8 +580,8 @@ describe('approval requests', () => {
 		expect(button(resendable.root, 'Withdraw to edit')).toBeTruthy();
 
 		const finalSend = edit(
-			{ live: null, review: { ...WAITING, version: 3, expired: true } },
-			{ opens: false, endDate: '2026-12-28' }
+			{ review: { ...WAITING, version: 3, expired: true } },
+			{ ...DRAFT_PAGE, endDate: '2026-12-28' }
 		);
 		expect(one(finalSend.root, '.ds-notice-card h2').textContent).toBe('Request expired');
 		expect(finalSend.root.textContent).not.toContain('is reviewing');
@@ -522,31 +592,16 @@ describe('approval requests', () => {
 		expect(button(finalSend.root, 'Withdraw request')).toBeTruthy();
 
 		const paused = edit(
-			{ live: null, accepting: false, review: { ...WAITING, expired: true } },
-			{ opens: false, endDate: '2026-12-28' }
+			{ accepting: false, review: { ...WAITING, expired: true } },
+			{ ...DRAFT_PAGE, endDate: '2026-12-28' }
 		);
 		expect(paused.root.textContent).toContain(
 			'The end date has passed, so this can’t be approved.'
 		);
 		expect(paused.root.textContent).not.toContain('Withdraw it to pick a new date.');
-
-		const liveExpired = edit(
-			{ review: { ...WAITING, expired: true } },
-			{ title: 'Updated title', endDate: '2026-12-28' }
-		);
-		expect(liveExpired.root.querySelectorAll('.ds-notice-card')).toHaveLength(1);
-		expect(one(liveExpired.root, '.ds-notice-card h2').textContent).toBe('Changes expired');
-		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
-		expect(one(liveExpired.root, '.adm-review-comparison h2').textContent).toBe('Proposed changes');
-		expect(liveExpired.root.textContent).toContain(
-			'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
-		);
 	});
 	it('previews a private submission with the exact request id for withdrawal', async () => {
-		const { root, posted } = edit(
-			{ live: null, review: WAITING },
-			{ opens: false, endDate: '2027-01-31' }
-		);
+		const { root, posted } = edit({ review: WAITING }, { ...DRAFT_PAGE, endDate: '2027-01-31' });
 		expect(one(root, 'h1').textContent).toBe(BASE.page.title);
 		expect(root.textContent).toContain('Waiting for approval');
 		expect(root.textContent).toContain('Jan 31, 2027');
@@ -577,16 +632,13 @@ describe('approval requests', () => {
 				}
 			]
 		});
-		const { root } = edit({ live: null, review: WAITING }, { opens: false, story });
+		const { root } = edit({ review: WAITING }, { ...DRAFT_PAGE, story });
 		const link = one(root, 'a[href="https://pantry.example/volunteer"]');
 		expect(link.textContent).toBe('volunteer page');
 		expect(root.textContent).not.toContain('(https://pantry.example/volunteer)');
 	});
 	it('warns that withdrawing the last send prevents a new request, before it posts', async () => {
-		const { root, posted } = edit(
-			{ live: null, review: { ...WAITING, version: 3 } },
-			{ opens: false }
-		);
+		const { root, posted } = edit({ review: { ...WAITING, version: 3 } }, DRAFT_PAGE);
 		act(() => button(root, 'Withdraw request').click());
 		const dialog = one(root, 'dialog');
 		expect(dialog.textContent).toContain('You won’t be able to submit this campaign again.');
@@ -595,32 +647,12 @@ describe('approval requests', () => {
 		await submit(one<HTMLFormElement>(dialog, 'form'));
 		expect(posted[0]?.get('review_id')).toBe('request-2');
 	});
-	it('compares edits with the live content and leaves the live page available', () => {
-		const { root } = edit({ review: WAITING }, { title: 'A new campaign name' });
-		expect(root.textContent).toContain('Live now');
-		expect(root.textContent).toContain(
-			'Your page stays the same until these changes are approved.'
-		);
-		expect(root.textContent).toContain(BASE.page.title);
-		expect(root.textContent).toContain('A new campaign name');
-		expect(button(root, 'Withdraw changes')).toBeTruthy();
-		expect(one(root, 'a[target="_blank"]').getAttribute('href')).toBe(BASE.page.address);
-		act(() => button(root, 'End campaign').click());
-		expect(one(root, 'dialog').textContent).toContain('pending changes');
-	});
-	it('calls nothing live while the organisation can take no gift', () => {
-		const { root } = edit({ review: WAITING }, { opens: false, title: 'A new campaign name' });
-		expect(root.textContent).toContain('Last approved');
-		expect(root.textContent).toContain('It opens once Harbor Light can take gifts online.');
-		expect(root.textContent).not.toMatch(/live/i);
-	});
 	it('returns declined content and the message to the editor for the last send', async () => {
 		const { root, posted } = edit(
 			{
-				live: null,
 				review: { ...WAITING, status: 'declined', message: 'Please describe the route.' }
 			},
-			{ opens: false }
+			DRAFT_PAGE
 		);
 		expect(root.textContent).toContain('Please describe the route.');
 		expect(root.textContent).toContain('2 of 3 submissions used');
@@ -630,39 +662,32 @@ describe('approval requests', () => {
 		expect(posted[0]?.get('story')).toContain('The Thursday route.');
 	});
 	it('keeps the withdrawal error inside the confirmation on the last send', () => {
-		const { root } = edit({ review: { ...WAITING, version: 3 }, refused: 'withdraw' });
-		act(() => button(root, 'Withdraw changes').click());
+		const { root } = edit({ review: { ...WAITING, version: 3 }, refused: 'withdraw' }, DRAFT_PAGE);
+		act(() => button(root, 'Withdraw request').click());
 		expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
 		expect(one(root, 'dialog [role="alert"]').textContent).toContain('Couldn’t withdraw');
 	});
 	it('asks before withdrawing what can’t be sent again while campaigns are off', () => {
-		const { root, posted } = edit(
-			{ live: null, review: WAITING, accepting: false },
-			{ opens: false }
-		);
+		const { root, posted } = edit({ review: WAITING, accepting: false }, DRAFT_PAGE);
 		act(() => button(root, 'Withdraw to edit').click());
 		expect(one(root, 'dialog').textContent).toContain(
-			'Harbor Light isn’t accepting campaigns or changes right now, so you can’t send this again until they do.'
+			'Harbor Light isn’t accepting new campaigns right now, so you can’t send this again until they do.'
 		);
 		expect(posted).toHaveLength(0);
 	});
-	it('says changes to a hidden page can’t be approved, or sent again after a withdrawal', () => {
-		const { root, posted } = edit({ review: WAITING }, { opens: false, hidden: true });
+	it('says a hidden draft can’t be approved, or sent again after a withdrawal', () => {
+		const { root, posted } = edit({ review: WAITING }, { ...DRAFT_PAGE, hidden: true });
 		expect(root.textContent).toContain(
-			'These changes can’t be approved while your page is off public view.'
+			'This campaign can’t be approved while it’s off public view.'
 		);
-		expect(root.textContent).not.toContain('Your page stays the same');
-		act(() => button(root, 'Withdraw changes').click());
+		act(() => button(root, 'Withdraw to edit').click());
 		expect(one(root, 'dialog').textContent).toContain(
-			'you can’t send changes again until it’s back. Your page will stay hidden.'
+			'you can’t send it again until it’s back. Your page will stay hidden.'
 		);
 		expect(posted).toHaveLength(0);
 	});
 	it('names the day a draft never sent is deleted', () => {
-		const { root } = edit(
-			{ live: null, review: null, deletedAt: '2026-11-18T12:00:00.000Z' },
-			{ opens: false }
-		);
+		const { root } = edit({ review: null, deletedAt: '2026-11-18T12:00:00.000Z' }, DRAFT_PAGE);
 		expect(one(root, '.adm-ownsave').textContent).toContain(
 			'We’ll delete this draft after Nov 18, 2026 if you don’t send it.'
 		);
@@ -670,8 +695,8 @@ describe('approval requests', () => {
 	it('holds an ineligible submission even on Enter', async () => {
 		const held = 'You’ve used all 3 submissions for this campaign.';
 		const { root, posted } = edit(
-			{ live: null, review: { ...WAITING, status: 'withdrawn', version: 3 }, held },
-			{ opens: false }
+			{ review: { ...WAITING, status: 'withdrawn', version: 3 }, held },
+			DRAFT_PAGE
 		);
 		const send = button(root, 'Send for approval');
 		expect(send.getAttribute('aria-disabled')).toBe('true');

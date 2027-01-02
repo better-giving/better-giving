@@ -21,7 +21,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	const now = new Date();
 	const nowMs = now.getTime();
 	const [held, reviews, pages] = await Promise.all([
-		startHeld(db, now, signedIn.supporterId),
+		startHeld(db, signedIn.supporterId),
 		latestReviews(db, signedIn.supporterId),
 		listOwnFundraisers(db, signedIn.supporterId, now)
 	]);
@@ -37,7 +37,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 			pages.map(async (page) => ({
 				id: page.id,
 				title: page.status === 'pending' ? (reviews.get(page.id)?.title ?? page.title) : page.title,
-				reviewStatus: reviews.get(page.id)?.status ?? null,
+				reviewStatus: page.status === 'pending' ? (reviews.get(page.id)?.status ?? null) : null,
 				photoId: page.photoId,
 				status: page.status,
 				hidden: page.hidden,

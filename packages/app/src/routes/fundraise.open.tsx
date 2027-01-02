@@ -21,7 +21,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	if (link === null) throw unstored(await toExpiredLink(request));
 	const org = await readSupporterOrg(db);
 	const { page } = link;
-	const held = page ? await sendHeld(db, new Date(), page.supporterId, 0) : null;
+	const held = page ? await sendHeld(db, page.supporterId, 0) : null;
 	// keep the private photo on this no-store response. the login token never travels in an image URL.
 	const photo = page?.photoId && !held ? await d1BytesPort(db).get(page.photoId) : null;
 	const opening =
