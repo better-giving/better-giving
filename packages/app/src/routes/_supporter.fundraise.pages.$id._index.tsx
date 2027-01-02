@@ -28,7 +28,11 @@ import {
 	supporterShareUrl,
 	visitorsCanOpen
 } from '$lib/server/supporters/area';
-import { endOwnFundraiser } from '$lib/server/supporters/pages';
+import {
+	editOwnFundraiser,
+	endOwnFundraiser,
+	readOwnFundraiser
+} from '$lib/server/supporters/pages';
 import { pendingPageDeletedAt } from '$lib/server/supporters/sweep';
 import { database, platform } from '../context';
 import type { Route } from './+types/_supporter.fundraise.pages.$id._index';
@@ -44,41 +48,42 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	// an ended page off public view has no public address to go to.
 	if (page.status === 'ended')
 		throw page.hidden ? redirect(href('/fundraise/pages'), 303) : redirectDocument(address, 303);
+	const live = page.status === 'live';
 	const [org, accepting, reviews, opens] = await Promise.all([
 		readSupporterOrg(db),
 		supporterFundraisersEnabled(db),
-		latestReviews(db, signedIn.supporterId),
+		live ? Promise.resolve(null) : latestReviews(db, signedIn.supporterId),
 		visitorsCanOpen(db, env, request, page, now.getTime())
 	]);
-	const latest = reviews.get(page.id);
-	const held =
-		latest?.status === 'waiting'
+	const latest = reviews?.get(page.id);
+	const held = live
+		? page.hidden
+			? 'You can’t save changes while this page is off public view.'
+			: null
+		: latest?.status === 'waiting'
 			? null
 			: page.hidden
-				? `${org.name} took this page off public view, so you can’t send changes.`
-				: await sendHeld(db, now, signedIn.supporterId, latest?.version ?? 0);
+				? 'You can’t send this campaign while it’s off public view.'
+				: await sendHeld(db, signedIn.supporterId, latest?.version ?? 0);
 	return data({
 		orgName: org.name,
 		accepting,
 		held,
-		deletedAt:
-			page.status === 'pending' && !latest
-				? pendingPageDeletedAt(page.startedAt).toISOString()
-				: null,
+		deletedAt: !live && !latest ? pendingPageDeletedAt(page.startedAt).toISOString() : null,
 		listHref: href('/fundraise/pages'),
-		review: latest
-			? {
-					id: latest.id,
-					status: latest.status,
-					version: latest.version,
-					submittedAt: latest.submittedAt.toISOString(),
-					message: latest.message,
-					expired: latest.status === 'waiting' && Boolean(latest.endsAt && latest.endsAt <= now)
-				}
-			: null,
-		live: page.status === 'live' ? fieldsOf(page) : null,
+		review:
+			!live && latest
+				? {
+						id: latest.id,
+						status: latest.status,
+						version: latest.version,
+						submittedAt: latest.submittedAt.toISOString(),
+						message: latest.message,
+						expired: latest.status === 'waiting' && Boolean(latest.endsAt && latest.endsAt <= now)
+					}
+				: null,
 		page: {
-			...fieldsOf(latest ?? page),
+			...fieldsOf(live ? page : (latest ?? page)),
 			status: page.status,
 			raisedMinor: page.raisedMinor,
 			gifts: page.gifts,
@@ -107,7 +112,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 	refuseWriteFromAnotherOrigin(request);
 	const db = context.get(database);
 	const now = new Date();
-	const { supporterId } = (await editablePage(db, request, params.id, now)).signedIn;
+	const {
+		signedIn: { supporterId },
+		page
+	} = await editablePage(db, request, params.id, now);
 	const posted = await request.formData();
 	const intent = posted.get(INTENT);
 	const here = href('/fundraise/pages/:id', { id: params.id });
@@ -121,6 +129,33 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 		}
 		if (ended === 'not_found') notFound(NOT_YOUR_PAGE);
 		return redirect(href('/fundraise/pages'), 303);
+	}
+	if (intent === INTENTS.save) {
+		if (page.status !== 'live') return data({ refused: INTENTS.save }, 409);
+		const submission = parseForm(posted, EDIT);
+		if (!submission.ok) return invalid(400, submission.reject(), { photoRefused: undefined });
+		let outcome: Awaited<ReturnType<typeof editOwnFundraiser>>;
+		try {
+			outcome = await editOwnFundraiser(db, supporterId, params.id, submission.value, now);
+		} catch (e) {
+			console.error(`saving supporter campaign ${params.id} failed:`, e);
+			return data({ refused: INTENTS.save }, 500);
+		}
+		if (typeof outcome === 'object' && outcome.kind === 'end_date_invalid') {
+			return invalid(400, submission.reject({ fieldErrors: { end_date: [outcome.error] } }), {
+				photoRefused: undefined
+			});
+		}
+		if (outcome === 'not_found') {
+			const current = await readOwnFundraiser(db, supporterId, params.id, now);
+			if (current?.status === 'ended') return redirect(here, 303);
+			if (current?.hidden) return data({ refused: INTENTS.save }, 409);
+			notFound(NOT_YOUR_PAGE);
+		}
+		if (outcome === 'photo_missing') {
+			return invalid(400, submission.reject(), { photoRefused: PHOTO_NOT_STORED });
+		}
+		return { savedAt: now.getTime() };
 	}
 	if (intent === INTENTS.withdraw) {
 		const id = posted.get('review_id');
@@ -166,20 +201,20 @@ export async function action({ context, params, request }: Route.ActionArgs) {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
 	return [
 		{
-			title:
-				loaderData?.review?.status === 'waiting'
-					? (loaderData.live?.title ?? loaderData.page.title)
-					: EDIT_CAMPAIGN_TITLE
+			title: loaderData?.review?.status === 'waiting' ? loaderData.page.title : EDIT_CAMPAIGN_TITLE
 		}
 	];
 }
 
 export default function EditRoute({ loaderData, actionData, params }: Route.ComponentProps) {
+	const saving = usePosting(INTENTS.save);
 	const withdrawing = usePosting(INTENTS.withdraw);
 	const submitting = usePosting(INTENTS.submitReview);
 	const ending = usePosting(INTENTS.end);
 	const status = loaderData.review?.status;
-	const standing = [params.id, loaderData.review?.version, status].join(':');
+	const standing = [params.id, loaderData.page.status, loaderData.review?.version, status].join(
+		':'
+	);
 	const refused = actionData && 'refused' in actionData ? actionData.refused : null;
 	const was = useRef(standing);
 	const [said, setSaid] = useState('');
@@ -204,7 +239,7 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 				{said}
 			</p>
 			<EditCampaign
-				// a move to another campaign, or a new version or status, draws the boxes afresh.
+				// a move to another campaign, or a new status or review version, draws the boxes afresh.
 				key={standing}
 				{...loaderData}
 				here={href('/fundraise/pages/:id', { id: params.id })}
@@ -213,15 +248,18 @@ export default function EditRoute({ loaderData, actionData, params }: Route.Comp
 				photoRefused={
 					actionData && 'photoRefused' in actionData ? actionData.photoRefused : undefined
 				}
+				savedAt={actionData && 'savedAt' in actionData ? actionData.savedAt : null}
 				refused={refused}
 				sending={
-					withdrawing
-						? INTENTS.withdraw
-						: submitting
-							? INTENTS.submitReview
-							: ending
-								? INTENTS.end
-								: null
+					saving
+						? INTENTS.save
+						: withdrawing
+							? INTENTS.withdraw
+							: submitting
+								? INTENTS.submitReview
+								: ending
+									? INTENTS.end
+									: null
 				}
 			/>
 		</>

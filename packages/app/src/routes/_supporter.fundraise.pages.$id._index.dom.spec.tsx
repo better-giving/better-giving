@@ -17,7 +17,7 @@ const FIELDS = {
 	endDate: ''
 };
 
-const LOADED = {
+const PENDING_LOADED = {
 	orgName: ORG.name,
 	accepting: true,
 	held: null,
@@ -27,12 +27,12 @@ const LOADED = {
 		status: 'declined',
 		version: 1,
 		submittedAt: '2026-11-11T12:00:00.000Z',
-		message: null
+		message: null,
+		expired: false
 	},
-	live: FIELDS,
 	page: {
 		...FIELDS,
-		status: 'live',
+		status: 'pending',
 		raisedMinor: 0,
 		gifts: 0,
 		currency: 'USD',
@@ -44,12 +44,21 @@ const LOADED = {
 	listHref: '/fundraise/pages'
 };
 
+const LIVE_LOADED = {
+	...PENDING_LOADED,
+	review: null,
+	page: { ...PENDING_LOADED.page, status: 'live', opens: true }
+};
+
 /** the route's screen, every post to it refused as `refused`. */
-const refusing = (refused: typeof INTENTS.submitReview | typeof INTENTS.end) =>
+const refusing = (
+	loaderData: typeof PENDING_LOADED | typeof LIVE_LOADED,
+	refused: typeof INTENTS.save | typeof INTENTS.submitReview | typeof INTENTS.end
+) =>
 	mountScreen(
 		function Route() {
 			return createElement(EditRoute as never, {
-				loaderData: LOADED,
+				loaderData,
 				actionData: useActionData(),
 				params: { id: 'p1' },
 				matches: []
@@ -58,8 +67,8 @@ const refusing = (refused: typeof INTENTS.submitReview | typeof INTENTS.end) =>
 		() => ({ refused })
 	);
 
-it('says each time that a send did not land, and takes the next press', async () => {
-	const { root, posted } = refusing(INTENTS.submitReview);
+it('says each time that a draft send did not land, and takes the next press', async () => {
+	const { root, posted } = refusing(PENDING_LOADED, INTENTS.submitReview);
 	for (const presses of [1, 2, 3]) {
 		await act(async () => button(root, 'Send for approval').click());
 		expect(posted).toHaveLength(presses);
@@ -69,8 +78,49 @@ it('says each time that a send did not land, and takes the next press', async ()
 	}
 });
 
+it('says each time that a live save did not land, and takes the next press', async () => {
+	const { root, posted } = refusing(LIVE_LOADED, INTENTS.save);
+	for (const presses of [1, 2, 3]) {
+		await act(async () => button(root, 'Save changes').click());
+		expect(posted).toHaveLength(presses);
+		expect(one(root, '.adm-ownsave [role="alert"]').textContent).toContain(
+			'Couldn’t save your changes.'
+		);
+	}
+});
+
+it('shows Saved, moves focus off Reset changes, and takes a repeat live save', async () => {
+	let saves = 0;
+	const { root, posted } = mountScreen(
+		function Route() {
+			return createElement(EditRoute as never, {
+				loaderData: LIVE_LOADED,
+				actionData: useActionData(),
+				params: { id: 'p1' },
+				matches: []
+			});
+		},
+		() => {
+			saves += 1;
+			return { savedAt: saves * 1_000 };
+		}
+	);
+	const reset = button(root, 'Reset changes');
+	reset.focus();
+	await act(async () => button(root, 'Save changes').click());
+	expect(posted).toHaveLength(1);
+	expect(button(root, 'Saved')).toBeTruthy();
+	expect(one(root, '.adm-ownsave [role="status"]').textContent).toBe('Saved.');
+	expect(root.querySelector('button[type="reset"]')).toBeNull();
+	expect(document.activeElement).toBe(button(root, 'Saved'));
+
+	await act(async () => button(root, 'Saved').click());
+	expect(posted).toHaveLength(2);
+	expect(button(root, 'Saved')).toBeTruthy();
+});
+
 it('says in the confirm each time that an end did not land, and takes the next press', async () => {
-	const { root, posted } = refusing(INTENTS.end);
+	const { root, posted } = refusing(LIVE_LOADED, INTENTS.end);
 	act(() => button(root, 'End campaign').click());
 	const dialog = one(root, 'dialog');
 	for (const presses of [1, 2, 3]) {
@@ -86,10 +136,10 @@ it.each([
 ])('says a request is %s and moves focus to the heading', (status, said) => {
 	let change = () => {};
 	const { root } = mountScreen(function Route() {
-		const [review, setReview] = useState<object>(LOADED.review);
-		change = () => setReview({ ...LOADED.review, version: 2, status });
+		const [review, setReview] = useState<object>(PENDING_LOADED.review);
+		change = () => setReview({ ...PENDING_LOADED.review, version: 2, status });
 		return createElement(EditRoute as never, {
-			loaderData: { ...LOADED, review },
+			loaderData: { ...PENDING_LOADED, review },
 			params: { id: 'p1' },
 			matches: []
 		});
@@ -108,8 +158,8 @@ it('claims no send when a refused one finds another version already sent', () =>
 		change = () => setMoved(true);
 		return createElement(EditRoute as never, {
 			loaderData: moved
-				? { ...LOADED, review: { ...LOADED.review, version: 2, status: 'waiting' } }
-				: LOADED,
+				? { ...PENDING_LOADED, review: { ...PENDING_LOADED.review, version: 2, status: 'waiting' } }
+				: PENDING_LOADED,
 			actionData: moved ? { refused: INTENTS.submitReview } : undefined,
 			params: { id: 'p1' },
 			matches: []

@@ -100,18 +100,20 @@ describe('My campaigns', () => {
 		expect(cell(declined, 'Status').textContent).toBe('Declined');
 		expect(offers(declined)).toEqual([['Edit', DRAFT.editHref]]);
 	});
-	it('keeps the live campaign and its raised amount visible while edits wait', () => {
-		const live = rowOf({ ...LIVE, reviewStatus: 'waiting' });
+	it('shows the live campaign with its raised amount and Edit action', () => {
+		const live = rowOf(LIVE);
 		expect(cell(live, 'Raised').textContent).toContain('$3,240 of $5,000');
-		expect(cell(live, 'Status').textContent).toContain('Edits waiting');
-		expect(offers(live)).toEqual([['View', LIVE.editHref]]);
-		const declined = rowOf({ ...LIVE, reviewStatus: 'declined' });
-		expect(cell(declined, 'Status').textContent).toContain('Edits declined');
+		expect(cell(live, 'Status').textContent).toBe('Live');
+		expect(offers(live)).toEqual([['Edit', LIVE.editHref]]);
 	});
 	it('offers only Edit on a draft and on a hidden page, and no total on a draft', () => {
 		expect(offers(rowOf(DRAFT))).toEqual([['Edit', '/fundraise/pages/p4']]);
 		expect(cell(rowOf(DRAFT), 'Raised').textContent).toBe('');
 		expect(offers(rowOf(HIDDEN))).toEqual([['Edit', '/fundraise/pages/p2']]);
+		const hiddenWaiting = rowOf({ ...DRAFT, hidden: true, reviewStatus: 'waiting' });
+		expect(cell(hiddenWaiting, 'Status').textContent).toBe('Hidden');
+		expect(cell(hiddenWaiting, 'Raised').textContent).toBe('');
+		expect(offers(hiddenWaiting)).toEqual([['View', '/fundraise/pages/p4']]);
 	});
 
 	it('opens the public address for ended campaigns', () => {

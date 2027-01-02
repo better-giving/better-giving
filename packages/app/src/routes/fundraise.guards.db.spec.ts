@@ -508,7 +508,7 @@ describe('an ended campaign', () => {
 		const answers = [
 			await call(
 				edit.action,
-				request(at, { cookie, body: form({ ...EDITED, intent: 'submit-review', version: '1' }) }),
+				request(at, { cookie, body: form({ ...EDITED, intent: 'save' }) }),
 				params
 			),
 			await call(edit.action, request(at, { cookie, body: form({ intent: 'end' }) }), params)
@@ -676,6 +676,70 @@ describe('Send for approval', () => {
 		forged.headers.set('sec-fetch-site', 'cross-site');
 		expect((await call(edit.action, forged, { id: pageId })).status).toBe(403);
 		expect(await db.$count(supporterReview, eq(supporterReview.pageId, pageId))).toBe(0);
+	});
+});
+
+describe('Save live campaign', () => {
+	const save = (pageId: string, cookie: string, fields: Record<string, string> = {}) =>
+		call(
+			edit.action,
+			request(`/fundraise/pages/${pageId}`, {
+				cookie,
+				body: form({ ...EDITED, ...fields, intent: 'save' })
+			}),
+			{ id: pageId }
+		);
+
+	it('refuses direct save on a pending draft with 409', async () => {
+		const browser = cookieJar();
+		await postStart(browser);
+		await call(
+			signIn.action,
+			request('/fundraise/sign-in', {
+				body: form({ intent: 'request-link', email: 'maya@example.org' })
+			})
+		);
+		await lastWork.settled();
+		browser.take(await openLink(tokenIn(mailed.at(-1)?.text ?? '')));
+		const [page] = await db.select().from(supporterPage);
+		if (!page) throw new Error('Missing draft');
+		const refused = await save(page.id, browser.header());
+		expect([refused.status, refused.data]).toEqual([409, { refused: 'save' }]);
+	});
+
+	it('returns 400 on invalid live save fields and past end date', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T18:00:00.000Z') });
+		try {
+			const { browser, pageId } = await liveFundraiser(db, mailed);
+			const blank = await save(pageId, browser.header(), { title: '' });
+			expect(blank.status).toBe(400);
+
+			const pastEnd = await save(pageId, browser.header(), {
+				end_date: '2026-12-29',
+				time_zone: 'UTC'
+			});
+			expect(pastEnd.status).toBe(400);
+			expect(pastEnd.data).toMatchObject({
+				form: { result: { error: { end_date: ['pick a date after today'] } } }
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('reports 500 when a live save fails in the database', async () => {
+		const { browser, pageId } = await liveFundraiser(db, mailed);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		onTestFinished(() => logged.mockRestore());
+		await run(
+			stmt(`create trigger refuse_page_update before update on supporter_page
+			 begin select raise(abort, 'refused by the test'); end`)
+		);
+		onTestFinished(async () => {
+			await run(stmt('drop trigger refuse_page_update'));
+		});
+		const failed = await save(pageId, browser.header());
+		expect([failed.status, failed.data]).toEqual([500, { refused: 'save' }]);
 	});
 });
 
@@ -1260,8 +1324,24 @@ describe('a supporter’s photo', () => {
 		return call(photo.action, request('/fundraise/photo', { cookie, body }));
 	};
 
+	async function signedInDraft(email = 'maya@example.org') {
+		const browser = cookieJar();
+		await postStart(browser, { ...STARTED, email });
+		await call(
+			signIn.action,
+			request('/fundraise/sign-in', {
+				body: form({ intent: 'request-link', email })
+			})
+		);
+		await lastWork.settled();
+		browser.take(await openLink(tokenIn(mailed.at(-1)?.text ?? '')));
+		const [draft] = await db.select().from(supporterPage);
+		if (!draft) throw new Error('Missing draft');
+		return { browser, pageId: draft.id };
+	}
+
 	it('only serves a new photo to its owner and then the reviewing team until approval', async () => {
-		const { browser, pageId } = await liveFundraiser(db, mailed);
+		const { browser, pageId } = await signedInDraft();
 		const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };
 		const read = (cookie = '') =>
 			call(imageRoute.loader, request(`/image/${id}`, { cookie }), { id });
@@ -1275,7 +1355,7 @@ describe('a supporter’s photo', () => {
 			edit.action,
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
-				body: form({ ...EDITED, intent: 'submit-review', photo_id: id, version: '1' })
+				body: form({ ...EDITED, intent: 'submit-review', photo_id: id, version: '0' })
 			}),
 			{ id: pageId }
 		);
@@ -1329,21 +1409,15 @@ describe('a supporter’s photo', () => {
 			call(imageRoute.loader, request(`/image/${id}`, { cookie }), { id });
 		const staff = await signInAsMember(db);
 		const other = await liveFundraiser(db, mailed, { ...STARTED, email: 'sam@example.org' });
-		const submitted = await call(
+		const saved = await call(
 			edit.action,
 			request(`/fundraise/pages/${pageId}`, {
 				cookie: browser.header(),
-				body: form({ ...EDITED, intent: 'submit-review', photo_id: id, version: '1' })
+				body: form({ ...EDITED, intent: 'save', photo_id: id })
 			}),
 			{ id: pageId }
 		);
-		expect(submitted.status).toBe(303);
-		const [waiting] = await db
-			.select()
-			.from(supporterReview)
-			.where(eq(supporterReview.status, 'waiting'));
-		if (!waiting) throw new Error('No review');
-		await decideReviews(db, [waiting.id], 'staff', { kind: 'approve' }, new Date());
+		expect(saved.status).toBe(200);
 		// a visitor reads the live photo first; no cached copy may survive once the page is hidden.
 		const before = await read();
 		expect(before.status).toBe(200);
@@ -1354,11 +1428,6 @@ describe('a supporter’s photo', () => {
 			.update(supporterPage)
 			.set({ hiddenAt: new Date() })
 			.where(eq(supporterPage.id, pageId));
-		// drop the review row's photo reference too so staff access is proven from the hidden page itself.
-		await db
-			.update(supporterReview)
-			.set({ photoId: null })
-			.where(eq(supporterReview.pageId, pageId));
 
 		const visitor = await read();
 		expect(visitor.status).toBe(404);
@@ -1378,9 +1447,9 @@ describe('a supporter’s photo', () => {
 	});
 
 	it.each(['declined', 'withdrawn'] as const)(
-		'stays private once the changes it came with are %s',
+		'stays private once the draft it came with is %s',
 		async (how) => {
-			const { browser, pageId } = await liveFundraiser(db, mailed);
+			const { browser, pageId } = await signedInDraft();
 			const { id } = (await post(browser.header(), 1600, 900)).data as { id: string };
 			const write = (fields: Record<string, string>) =>
 				call(
@@ -1388,7 +1457,7 @@ describe('a supporter’s photo', () => {
 					request(`/fundraise/pages/${pageId}`, { cookie: browser.header(), body: form(fields) }),
 					{ id: pageId }
 				);
-			await write({ ...EDITED, intent: 'submit-review', photo_id: id, version: '1' });
+			await write({ ...EDITED, intent: 'submit-review', photo_id: id, version: '0' });
 			const [waiting] = await db
 				.select()
 				.from(supporterReview)
@@ -1581,18 +1650,13 @@ describe('a photo id posted with an edit', () => {
 		const stored = await call(photo.action, request('/fundraise/photo', { cookie, body }));
 		return (stored.data as { id: string }).id;
 	};
-	const saveWith = (
-		who: { browser: ReturnType<typeof cookieJar>; pageId: string },
-		id: string,
-		version = 1
-	) =>
+	const saveWith = (who: { browser: ReturnType<typeof cookieJar>; pageId: string }, id: string) =>
 		call(
 			edit.action,
 			request(`/fundraise/pages/${who.pageId}`, {
 				cookie: who.browser.header(),
 				body: form({
-					intent: 'submit-review',
-					version: String(version),
+					intent: 'save',
 					title: 'Run for the shelter',
 					goal_mode: 'fixed',
 					goal: '500',
@@ -1604,14 +1668,6 @@ describe('a photo id posted with an edit', () => {
 			}),
 			{ id: who.pageId }
 		);
-	async function approvePhoto(pageId: string) {
-		await lastWork.settled();
-		const pending = (await db.select().from(supporterReview)).find(
-			(row) => row.pageId === pageId && row.status === 'waiting'
-		);
-		if (!pending) throw new Error('Missing review');
-		await decideReviews(db, [pending.id], 'reviewer', { kind: 'approve' }, new Date());
-	}
 	const photoOf = async (pageId: string) =>
 		(
 			await db
@@ -1628,27 +1684,34 @@ describe('a photo id posted with an edit', () => {
 			title: 'Bake sale for the shelter'
 		});
 		const mayas = await upload(maya.browser.header());
-		expect((await saveWith(maya, mayas)).status).toBe(303);
-		await approvePhoto(maya.pageId);
+		expect((await saveWith(maya, mayas)).status).toBe(200);
 		const bens = await upload(ben.browser.header());
-		expect((await saveWith(ben, bens)).status).toBe(303);
-		await approvePhoto(ben.pageId);
+		expect((await saveWith(ben, bens)).status).toBe(200);
 
-		const taken = await saveWith(ben, mayas, 2);
+		const taken = await saveWith(ben, mayas);
 		expect(taken.status).toBe(400);
 		expect(taken.data).toMatchObject({ photoRefused: PHOTO_NOT_STORED });
 		expect(await photoOf(ben.pageId)).toBe(bens);
 		expect(await photoOf(maya.pageId)).toBe(mayas);
 	});
 
+	it('cannot be a photo another supporter uploaded and has not used', async () => {
+		const maya = await liveFundraiser(db, mailed);
+		const ben = await liveFundraiser(db, mailed, {
+			...STARTED,
+			email: 'ben@example.org',
+			title: 'Bake sale for the shelter'
+		});
+		const taken = await saveWith(ben, await upload(maya.browser.header()));
+		expect([taken.status, taken.data]).toMatchObject([400, { photoRefused: PHOTO_NOT_STORED }]);
+	});
+
 	it('may be the page’s own photo again, or one the supporter just stored', async () => {
 		const maya = await liveFundraiser(db, mailed);
 		const first = await upload(maya.browser.header());
-		expect((await saveWith(maya, first)).status).toBe(303);
-		await approvePhoto(maya.pageId);
+		expect((await saveWith(maya, first)).status).toBe(200);
 		const second = await upload(maya.browser.header());
-		expect((await saveWith(maya, second, 2)).status).toBe(303);
-		await approvePhoto(maya.pageId);
+		expect((await saveWith(maya, second)).status).toBe(200);
 		expect(await photoOf(maya.pageId)).toBe(second);
 	});
 
@@ -1711,7 +1774,7 @@ describe('Edit profile', () => {
 		const taken = await save(ben.browser.header(), 'Ben', mayas);
 		expect([taken.status, taken.data]).toMatchObject([400, { photoRefused: PHOTO_NOT_STORED }]);
 		const at = `/fundraise/pages/${ben.pageId}`;
-		const body = form({ ...EDITED, intent: 'submit-review', version: '1', photo_id: mayas });
+		const body = form({ ...EDITED, intent: 'save', photo_id: mayas });
 		const onPage = await call(edit.action, request(at, { cookie: ben.browser.header(), body }), {
 			id: ben.pageId
 		});

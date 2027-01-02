@@ -12,8 +12,7 @@ import {
 	pendingPage
 } from '$lib/server/supporters/fundraiser.testing';
 import { signInWithLink } from '$lib/server/supporters/links';
-import { decideReviews, submitReview } from '$lib/server/supporters/review';
-import { SUPPORTER_EDIT_INPUT } from '$lib/supporters/input';
+import { decideReviews } from '$lib/server/supporters/review';
 import { freshDeployment, page, signInAsDeployer, signInAsMember } from '../webhook-routes.testing';
 import * as screen from './_app.admin.campaigns._index';
 import * as more from './_app.admin.campaigns.supporter-pages.more';
@@ -135,7 +134,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 		expect(rows).toHaveLength(1);
 	});
 
-	it('lists changes, expired requests and declined campaigns under their own filters', async () => {
+	it('lists waiting, expired requests and declined campaigns under their own filters', async () => {
 		const now = new Date();
 		const sent = async (email: string, title: string) => {
 			const { token } = await pendingPage(db, { email, title }, now);
@@ -143,14 +142,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			if (!opened.ok || !opened.review) throw new Error('No submission');
 			return opened.review;
 		};
-		const edited = await sent('maya@example.org', 'Edited run');
-		await decideReviews(db, [edited.id], 'staff', { kind: 'approve' }, now);
-		const change = SUPPORTER_EDIT_INPUT.parse({
-			title: 'New name',
-			goal_mode: 'none',
-			story: 'New.'
-		});
-		await submitReview(db, edited.supporterId, edited.pageId, 1, change, now);
+		const waiting = await sent('maya@example.org', 'Waiting run');
 		const expired = await sent('sam@example.org', 'Expired run');
 		await db
 			.update(supporterReview)
@@ -169,7 +161,7 @@ describe('GET /admin/campaigns/supporter-pages/more', () => {
 			const loaded = await (await screenAt.get(`${TAB}&status=${status}`, staff)).json();
 			return (loaded as { supporters: Listed }).supporters.pages.map((row) => [row.id, row.status]);
 		};
-		expect(await under('changes')).toEqual([[edited.pageId, 'changes']]);
+		expect(await under('waiting')).toEqual([[waiting.pageId, 'waiting']]);
 		expect(await under('expired')).toEqual([[expired.pageId, 'expired']]);
 		expect(await under('declined')).toEqual([[declined.pageId, 'declined']]);
 	});

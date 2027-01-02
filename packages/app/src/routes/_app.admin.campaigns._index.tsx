@@ -48,7 +48,7 @@ import type { Route } from './+types/_app.admin.campaigns._index';
 // `?tab=supporters` ($lib/admin/supporter-pages/supporter-tab.tsx), whose rows open the review screen
 // a campaign is decided or ended on ($lib/admin/supporter-pages/staff-campaign.tsx). each tab's read is made only where the address asks
 // for it. any member may review or end a campaign through $lib/server/supporters/screen.ts.
-// only the deployer may change whether supporters can start new campaigns or send changes.
+// only the deployer may change whether supporters can start new campaigns.
 //
 // your campaigns: every campaign newest first, the ended ones among them, each with its banner,
 // name, state, what it has raised against its goal and when it ends, and View where its public page
@@ -109,7 +109,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 		tab === SUPPORTERS_TAB
 			? await readSupporterTab(db, context.get(staff).id, url.searchParams)
 			: null;
-	const waiting = supporters?.waitingIds.length ?? (await waitingCount(db, new Date()));
+	const waiting = supporters?.waitingIds.length ?? (await waitingCount(db));
 	// taken after the reads, so a screen that could not load burns no marker.
 	const flash = await takeFlash(request, SAVED_FLASH);
 	return data(

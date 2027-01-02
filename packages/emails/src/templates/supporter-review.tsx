@@ -5,7 +5,7 @@ import { LINK } from '../tokens';
 import { MessagePanel, neutralizeLinks, normalizeMessage, oneLine } from './message-panel';
 
 type Letter = { orgName: string; url: string | null };
-type Campaign = Letter & { title: string; name: string; edit: boolean };
+type Campaign = Letter & { title: string; name: string };
 type Request = Campaign & {
 	goalMinor: number | null;
 	smart: boolean;
@@ -64,9 +64,7 @@ function letter(
 }
 
 export function request(data: Request) {
-	const heading = data.edit
-		? 'Supporter campaign changes to review'
-		: 'New supporter campaign to review';
+	const heading = 'New supporter campaign to review';
 	const goal = data.smart
 		? 'Smart'
 		: data.goalMinor === null
@@ -77,9 +75,8 @@ export function request(data: Request) {
 		`${heading}: ${data.title}`,
 		heading,
 		// a stranger wrote both, so the HTML body gives a mail client no address to draw as a link.
-		neutralizeLinks(data.name) +
-			' sent ' +
-			(data.edit ? 'changes to a campaign' : 'a campaign page') +
+		'Submitted by ' +
+			neutralizeLinks(data.name) +
 			' for ' +
 			data.orgName +
 			': ' +
@@ -88,61 +85,41 @@ export function request(data: Request) {
 		[
 			...(goal ? [`Goal: ${goal}`] : []),
 			...(data.endsAt ? [`End date: ${formatDate(data.endsAt, data.endsZone ?? 'UTC')}`] : []),
-			data.edit
-				? 'The approved version stays the same unless a team member approves these changes.'
-				: 'It stays hidden and takes no gifts until a team member approves it.'
+			'It stays hidden and takes no gifts unless a team member approves it.'
 		],
 		`You received this email because you manage campaigns on ${data.orgName}.`
 	);
 }
 
-export function summary(data: Letter & { total: number; changes: number }) {
-	const { total, changes, orgName } = data;
-	const fresh = total - changes;
-	const parts = [
-		fresh === 0 ? null : fresh === 1 ? '1 new campaign' : `${fresh} new campaigns`,
-		changes === 0 ? null : changes === 1 ? '1 set of changes' : `${changes} sets of changes`
-	].filter((part) => part !== null);
+export function summary(data: Letter & { total: number }) {
+	const { total, orgName } = data;
 	const subject = `${total} supporter campaign${total === 1 ? '' : 's'} waiting for review`;
 	return letter(
 		data,
 		subject,
 		subject,
-		`${orgName} has ${parts.join(' and ')} to review.`,
-		[
-			'New campaigns stay hidden until approved. Approved campaigns stay the same unless you approve their changes.'
-		],
+		`${orgName} has ${total === 1 ? '1 new campaign' : `${total} new campaigns`} to review.`,
+		['New campaigns stay hidden unless approved.'],
 		'At most one summary email is sent per day while requests are waiting.'
 	);
 }
 
 export function decision(data: Decision) {
-	const { approved, edit, opens, remaining, orgName, title } = data;
+	const { approved, opens, remaining, orgName, title } = data;
 	const subject =
 		(approved
-			? edit
-				? `Your campaign changes ${opens ? 'are live' : 'were approved'}`
-				: `Your campaign ${opens ? 'is live' : 'was approved'}`
-			: edit
-				? 'Your campaign changes were declined'
-				: 'Your campaign was declined') +
+			? `Your campaign ${opens ? 'is live' : 'was approved'}`
+			: 'Your campaign was declined') +
 		': ' +
 		title;
 	const message = normalizeMessage(data.message);
-	const what = edit ? 'your changes' : 'your campaign';
 	const greeting = `Hi ${data.name.trim().split(/\s+/)[0]}, `;
 	const opening = approved
 		? greeting +
 			orgName +
-			' approved ' +
-			what +
-			'. ' +
-			(opens
-				? edit
-					? 'Donors can see your changes now.'
-					: 'Donors can give now.'
-				: `Your page opens once ${orgName} can take gifts online.`)
-		: `${greeting + orgName} declined ${what}${message ? ' and sent you this message:' : '.'}`;
+			' approved your campaign. ' +
+			(opens ? 'Donors can give now.' : `Your page opens once ${orgName} can take gifts online.`)
+		: `${greeting + orgName} declined your campaign${message ? ' and sent you this message:' : '.'}`;
 	const next =
 		remaining === 1 ? 'You have 1 submission left.' : `You have ${remaining} submissions left.`;
 	return letter(
@@ -155,13 +132,15 @@ export function decision(data: Decision) {
 				? ['Share your page:']
 				: []
 			: [
-					edit ? 'Your page hasn’t changed.' : 'Your page is still hidden.',
+					'Your page is still hidden.',
 					...(remaining ? [`Edit your page and resubmit it for approval. ${next}`] : [])
 				],
 		orgName,
 		message,
-		approved && remaining
-			? `You can still edit your page. Changes appear once ${orgName} approves them.`
+		approved
+			? opens
+				? 'You can edit your page while it’s live, and changes show right away.'
+				: 'You can still edit your page before it opens.'
 			: undefined
 	);
 }

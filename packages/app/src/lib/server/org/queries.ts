@@ -248,7 +248,7 @@ async function updateSavedProfile(
 	return (await readOrgProfile(db)) === null ? 'no-profile' : 'stale';
 }
 
-/** Supporters can start campaigns and send changes until the deployer turns them off. */
+/** Supporters can start and submit campaigns until the deployer turns them off. */
 export async function supporterFundraisersEnabled(db: Db): Promise<boolean> {
 	const [row] = await db.select().from(supporterCampaignSettings);
 	return row?.enabled ?? true;

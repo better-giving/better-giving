@@ -94,9 +94,9 @@ function inOrder(pages: readonly CampaignSummary[]): CampaignSummary[] {
 function cellsOf(page: CampaignSummary) {
 	const { title, opens, address, editHref, currency, reviewStatus } = page;
 	const state = pageState(page.status, page.hidden);
-	const pending = state === 'pending';
+	const pending = page.status === 'pending';
 	const badge = statusBadge(state);
-	const action = reviewStatus === 'waiting' ? 'View' : 'Edit';
+	const action = pending && reviewStatus === 'waiting' ? 'View' : 'Edit';
 	const raised = pending ? null : money(page.raisedMinor, currency);
 	return {
 		campaign: (
@@ -107,18 +107,14 @@ function cellsOf(page: CampaignSummary) {
 		),
 		status: (
 			<div className="adm-ownstatus">
-				{pending && reviewStatus === 'waiting' ? (
+				{state === 'hidden' ? (
+					<span className={badge.className}>{badge.word}</span>
+				) : pending && reviewStatus === 'waiting' ? (
 					<span className="ds-badge ds-badge-warning">Waiting</span>
 				) : pending && reviewStatus === 'declined' ? (
 					<span className="ds-badge ds-badge-destructive">Declined</span>
 				) : state === 'live' && !opens ? null : (
 					<span className={badge.className}>{badge.word}</span>
-				)}
-				{state === 'live' && reviewStatus === 'waiting' && (
-					<span className="adm-ownsave__note">Edits waiting</span>
-				)}
-				{state === 'live' && reviewStatus === 'declined' && (
-					<span className="adm-ownsave__note">Edits declined</span>
 				)}
 				{!opens && (state === 'live' || state === 'ended') && (
 					<span className="adm-ownsave__note">Visitors can’t open it right now</span>

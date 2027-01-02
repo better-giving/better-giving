@@ -199,7 +199,7 @@ export function Decision({
 				{blockEmail && (
 					<p className="adm-review-note">
 						{blocking
-							? 'They won’t be able to send new campaigns or changes until you unblock this address.'
+							? 'They won’t be able to send new campaign requests until you unblock this address.'
 							: eligibility}
 					</p>
 				)}

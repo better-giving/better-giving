@@ -32,7 +32,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 	}
 	const [org, held, enabled] = await Promise.all([
 		readSupporterOrg(db),
-		startHeld(db, new Date()),
+		startHeld(db),
 		supporterFundraisersEnabled(db)
 	]);
 	const open = held === null;

@@ -1,4 +1,11 @@
-import { type InputHTMLAttributes, useEffect, useRef, useState } from 'react';
+import {
+	type InputHTMLAttributes,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState
+} from 'react';
 import { RichTextEditor } from '$lib/admin/rich-text/rich-text-editor';
 import { plainText } from '$lib/rich-text/document';
 import { storyDocument } from '$lib/supporters/story';
@@ -135,8 +142,8 @@ function focusIfFirstInvalid(form: HTMLFormElement, id: string) {
  */
 export function StoryField({ box, label, max }: Shared & { readonly max: number }) {
 	const { id, name, defaultValue, error } = box;
-	const [initial] = useState(() => storyDocument(defaultValue ?? ''));
-	const [story, setStory] = useState(initial);
+	const baseline = useMemo(() => storyDocument(defaultValue ?? ''), [defaultValue]);
+	const [story, setStory] = useState(baseline);
 	const used = plainText(story).length;
 	const [reset, setReset] = useState(0);
 	const host = useRef<HTMLDivElement>(null);
@@ -147,26 +154,27 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 	useEffect(() => () => clearTimeout(settling.current), []);
 	// the editor writes a hidden field. notify Conform after React has committed its new value.
 	useEffect(() => {
-		if (story === initial) return;
+		if (story === baseline) return;
 		host.current
 			?.querySelector('input[type="hidden"]')
 			?.dispatchEvent(new Event('input', { bubbles: true }));
-	}, [story, initial]);
+	}, [story, baseline]);
 	// conform finds a hidden input for the story. if it is the first invalid field, a refused submit
 	// sends focus to the editable surface instead: at once where the box is refused already, and
 	// from the effect under this one where the submit is what refuses it.
 	const awaiting = useRef(false);
+	const putBack = useEffectEvent(() => {
+		clearTimeout(settling.current);
+		settling.current = undefined;
+		awaiting.current = false;
+		setSaid('');
+		setStory(baseline);
+		setReset((value) => value + 1);
+	});
 	useEffect(() => {
 		const form = host.current?.closest('form');
 		if (!form) return;
-		const onReset = () => {
-			clearTimeout(settling.current);
-			settling.current = undefined;
-			awaiting.current = false;
-			setSaid('');
-			setStory(initial);
-			setReset((value) => value + 1);
-		};
+		const onReset = () => putBack();
 		const onSubmit = (event: SubmitEvent) => {
 			// conform checks a refused form's boxes again on each input by submitting it through a button
 			// of this name. nobody pressed that one, so the focus stays where the supporter is typing.
@@ -183,7 +191,7 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 			form.removeEventListener('reset', onReset);
 			form.removeEventListener('submit', onSubmit);
 		};
-	}, [initial, id]);
+	}, [id]);
 	useEffect(() => {
 		const form = host.current?.closest('form');
 		if (!error || !awaiting.current || !form) return;
@@ -197,7 +205,7 @@ export function StoryField({ box, label, max }: Shared & { readonly max: number 
 				key={reset}
 				name={name}
 				id={id}
-				defaultValue={initial}
+				defaultValue={baseline}
 				label={label}
 				error={error}
 				describedBy={`${id}-count`}

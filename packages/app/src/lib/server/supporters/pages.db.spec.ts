@@ -3,15 +3,20 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SUPPORTER_EDIT_INPUT } from '../../supporters/input';
 import { createDb, type Db } from '$lib/server/db/client';
 import { client } from '$lib/server/db/database.testing';
-import { supporterPage } from '$lib/server/db/schema';
+import { image, supporterPage } from '$lib/server/db/schema';
 import { createImage } from '$lib/server/images/image.testing';
-import { decideReviews, submitReview } from './review';
+import { submitReview } from './review';
 import { setSupporterFundraisersEnabled } from '$lib/server/org/queries';
 import { writeOrgRow } from '$lib/server/org/org-row.testing';
 import { gift } from '$lib/server/pages/settled-gifts.testing';
 import { hideFundraiser } from './admin';
 import { approveLink, emptySupporterTables, pendingPage, STARTED_AT } from './fundraiser.testing';
-import { endOwnFundraiser, listOwnFundraisers, readOwnFundraiser } from './pages';
+import {
+	editOwnFundraiser,
+	endOwnFundraiser,
+	listOwnFundraisers,
+	readOwnFundraiser
+} from './pages';
 
 // a signed-in supporter's own fundraisers: the list, one page whole, the submission and the end, each
 // answering for the supporter's own pages and not-found for anybody else's.
@@ -152,8 +157,8 @@ describe('another supporter’s page', () => {
 		const theirs = await livePage('someone@example.org', 'Somebody else’s run');
 
 		expect(await readOwnFundraiser(db, mine.supporterId, theirs.pageId)).toBeNull();
-		expect(await submitReview(db, mine.supporterId, theirs.pageId, 1, edit(), LATER)).toMatchObject(
-			{ ok: false, reason: 'not_found' }
+		expect(await editOwnFundraiser(db, mine.supporterId, theirs.pageId, edit(), LATER)).toBe(
+			'not_found'
 		);
 		expect(await endOwnFundraiser(db, mine.supporterId, theirs.pageId, LATER)).toBe('not_found');
 
@@ -165,59 +170,64 @@ describe('another supporter’s page', () => {
 	});
 });
 
-async function approvedEdit(
+async function directEdit(
 	page: { supporterId: string; pageId: string },
-	version: number,
 	fields: Record<string, string>,
 	now: Date
 ) {
-	const posted = await submitReview(db, page.supporterId, page.pageId, version, edit(fields), now);
-	if (!posted.ok) throw new Error(posted.reason);
-	expect(
-		await decideReviews(db, [posted.review.id], 'staff', { kind: 'approve' }, now)
-	).toHaveLength(1);
+	expect(await editOwnFundraiser(db, page.supporterId, page.pageId, edit(fields), now)).toBe(
+		'saved'
+	);
 	return readOwnFundraiser(db, page.supporterId, page.pageId, now);
 }
 
-describe('editing one’s own page', () => {
-	it('keeps the public title, story, photo and goal until the exact change is approved', async () => {
+describe('editing one’s own live page', () => {
+	it('writes title, story, photo and goal straight to the live page and frees a replaced photo', async () => {
 		const page = await livePage();
 		const first = await photo();
 		const second = await photo();
-		const photos = [first, second];
-		const changes = await Promise.all(
-			photos.map((photo_id) =>
-				submitReview(db, page.supporterId, page.pageId, 1, edit({ photo_id }), LATER)
-			)
-		);
-		const submitted = changes.filter((change) => change.ok);
-		expect(submitted).toHaveLength(1);
-		const request = submitted[0];
-		if (!request) throw new Error('missing edit');
-		expect(photos).toContain(request.review.photoId);
-		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
-			title: 'Run for the shelter',
-			story: 'I am running 10k.',
-			goalMinor: 50_000,
-			photoId: null
-		});
-		expect(
-			await decideReviews(db, [request.review.id], 'staff', { kind: 'approve' }, LATER)
-		).toHaveLength(1);
-		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
+		expect(await directEdit(page, { photo_id: first }, LATER)).toMatchObject({
 			title: 'Run for the new shelter',
 			goalMinor: 75_000,
 			story: 'Now running 21k.',
 			slug: 'run-for-the-shelter',
-			photoId: request.review.photoId,
+			photoId: first,
 			publishedAt: LIVE_AT
 		});
+		expect(await directEdit(page, { photo_id: second }, LATER)).toMatchObject({ photoId: second });
+		expect(await db.$count(image, eq(image.id, first))).toBe(0);
+		expect(await db.$count(image, eq(image.id, second))).toBe(1);
+		expect(await directEdit(page, { photo_id: '' }, LATER)).toMatchObject({ photoId: null });
+		expect(await db.$count(image, eq(image.id, second))).toBe(0);
+	});
+
+	it('refuses direct edits while a live page is hidden', async () => {
+		const page = await livePage();
+		const kept = await photo();
+		await directEdit(page, { photo_id: kept }, LATER);
+		await hideFundraiser(db, page.pageId, 'Under review.', LATER);
+		expect(
+			await editOwnFundraiser(
+				db,
+				page.supporterId,
+				page.pageId,
+				edit({ title: 'Overwritten while hidden', photo_id: '' }),
+				LATER
+			)
+		).toBe('not_found');
+		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
+			title: 'Run for the new shelter',
+			photoId: kept,
+			hidden: true,
+			hiddenNote: 'Under review.'
+		});
+		expect(await db.$count(image, eq(image.id, kept))).toBe(1);
 	});
 
 	it('switches goal mode between fixed, none and smart and computes the effective target', async () => {
 		const page = await livePage();
 		await gift(db, page.formId, 10_000);
-		expect(await approvedEdit(page, 1, { goal_mode: 'smart', goal: '' }, LATER)).toMatchObject({
+		expect(await directEdit(page, { goal_mode: 'smart', goal: '' }, LATER)).toMatchObject({
 			goalMinor: null,
 			goalSmart: true,
 			targetMinor: 20_000
@@ -225,7 +235,7 @@ describe('editing one’s own page', () => {
 		expect(await listOwnFundraisers(db, page.supporterId, LATER)).toMatchObject([
 			{ id: page.pageId, goalMinor: null, goalSmart: true, targetMinor: 20_000 }
 		]);
-		expect(await approvedEdit(page, 2, { goal_mode: 'none', goal: '' }, LATER)).toMatchObject({
+		expect(await directEdit(page, { goal_mode: 'none', goal: '' }, LATER)).toMatchObject({
 			goalMinor: null,
 			goalSmart: false,
 			targetMinor: null
@@ -235,23 +245,33 @@ describe('editing one’s own page', () => {
 	it('refuses a photo that was never stored', async () => {
 		const page = await livePage();
 		expect(
-			await submitReview(
+			await editOwnFundraiser(
 				db,
 				page.supporterId,
 				page.pageId,
-				1,
 				edit({ photo_id: 'no-such-image' }),
 				LATER
 			)
-		).toMatchObject({ ok: false, reason: 'photo_missing' });
+		).toBe('photo_missing');
+	});
+
+	it('refuses direct saves on a pending draft', async () => {
+		const { pageId } = await pendingPage(db, { email: 'draft@example.org' });
+		const [row] = await db
+			.select({ supporterId: supporterPage.supporterId })
+			.from(supporterPage)
+			.where(eq(supporterPage.id, pageId));
+		expect(await editOwnFundraiser(db, row?.supporterId ?? '', pageId, edit(), LATER)).toBe(
+			'not_found'
+		);
 	});
 
 	it('changes nothing on a page that has ended', async () => {
 		const page = await livePage();
 		await endOwnFundraiser(db, page.supporterId, page.pageId, LATER);
-		expect(await submitReview(db, page.supporterId, page.pageId, 1, edit(), LATER)).toMatchObject({
-			ok: false
-		});
+		expect(await editOwnFundraiser(db, page.supporterId, page.pageId, edit(), LATER)).toBe(
+			'not_found'
+		);
 		expect(await readOwnFundraiser(db, page.supporterId, page.pageId, LATER)).toMatchObject({
 			title: 'Run for the shelter',
 			goalMinor: 50_000,
@@ -262,24 +282,22 @@ describe('editing one’s own page', () => {
 	it('preserves the stored zone on the last day', async () => {
 		const page = await livePage();
 		expect(
-			await submitReview(
+			await editOwnFundraiser(
 				db,
 				page.supporterId,
 				page.pageId,
-				1,
 				edit({ end_date: '2026-11-11', time_zone: 'America/New_York' }),
 				LATER
 			)
-		).toMatchObject({ ok: false, reason: 'end_date_invalid', error: 'pick a date after today' });
+		).toEqual({ kind: 'end_date_invalid', error: 'pick a date after today' });
 		const storedEnd = new Date('2026-11-13T04:59:59.999Z');
 		expect(
-			await approvedEdit(page, 1, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER)
+			await directEdit(page, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER)
 		).toMatchObject({ status: 'live', endsAt: storedEnd, endsZone: 'America/New_York' });
 		const finalDay = new Date('2026-11-12T18:00:00.000Z');
 		expect(
-			await approvedEdit(
+			await directEdit(
 				page,
-				2,
 				{ story: 'Last day update.', end_date: '2026-11-12', time_zone: 'UTC' },
 				finalDay
 			)
@@ -294,23 +312,22 @@ describe('editing one’s own page', () => {
 
 	it('refuses to reopen a page its planned end date has closed', async () => {
 		const page = await livePage();
-		await approvedEdit(page, 1, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER);
+		await directEdit(page, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER);
 		expect(
-			await submitReview(
+			await editOwnFundraiser(
 				db,
 				page.supporterId,
 				page.pageId,
-				2,
 				edit({ end_date: '2026-12-01', time_zone: 'UTC' }),
 				new Date('2026-11-13T04:59:59.999Z')
 			)
-		).toMatchObject({ ok: false, reason: 'refused' });
+		).toBe('not_found');
 	});
 
 	it('can clear the end date before the campaign ends', async () => {
 		const page = await livePage();
-		await approvedEdit(page, 1, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER);
-		expect(await approvedEdit(page, 2, { end_date: '' }, LATER)).toMatchObject({
+		await directEdit(page, { end_date: '2026-11-12', time_zone: 'America/New_York' }, LATER);
+		expect(await directEdit(page, { end_date: '' }, LATER)).toMatchObject({
 			endsAt: null,
 			endsZone: null
 		});

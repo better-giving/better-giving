@@ -24,7 +24,7 @@ const START = defineForm({ id: NEXT_START_FORM.id, schema: NEXT_START_FORM.schem
 export async function loader({ context, request }: Route.LoaderArgs) {
 	const db = context.get(database);
 	const user = await signedInSupporter(db, request);
-	if (await startHeld(db, new Date(), user.supporterId)) throw redirect(DASHBOARD_PATH, 303);
+	if (await startHeld(db, user.supporterId)) throw redirect(DASHBOARD_PATH, 303);
 	const { name: orgName } = await readSupporterOrg(db);
 	return { orgName, challenge: challengeConfig() };
 }

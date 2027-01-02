@@ -29,15 +29,9 @@ import {
 	waitingSql
 } from './review';
 
-export async function startHeld(db: Db, now: Date, supporterId?: string, creating = true) {
-	const [enabled, count] = await Promise.all([
-		supporterFundraisersEnabled(db),
-		waitingCount(db, now)
-	]);
-	if (!enabled)
-		return creating
-			? 'This organization isn’t accepting new campaigns.'
-			: 'This organization isn’t accepting campaigns or changes right now.';
+export async function startHeld(db: Db, supporterId?: string, creating = true) {
+	const [enabled, count] = await Promise.all([supporterFundraisersEnabled(db), waitingCount(db)]);
+	if (!enabled) return 'This organization isn’t accepting new campaigns.';
 	if (count >= QUEUE_LIMIT)
 		return `${(await readSupporterOrg(db)).name} is reviewing other supporter campaigns right now.`;
 	if (!supporterId) return null;
@@ -47,7 +41,7 @@ export async function startHeld(db: Db, now: Date, supporterId?: string, creatin
 			.from(owner)
 			.innerJoin(supporterBlock, eq(owner.email, supporterBlock.email))
 			.where(eq(owner.id, supporterId)),
-		db.$count(review, and(eq(review.supporterId, supporterId), waitingSql(db, now))),
+		db.$count(review, and(eq(review.supporterId, supporterId), waitingSql(db))),
 		db.$count(
 			page,
 			and(eq(page.supporterId, supporterId), eq(page.status, 'pending'), neverSent(db))
@@ -79,9 +73,9 @@ export function fieldsOf(
 	return { title, story, photoId, goalMinor, goalSmart, endDate: plannedEndDayOf(row) ?? '' };
 }
 
-export async function sendHeld(db: Db, now: Date, supporterId: string, version: number) {
+export async function sendHeld(db: Db, supporterId: string, version: number) {
 	if (version >= SEND_LIMIT) return 'You’ve used all 3 submissions for this campaign.';
-	return startHeld(db, now, supporterId, false);
+	return startHeld(db, supporterId, false);
 }
 
 export async function staffBatch(
@@ -92,9 +86,9 @@ export async function staffBatch(
 ) {
 	const state = sql<ReviewState>`case
  when ${page.status} = 'ended' or (${page.publishedAt} is not null and ${page.endsAt} <= ${now.getTime()}) then 'ended'
- when ${review.status} = 'waiting' then case when ${review.endsAt} <= ${now.getTime()} then 'expired'
- when ${page.publishedAt} is null then 'waiting' else 'changes' end
- when ${page.publishedAt} is not null then 'live' else 'declined' end`;
+ when ${page.publishedAt} is not null then 'live'
+ when ${review.status} = 'waiting' then case when ${review.endsAt} <= ${now.getTime()} then 'expired' else 'waiting' end
+ else 'declined' end`;
 	const latest = sql`${review.version} = (select max(r.version) from supporter_review r where r.page_id = ${page.id})`;
 	const kept = and(
 		latest,
@@ -102,7 +96,7 @@ export async function staffBatch(
 		statuses.length ? inArray(state, [...statuses]) : undefined
 	);
 	// keep requests above resolved campaigns across batches.
-	const rank = sql<number>`case when ${state} in ('waiting','expired','changes') then 1 else 0 end`;
+	const rank = sql<number>`case when ${state} in ('waiting','expired') then 1 else 0 end`;
 	const from = db
 		.select({
 			id: page.id,
@@ -168,21 +162,18 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 	const latest = reviews[0]?.request;
 	if (!latest || (!campaign.publishedAt && latest.status === 'withdrawn')) return null;
 	const approved = reviews.find((r) => r.request.status === 'approved');
-	const endedOn = campaign.publishedAt ? endedDayOf(campaign, now.getTime()) : null;
-	const waiting = latest.status === 'waiting' && !endedOn;
-	const live = campaign.publishedAt ? fieldsOf(campaign) : null;
-	const proposed = waiting || !live ? fieldsOf(latest) : null;
-	const content = proposed ?? fieldsOf(campaign);
+	const published = campaign.publishedAt !== null;
+	const endedOn = published ? endedDayOf(campaign, now.getTime()) : null;
+	const waiting = !published && latest.status === 'waiting';
+	const content = published ? fieldsOf(campaign) : fieldsOf(latest);
 	const state: ReviewState = endedOn
 		? 'ended'
-		: waiting
-			? latest.endsAt && latest.endsAt <= now
-				? 'expired'
-				: live
-					? 'changes'
+		: published
+			? 'live'
+			: waiting
+				? latest.endsAt && latest.endsAt <= now
+					? 'expired'
 					: 'waiting'
-			: live
-				? 'live'
 				: 'declined';
 	return {
 		...supporter,
@@ -191,11 +182,10 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		readiness: formsReadiness(profile, readConfigEnv(env)),
 		id,
 		state,
+		published,
 		orgName: profile?.legalName ?? APP_NAME,
 		logo,
 		content,
-		live,
-		proposed,
 		endedOn,
 		reviewId: waiting ? latest.id : null,
 		version: latest.version,
@@ -203,10 +193,9 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		message: latest.message,
 		approvedAt: approved?.request.decidedAt?.toISOString() ?? null,
 		approvedBy: approved?.staffName ?? null,
-		approvedVersion: approved?.request.version ?? null,
 		hidden: campaign.hiddenAt !== null && endedOn === null,
 		publicHref:
-			live && campaign.hiddenAt === null && (endedOn || takesGifts)
+			published && campaign.hiddenAt === null && (endedOn || takesGifts)
 				? href('/f/:slug', { slug: campaign.slug })
 				: null,
 		currency: campaign.currency,

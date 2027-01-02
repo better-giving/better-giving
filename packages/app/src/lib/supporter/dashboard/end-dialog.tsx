@@ -20,16 +20,13 @@ type CampaignDialogProps = {
 	readonly onCancel: () => void;
 	/** where focus goes when the card comes down and no control opened it. */
 	readonly fallbackFocus: RefObject<HTMLElement | null>;
-} & (
-	| { raised: string; waiting: boolean; hidden: boolean }
-	| { reviewId: string; live: boolean; warning: string }
-);
+} & ({ raised: string; hidden: boolean } | { reviewId: string; warning: string });
 
 export function CampaignDialog(props: CampaignDialogProps) {
 	const withdraw = 'reviewId' in props;
 	const consequence = withdraw
-		? `${props.warning} ${props.live ? 'Your page stays the same.' : 'Your page will stay hidden.'}`
-		: `It stops taking new gifts and can’t be reopened. Recurring gifts started on it keep charging until they’re stopped.${props.hidden ? '' : ' Anyone with the link can still see it.'}${props.waiting ? ' Your pending changes will be withdrawn.' : ''}`;
+		? `${props.warning} Your page will stay hidden.`
+		: `It stops taking new gifts and can’t be reopened. Recurring gifts started on it keep charging until they’re stopped.${props.hidden ? '' : ' Anyone with the link can still see it.'}`;
 	const { title, refused, sending, onCancel, fallbackFocus } = props;
 	const id = useId();
 	const cancel = useRef<HTMLButtonElement>(null);

@@ -206,7 +206,7 @@ async function insertFundraiser(
 				db.insert(supporterPage).values({
 					id: pageId,
 					// the required owner makes a refused start roll back the photo, form and link with the page.
-					supporterId: sql`case when ${mayStart(db, supporterId, now)} then ${supporterId} end`,
+					supporterId: sql`case when ${mayStart(db, supporterId)} then ${supporterId} end`,
 					slug,
 					title: input.title,
 					story: input.story,

@@ -130,6 +130,10 @@
 		justify-self: end;
 	}
 
+	.adm-ownsave__refused:empty {
+		position: absolute;
+	}
+
 	.adm-ownedit .adm-ownsave > .ds-form-section-actions {
 		gap: var(--admin-space-4);
 	}

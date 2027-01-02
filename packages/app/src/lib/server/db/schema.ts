@@ -3663,8 +3663,8 @@ export const photoLink = sqliteTable(
 // ---------------------------------------------------------------------------
 
 /**
- * the deployer can turn off new campaigns and changes to existing ones, before the organisation has
- * a legal name. with no row, `supporterFundraisersEnabled` in ../org/queries.ts allows both.
+ * the deployer can turn off new supporter campaigns before the organisation has a legal name. with
+ * no row, `supporterFundraisersEnabled` in ../org/queries.ts allows them.
  */
 export const supporterCampaignSettings = sqliteTable(
 	'supporter_campaign_settings',
@@ -3710,8 +3710,8 @@ export const SUPPORTER_PAGE_STATUSES = ['pending', 'live', 'ended'] as const;
 export type SupporterPageStatus = (typeof SUPPORTER_PAGE_STATUSES)[number];
 
 /**
- * one supporter's fundraiser. `pending` until staff first approve a version, `live` from then, and
- * `ended` for good. a subsequent submission stays in `supporter_review` until approved.
+ * one supporter's fundraiser. `pending` until staff approve a draft in `supporter_review`, `live`
+ * from then, and `ended` for good. once live, edits save straight onto this row.
  *
  * **it owns one `form` row**, exactly as a campaign `page` does (see the header on `page`): `form_id`
  * is unique, the row is its donation settings, and a gift through it names that row in

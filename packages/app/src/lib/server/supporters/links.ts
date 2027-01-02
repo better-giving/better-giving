@@ -17,7 +17,7 @@ import {
 	supporterSignInAddressRateLimitKey,
 	supporterSignInCallerRateLimitKey
 } from '../api/rate-limit';
-import { firstReview, closeEnded, neverSent, type Review } from './review';
+import { firstReview, neverSent, type Review } from './review';
 import type { RateLimiter } from '../runtime/rate-limiter';
 import { startSupporterSession } from './session';
 import { hashToken, mintToken } from './token';
@@ -382,8 +382,7 @@ export async function signInWithLink(
 	) => sql`(${db.select({ id: column }).from(supporterLink).where(opens(hash, now))})`;
 
 	// the link is spent last. concurrent presses can submit and start a session only once.
-	const [, submitted, , spent] = await db.batch([
-		closeEnded(db, now, { supporterId: unspent(supporterLink.supporterId) }),
+	const [submitted, , spent] = await db.batch([
 		firstReview(
 			db,
 			unspent(supporterLink.supporterPageId),

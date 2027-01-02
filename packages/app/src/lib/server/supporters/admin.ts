@@ -3,7 +3,6 @@ import { endedDayOf, isFundraiserEnded } from '../../supporters/end-date';
 import type { Db } from '../db/client';
 import { supporter, supporterPage } from '../db/schema';
 import { fundraiserRaised } from './pages';
-import { closeEnded } from './review';
 
 // staff's side of supporter fundraisers: hiding one or showing it again, which no route calls, and
 // ending a live campaign (`endFundraiserByStaff`), whose route is behind the staff gate. the
@@ -72,22 +71,19 @@ export async function endFundraiserByStaff(
 	now: Date
 ): Promise<StaffEndResult> {
 	const notExpired = or(isNull(supporterPage.endsAt), gt(supporterPage.endsAt, now));
-	const [written] = await db.batch([
-		db
-			.update(supporterPage)
-			.set({ status: 'ended', endedAt: now, updatedAt: now })
-			.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
-			.returning({
-				endsAt: supporterPage.endsAt,
-				supporterId: supporterPage.supporterId,
-				title: supporterPage.title,
-				slug: supporterPage.slug,
-				currency: supporterPage.currency,
-				hiddenAt: supporterPage.hiddenAt,
-				endsZone: supporterPage.endsZone
-			}),
-		closeEnded(db, now, { pageId })
-	]);
+	const written = await db
+		.update(supporterPage)
+		.set({ status: 'ended', endedAt: now, updatedAt: now })
+		.where(and(eq(supporterPage.id, pageId), eq(supporterPage.status, 'live'), notExpired))
+		.returning({
+			endsAt: supporterPage.endsAt,
+			supporterId: supporterPage.supporterId,
+			title: supporterPage.title,
+			slug: supporterPage.slug,
+			currency: supporterPage.currency,
+			hiddenAt: supporterPage.hiddenAt,
+			endsZone: supporterPage.endsZone
+		});
 	const [row] = written;
 	if (!row) {
 		const [existing] = await db
