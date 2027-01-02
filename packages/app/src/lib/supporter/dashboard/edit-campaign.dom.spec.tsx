@@ -58,7 +58,8 @@ const WAITING = {
 	version: 2,
 	status: 'waiting',
 	message: null,
-	submittedAt: '2026-12-29T10:30:00Z'
+	submittedAt: '2026-12-29T10:30:00Z',
+	expired: false
 } as const;
 const BASE: EditCampaignProps = {
 	orgName: 'Harbor Light',
@@ -457,17 +458,17 @@ describe('editing a page', () => {
 });
 
 describe('a live page', () => {
-	it('offers View page in a new tab, leads with the live notice, and leaves End campaign for last', () => {
+	it('groups Copy link and View page in the header without a separate live banner, and leaves End campaign for last', () => {
 		const { root } = edit();
-		const view = one(root, '.ds-page-actions a');
+		const actions = one(root, '.ds-page-actions');
+		expect(button(actions, 'Copy link')).toBeTruthy();
+		const view = one(actions, 'a');
 		expect(view.textContent).toBe('View page');
 		expect(view.getAttribute('aria-label')).toBe('View page, opens in a new tab');
 		expect(view.getAttribute('href')).toBe(BASE.page.address);
 		expect(view.getAttribute('target')).toBe('_blank');
-		const notice = one(root, '.ds-notice-card');
-		expect(one(notice, 'h2').textContent).toBe('Your page is live');
-		expect(one(notice, '.adm-ownaddress').textContent).toBe(BASE.page.url);
-		expect(button(notice, 'Copy link')).toBeTruthy();
+		expect(one(root, '.adm-ownaddress').textContent).toBe(BASE.page.url);
+		expect(root.querySelector('.ds-notice-card')).toBeNull();
 		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
 		expect(presses(root)).toEqual(['Reset changes', 'Send for approval']);
 		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
@@ -495,6 +496,52 @@ describe('a live page', () => {
 });
 
 describe('approval requests', () => {
+	it('tells the supporter when a waiting request’s end date has passed, and omits the resend step when resending is blocked', () => {
+		const resendable = edit(
+			{ live: null, review: { ...WAITING, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(resendable.root.querySelector('.ds-page-header .ds-badge')).toBeNull();
+		expect(one(resendable.root, '.ds-notice-card h2').textContent).toBe('Request expired');
+		expect(resendable.root.textContent).not.toContain('is reviewing');
+		expect(resendable.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+		);
+		expect(button(resendable.root, 'Withdraw to edit')).toBeTruthy();
+
+		const finalSend = edit(
+			{ live: null, review: { ...WAITING, version: 3, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(one(finalSend.root, '.ds-notice-card h2').textContent).toBe('Request expired');
+		expect(finalSend.root.textContent).not.toContain('is reviewing');
+		expect(finalSend.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved.'
+		);
+		expect(finalSend.root.textContent).not.toContain('Withdraw it to pick a new date.');
+		expect(button(finalSend.root, 'Withdraw request')).toBeTruthy();
+
+		const paused = edit(
+			{ live: null, accepting: false, review: { ...WAITING, expired: true } },
+			{ opens: false, endDate: '2026-12-28' }
+		);
+		expect(paused.root.textContent).toContain(
+			'The end date has passed, so this can’t be approved.'
+		);
+		expect(paused.root.textContent).not.toContain('Withdraw it to pick a new date.');
+
+		const liveExpired = edit(
+			{ review: { ...WAITING, expired: true } },
+			{ title: 'Updated title', endDate: '2026-12-28' }
+		);
+		expect(liveExpired.root.querySelectorAll('.ds-notice-card')).toHaveLength(1);
+		expect(one(liveExpired.root, '.ds-notice-card h2').textContent).toBe('Changes expired');
+		expect(liveExpired.root.textContent).not.toContain('Waiting for approval');
+		expect(one(liveExpired.root, '.adm-review-comparison h2').textContent).toBe('Proposed changes');
+		expect(liveExpired.root.textContent).toContain(
+			'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
+		);
+	});
 	it('previews a private submission with the exact request id for withdrawal', async () => {
 		const { root, posted } = edit(
 			{ live: null, review: WAITING },
@@ -540,7 +587,7 @@ describe('approval requests', () => {
 			{ live: null, review: { ...WAITING, version: 3 } },
 			{ opens: false }
 		);
-		act(() => button(root, 'Withdraw to edit').click());
+		act(() => button(root, 'Withdraw request').click());
 		const dialog = one(root, 'dialog');
 		expect(dialog.textContent).toContain('You won’t be able to submit this campaign again.');
 		expect(document.activeElement).toBe(button(dialog, 'Cancel'));

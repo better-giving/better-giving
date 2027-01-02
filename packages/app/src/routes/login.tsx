@@ -14,7 +14,7 @@ import { data, Form, Link, redirect, useFormAction, useNavigation } from 'react-
 import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { SIGN_IN_UNAVAILABLE as UNAVAILABLE } from '$lib/deployment-wording';
 import { useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';
 import { cookiesSecure } from '$lib/server/runtime/cookie-scheme';
@@ -150,21 +150,6 @@ const LOGIN_FORM = defineForm({
  */
 const WRONG_CREDENTIAL =
 	'That username or email address and password do not match a member of this organization.';
-
-/**
- * what a failure the auth layer answered says, every one but the 401. a signing key that cannot be
- * read, or a database that throws before the auth layer answers, says `SIGNING_KEY_UNREADABLE`
- * ($lib/server/auth/signing-key.ts) instead.
- *
- * the messages the auth layer produces are about the deployment — among them the 500 for an
- * unconfigured staff credential, whose message says what is wrong with `ADMIN_PASSWORD` and where
- * it is set. that is written for an agent reading a status body and belongs in the app's log, which
- * carries the withheld detail. an anonymous POST to this form must not read it back, so what it
- * gets is the pointer rather than the answer.
- */
-const UNAVAILABLE =
-	'Sign-in is unavailable. Whoever set up this site can check `ADMIN_PASSWORD` in `.env`, then ' +
-	`recreate the app. ${LOGS_SAY_WHY}`;
 
 /**
  * what a member is told when the server attributed no address to the request (`clientIp` in

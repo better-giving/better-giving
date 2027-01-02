@@ -13,7 +13,7 @@ import { type CrumbHandle, ScreenHeading } from '$lib/admin/crumbs';
 import { useLandedToast } from '$lib/admin/landed-toast';
 import { buttonState } from '$lib/admin/save-button-state';
 import { savedSection } from '$lib/admin/saved-section';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { screenTitle } from '$lib/admin/screen-title';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
 import { defineForm } from '$lib/forms/definition';

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { SIGNING_KEY_UNREADABLE, signingKeyMissingLog } from '$lib/deployment-wording';
 import type { Db } from '$lib/server/db/client';
 import { authSigningKey } from '$lib/server/db/auth-schema';
 import type { AuthEnv } from './env';
@@ -46,21 +46,7 @@ export type AuthSecretResolution =
 	| { readonly ok: true; readonly secret: string; readonly source: 'env' | 'database' }
 	| { readonly ok: false; readonly cause: string };
 
-/**
- * what any caller is told when the key cannot be read, wherever it is read. the refusal's `cause`
- * can quote the database's own error and is logged, never sent: the key is read before anybody is
- * signed in, so whoever reads this may be anonymous.
- *
- * it is written to be true of every arm that sends it, a database that throws before the key is
- * read included (src/routes/login.tsx), so it names what to do rather than what failed. like
- * `notConfiguredMessage`, and for the reason its comment gives, it names the commands that apply
- * migrations and no filename.
- */
-export const SIGNING_KEY_UNREADABLE =
-	'This deployment’s database is not ready, so no one can be signed in and no signed link can ' +
-	'be checked. Update the database: `docker compose run --rm migrate`, or `pnpm db:migrate` from ' +
-	'a checkout. ' +
-	LOGS_SAY_WHY;
+export { SIGNING_KEY_UNREADABLE };
 
 /**
  * `BETTER_AUTH_SECRET` if set, else the `auth_signing_key` row, else a refusal whose cause
@@ -87,7 +73,7 @@ export async function resolveAuthSecret(db: Db, env: AuthEnv): Promise<AuthSecre
 		// because migrations have not been applied. anything else the driver can throw
 		// leads to the same first thing to check, so both get the same message rather than
 		// a raw drizzle error the operator has to interpret.
-		return { ok: false, cause: notConfiguredMessage(`the query failed (${describe(cause)})`) };
+		return { ok: false, cause: signingKeyMissingLog(`the query failed (${describe(cause)})`) };
 	}
 
 	// `typeof` rather than trusting the declared type: the value crosses the driver's serialization
@@ -103,7 +89,7 @@ export async function resolveAuthSecret(db: Db, env: AuthEnv): Promise<AuthSecre
 	if (!secret) {
 		return {
 			ok: false,
-			cause: notConfiguredMessage(
+			cause: signingKeyMissingLog(
 				rows.length === 0
 					? `no \`${SIGNING_KEY_ID}\` row exists`
 					: `the \`${SIGNING_KEY_ID}\` row is empty`
@@ -112,32 +98,6 @@ export async function resolveAuthSecret(db: Db, env: AuthEnv): Promise<AuthSecre
 	}
 
 	return { ok: true, secret, source: 'database' };
-}
-
-/**
- * written for whoever reads the deployment's logs — increasingly an agent, not a human at a
- * terminal — so it names the table, the reason, and the command that fixes it
- * (CLAUDE.md). no caller sends it: `SIGNING_KEY_UNREADABLE` is what they answer with.
- *
- * it names no migration filename, and that is the one editing rule here. a filename is
- * squash-mutable — the chain under `migrations/` has been squashed before — and a stale
- * one does worse than dangle: the index it named is now a different, real file,
- * so the message sends its reader somewhere confidently wrong. what it names instead are
- * the two ways migrations are applied (AGENTS.md → Schema): the migrate service for a
- * deployment, and `pnpm db:migrate` from a checkout. `CONTRIBUTING.md` → Troubleshooting is where
- * a local database the migrations never reached is diagnosed.
- */
-function notConfiguredMessage(reason: string): string {
-	return (
-		`No session-cookie signing key is available: \`auth_signing_key\` could not be read because ${reason}. ` +
-		`The row is minted by an idempotent migration, so the fix is almost always to apply ` +
-		`migrations to this database: \`docker compose run --rm migrate\` for a deployment, or ` +
-		`\`pnpm db:migrate\` from a checkout. ` +
-		`As an override you can instead set \`BETTER_AUTH_SECRET\` in \`.env\`, which takes ` +
-		`precedence over the row (see \`.env.example\`). ` +
-		`On a checkout, see Troubleshooting in \`CONTRIBUTING.md\`: the usual local cause is a ` +
-		`\`DATABASE_URL\` naming a different file from the one you migrated.`
-	);
 }
 
 function describe(cause: unknown): string {

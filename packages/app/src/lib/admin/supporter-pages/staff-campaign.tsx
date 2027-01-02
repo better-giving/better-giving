@@ -4,11 +4,13 @@ import { initials } from '@better-giving/operator/components/shell/Shell';
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { useEffect, useId, useState } from 'react';
+import { href, Link } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { SCREEN_HEADING } from '$lib/admin/page-edit/confirms';
 import { Refusal } from '$lib/admin/refusal';
 import { LocalTime } from '$lib/admin/viewer-time.react';
 import { formatMinorBrief } from '$lib/donations/money';
+import type { FormReadinessLine } from '$lib/forms/readiness';
 import { dayWords } from '$lib/page/end-date';
 import { imageSrc } from '$lib/page/image-src';
 import { Comparison, goalWords, PreviewStory, type ReviewFields } from '$lib/supporters/comparison';
@@ -49,6 +51,8 @@ type Campaign = {
 	readonly hidden: boolean;
 	/** whether the organisation can take gifts online, which an approved page needs to open. */
 	readonly takesGifts: boolean;
+	/** deployment readiness lines, or `null` when ready, used to point the deployer at the matching settings page. */
+	readonly readiness: readonly FormReadinessLine[] | null;
 	readonly publicHref: string | null;
 	readonly currency: string;
 	readonly raisedMinor: number;
@@ -221,11 +225,55 @@ function decisionWords({
 	return `Approval makes the page public${takesGifts ? '' : ' once you can take gifts online'}. You can end it any time.`;
 }
 
+function closedNextStep(readiness: readonly FormReadinessLine[] | null, deployer: boolean) {
+	if (!deployer) return 'Ask whoever set up this site.';
+	const orgBlocked =
+		readiness?.some((line) => line.job === 'organisation' && line.severity === 'blocker') ?? false;
+	const processorBlocked =
+		readiness?.some((line) => line.job === 'processor' && line.severity === 'blocker') ?? false;
+	const noticesBlocked =
+		readiness?.some((line) => line.job === 'notices' && line.severity === 'blocker') ?? false;
+	const paymentsBlocked = processorBlocked || noticesBlocked;
+	const paymentsStep = noticesBlocked ? 'set up payment notices' : 'set up payments';
+	if (orgBlocked && paymentsBlocked) {
+		return (
+			<>
+				Add the organization’s EIN and registered name in{' '}
+				<Link to={href('/admin/settings/organisation')}>Organization</Link> and {paymentsStep} in{' '}
+				<Link to={href('/admin/payments')}>Payments</Link>.
+			</>
+		);
+	}
+	if (orgBlocked) {
+		return (
+			<>
+				Add the organization’s EIN and registered name in{' '}
+				<Link to={href('/admin/settings/organisation')}>Organization</Link>.
+			</>
+		);
+	}
+	if (paymentsBlocked) {
+		return (
+			<>
+				{noticesBlocked ? 'Set up payment notices in ' : 'Set up payments in '}
+				<Link to={href('/admin/payments')}>Payments</Link>.
+			</>
+		);
+	}
+	return (
+		<>
+			Check <Link to={href('/admin/payments')}>Payments</Link>.
+		</>
+	);
+}
+
 export function StaffCampaign({
 	campaign,
+	deployer,
 	reviewAction
 }: {
 	campaign: Campaign;
+	deployer: boolean;
 	reviewAction: ReviewAction;
 }) {
 	const {
@@ -316,7 +364,8 @@ export function StaffCampaign({
 					</div>
 					{closed && (
 						<p className="adm-review-note">
-							Visitors can’t open this page until you can take gifts online.
+							Visitors can’t open this page until you can take gifts online.{' '}
+							{closedNextStep(campaign.readiness, deployer)}
 						</p>
 					)}
 					<div className="adm-review-options">

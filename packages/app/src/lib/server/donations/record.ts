@@ -2,6 +2,7 @@ import type { PostalAddress } from '@better-giving/emails';
 import type { TributeKind } from '@better-giving/form/v1';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { uuidv7 } from 'uuidv7';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import type { Benefit } from '../../forms/benefit';
 import type { ParsedContact } from '../contacts/contact-input';
 import type { Db } from '../db/client';
@@ -827,8 +828,7 @@ function refusalFor(
 				reason: 'write_failed',
 				detail:
 					'the gift could not be written, and nothing about it was stored. this is a fault in ' +
-					'this app or in the database rather than anything about the donation; the app’s log has ' +
-					'the cause: `docker compose logs app`.'
+					`this app or in the database rather than anything about the donation. ${LOGS_SAY_WHY}`
 			};
 	}
 }

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { parseContact } from '../contacts/contact-input';
 import { createDb } from '../db/client';
 import { commitDonor } from './donor';
@@ -32,5 +33,7 @@ it('answers a write the database will not take with a sentence rather than a thr
 	// 500 with no body on a public payment endpoint, and a commitment created anyway would collect
 	// money against a donor row that is not here.
 	expect(committed.ok).toBe(false);
-	expect(committed.ok || committed.detail).toContain('`docker compose logs app`');
+	expect(committed.ok || committed.detail).toContain('the donor could not be written');
+	expect(LOGS_SAY_WHY.length).toBeGreaterThan(0);
+	expect(committed.ok || committed.detail).toContain(LOGS_SAY_WHY);
 });

@@ -17,7 +17,7 @@
 // nothing here imports a transport, a binding or a template. `./factory.ts` is what turns
 // a deployment's config into one of these, per request.
 
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 
 /** subject line and both body arms — what a template produces, before it has a recipient. */
 export interface RenderedEmail {

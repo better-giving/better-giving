@@ -54,6 +54,19 @@
 		overflow-wrap: anywhere;
 	}
 
+	.adm-ownlive-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--admin-space-4);
+	}
+
+	@media (width < 40rem) {
+		.adm-ownlive-actions > :is(button, a) {
+			flex: 1 1 0%;
+		}
+	}
+
 	.adm-ownedit > .adm-review-photo {
 		max-inline-size: var(--admin-measure-panel);
 	}

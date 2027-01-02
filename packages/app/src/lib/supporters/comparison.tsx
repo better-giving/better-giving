@@ -177,7 +177,8 @@ export function Comparison({
 	proposed,
 	currency,
 	supporter = false,
-	closed = false
+	closed = false,
+	expired = false
 }: {
 	readonly live: ReviewFields;
 	readonly proposed: ReviewFields;
@@ -185,6 +186,8 @@ export function Comparison({
 	readonly supporter?: boolean;
 	/** visitors can't open the page now, so its approved version is not called live. */
 	readonly closed?: boolean;
+	/** the pending request's requested end date has already passed. */
+	readonly expired?: boolean;
 }) {
 	const heading = supporter ? 'Your changes' : 'Proposed';
 	const current = closed ? 'Last approved' : 'Live now';
@@ -217,7 +220,7 @@ export function Comparison({
 	}
 	return (
 		<section className="adm-review-comparison">
-			<h2>{supporter ? 'Waiting for approval' : 'Proposed changes'}</h2>
+			<h2>{supporter && !expired ? 'Waiting for approval' : 'Proposed changes'}</h2>
 			{rows.length === 0 ? (
 				<p>No changes to the {closed ? 'approved' : 'live'} campaign.</p>
 			) : (

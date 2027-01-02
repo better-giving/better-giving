@@ -72,7 +72,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 					status: latest.status,
 					version: latest.version,
 					submittedAt: latest.submittedAt.toISOString(),
-					message: latest.message
+					message: latest.message,
+					expired: latest.status === 'waiting' && Boolean(latest.endsAt && latest.endsAt <= now)
 				}
 			: null,
 		live: page.status === 'live' ? fieldsOf(page) : null,

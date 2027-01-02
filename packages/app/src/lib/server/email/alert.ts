@@ -130,9 +130,7 @@ export const TEST_THE_SMTP_SETTINGS =
  * Reason is the error, and the app's log holds where it was thrown (`faultOf` above), which the
  * person reading the alert may not be the one able to read.
  */
-export const SEND_THIS_TO_WHOEVER_SET_IT_UP =
-	' If the test works, send this email to whoever set up this site. The Reason is the error, and ' +
-	'`docker compose logs app` shows where it happened.';
+export { ALERT_LOG_FOLLOWUP as SEND_THIS_TO_WHOEVER_SET_IT_UP } from '$lib/deployment-wording';
 
 /** how an action ends where an email did not go and nothing sends it again. */
 export const NO_RESEND =

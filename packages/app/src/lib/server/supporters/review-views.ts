@@ -1,7 +1,9 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { href } from 'react-router';
+import { APP_NAME } from '../../app-name';
 import { endedDayOf, plannedEndDayOf } from '../../supporters/end-date';
 import type { ReviewState } from '../../supporters/page-status';
+import { readConfigEnv } from '../config/env';
 import { authUser } from '../db/auth-schema';
 import type { Db } from '../db/client';
 import { cutBatch, type KeysetCursor, keysetCursorText } from '../db/keyset-cursor';
@@ -11,7 +13,8 @@ import {
 	supporterReview as review,
 	supporterBlock
 } from '../db/schema';
-import { supporterFundraisersEnabled } from '../org/queries';
+import { formsReadiness } from '../forms/readiness';
+import { readOrgProfile, readOrgProfileLogo, supporterFundraisersEnabled } from '../org/queries';
 import { smartGoal } from '../pages/goal';
 import { pageTakesGifts } from '../pages/view';
 import { SUPPORTER_PAGE_LIST_LIMIT } from './admin';
@@ -149,7 +152,7 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		.where(eq(page.id, id));
 	if (!found) return null;
 	const { campaign, ...supporter } = found;
-	const [reviews, raised, org, accepting, takesGifts] = await Promise.all([
+	const [reviews, raised, profile, logo, accepting, takesGifts] = await Promise.all([
 		db
 			.select({ request: review, staffName: authUser.name })
 			.from(review)
@@ -157,7 +160,8 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 			.where(eq(review.pageId, id))
 			.orderBy(desc(review.version)),
 		fundraiserRaised(db, id),
-		readSupporterOrg(db),
+		readOrgProfile(db),
+		readOrgProfileLogo(db),
 		supporterFundraisersEnabled(db),
 		pageTakesGifts(db, env, campaign.formId, request, { now: now.getTime(), preview: true })
 	]);
@@ -184,10 +188,11 @@ export async function readStaffCampaign(db: Db, env: Env, request: Request, id: 
 		...supporter,
 		accepting,
 		takesGifts,
+		readiness: formsReadiness(profile, readConfigEnv(env)),
 		id,
 		state,
-		orgName: org.name,
-		logo: org.logo,
+		orgName: profile?.legalName ?? APP_NAME,
+		logo,
 		content,
 		live,
 		proposed,

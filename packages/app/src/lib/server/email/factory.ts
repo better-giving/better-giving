@@ -1,5 +1,5 @@
 import { envLine } from '@better-giving/operator/deploy-split';
-import { LOGS_SAY_WHY } from '$lib/deployment-logs';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { MAIL_SMTP_VARS, readConfigEnv, smtpFields } from '../config/env';
 import { logProviderFault, refusing, sealed, type EmailProvider } from './provider';
 import type { SMTPTransportOptions } from 'nodemailer';

@@ -41,6 +41,7 @@ const campaign: Campaign = {
 	endedOn: null,
 	hidden: false,
 	takesGifts: true,
+	readiness: null,
 	publicHref: null,
 	currency: 'USD',
 	raisedMinor: 0,
@@ -114,10 +115,18 @@ function mount(render: (action: ReviewAction) => ReactNode, answer: ReviewAction
 
 const LIVE = { live: fields, state: 'live', proposed: null, reviewId: null } as const;
 
-function detail(over: Partial<Campaign> = {}, answer: ReviewAction['answer'] = null) {
+function detail(
+	over: Partial<Campaign> = {},
+	answer: ReviewAction['answer'] = null,
+	deployer = true
+) {
 	return mount(
 		(reviewAction) => (
-			<StaffCampaign campaign={{ ...campaign, ...over }} reviewAction={reviewAction} />
+			<StaffCampaign
+				campaign={{ ...campaign, ...over }}
+				deployer={deployer}
+				reviewAction={reviewAction}
+			/>
 		),
 		answer
 	);
@@ -157,6 +166,81 @@ it('says when the page opens only while the organisation can take no gift', () =
 	expect(detail({ ...LIVE, takesGifts: false, hidden: true }).host.textContent).not.toContain(
 		closed
 	);
+});
+
+it('gives members who to ask and the site owner the link matching why gifts are off', () => {
+	const linksOf = (host: HTMLElement) =>
+		[...host.querySelectorAll('aside a')].map((a) => [a.textContent, a.getAttribute('href')]);
+
+	const member = detail(
+		{
+			...LIVE,
+			takesGifts: false,
+			readiness: [
+				{ job: 'organisation', severity: 'blocker' },
+				{ job: 'processor', severity: 'blocker' }
+			]
+		},
+		null,
+		false
+	);
+	expect(member.host.textContent).toContain('Ask whoever set up this site.');
+	expect(linksOf(member.host)).toEqual([]);
+
+	const missingPayments = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: [
+			{ job: 'organisation', severity: 'resolved' },
+			{ job: 'processor', severity: 'blocker' }
+		]
+	});
+	expect(missingPayments.host.textContent).not.toContain('Ask whoever set up this site.');
+	expect(missingPayments.host.textContent).toContain('Set up payments in Payments.');
+	expect(linksOf(missingPayments.host)).toEqual([['Payments', '/admin/payments']]);
+
+	const missingNotices = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: [
+			{ job: 'organisation', severity: 'resolved' },
+			{ job: 'processor', severity: 'blocker' },
+			{ job: 'notices', severity: 'blocker' }
+		]
+	});
+	expect(missingNotices.host.textContent).toContain('Set up payment notices in Payments.');
+	expect(linksOf(missingNotices.host)).toEqual([['Payments', '/admin/payments']]);
+
+	const missingOrg = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: [
+			{ job: 'organisation', severity: 'blocker' },
+			{ job: 'processor', severity: 'resolved' }
+		]
+	});
+	expect(linksOf(missingOrg.host)).toEqual([['Organization', '/admin/settings/organisation']]);
+
+	const missingBoth = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: [
+			{ job: 'organisation', severity: 'blocker' },
+			{ job: 'processor', severity: 'blocker' }
+		]
+	});
+	expect(linksOf(missingBoth.host)).toEqual([
+		['Organization', '/admin/settings/organisation'],
+		['Payments', '/admin/payments']
+	]);
+
+	const otherPaymentBlocker = detail({
+		...LIVE,
+		takesGifts: false,
+		readiness: null
+	});
+	expect(otherPaymentBlocker.host.textContent).toContain('Check Payments.');
+	expect(linksOf(otherPaymentBlocker.host)).toEqual([['Payments', '/admin/payments']]);
 });
 
 it('calls an approved page live only while visitors can open it', () => {
@@ -286,7 +370,13 @@ it('keeps the end dialog and its text up over a campaign that turns out to have 
 		const [ended, setEnded] = useState(false);
 		end = () => setEnded(true);
 		const over = ended ? ({ ...LIVE, state: 'ended', endedOn: '2026-04-04' } as const) : LIVE;
-		return <StaffCampaign campaign={{ ...campaign, ...over }} reviewAction={reviewAction} />;
+		return (
+			<StaffCampaign
+				campaign={{ ...campaign, ...over }}
+				deployer={true}
+				reviewAction={reviewAction}
+			/>
+		);
 	});
 	click('End campaign');
 	const box = message('Thanks for running this drive.');
@@ -323,7 +413,7 @@ it.each([
 		const [approved, setApproved] = useState(false);
 		reread = () => setApproved(true);
 		const now = { ...campaign, ...over, ...(approved ? LIVE : {}) };
-		return <StaffCampaign campaign={now} reviewAction={reviewAction} />;
+		return <StaffCampaign campaign={now} deployer={true} reviewAction={reviewAction} />;
 	});
 	click(name);
 	act(() => reread());

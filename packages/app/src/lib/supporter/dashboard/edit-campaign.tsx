@@ -54,6 +54,7 @@ type Review = {
 	readonly message: string | null;
 	readonly submittedAt: string;
 	readonly version: number;
+	readonly expired: boolean;
 };
 type Post = typeof INTENTS.submitReview | typeof INTENTS.withdraw | typeof INTENTS.end;
 
@@ -103,39 +104,37 @@ export function EditCampaign(props: EditCampaignProps) {
 							<span className={shown.className}>{shown.word}</span>
 						) : undefined
 					) : waiting ? (
-						<span className="ds-badge ds-badge-warning">Waiting for approval</span>
+						review.expired ? undefined : (
+							<span className="ds-badge ds-badge-warning">Waiting for approval</span>
+						)
 					) : declined ? (
 						<span className="ds-badge ds-badge-destructive">Declined</span>
 					) : (
 						<span className="ds-badge ds-badge-neutral">Draft</span>
 					)
 				}
+				description={
+					live && page.opens ? <span className="adm-ownaddress">{page.url}</span> : undefined
+				}
 				primary={
 					live && page.opens ? (
-						<a
-							className="ds-btn ds-btn-secondary adm-btn"
-							href={page.address}
-							target="_blank"
-							rel="noopener"
-							aria-label="View page, opens in a new tab"
-						>
-							View page
-							<Mark name="external-link" />
-						</a>
+						<div className="adm-ownlive-actions">
+							<CopyLink url={page.url} className="ds-btn ds-btn-secondary adm-btn" />
+							<a
+								className="ds-btn ds-btn-secondary adm-btn"
+								href={page.address}
+								target="_blank"
+								rel="noopener"
+								aria-label="View page, opens in a new tab"
+							>
+								View page
+								<Mark name="external-link" />
+							</a>
+						</div>
 					) : undefined
 				}
 				link={RouterLink}
 			/>
-			{live && page.opens && (
-				<NoticeCard
-					tone="success"
-					title="Your page is live"
-					className="ds-notice-card-inline"
-					actions={<CopyLink url={page.url} className="ds-btn ds-btn-primary adm-btn" />}
-				>
-					<span className="adm-ownaddress">{page.url}</span>
-				</NoticeCard>
-			)}
 			{live && !page.opens && (
 				<NoticeCard tone="warning" title="Visitors can’t open your page right now">
 					{page.hidden
@@ -201,7 +200,11 @@ function Submitted({
 	sending,
 	refused
 }: EditCampaignProps & { review: Review }) {
-	const label = live ? 'Withdraw changes' : 'Withdraw to edit';
+	const label = live
+		? 'Withdraw changes'
+		: review.version >= SEND_LIMIT
+			? 'Withdraw request'
+			: 'Withdraw to edit';
 	const [confirming, setConfirming] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const busy = sending === INTENTS.withdraw;
@@ -214,18 +217,28 @@ function Submitted({
 				: accepting
 					? null
 					: `${orgName} isn’t accepting campaigns or changes right now, so you can’t send this again until they do.`;
+	const expired = review.expired;
+	const canResend = review.version < SEND_LIMIT && !page.hidden && accepting;
+	const actionClass =
+		expired && canResend ? 'ds-btn ds-btn-primary adm-btn' : 'ds-btn ds-btn-secondary adm-btn';
 	return (
 		<>
 			<NoticeCard
-				tone="info"
-				title={`${orgName} is reviewing your ${live ? 'changes' : 'page'}`}
+				tone={expired ? 'warning' : 'info'}
+				title={
+					expired
+						? live
+							? 'Changes expired'
+							: 'Request expired'
+						: `${orgName} is reviewing your ${live ? 'changes' : 'page'}`
+				}
 				className="ds-notice-card-inline"
 				actions={
 					warning ? (
 						<button
 							ref={trigger}
 							type="button"
-							className="ds-btn ds-btn-secondary adm-btn"
+							className={actionClass}
 							onClick={() => setConfirming(true)}
 						>
 							{label}
@@ -239,22 +252,26 @@ function Submitted({
 						>
 							<input type="hidden" name={INTENT} value={INTENTS.withdraw} />
 							<input type="hidden" name="review_id" value={review.id} />
-							<button
-								type="submit"
-								className="ds-btn ds-btn-secondary adm-btn"
-								aria-busy={busy || undefined}
-							>
+							<button type="submit" className={actionClass} aria-busy={busy || undefined}>
 								{label}
 							</button>
 						</Form>
 					)
 				}
 			>
-				{page.hidden
-					? 'These changes can’t be approved while your page is off public view.'
-					: live
-						? 'Your page stays the same until these changes are approved.'
-						: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
+				{expired
+					? live
+						? canResend
+							? 'The end date has passed, so these changes can’t be approved. Withdraw them to pick a new date.'
+							: 'The end date has passed, so these changes can’t be approved.'
+						: canResend
+							? 'The end date has passed, so this can’t be approved. Withdraw it to pick a new date.'
+							: 'The end date has passed, so this can’t be approved.'
+					: page.hidden
+						? 'These changes can’t be approved while your page is off public view.'
+						: live
+							? 'Your page stays the same until these changes are approved.'
+							: 'We’ll email you when they answer. Visitors can’t open it unless they approve it.'}
 			</NoticeCard>
 			{!confirming && refused === INTENTS.withdraw && !sending && (
 				<p role="alert" className="ds-block-note ds-block-note-error">
@@ -279,6 +296,7 @@ function Submitted({
 					proposed={page}
 					currency={page.currency}
 					closed={!page.opens}
+					expired={expired}
 					supporter
 				/>
 			) : (

@@ -1,4 +1,5 @@
 import type { BatchItem } from 'drizzle-orm/batch';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { consentChangeStatements } from '../contacts/changes';
 import { contactInsertStatement, findContactByEmail, newContactRow } from '../contacts/queries';
 import type { ParsedContact } from '../contacts/contact-input';
@@ -171,8 +172,7 @@ export async function commitDonor(
 			ok: false,
 			detail:
 				'the donor could not be written, and nothing about them was stored. this is a fault in ' +
-				'this app or in the database rather than anything about the donation; the app’s log has ' +
-				'the cause: `docker compose logs app`.'
+				`this app or in the database rather than anything about the donation. ${LOGS_SAY_WHY}`
 		};
 	}
 }

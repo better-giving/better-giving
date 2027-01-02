@@ -2,7 +2,6 @@
 	.adm-review-grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--admin-space-11) * 6));
-		align-items: start;
 		gap: var(--admin-gap-cards);
 	}
 	.adm-review-panel {
@@ -13,6 +12,7 @@
 	}
 	.adm-review-aside {
 		background: var(--admin-card);
+		align-content: start;
 	}
 	.adm-review-aside,
 	.adm-review-preview,
