@@ -243,45 +243,57 @@ const WEBHOOKS: Partial<Record<ProcessorName, { path: string; events: readonly s
 /** the two cadences a donor may repeat a gift at. both stand on the one item, so on one standing. */
 const CADENCES = ['Monthly', 'Yearly'] as const;
 
+const CREDENTIAL_DOC_SECTION = {
+	stripe: 'stripe-keys',
+	paypal: 'paypal-credentials-and-api-url',
+	chariot: 'chariot-credentials-and-api-url',
+	nowpayments: 'nowpayments-credentials-and-payout-currency'
+} as const;
+
+const NOTICES_DOC_SECTION = {
+	stripe: 'stripe-payment-notices',
+	paypal: 'paypal-payment-notices',
+	chariot: 'chariot-payment-notices',
+	nowpayments: 'nowpayments-ipn-secret'
+} as const;
+
 /**
- * setup guide pointer inside a payment notices banner. Stripe keeps an existing endpoint in
- * Workbench rather than replacing it, because a deleted endpoint's queued deliveries are not
- * retried (docs/configuration.md → Stripe).
+ * setup guide pointer inside a payment notices banner. Stripe keeps an existing endpoint rather
+ * than replacing it, because a deleted endpoint's queued deliveries are not retried
+ * (`docs/configuration.md#stripe-payment-notices`).
  */
 function NoticesGuide({ card }: { readonly card: Card }) {
-	const docs = configurationDocUrl(card.processor);
+	const docs = configurationDocUrl(NOTICES_DOC_SECTION[card.processor]);
 	const repair = card.notices === 'failing';
-	if (card.processor === 'stripe') {
-		if (card.endpointListed === true) {
-			return (
-				<p>
-					Stripe already lists an endpoint for this address under Webhooks in Workbench. Keep it,
-					switch it on if it is off, and check its events and signing secret on the server using the{' '}
-					<ExtLink href={docs}>Stripe setup guide</ExtLink>.
-				</p>
-			);
-		}
-		if (card.endpointListed === null) {
-			return (
-				<p>
-					If Stripe already lists an endpoint for this address under Webhooks in Workbench, keep it
-					rather than replacing it. Follow the <ExtLink href={docs}>Stripe setup guide</ExtLink> to{' '}
-					{repair ? 'repair payment notices' : 'finish setup'} on the server.
-				</p>
-			);
-		}
+	if (card.processor === 'stripe' && card.endpointListed === true) {
+		return (
+			<p>
+				Stripe already lists a payment-notice endpoint for this address. Follow the{' '}
+				<ExtLink href={docs}>Stripe payment notices guide</ExtLink> to check or re-enable it without
+				replacing it.
+			</p>
+		);
+	}
+	if (card.processor === 'stripe' && card.endpointListed === null) {
+		return (
+			<p>
+				This site couldn’t check whether Stripe already lists a payment-notice endpoint for this
+				address. Follow the <ExtLink href={docs}>Stripe payment notices guide</ExtLink> before
+				creating a new one.
+			</p>
+		);
 	}
 	if (card.processor === 'nowpayments') {
 		return (
 			<p>
-				Follow the <ExtLink href={docs}>NOWPayments setup guide</ExtLink> to add your IPN secret on
-				the server.
+				Follow the <ExtLink href={docs}>NOWPayments IPN setup guide</ExtLink> to finish setup on the
+				server.
 			</p>
 		);
 	}
 	return (
 		<p>
-			Follow the <ExtLink href={docs}>{`${card.label} setup guide`}</ExtLink> to{' '}
+			Follow the <ExtLink href={docs}>{`${card.label} payment notices guide`}</ExtLink> to{' '}
 			{repair ? 'repair' : 'set up'} payment notices on the server.
 		</p>
 	);
@@ -307,7 +319,11 @@ function SetupGuideNote({
 	return (
 		<>
 			{hasText ? `${sentenceEnd(afterText)} ` : null}
-			See the <ExtLink href={configurationDocUrl(section)}>{`${label} setup guide`}</ExtLink>.
+			See the{' '}
+			<ExtLink href={configurationDocUrl(CREDENTIAL_DOC_SECTION[section])}>
+				{`${label} setup guide`}
+			</ExtLink>
+			.
 		</>
 	);
 }
@@ -638,7 +654,10 @@ function CharityRate({ approved }: { readonly approved: boolean | null }) {
 							<>
 								A donor covering the fee is quoted PayPal’s standard rate. Once PayPal approves this
 								organization for its charity rate, enable it on the server using the{' '}
-								<ExtLink href={configurationDocUrl('paypal')}>PayPal setup guide</ExtLink>.
+								<ExtLink href={configurationDocUrl('paypal-charity-rate')}>
+									PayPal charity rate guide
+								</ExtLink>
+								.
 							</>
 						}
 					/>

@@ -54,6 +54,7 @@ import { moveQuickbooksStartAt, previewQuickbooksStartAt } from '$lib/server/acc
 import {
 	ACCOUNT_ROLES,
 	type AccountRole,
+	type QuickBooksDocSection,
 	type RefusalWords
 } from '$lib/server/accounting/provider';
 import { fitsRole } from '$lib/server/accounting/quickbooks-accounts';
@@ -374,7 +375,7 @@ type DisconnectAnswer = Refused & {
 type RetryAnswer = Refused & { readonly retried?: number };
 type AccountsAnswer = Refused & {
 	readonly saved?: true;
-	readonly refusalDocSection?: 'quickbooks' | null;
+	readonly refusalDocSection?: QuickBooksDocSection | null;
 };
 type PreviewAnswer = Refused & {
 	readonly preview?: { readonly startOn: string; readonly ask: StartDateAsk | null };
@@ -384,9 +385,6 @@ type MoveAnswer = Refused & { readonly moved?: string };
 /** what a press's form-wide refusal says, or nothing. */
 const formRefusal = (form: { readonly id: string }, answer: Refused | undefined) =>
 	resultFor(form, answer)?.error?.['']?.[0];
-
-/** where an operator finds the Intuit app’s keys for `.env` (docs/configuration.md). */
-const INTUIT_DEVELOPER = 'https://developer.intuit.com/';
 
 const PICK_ROLES = [
 	'income',
@@ -623,45 +621,32 @@ const SETUP_NOTE: Record<SetupFault, string> = {
  * the redirect URI copy control stays beside it when this deployment registers its own Intuit app.
  */
 function SetupGuide({ fault }: { readonly fault: SetupFault }) {
-	const docs = configurationDocUrl('quickbooks');
+	const credentialsDocs = configurationDocUrl('quickbooks-app-credentials');
+	const sharedDocs = configurationDocUrl('quickbooks-shared-return-address');
 	return (
 		<p className="adm-prose adm-prose--full">
-			{fault === 'app' ? (
+			{fault === 'app' || fault === 'api' ? (
 				<>
-					Open your existing app at <ExtLink href={INTUIT_DEVELOPER}>Intuit Developer</ExtLink>, or
-					create one if you don’t have one, then follow the{' '}
-					<ExtLink href={docs}>QuickBooks setup guide</ExtLink> to finish setup on the server.
-				</>
-			) : fault === 'shared' ? (
-				<>
-					Use the shared Intuit app’s keys from whoever runs it, not a new app’s. See the{' '}
-					<ExtLink href={docs}>QuickBooks setup guide</ExtLink>.
-				</>
-			) : fault === 'api' ? (
-				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it.
-				</>
-			) : fault === 'sharedApi' ? (
-				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it on the server.
+					Follow the <ExtLink href={credentialsDocs}>QuickBooks setup guide</ExtLink> to finish
+					setup.
 				</>
 			) : (
 				<>
-					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to fix the shared return
-					settings.
+					Follow the <ExtLink href={sharedDocs}>QuickBooks shared return address guide</ExtLink> to
+					finish setup.
 				</>
 			)}
 		</p>
 	);
 }
 
-/** the address to register at Intuit, copied out from here. */
+/** the callback URL to copy for QuickBooks server setup. */
 function RedirectAddress({ address }: { readonly address: string }) {
 	const caption = `${useId()}-redirect`;
 	return (
 		<div className="adm-stated adm-break">
 			<span className="adm-field__label" id={caption}>
-				Add this to your Intuit app’s redirect URIs
+				Callback URL for QuickBooks setup
 			</span>
 			<CodeSlab oneline copyable content={address} copyLabel="Copy address" labelledBy={caption} />
 		</div>
@@ -1167,18 +1152,22 @@ function ReasonsInFull({ reasons }: { readonly reasons: readonly GivenUp[] }) {
 	);
 }
 
-/** clickable pointer to the QuickBooks section of the configuration guide. */
+/** clickable pointer to the relevant QuickBooks section of the configuration guide. */
 function QuickBooksGuideLink({
 	section,
 	leadingSpace = false
 }: {
-	readonly section: 'quickbooks';
+	readonly section: QuickBooksDocSection;
 	readonly leadingSpace?: boolean;
 }) {
+	const label =
+		section === 'quickbooks-shared-return-address'
+			? 'QuickBooks shared return address guide'
+			: 'QuickBooks setup guide';
 	return (
 		<>
 			{leadingSpace ? ' ' : null}
-			See the <ExtLink href={configurationDocUrl(section)}>QuickBooks setup guide</ExtLink>.
+			See the <ExtLink href={configurationDocUrl(section)}>{label}</ExtLink>.
 		</>
 	);
 }
@@ -1189,7 +1178,7 @@ function ReasonFix({
 	docSection
 }: {
 	readonly fix: string | null;
-	readonly docSection?: 'quickbooks' | undefined;
+	readonly docSection?: QuickBooksDocSection | undefined;
 }) {
 	if (fix === null && docSection === undefined) return null;
 	return (

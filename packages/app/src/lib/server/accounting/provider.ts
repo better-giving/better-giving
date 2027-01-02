@@ -1,3 +1,4 @@
+import type { ConfigurationDocSection } from '../../deployment-wording';
 import type { ProcessorName } from '../payments/provider';
 
 // the accounting port: the one interface this app sends its books to an outside ledger through,
@@ -134,6 +135,12 @@ export function isRetryable(reason: AccountingFailureReason): boolean {
 	return (RETRYABLE_FAILURE_REASONS as readonly AccountingFailureReason[]).includes(reason);
 }
 
+/** anchored sections under `## QuickBooks` in `docs/configuration.md`. */
+export type QuickBooksDocSection = Extract<
+	ConfigurationDocSection,
+	'quickbooks' | 'quickbooks-app-credentials' | 'quickbooks-shared-return-address'
+>;
+
 /**
  * why a call did not succeed, in the parts the QuickBooks page shows apart.
  *
@@ -156,7 +163,7 @@ export type RefusalWords = {
 	 */
 	readonly code: string | null;
 	/** configuration-guide section to link beside the refusal when the fix lives on the server. */
-	readonly docSection?: 'quickbooks';
+	readonly docSection?: QuickBooksDocSection;
 };
 
 /**

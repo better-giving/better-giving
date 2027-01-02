@@ -93,7 +93,7 @@ function unconfigured(): AccountingProvider {
 		'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server.',
 		{
 			fix: 'Finish QuickBooks setup on the server and try again.',
-			docSection: 'quickbooks'
+			docSection: 'quickbooks-app-credentials'
 		}
 	);
 	return {

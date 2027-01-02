@@ -959,9 +959,7 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'Chariot rejected this site’s API key for the configured Chariot API address. A ' +
-				`sandbox key against the live address is the usual cause. ${said}`
+			detail: `Chariot rejected this site’s API key for the configured Chariot API address. ${said}`
 		};
 	}
 	if (status === 404) return { ok: false, reason: 'not_found', detail: said };

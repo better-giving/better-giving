@@ -46,7 +46,7 @@ describe('a deployment short of the values Intuit is called with', () => {
 				fix: expect.stringContaining('Finish QuickBooks setup on the server'),
 				message: null,
 				code: null,
-				docSection: 'quickbooks'
+				docSection: 'quickbooks-app-credentials'
 			}
 		});
 		if (!result.ok) {
@@ -71,7 +71,7 @@ describe('a deployment short of the values Intuit is called with', () => {
 			reason: 'not_connected',
 			detail: {
 				problem: expect.stringContaining('Intuit app settings'),
-				docSection: 'quickbooks'
+				docSection: 'quickbooks-app-credentials'
 			}
 		});
 	});
@@ -86,7 +86,7 @@ describe('a deployment short of the values Intuit is called with', () => {
 			reason: 'not_connected',
 			detail: {
 				problem: expect.stringContaining('Intuit app settings'),
-				docSection: 'quickbooks'
+				docSection: 'quickbooks-app-credentials'
 			}
 		});
 		if (!refusal.ok) {

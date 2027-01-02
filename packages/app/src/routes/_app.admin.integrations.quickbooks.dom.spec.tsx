@@ -292,12 +292,13 @@ it('gives a deployment without Intuit’s keys the setup guide link and the addr
 
 	expect(root.querySelector('h1')?.textContent).toBe('QuickBooks');
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
+	expect(setup.textContent).toContain('Follow the QuickBooks setup guide');
 	expect(
 		[...setup.querySelectorAll('a')].some(
-			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks-app-credentials')
 		)
 	).toBe(true);
-	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
+	expect(setup.textContent).toContain('Callback URL for QuickBooks setup');
 	expect(setup.textContent).toContain(CALLBACK);
 	expect(root.textContent).toContain('Not connected');
 });
@@ -313,10 +314,11 @@ it('asks for the shared app’s keys behind a shared return address, and names n
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
-	expect(setup.textContent).toContain('Use the shared Intuit app’s keys from whoever runs it');
-	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks-shared-return-address')
+	);
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('Callback URL');
 });
 
 it('tells a server holding every Intuit key to fix its shared return values, not to create an app', () => {
@@ -328,7 +330,9 @@ it('tells a server holding every Intuit key to fix its shared return values, not
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Check the shared Intuit settings on the server');
-	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks-shared-return-address')
+	);
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
@@ -338,7 +342,9 @@ it('asks for the missing API address without sending the deployer to create an I
 
 	expect(setup.textContent).toContain('QuickBooks API address');
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks-app-credentials')
+	);
 });
 
 it('points to the shared app’s operator when only its API address is missing', () => {
@@ -353,7 +359,9 @@ it('points to the shared app’s operator when only its API address is missing',
 
 	expect(setup.textContent).toContain('whoever runs the shared Intuit app');
 	expect(setup.textContent).toContain('QuickBooks API address');
-	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks-shared-return-address')
+	);
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
@@ -398,10 +406,12 @@ it('asks for the shared app’s keys behind a usable shared address whose label 
 
 	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks-shared-return-address')
+	);
 });
 
-it('points to Intuit Developer without a redirect URI when the shared address is unusable', () => {
+it('links to the QuickBooks credentials guide without a redirect URI when the shared address is unusable', () => {
 	const { root } = screen({
 		...UNCONNECTED,
 		unsetKeys: ['QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_REDIRECT_URI'],
@@ -411,13 +421,13 @@ it('points to Intuit Developer without a redirect URI when the shared address is
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
-	expect(setup.textContent).toContain('Intuit Developer');
+	expect(setup.textContent).toContain('Follow the QuickBooks setup guide');
 	expect(
 		[...setup.querySelectorAll('a')].some(
-			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks-app-credentials')
 		)
 	).toBe(true);
-	expect(setup.textContent).not.toContain('redirect URIs');
+	expect(setup.textContent).not.toContain('Callback URL');
 });
 
 it('sends the connect press as the form it is', async () => {
@@ -464,11 +474,10 @@ it('shows how to restore a missing key before a connected company can sync', () 
 	});
 
 	const setup = step(root, 'Setup');
-	expect(setup.textContent).toContain('Open your existing app at Intuit Developer');
-	expect(setup.textContent).toContain('create one if you don’t have one');
+	expect(setup.textContent).toContain('Follow the QuickBooks setup guide');
 	expect(
 		[...setup.querySelectorAll('a')].some(
-			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks-app-credentials')
 		)
 	).toBe(true);
 	// a reload can't bring the accounts back before the key is set.
@@ -1023,7 +1032,7 @@ it('renders a clickable QuickBooks setup guide link when saving accounts fails o
 					}
 				}
 			},
-			refusalDocSection: 'quickbooks' as const
+			refusalDocSection: 'quickbooks-app-credentials' as const
 		})
 	);
 	await chooseAccount(root, 'Income', 'Contributions');
@@ -1032,26 +1041,30 @@ it('renders a clickable QuickBooks setup guide link when saving accounts fails o
 	const accounts = step(root, 'Accounts');
 	expect(accounts.textContent).toContain('Intuit app settings aren’t configured on the server');
 	const guide = accounts.querySelector<HTMLAnchorElement>('a[href]');
-	expect(guide?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(guide?.getAttribute('href')).toBe(configurationDocUrl('quickbooks-app-credentials'));
 	expect(guide?.textContent).toContain('QuickBooks setup guide');
 });
 
-it('renders a clickable QuickBooks setup guide link in the stopped banner when docSection is present', () => {
+it('renders a clickable anchored QuickBooks guide link in the stopped banner when docSection is present', () => {
 	const { root } = screen({
 		...SYNCING,
 		stopped: {
 			problem:
-				'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server.',
-			fix: 'Finish QuickBooks setup on the server and try again.',
+				'This site can’t connect to QuickBooks because the shared return settings aren’t valid.',
+			fix: 'Fix the shared return settings on the server and try again.',
 			message: null,
 			code: null,
-			docSection: 'quickbooks'
+			docSection: 'quickbooks-shared-return-address'
 		}
 	});
 
 	const banner = root.querySelector('.adm-banner');
-	expect(banner?.textContent).toContain('Finish QuickBooks setup on the server and try again.');
-	expect(banner?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(banner?.textContent).toContain(
+		'Fix the shared return settings on the server and try again.'
+	);
+	const link = banner?.querySelector('a');
+	expect(link?.getAttribute('href')).toBe(configurationDocUrl('quickbooks-shared-return-address'));
+	expect(link?.textContent).toContain('QuickBooks shared return address guide');
 });
 
 it('renders a clickable QuickBooks setup guide link on turned-down Connect and backlog Remedy refusals', () => {
@@ -1065,13 +1078,13 @@ it('renders a clickable QuickBooks setup guide link on turned-down Connect and b
 				fix: null,
 				message: null,
 				code: null,
-				docSection: 'quickbooks'
+				docSection: 'quickbooks-app-credentials'
 			}
 		}
 	});
 	const connectStep = step(lapsedRoot, 'Connect');
 	expect(connectStep.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href')).toBe(
-		configurationDocUrl('quickbooks')
+		configurationDocUrl('quickbooks-app-credentials')
 	);
 
 	const { root: backlogRoot } = screen({
@@ -1083,7 +1096,7 @@ it('renders a clickable QuickBooks setup guide link on turned-down Connect and b
 					reason: {
 						problem: 'Intuit app settings aren’t configured on the server.',
 						fix: 'Finish QuickBooks setup on the server and try again.',
-						docSection: 'quickbooks',
+						docSection: 'quickbooks-app-credentials',
 						said: []
 					},
 					entries: 1,
@@ -1094,7 +1107,7 @@ it('renders a clickable QuickBooks setup guide link on turned-down Connect and b
 	});
 	const syncStep = step(backlogRoot, 'Sync');
 	expect(syncStep.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href')).toBe(
-		configurationDocUrl('quickbooks')
+		configurationDocUrl('quickbooks-app-credentials')
 	);
 });
 

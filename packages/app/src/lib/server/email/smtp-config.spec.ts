@@ -45,34 +45,31 @@ describe('parseSmtpEndpoint', () => {
 
 	/**
 	 * 587 is refused by name, not coerced to 465. it is the port every provider's own
-	 * instructions lead with, so an operator reaching this has done nothing wrong and needs the
-	 * reason rather than a rule — and silently dialling 465 instead would hand them a connection
-	 * failure against a host that does answer on the port they were told to use.
+	 * instructions lead with, so silently dialling 465 instead would hand the operator a
+	 * connection failure against a host that answers on 587; `#mail-port` carries the full
+	 * explanation.
 	 */
-	it('refuses port 587 with the reason rather than only the rule', () => {
-		const detail = refusal({ port: '587' });
-		expect(detail).toContain('587');
-		expect(detail).toContain('465');
-		expect(detail).toContain('in the clear');
-		expect(detail).not.toContain('SMTP_PORT');
-		expect(detail).not.toContain('.env');
+	it('refuses port 587 concisely and points to mail-port docs', () => {
+		const result = parseSmtpEndpoint({ ...FIELDS, port: '587' });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.detail).toContain('587');
+		expect(result.detail).toContain('465');
+		expect(result.detail).not.toContain('SMTP_PORT');
+		expect(result.detail).not.toContain('.env');
+		expect(result.docSection).toBe('mail-port');
 	});
 
-	/**
-	 * implicit TLS only — 465, and nothing else. there is no TLS mode on the endpoint because
-	 * there is no second mode, and there is no second mode because 587's is opportunistic: the
-	 * client opens in the clear, and `worker-mailer@1.2.1` runs `auth()` unconditionally
-	 * whether or not the upgrade happened. a stripped STARTTLS therefore puts
-	 * `AUTH PLAIN <base64(user\0password)>` on an unencrypted socket and reports success.
-	 */
 	it.each([
 		{ port: '2525', why: 'a submission alias with the same problem' },
 		{ port: '1025', why: 'a mail catcher' }
 	])('refuses SMTP_PORT=$port, because it is $why', ({ port }) => {
-		const detail = refusal({ port });
-		expect(detail).toContain(port);
-		expect(detail).toContain('465');
-		expect(detail).toContain('in the clear');
+		const result = parseSmtpEndpoint({ ...FIELDS, port });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.detail).toContain(port);
+		expect(result.detail).toContain('465');
+		expect(result.docSection).toBe('mail-port');
 	});
 
 	// a value that is not a number at all is the same refusal rather than a stranger one:
@@ -81,9 +78,12 @@ describe('parseSmtpEndpoint', () => {
 	it.each(['', 'four sixty five', '465abc', '0x1d1'])(
 		'refuses the unreadable port %j rather than coercing it',
 		(port) => {
-			const detail = refusal({ port });
-			expect(detail).toContain('not a port number');
-			expect(detail).not.toContain('SMTP_PORT');
+			const result = parseSmtpEndpoint({ ...FIELDS, port });
+			expect(result.ok).toBe(false);
+			if (result.ok) return;
+			expect(result.detail).toContain('valid port number');
+			expect(result.detail).not.toContain('SMTP_PORT');
+			expect(result.docSection).toBe('mail-port');
 		}
 	);
 
@@ -94,17 +94,15 @@ describe('parseSmtpEndpoint', () => {
 		expect(endpoint({ port: '465' }).port).toBe(465);
 	});
 
-	/**
-	 * port 25 keeps its own sentence: it is the relay port, which an operator copies from a
-	 * relay's docs, and the sentence says so rather than only that 465 is the rule.
-	 */
-	it('refuses SMTP_PORT=25 as the relay port, naming the port that works', () => {
-		const detail = refusal({ port: '25' });
-		expect(detail).toContain('25');
-		expect(detail).toContain('relay');
-		expect(detail).toContain('465');
-		expect(detail).not.toContain('SMTP_');
-		expect(detail).not.toContain('.env');
+	it('refuses SMTP_PORT=25 and points to port 465 and mail-port docs', () => {
+		const result = parseSmtpEndpoint({ ...FIELDS, port: '25' });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.detail).toContain('25');
+		expect(result.detail).toContain('465');
+		expect(result.detail).not.toContain('SMTP_');
+		expect(result.detail).not.toContain('.env');
+		expect(result.docSection).toBe('mail-port');
 	});
 
 	/**
@@ -154,13 +152,13 @@ describe('parseSmtpEndpoint', () => {
 		{ form: 'a smuggled line break', host: 'a\r\nb.example.org' },
 		{ form: 'a tab', host: 'mail\t.example.org' }
 	])('refuses $form, which is not a hostname', ({ host }) => {
-		const detail = refusal({ host });
-		// the sentence has to say what to type instead, because the value the operator has in
-		// front of them is the one their provider printed.
-		expect(detail).toContain('hostname');
-		expect(detail).toContain('465');
-		expect(detail).not.toContain('SMTP_HOST');
-		expect(detail).not.toContain('SMTP_PORT');
+		const result = parseSmtpEndpoint({ ...FIELDS, host });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.detail).toContain('valid hostname');
+		expect(result.detail).not.toContain('SMTP_HOST');
+		expect(result.detail).not.toContain('SMTP_PORT');
+		expect(result.docSection).toBe('mail-host');
 	});
 
 	// and an ordinary hostname is still ordinary. a rule written to catch a pasted URL must not
@@ -222,10 +220,13 @@ describe('parseSmtpEndpoint', () => {
 		{ form: 'bracketed unique-local', host: '[fd00::1]' },
 		{ form: 'bracketed link-local', host: '[fe80::1]' }
 	])('refuses $form ($host), which this app does not dial', ({ host }) => {
-		const detail = refusal({ host });
-		expect(detail).toContain('does not send mail to');
-		expect(detail).not.toContain('SMTP_');
-		expect(detail).not.toContain('.env');
+		const result = parseSmtpEndpoint({ ...FIELDS, host });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.detail).toContain('isn’t supported');
+		expect(result.detail).not.toContain('SMTP_');
+		expect(result.detail).not.toContain('.env');
+		expect(result.docSection).toBe('mail-host');
 	});
 
 	// and a routable IPv6 address is still routable, bracketed or not — the blocklist is the
@@ -293,10 +294,13 @@ describe('parseMailFrom', () => {
 		expect(result.detail).toContain('bare email address');
 		expect(result.detail).not.toContain('MAIL_FROM');
 		expect(result.detail).not.toContain('.env');
+		expect(result.docSection).toBe('mail-sender-address');
 	});
 
 	it.each(['', 'donations', 'donations at example.org'])('refuses %j', (address) => {
-		expect(parseMailFrom(address).ok).toBe(false);
+		const result = parseMailFrom(address);
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.docSection).toBe('mail-sender-address');
 	});
 });
 

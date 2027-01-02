@@ -133,33 +133,40 @@ describe('the Mail screen', () => {
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
 	});
 
-	it('shows plain failure details and a clickable mail setup guide link when a test send fails', async () => {
-		const mail = mailScreen(
-			{ mail: SET },
-			[],
-			{ posted: [] },
-			{
-				testSend: {
-					outcome: 'failed',
-					to: 'staff@riverbanktrust.org',
-					detail: 'The mail host refused the credentials: 535 Invalid login.',
-					docSection: 'mail'
+	it.each([
+		{ docSection: 'mail' as const, label: 'mail setup guide' },
+		{ docSection: 'mail-port' as const, label: 'mail port setup guide' },
+		{ docSection: 'mail-host' as const, label: 'mail host setup guide' },
+		{ docSection: 'mail-credentials' as const, label: 'mail credentials setup guide' },
+		{ docSection: 'mail-sender-address' as const, label: 'mail sender address setup guide' }
+	])(
+		'shows plain failure details and a clickable #$docSection link when a test send fails',
+		async ({ docSection, label }) => {
+			const mail = mailScreen(
+				{ mail: SET },
+				[],
+				{ posted: [] },
+				{
+					testSend: {
+						outcome: 'failed',
+						to: 'staff@riverbanktrust.org',
+						detail: 'The mail host refused the send.',
+						docSection
+					}
 				}
-			}
-		);
-
-		await pressSend(mail);
-
-		await vi.waitFor(() => {
-			expect(mail.textContent).toContain('Nothing was sent');
-			expect(mail.textContent).toContain(
-				'The mail host refused the credentials: 535 Invalid login.'
 			);
-			const link = mail.querySelector<HTMLAnchorElement>('a[href]');
-			expect(link?.getAttribute('href')).toBe(configurationDocUrl('mail'));
-			expect(link?.textContent).toContain('mail setup guide');
-		});
-	});
+
+			await pressSend(mail);
+
+			await vi.waitFor(() => {
+				expect(mail.textContent).toContain('Nothing was sent');
+				expect(mail.textContent).toContain('The mail host refused the send.');
+				const link = mail.querySelector<HTMLAnchorElement>('a[href]');
+				expect(link?.getAttribute('href')).toBe(configurationDocUrl(docSection));
+				expect(link?.textContent).toContain(label);
+			});
+		}
+	);
 
 	it('toggles the donor address switch and displays a refusal when saving fails', async () => {
 		const posted: unknown[] = [];

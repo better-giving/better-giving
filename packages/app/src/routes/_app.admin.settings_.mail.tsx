@@ -5,7 +5,7 @@ import { Column } from '@better-giving/operator/components/shell/Layout';
 import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
-import type { TestSendReport } from '@better-giving/operator/console/test-send';
+import type { MailDocSection, TestSendReport } from '@better-giving/operator/console/test-send';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
@@ -220,6 +220,14 @@ function MailSetup() {
 /** what a test send's fetcher is answered with: the outcome, and the form's refusal where it failed. */
 type TestAnswer = { readonly form?: FormRejection; readonly testSend?: TestSendReport };
 
+const MAIL_GUIDE_LABEL: Record<MailDocSection, string> = {
+	mail: 'mail setup guide',
+	'mail-port': 'mail port setup guide',
+	'mail-host': 'mail host setup guide',
+	'mail-credentials': 'mail credentials setup guide',
+	'mail-sender-address': 'mail sender address setup guide'
+};
+
 type MailValues = NonNullable<Route.ComponentProps['loaderData']['mail']>;
 
 function MailSet({ mail }: { readonly mail: MailValues }) {
@@ -282,7 +290,10 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 										? `${/[.!?…]$/.test(report.detail.trimEnd()) ? '' : '.'} `
 										: null}
 									See the{' '}
-									<ExtLink href={configurationDocUrl(report.docSection)}>mail setup guide</ExtLink>.
+									<ExtLink href={configurationDocUrl(report.docSection)}>
+										{MAIL_GUIDE_LABEL[report.docSection]}
+									</ExtLink>
+									.
 								</>
 							) : null}
 						</p>

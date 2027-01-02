@@ -85,8 +85,9 @@ describe('createEmailProvider', () => {
 	it('refuses port 25 without dialling anything', async () => {
 		const result = await send({ ...MAIL, SMTP_PORT: '25' });
 		expect(result.reason).toBe('not_configured');
+		expect(result.docSection).toBe('mail-port');
 		expect(result.detail).toContain('25');
-		expect(result.detail).toContain('relay');
+		expect(result.detail).toContain('465');
 	});
 
 	// the config is validated inside `send`, not at construction, so a bad value arrives in
@@ -100,21 +101,6 @@ describe('createEmailProvider', () => {
 		{ label: 'a From with a display name', env: { MAIL_FROM: 'Hope <a@b.org>' } }
 	])('refuses $label as a configuration failure', async ({ env }) => {
 		expect((await send({ ...MAIL, ...env })).reason).toBe('not_configured');
-	});
-
-	/**
-	 * port 587 is refused by the provider, not only by the parser, and it is worth its own case
-	 * because it is the port every provider's own instructions lead with — so this is the
-	 * refusal a real operator hits. the sentence has to carry the reason, because "use 465" on
-	 * its own reads as an arbitrary rule.
-	 */
-	it('refuses port 587 with the reason and mail doc link, without raw env vars', async () => {
-		const result = await send({ ...MAIL, SMTP_PORT: '587' });
-		expect(result.reason).toBe('not_configured');
-		expect(result.docSection).toBe('mail');
-		expect(result.detail).not.toContain('SMTP_PORT');
-		expect(result.detail).toContain('465');
-		expect(result.detail).toContain('in the clear');
 	});
 
 	/**

@@ -89,7 +89,7 @@ export function createSmtpProvider(
 					reason: 'not_configured',
 					detail: endpoint.detail,
 					indeterminate: false,
-					docSection: 'mail'
+					docSection: endpoint.docSection ?? 'mail'
 				};
 			}
 
@@ -100,7 +100,7 @@ export function createSmtpProvider(
 					reason: 'not_configured',
 					detail: from.detail,
 					indeterminate: false,
-					docSection: 'mail'
+					docSection: from.docSection ?? 'mail-sender-address'
 				};
 			}
 

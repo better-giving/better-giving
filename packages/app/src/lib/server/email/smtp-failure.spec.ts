@@ -22,7 +22,7 @@ describe('classifySmtpFailure', () => {
 			new Error('Failed to connect to SMTP server: Connections to port 25 are prohibited')
 		);
 		expect(failure.reason).toBe('not_configured');
-		expect(failure.docSection).toBe('mail');
+		expect(failure.docSection).toBe('mail-port');
 		// 465 and nothing else — 587 is refused by `parseSmtpEndpoint` too, so pointing an operator
 		// at it here would send them from one refusal to another.
 		expect(failure.detail).toContain('465');
@@ -59,7 +59,7 @@ describe('classifySmtpFailure', () => {
 	])('reads %j as auth_failed', (message) => {
 		const failure = classifySmtpFailure(new Error(message));
 		expect(failure.reason).toBe('auth_failed');
-		expect(failure.docSection).toBe('mail');
+		expect(failure.docSection).toBe('mail-credentials');
 	});
 
 	/**
@@ -80,7 +80,7 @@ describe('classifySmtpFailure', () => {
 	 * DMARC failures are about the sending domain's DNS records and arrive on a connection whose
 	 * password worked — a pattern as loose as a bare `/authentication/` reads these as
 	 * `auth_failed` and sends the operator to rotate a credential that is fine. the `rejected`
-	 * arm's own sentence, about a MAIL_FROM the host will not send as, is the right advice here.
+	 * fallback links to `#mail` instead of `#mail-credentials`.
 	 */
 	it.each([
 		"550 5.7.1 Unauthenticated email from example.org is not accepted due to domain's DMARC policy",
@@ -91,13 +91,13 @@ describe('classifySmtpFailure', () => {
 		expect(failure.docSection).toBe('mail');
 	});
 
-	it('points to the mail setup guide when the connection never opened, and omits it on mid-session timeouts', () => {
+	it('points to the mail host guide when the connection never opened, and omits it on mid-session timeouts', () => {
 		const neverOpened = classifySmtpFailure(
 			new Error('Failed to connect to SMTP server: getaddrinfo ENOTFOUND smtp.wrong.example')
 		);
 		expect(neverOpened.reason).toBe('connect_failed');
 		expect(neverOpened.indeterminate).toBe(false);
-		expect(neverOpened.docSection).toBe('mail');
+		expect(neverOpened.docSection).toBe('mail-host');
 
 		const timedOut = classifySmtpFailure(new Error('Socket timeout!'));
 		expect(timedOut.reason).toBe('connect_failed');
@@ -107,7 +107,7 @@ describe('classifySmtpFailure', () => {
 		const tls = classifySmtpFailure(new Error('self-signed certificate in certificate chain'));
 		expect(tls.reason).toBe('connect_failed');
 		expect(tls.indeterminate).toBe(false);
-		expect(tls.docSection).toBe('mail');
+		expect(tls.docSection).toBe('mail-host');
 	});
 
 	// nothing to talk to, or the conversation never started: DNS, socket, TLS upgrade,
@@ -139,6 +139,7 @@ describe('classifySmtpFailure', () => {
 		expect(failure.indeterminate).toBe(false);
 		expect(failure.detail).toContain(message);
 		expect(failure.detail).not.toContain('Could not reach');
+		expect(failure.docSection).toBe('mail');
 	});
 
 	/**
@@ -181,7 +182,7 @@ describe('classifySmtpFailure', () => {
 		expect(failure.indeterminate).toBe(false);
 		expect(failure.detail).toContain('sender address');
 		expect(failure.detail).not.toContain('MAIL_FROM');
-		expect(failure.docSection).toBe('mail');
+		expect(failure.docSection).toBe('mail-sender-address');
 	});
 
 	/**
@@ -224,14 +225,13 @@ describe('classifySmtpFailure', () => {
 		expect(failure.reason).toBe('rejected');
 		expect(failure.indeterminate).toBe(false);
 		expect(failure.detail).toContain(message.trimEnd());
-		expect(failure.detail).toContain('SMTP credentials');
-		expect(failure.detail).toContain('sender address');
+		expect(failure.detail).toContain('recipient address isn’t what’s wrong');
 		expect(failure.detail).not.toContain('SMTP_USERNAME');
 		expect(failure.detail).not.toContain('MAIL_FROM');
 		expect(failure.detail).not.toContain('.env');
 		expect(failure.detail).not.toContain('Nothing in the mail settings needs changing');
 		expect(failure.detail).not.toContain('spelled right');
-		expect(failure.docSection).toBe('mail');
+		expect(failure.docSection).toBe('mail-sender-address');
 		expect(failure.addressRefused).toBeUndefined();
 	});
 
@@ -268,13 +268,13 @@ describe('classifySmtpFailure', () => {
 		"TLS peer's certificate is not trusted; reason = self signed certificate",
 		"TLS peer's certificate is not trusted; reason = certificate has expired",
 		'TLS handshake failed'
-	])('reads %j as a connect failure about the certificate', (message) => {
+	])('reads %j as a connect failure about the TLS connection', (message) => {
 		const failure = classifySmtpFailure(new Error(message));
 		expect(failure.reason).toBe('connect_failed');
 		expect(failure.detail).toContain(message);
-		expect(failure.detail).toContain('certificate');
-		expect(failure.detail).toContain('nothing was delivered');
+		expect(failure.detail).toContain('Nothing was delivered');
 		expect(failure.indeterminate).toBe(false);
+		expect(failure.docSection).toBe('mail-host');
 		expect(failure.detail).not.toContain('MAIL_FROM');
 	});
 
@@ -290,6 +290,7 @@ describe('classifySmtpFailure', () => {
 			const failure = classifySmtpFailure(new Error(message));
 			expect(failure.reason).toBe('rejected');
 			expect(failure.detail).toContain(message);
+			expect(failure.docSection).toBe('mail');
 		}
 	);
 
@@ -298,7 +299,7 @@ describe('classifySmtpFailure', () => {
 		const failure = classifySmtpFailure(
 			new Error('Failed send email body: 554 5.7.1 Message rejected\r\n')
 		);
-		expect(failure.detail).toContain('554 5.7.1 Message rejected. ');
+		expect(failure.detail).toContain('554 5.7.1 Message rejected.');
 		expect(failure.detail).not.toContain('\r\n');
 	});
 

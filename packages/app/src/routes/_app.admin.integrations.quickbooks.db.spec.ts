@@ -592,7 +592,7 @@ describe('a connected company', () => {
 		expect(chart).toMatchObject({
 			state: 'unreadable',
 			recourse: null,
-			why: { docSection: 'quickbooks' }
+			why: { docSection: 'quickbooks-app-credentials' }
 		});
 		const why = JSON.stringify(chart?.state === 'unreadable' ? chart.why : '');
 		expect(why).not.toContain('.env');

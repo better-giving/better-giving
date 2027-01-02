@@ -22,11 +22,26 @@ export const CONFIGURATION_DOCS_URL =
 /** every `docs/configuration.md` section an admin screen links to. */
 export const CONFIGURATION_DOC_SECTIONS = [
 	'mail',
+	'mail-port',
+	'mail-host',
+	'mail-credentials',
+	'mail-sender-address',
 	'quickbooks',
+	'quickbooks-app-credentials',
+	'quickbooks-shared-return-address',
 	'stripe',
+	'stripe-keys',
+	'stripe-payment-notices',
 	'paypal',
+	'paypal-credentials-and-api-url',
+	'paypal-payment-notices',
+	'paypal-charity-rate',
 	'chariot',
-	'nowpayments'
+	'chariot-credentials-and-api-url',
+	'chariot-payment-notices',
+	'nowpayments',
+	'nowpayments-credentials-and-payout-currency',
+	'nowpayments-ipn-secret'
 ] as const;
 
 export type ConfigurationDocSection = (typeof CONFIGURATION_DOC_SECTIONS)[number];

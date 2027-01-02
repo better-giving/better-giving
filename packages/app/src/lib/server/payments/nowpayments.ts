@@ -1403,9 +1403,7 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'NOWPayments rejected this site’s API key. A sandbox key is the usual cause, since this ' +
-				`site calls the live API. ${said}`
+			detail: `NOWPayments rejected this site’s API key. ${said}`
 		};
 	}
 	if (status === 404) return { ok: false, reason: 'not_found', detail: said };

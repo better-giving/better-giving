@@ -761,9 +761,7 @@ function classify(error: unknown): PaymentFailure {
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'Stripe rejected this site’s credentials: the Stripe secret key on the server isn’t ' +
-				`accepted by this account.${said ? ` Stripe said: ${said}` : ''}`
+			detail: `Stripe rejected this site’s Stripe secret key.${said ? ` Stripe said: ${said}` : ''}`
 		};
 	}
 
@@ -772,9 +770,7 @@ function classify(error: unknown): PaymentFailure {
 		return {
 			ok: false,
 			reason: 'not_configured',
-			detail:
-				'Stripe accepted this site’s key and refused the call: the Stripe secret key on the ' +
-				`server is a restricted key without the permissions this app needs.${said ? ` Stripe said: ${said}` : ''}`
+			detail: `Stripe refused this call because the Stripe secret key on the server lacks required permissions.${said ? ` Stripe said: ${said}` : ''}`
 		};
 	}
 
