@@ -11,10 +11,11 @@
 		background: var(--admin-surface);
 	}
 	.adm-review-aside {
+		display: flex;
+		flex-direction: column;
+		gap: var(--admin-space-6);
 		background: var(--admin-card);
-		align-content: start;
 	}
-	.adm-review-aside,
 	.adm-review-preview,
 	.adm-review-details,
 	.adm-review-story,
@@ -29,7 +30,6 @@
 		gap: var(--admin-space-2);
 		justify-items: start;
 	}
-	.adm-review-aside,
 	.adm-review-preview {
 		gap: var(--admin-space-6);
 	}
@@ -47,6 +47,9 @@
 	.adm-review-story :is(ol, ul) {
 		padding-inline-start: var(--admin-space-7);
 		list-style: revert;
+	}
+	.adm-review-options:has(button) {
+		margin-block-start: auto;
 	}
 	.adm-review-options:has(> [role='alert']:only-child:empty),
 	.adm-review-aside :is([role='alert'], [role='status']):empty {
