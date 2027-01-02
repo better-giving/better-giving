@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "dir": "packages/operator/src/registry",
-  "registryVersion": "11.15.1",
+  "registryVersion": "11.16.0",
   "items": {
     "app-shell-css": {
       "version": "4.3.0",
@@ -68,10 +68,10 @@
       }
     },
     "column-filter-css": {
-      "version": "2.0.3",
+      "version": "2.0.4",
       "files": {
         "styles/column-filter-css.css": "e99e2be7e82af4f9325545d4a7d94e506ecc8e8c692482dccd59819fb251be46",
-        "styles/column-filter-css.usage.md": "c37e2c0eaf734ac4d174561450d679827dd2f13aef8bd8e4f5e887de58bc3ce7"
+        "styles/column-filter-css.usage.md": "578cb582aad86abb5273addeadb14c5d58221d6f49cc794cc04725e7b0f8528d"
       }
     },
     "delta-css": {
@@ -350,10 +350,10 @@
       }
     },
     "table-css": {
-      "version": "1.2.10",
+      "version": "1.2.11",
       "files": {
-        "styles/table-css.css": "0ff7e2f77a079267bbda2aa649114a6a895103d0e98d9237d10a853cd429a164",
-        "styles/table-css.usage.md": "916cf5e17cf1de6928494bf4139a1d3bc56020fe852a7229c20edb1f05d5ef55"
+        "styles/table-css.css": "a7cd325268cbb51597a20dcb065e0dca34cfea8c0b54f4ce5672406e197f6f77",
+        "styles/table-css.usage.md": "1d2c67a8d747b7c63417745776a3b9923520f41b3106fd765f4b4802cb3c41dc"
       }
     },
     "tabs-css": {

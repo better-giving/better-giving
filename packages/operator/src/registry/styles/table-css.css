@@ -231,10 +231,12 @@
 }
 
 /* the first column pinned on the nearest surface's fill (--ds-table-pin-fill,
-   above; --card outside one); the header's and a hovered row's pinned cell
-   keep their row's fill. a body or footer row of one cell spanning columns is
-   not part of it (below); `:where` keeps the exclusion from outranking the
-   header's and the hover's fill */
+   above; --card outside one), with a 1px --hairline on its trailing edge
+   whenever the row has more than one cell (so a single-column table or a
+   spanning row gets no outer edge); the header's and a hovered row's pinned
+   cell keep their row's fill. a body or footer row of one cell spanning
+   columns is not part of it (below); `:where` keeps the exclusion from
+   outranking the header's and the hover's fill */
 .ds-table-scroll
 :is(th, td):first-child:not(
   :where(
@@ -246,6 +248,11 @@
   z-index: 1;
   background-color: var(--ds-table-pin-fill, var(--card));
   transition: background-color var(--duration-fast);
+}
+.ds-table-scroll :is(th, td):first-child:not(:only-child) {
+  border-inline-end-width: 1px;
+  border-inline-end-style: solid;
+  border-inline-end-color: var(--hairline);
 }
 .ds-table-scroll thead th:first-child {
   background-color: var(--panel);

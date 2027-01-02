@@ -44,7 +44,7 @@ Import `styles/variables.css`, `styles/bare-icon-button-css.css`, `styles/lead-c
 - Open: `aria-expanded="true"` on the funnel holds it open, in accent-11 and hollow. Show the panel 4px under the trigger, its start on the trigger's start. Hold it there while it is open, as Behavior says.
 - Partly ticked: the All row's `aria-checked="mixed"`; set its box's `indeterminate` from script, as `menu-css` says.
 - Loading: leave the trigger enabled, so the list opens during a load, on a screen where two things hold: every tick builds on the newest selection, across every filter on the table, and a load that fails puts back the selection the rows show.
-- Disabled: a screen that cannot do both sets `aria-disabled="true"` on the trigger during a load, not `disabled`, so it keeps focus and its tooltip. Open no list from it while it is set; a list already open stays live.
+- Disabled: a screen that cannot do both sets `aria-disabled="true"` on the trigger during a load, not `disabled`, so it keeps focus and its `aria-label`. Open no list from it while it is set; a list already open stays live.
 
 ## Migrating from 1.x
 
@@ -72,7 +72,7 @@ If the page runs the menu on Ark, close it on Tab from the page's own script: Ar
 - The trigger is a menu button named by `aria-label`, which carries the value.
 - The header cell takes the column's label alone in `aria-label`, and the same text in `abbr`, the short name a screen reader can read with each cell under it. Without `aria-label` the cell is named from all it holds, the funnel included: "Status Status filter: Awaiting payment, Failed". A `sort-header-css` cell is named by its `aria-labelledby`, so it takes `abbr` alone.
 - The rows are `menuitemcheckbox`es; the boxes are `aria-hidden`.
-- The funnel has no visible name: show its `aria-label` as a tooltip on hover and focus, as the `bare-icon-button-css` note says.
+- Do not attach a hover or focus tooltip (`tooltip-css`) to the funnel trigger: a tooltip on a dropdown trigger can look like the menu already opened. Keep `aria-label` on the button for screen readers, `data-active="true"` for the filled active funnel, and `filter-chips-css` for the active values.
 
 ## Theming
 
