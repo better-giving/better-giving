@@ -98,8 +98,8 @@ import type {
 // read off its own verified body** (`deliveredAttemptOf`), and off a read made afterwards only where
 // the body states none and the read has not moved past the delivery (`readFailure`). it is
 // on `RECURRING_COLLECTION_EVENT_TYPES`, so a listener the console brought level already delivers
-// it and a deployment reads it with its code alone. how many arrive in a row before PayPal
-// suspends the commitment is the plan's to say (`PAYMENT_FAILURE_THRESHOLD`).
+// it and a deployment reads it with its code alone. how many failed cycles in a row suspend the
+// commitment is the plan's to say (`PAYMENT_FAILURE_THRESHOLD`).
 //
 // **the reads a repeating gift makes cross two API generations.** the commitment is Subscriptions
 // v1 through the SDK's controller; one collection is a v1 sale, read through this module's own
@@ -2538,19 +2538,20 @@ const PLAN_PAGE_SIZE = 20;
 const PLAN_PAGE_LIMIT = 10;
 
 /**
- * how many failed payments in a row a plan takes before PayPal suspends the commitment on it.
+ * how many failed payments in a row suspend a commitment on this plan.
  *
  * PayPal retries a failed payment up to twice in a cycle and counts one failure when the second
- * retry fails (https://developer.paypal.com/subscriptions/payment-failure-retry), so three is three
- * cycles in a row that collected nothing before the commitment reads `lapsed` (`recurringState`).
+ * retry fails (https://developer.paypal.com/subscriptions/payment-failure-retry), so a threshold
+ * of 1 suspends the commitment on the first failed cycle (the initial attempt and both retries),
+ * and it reads `lapsed` (`recurringState`).
  *
  * set, because the spec's default of 0 (`payment_preferences` in billing_subscriptions_v1.json in
- * https://github.com/paypal/paypal-rest-api-specifications) says neither whether it suspends on the
- * first miss or never, and either one breaks the lapse ../donations/collect.ts writes and revives.
- * {@link findOrCreateBillingPlan} patches a plan it finds holding any other value, and
- * {@link planRequestId} keys a create on it.
+ * https://github.com/paypal/paypal-rest-api-specifications) leaves suspension undefined: a plan
+ * that never suspends leaves a failing commitment active instead of lapsing in
+ * ../donations/collect.ts. {@link findOrCreateBillingPlan} patches a plan it finds holding any
+ * other value, and {@link planRequestId} keys a create on it.
  */
-const PAYMENT_FAILURE_THRESHOLD = 3;
+const PAYMENT_FAILURE_THRESHOLD = 1;
 
 /**
  * the plan this cadence, currency and amount is charged on, found on the account or created once.
@@ -2882,8 +2883,8 @@ function unstatedFailure(event: RecurringEvent): PaymentFailure {
 			'`billing_info.failed_payments_count` of at least one and a `billing_info.last_failed_payment` ' +
 			'with an amount and a time this app can read), so which attempt failed could not be told. ' +
 			'No money moved: a failed payment collects nothing, so the books are complete. What is lost ' +
-			'is the `recurring_gift.charge_failed` notice for this attempt; a suspension after repeated ' +
-			'failures still arrives as its own `BILLING.SUBSCRIPTION.SUSPENDED` delivery.'
+			'is the `recurring_gift.charge_failed` notice for this attempt; a suspension after a failed ' +
+			'cycle still arrives as its own `BILLING.SUBSCRIPTION.SUSPENDED` delivery.'
 	};
 }
 
