@@ -13410,6 +13410,42 @@ describe('donor postal address on the details step', () => {
 		expect(country.getAttribute('aria-invalid')).toBeNull();
 	});
 
+	it('keeps autocomplete="country-name" on #country and handles unfocused autofill cleanly', async () => {
+		const card = await atDetailsStep({ config: ASKING });
+		const country = card.find('#country') as HTMLInputElement;
+		expect(country.getAttribute('autocomplete')).toBe('country-name');
+
+		// browser address autofill sets value and fires input without focusing the combobox.
+		type(country, 'United States');
+		await settle();
+		expect(country.getAttribute('autocomplete')).toBe('country-name');
+		expect(country.getAttribute('aria-expanded')).toBe('false');
+		expect(card.find('#state').tagName).toBe('SELECT');
+
+		country.click();
+		await settle();
+		expect(country.getAttribute('autocomplete')).toBe('country-name');
+		const options = card.all('#country-list [role="option"]');
+		expect(options.length).toBeGreaterThan(100);
+		const canada = options.find((node) => node.textContent === 'Canada');
+		expect(canada).toBeDefined();
+		canada?.click();
+		await settle();
+		expect(country.value).toBe('Canada');
+		expect(country.getAttribute('autocomplete')).toBe('country-name');
+		expect(card.find('#state').tagName).toBe('INPUT');
+
+		// pasting or autofilling a complete country name while focused filters the opened list so
+		// Enter keeps that country rather than selecting the first entry in the full list.
+		country.focus();
+		type(country, 'United States');
+		await settle();
+		pressKey(country, 'Enter');
+		await settle();
+		expect(country.value).toBe('United States');
+		expect(card.find('#state').tagName).toBe('SELECT');
+	});
+
 	it('sends donorAddress on card quote when completed on the details step', async () => {
 		const quotes: QuoteRequest[] = [];
 		const card = await atDetailsStep({

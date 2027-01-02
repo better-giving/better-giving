@@ -14,7 +14,16 @@ import { Banner } from '@better-giving/operator/components/status/Banner';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { type ComponentProps, type MouseEvent, useEffect } from 'react';
-import { data, Form, href, Link, redirect, useNavigate, useNavigation } from 'react-router';
+import {
+	data,
+	Form,
+	href,
+	Link,
+	redirect,
+	useNavigate,
+	useNavigation,
+	useSearchParams
+} from 'react-router';
 import type { z } from 'zod';
 import { CampaignRow, CampaignRows, ViewCampaign } from '$lib/admin/campaign-row';
 import { ScreenHeading } from '$lib/admin/crumbs';
@@ -162,8 +171,9 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 	const { tab, supporters, campaigns, asking, landed } = loaderData;
 	const navigate = useNavigate();
 	const reviewAction = useReviewAction();
+	const [search] = useSearchParams();
 	const filtering = useTableFilters(supporters?.filters ?? []);
-	const under = filterSearch(filtering.search, supporters?.filters ?? []).toString();
+	const under = filterSearch(search, supporters?.filters ?? []).toString();
 	// the editor's Delete lands here, its own screen gone with the press that held focus. keyed to
 	// the flash's own object, which is new on the load it redirected to and null on every load after:
 	// a revalidation or a pasted address moves nobody.

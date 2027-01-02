@@ -233,16 +233,20 @@ export function createCountryCombobox(
 		spread(box, api.getControlProps() as Props, id);
 
 		// preserve caret position when editing mid-string by skipping redundant `.value` writes;
-		// views.ts owns `aria-invalid` and lines below own `required`, not zag.
+		// views.ts owns `aria-invalid` and lines below own `required` and `autocomplete`, not zag.
 		const {
 			value: inputValue,
 			defaultValue: _defaultValue,
 			'aria-invalid': _ariaInvalid,
 			'data-invalid': _dataInvalid,
 			required: _required,
+			autocomplete: _autocomplete,
 			...inputProps
 		} = api.getInputProps() as Props;
 		spread(input, inputProps, id);
+		if (input.getAttribute('autocomplete') !== 'country-name') {
+			input.setAttribute('autocomplete', 'country-name');
+		}
 		if (typeof inputValue === 'string' && input.value !== inputValue) {
 			input.value = inputValue;
 		}
@@ -292,13 +296,16 @@ export function createCountryCombobox(
 	machine.subscribe(render);
 	machine.start();
 
-	// zag's combobox sets `autocomplete="off"` and ignores `INPUT.CHANGE` while in `closed.idle`,
-	// so scripted input or programmatic `input` events without a prior `focusin` would otherwise be
-	// dropped. registered after `machine.start()` so zag's own handler runs first when focused.
+	// zag's combobox ignores `INPUT.CHANGE` while in `closed.idle`, so unfocused browser autofill or
+	// scripted `input` events without a prior `focusin` would otherwise be dropped. `spreadProps`
+	// re-appends zag's `onInput` on each render and `VanillaMachine.send` queues `INPUT.CHANGE` in a
+	// microtask, so this listener syncs `current` first and keeps filtering off only for a complete
+	// country name autofilled while unfocused.
 	input.addEventListener('input', () => {
 		if (input.value === (current?.value ?? '')) return;
+		const api = zag.connect(machine.service, normalizeProps);
 		query = input.value;
-		filtering = true;
+		filtering = api.focused || matchCountryName(input.value) === null;
 		current?.onChange(input.value);
 		publish();
 	});

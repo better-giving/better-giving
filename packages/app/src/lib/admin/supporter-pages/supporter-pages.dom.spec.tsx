@@ -493,6 +493,93 @@ it('unblocks the address on the pressed row, then moves focus to the heading', (
 	expect(document.activeElement).toBe(host.querySelector('h1'));
 });
 
+it('waits for the second unblock’s own answer before announcing it or showing an old refusal', () => {
+	const { click, host, answered } = mount(blockedList);
+	const status = () => host.querySelector('.ds-sr-only[role="status"]')?.textContent?.trim();
+
+	click('Unblock sam@example.org');
+	answered({ pending: false, answer: { landed: 'unblocked' } });
+	expect(status()).toBe('sam@example.org unblocked.');
+
+	click('Unblock jo@example.org');
+	expect(status()).toBe('');
+	answered({ pending: true, answer: { landed: 'unblocked' } });
+	expect(status()).toBe('');
+	answered({ pending: false, answer: { landed: 'unblocked' } });
+	expect(status()).toBe('jo@example.org unblocked.');
+
+	const refused = 'Couldn’t unblock this address.';
+	const refusal = {
+		form: { id: 'supporter-page-unblock', result: { initialValue: {}, error: { '': [refused] } } }
+	};
+	click('Unblock sam@example.org');
+	answered({ pending: false, answer: refusal });
+	expect(host.textContent).toContain(refused);
+
+	click('Unblock jo@example.org');
+	expect(host.textContent).not.toContain(refused);
+});
+
+it('marks an Unblock button busy only while an unblock is sending, not while another action sends', () => {
+	const { click, host, answered } = mount((reviewAction) => (
+		<SupporterTab
+			reviewAction={reviewAction}
+			filtering={tableFiltering([], new URLSearchParams(), () => {})}
+			onLoadMore={async () => null}
+			listedUnder=""
+			tab={{
+				...queue,
+				blocked: [{ email: 'sam@example.org', blockedAt: '2026-04-03T12:00:00Z' }]
+			}}
+		/>
+	));
+	const unblockButton = () =>
+		host.querySelector<HTMLButtonElement>('[aria-label="Unblock sam@example.org"]');
+
+	click('Unblock sam@example.org');
+	answered({ pending: true, answer: null });
+	expect(unblockButton()?.getAttribute('aria-busy')).toBe('true');
+	answered({
+		pending: false,
+		answer: {
+			form: {
+				id: 'supporter-page-unblock',
+				result: { initialValue: {}, error: { '': ['Try again.'] } }
+			}
+		}
+	});
+	expect(unblockButton()?.getAttribute('aria-busy')).toBeNull();
+
+	click('Select Fall by Sam');
+	click('Decline selected');
+	click('Decline selected', host.querySelector('dialog') as Element);
+	answered({ pending: true, answer: null });
+	expect(unblockButton()?.getAttribute('aria-busy')).toBeNull();
+});
+
+it('waits for a second decision’s own answer on StaffCampaign before announcing it', () => {
+	let reread = () => {};
+	const { click, host, dialog, answered } = mount((reviewAction) => {
+		const [approved, setApproved] = useState(false);
+		reread = () => setApproved(true);
+		const now = { ...campaign, ...(approved ? LIVE : {}) };
+		return <StaffCampaign campaign={now} deployer={true} reviewAction={reviewAction} />;
+	});
+
+	click('Approve');
+	act(() => reread());
+	answered({ pending: false, answer: { landed: 'approved' } });
+	expect(outcome(host)).toBe('Campaign approved.');
+
+	click('End campaign');
+	click('End campaign', dialog());
+	expect(outcome(host)).toBe('');
+	answered({ pending: true, answer: { landed: 'approved' } });
+	expect(outcome(host)).toBe('');
+	answered({ pending: false, answer: { landed: 'ended' } });
+	expect(outcome(host)).toBe('Campaign ended.');
+});
+
 const queue: ComponentProps<typeof SupporterTab>['tab'] = {
 	enabled: true,
 	mayManage: true,

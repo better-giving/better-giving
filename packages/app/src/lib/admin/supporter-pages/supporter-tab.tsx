@@ -54,11 +54,15 @@ type TabProps = {
 export function SupporterTab(props: TabProps) {
 	const { tab, reviewAction } = props;
 	const { pending, answer } = reviewAction;
-	const [pressed, setPressed] = useState<string | null>(null);
+	const [pressed, setPressed] = useState<{
+		email: string;
+		after: ReviewAction['answer'];
+	} | null>(null);
 	const count = tab.waitingIds.length;
 	// the route keeps the last answer across a change of tab, and an old one moves and says nothing.
 	const [openingAnswer] = useState(answer);
 	const landed = pending || answer === openingAnswer ? null : answer?.landed;
+	const answered = pressed !== null && answer !== pressed.after;
 	// an unblocked address takes its row, and the press that held focus, off the screen.
 	useEffect(() => {
 		if (landed === 'unblocked') SCREEN_HEADING.current?.focus({ focusVisible: false });
@@ -71,8 +75,8 @@ export function SupporterTab(props: TabProps) {
 				</Banner>
 			)}
 			<span role="status" className="ds-sr-only">
-				{landed === 'unblocked' && pressed
-					? `${pressed} unblocked.`
+				{landed === 'unblocked' && answered
+					? `${pressed.email} unblocked.`
 					: landed === 'declined'
 						? 'Selected requests declined.'
 						: ''}
@@ -88,17 +92,22 @@ export function SupporterTab(props: TabProps) {
 								Blocked <LocalTime at={blockedAt} style="us-day" />
 							</span>
 							<div>
-								{pressed === email && <Refusal>{refusalOf(UNBLOCK, reviewAction)}</Refusal>}
+								{pressed?.email === email && (
+									<Refusal>{answered ? refusalOf(UNBLOCK, reviewAction) : undefined}</Refusal>
+								)}
 								<Button
 									type="button"
 									variant="quiet"
 									size="sm"
 									aria-label={`Unblock ${email}`}
-									aria-busy={(pending && pressed === email) || undefined}
+									aria-busy={
+										(pending && reviewAction.sending === UNBLOCK.id && pressed?.email === email) ||
+										undefined
+									}
 									aria-disabled={pending || undefined}
 									onClick={() => {
 										if (pending) return;
-										setPressed(email);
+										setPressed({ email, after: answer });
 										reviewAction.submit(reviewBody(UNBLOCK, { email }));
 									}}
 								>

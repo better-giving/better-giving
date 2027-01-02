@@ -114,7 +114,7 @@ function StartLayout({
 				{...formProps}
 				onSubmit={post.guarded(formProps.onSubmit)}
 				aria-labelledby={`${form.id}-heading`}
-				className="sa-plane sa-form sa-wide"
+				className="sa-form sa-wide"
 			>
 				<input type="hidden" name={INTENT} value={INTENTS.start} />
 				<TextField box={boxOf(fields.name)} label="Your name" autoComplete="name" />

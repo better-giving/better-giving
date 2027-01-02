@@ -498,6 +498,98 @@ describe('the tabs', () => {
 		);
 	});
 
+	it('drops old rows when Load more is pressed while a new filter is still loading', async () => {
+		let finishFilter: () => void = () => {};
+		const oldRow = {
+			id: 'page-old',
+			supporterName: 'Maya Reyes',
+			title: 'Old live campaign',
+			status: 'live' as const,
+			reviewId: null
+		};
+		const extraOldRow = {
+			id: 'page-extra',
+			supporterName: 'Jay Patel',
+			title: 'Second old live campaign',
+			status: 'live' as const,
+			reviewId: null
+		};
+		const filteredRow = {
+			id: 'page-waiting',
+			supporterName: 'Sam Lee',
+			title: 'Waiting campaign',
+			status: 'waiting' as const,
+			reviewId: 'review-1'
+		};
+		const fetch = vi.fn(async () =>
+			Response.json({ kind: 'rows', rows: [extraOldRow], next: null, total: 2 })
+		);
+		vi.stubGlobal('fetch', fetch);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		let loads = 0;
+		const Stub = createRoutesStub([
+			{
+				Component: () => createElement('main', null, createElement(Outlet)),
+				children: [
+					{
+						path: SCREEN,
+						loader: async ({ request }) => {
+							loads += 1;
+							const url = new URL(request.url);
+							if (loads > 1) {
+								await new Promise<void>((resolve) => {
+									finishFilter = resolve;
+								});
+							}
+							const waitingOnly = url.searchParams.get('status') === 'waiting';
+							return {
+								tab: 'supporters' as const,
+								waiting: 1,
+								supporters: {
+									...SUPPORTERS,
+									pages: waitingOnly ? [filteredRow] : [oldRow],
+									total: waitingOnly ? 1 : 2,
+									next: waitingOnly ? null : 'after-old',
+									filtered: waitingOnly
+								},
+								campaigns: null,
+								asking: false,
+								landed: null
+							};
+						},
+						HydrateFallback: () => null,
+						Component: List
+					}
+				]
+			}
+		]);
+		const root = mount(createElement(Stub, { initialEntries: [`${SCREEN}?tab=supporters`] }));
+		await settle();
+		expect(root.textContent).toContain('Old live campaign');
+
+		const trigger = root.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+		if (!trigger) throw new Error('no status filter');
+		await press(trigger);
+		const waitingItem = [
+			...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')
+		].find((one) => one.textContent?.trim() === 'Waiting');
+		if (!waitingItem) throw new Error('no Waiting filter');
+		await press(waitingItem);
+
+		await press(control('Load more', root));
+
+		await act(async () => {
+			finishFilter();
+		});
+		await settle();
+
+		expect(root.textContent).toContain('Waiting campaign');
+		expect(root.textContent).not.toContain('Old live campaign');
+		expect(root.textContent).not.toContain('Second old live campaign');
+	});
+
 	it('moves focus between the tabs with the arrow keys and chooses with Enter, each tab drawing its own content', async () => {
 		const root = await screen();
 		const [first] = tabs(root);
