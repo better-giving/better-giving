@@ -74,7 +74,6 @@ function mailScreen(
 		root.remove();
 	});
 	expect(root.querySelector('h1')?.textContent).toBe('Settings');
-	expect([...root.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Donations', 'Mail']);
 	return root;
 }
 

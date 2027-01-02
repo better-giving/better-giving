@@ -48,15 +48,11 @@ const statusText = (root: HTMLElement) => root.querySelector('[role="status"]')?
 const alertText = (root: HTMLElement) => root.querySelector('[role="alert"]')?.textContent;
 
 describe('DonorAddressCard', () => {
-	it('names the card and wires the switch to its visible label and hint', () => {
+	it('wires the switch to its visible label and hint', () => {
 		const { root } = mount(createElement(DonorAddressCard, props()));
-		const section = root.querySelector('section');
 		const input = toggle(root);
 		const labelId = input.getAttribute('aria-labelledby') ?? '';
 
-		expect(
-			document.getElementById(section?.getAttribute('aria-labelledby') ?? '')?.textContent
-		).toBe('Donations');
 		expect(document.getElementById(labelId)?.textContent).toBe('Require a postal address');
 		expect(describedText(input)).toEqual(['Applies to every donation form.']);
 		expect(statusText(root)).toBe('');

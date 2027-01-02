@@ -2,6 +2,7 @@ import { DataTable } from '@better-giving/operator/components/data/DataTable';
 import type { ReactNode } from 'react';
 import { href, Link } from 'react-router';
 import {
+	BreakingEmail,
 	DonorsScreen,
 	Figure,
 	headSort,
@@ -125,7 +126,8 @@ function DonorTable({ loaded }: { loaded: Loaded }) {
 				columns={[
 					{ key: 'name', label: 'Name', sort: headSort(loaded, 'name') },
 					{ key: 'gifts', label: 'Donations', kind: 'count', sort: headSort(loaded, 'gifts') },
-					{ key: 'given', label: 'Lifetime total', kind: 'money', sort: headSort(loaded, 'given') }
+					{ key: 'given', label: 'Lifetime total', kind: 'money', sort: headSort(loaded, 'given') },
+					{ key: 'actions', label: <span className="ds-sr-only">Actions</span>, actions: true }
 				]}
 				rows={rows.map((donor) => ({
 					id: donor.id,
@@ -133,22 +135,27 @@ function DonorTable({ loaded }: { loaded: Loaded }) {
 						name: (
 							<>
 								<span className="adm-donors__name">{donor.displayName}</span>
-								{donor.email && <span className="adm-donor__note">{donor.email}</span>}
-								<Link
-									className="adm-cell__under"
-									to={href('/admin/donors/:id', { id: donor.id })}
-									aria-label={
-										donor.email
-											? `View ${donor.displayName} at ${donor.email}`
-											: `View ${donor.displayName}`
-									}
-								>
-									View
-								</Link>
+								{donor.email && (
+									<span className="adm-donor__note">
+										<BreakingEmail email={donor.email} />
+									</span>
+								)}
 							</>
 						),
 						gifts: donor.gifts,
-						given: <span className="adm-donors__total">{donor.given}</span>
+						given: <span className="adm-donors__total">{donor.given}</span>,
+						actions: (
+							<Link
+								to={href('/admin/donors/:id', { id: donor.id })}
+								aria-label={
+									donor.email
+										? `View ${donor.displayName} at ${donor.email}`
+										: `View ${donor.displayName}`
+								}
+							>
+								View
+							</Link>
+						)
 					}
 				}))}
 				empty="No donors yet"

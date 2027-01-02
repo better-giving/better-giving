@@ -85,7 +85,7 @@ const ASKING = `${SCREEN}?new`;
 const CREATE_ACTION = `${ASKING}&index`;
 
 /** a campaign's editor, which the create opens. */
-const editorOf = (pageId: string) => `${SCREEN}/${encodeURIComponent(pageId)}`;
+const editorOf = (pageId: string) => href('/admin/campaigns/:pageId', { pageId });
 
 const WRITE_FAILED = 'Making this campaign failed and nothing was saved. Try again.';
 
@@ -184,20 +184,7 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 
 	return (
 		<Column wide>
-			<ScreenHeading
-				title={SCREEN_TITLE}
-				primary={
-					supporters?.mayManage ? (
-						<SupporterCampaignsForm tab={supporters} reviewAction={reviewAction} />
-					) : campaigns !== null && campaigns.length > 0 ? (
-						<div className="adm-headpress">
-							<Button as={Link} to={ASKING} preventScrollReset variant="primary">
-								New campaign
-							</Button>
-						</div>
-					) : undefined
-				}
-			/>
+			<ScreenHeading title={SCREEN_TITLE} />
 			<Tabs
 				value={tab}
 				onValueChange={(next) => navigate(tabAddress(next), { preventScrollReset: true })}
@@ -230,41 +217,53 @@ export default function Campaigns({ loaderData, actionData }: Route.ComponentPro
 							</div>
 						</section>
 					) : (
-						<CampaignRows aria-label="Your campaigns">
-							{campaigns.map((row) => (
-								<CampaignRow
-									key={row.id}
-									name={row.name}
-									image={row.banner}
-									status={STATES[row.state]}
-									raisedMinor={row.raisedMinor}
-									goalMinor={row.goalMinor}
-									currency={FORM_CURRENCY}
-									ends={row.ends}
-									actions={
-										<>
-											{row.viewHref === null ? null : (
-												<ViewCampaign name={row.name} href={row.viewHref} />
-											)}
-											<Button as={Link} to={editorOf(row.id)} aria-label={`Edit ${row.name}`}>
-												Edit
-											</Button>
-										</>
-									}
-								/>
-							))}
-						</CampaignRows>
+						<>
+							<div className="adm-headpress">
+								<Button as={Link} to={ASKING} preventScrollReset variant="primary">
+									New campaign
+								</Button>
+							</div>
+							<CampaignRows aria-label="Your campaigns">
+								{campaigns.map((row) => (
+									<CampaignRow
+										key={row.id}
+										name={row.name}
+										image={row.banner}
+										status={STATES[row.state]}
+										raisedMinor={row.raisedMinor}
+										goalMinor={row.goalMinor}
+										currency={FORM_CURRENCY}
+										ends={row.ends}
+										actions={
+											<>
+												{row.viewHref === null ? null : (
+													<ViewCampaign name={row.name} href={row.viewHref} />
+												)}
+												<Button as={Link} to={editorOf(row.id)} aria-label={`Edit ${row.name}`}>
+													Edit
+												</Button>
+											</>
+										}
+									/>
+								))}
+							</CampaignRows>
+						</>
 					)}
 				</TabPanel>
 				<TabPanel value={SUPPORTERS_TAB}>
 					{supporters === null ? null : (
-						<SupporterTab
-							tab={supporters}
-							reviewAction={reviewAction}
-							filtering={filtering}
-							listedUnder={under}
-							onLoadMore={batchesFrom(href('/admin/campaigns/supporter-pages/more'), under)}
-						/>
+						<>
+							{supporters.mayManage ? (
+								<SupporterCampaignsForm tab={supporters} reviewAction={reviewAction} />
+							) : null}
+							<SupporterTab
+								tab={supporters}
+								reviewAction={reviewAction}
+								filtering={filtering}
+								listedUnder={under}
+								onLoadMore={batchesFrom(href('/admin/campaigns/supporter-pages/more'), under)}
+							/>
+						</>
 					)}
 				</TabPanel>
 			</Tabs>

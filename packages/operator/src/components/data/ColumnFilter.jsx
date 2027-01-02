@@ -1,6 +1,6 @@
 import { Menu as ArkMenu } from '@ark-ui/react/menu';
 import { Portal } from '@ark-ui/react/portal';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Mark } from '../status/Mark.jsx';
 import { heldAnchor, readAnchor } from './held-anchor.js';
 
@@ -64,7 +64,6 @@ import { heldAnchor, readAnchor } from './held-anchor.js';
    it stays where it opened while ticks move the table under it (./held-anchor.js). */
 /** @param {ColumnFilterProps} props */
 export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
-	const tip = useId();
 	const [expanded, setExpanded] = useState(false);
 	const [keyHighlight, setKeyHighlight] = useState(
 		/** @type {{ readonly value: string } | null} */ (null)
@@ -157,7 +156,6 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 					<button
 						type="button"
 						className="ds-col-filter ds-icon-bare ds-icon-bare-xs adm-filterpress"
-						data-ds-tip={tip}
 						data-filter-trigger={filter.param}
 						data-active={filter.active ? 'true' : undefined}
 						aria-label={filter.name}
@@ -180,19 +178,6 @@ export function ColumnFilter({ filter, placement, open, toolbarLabel }) {
 				)}
 			</ArkMenu.Trigger>
 			<Portal container={layer}>
-				{/* keep the registry's anchor, but unlink the tip while the menu is open. */}
-				{placement === 'head' ? (
-					<span
-						className="ds-tip"
-						id={visible ? undefined : tip}
-						hidden={visible}
-						popover="manual"
-						role="tooltip"
-						aria-hidden="true"
-					>
-						{filter.name}
-					</span>
-				) : null}
 				<ArkMenu.Positioner>
 					<ArkMenu.Content
 						className="ds-menu adm-filtermenu"

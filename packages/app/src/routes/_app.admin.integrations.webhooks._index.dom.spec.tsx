@@ -55,8 +55,8 @@ it('lists each destination by its address, linked to its page, with its events a
 	// the add link is under the rows and not one of them, so the rows are the two destinations the
 	// caption counts.
 	expect(rows(root)).toEqual([
-		['https://hooks.riverbanktrust.org/givingView', '5 events', ''],
-		['https://crm.example.net/hooksView', 'All events', 'Paused']
+		['https://hooks.riverbanktrust.org/giving', '5 events', '', 'View'],
+		['https://crm.example.net/hooks', 'All events', 'Paused', 'View']
 	]);
 	expect(root.querySelector('a[href="/admin/integrations/webhooks/new"]')?.textContent).toBe(
 		'Add destination'

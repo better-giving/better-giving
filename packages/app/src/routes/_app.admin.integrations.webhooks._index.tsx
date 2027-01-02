@@ -68,7 +68,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 const COLUMNS = [
 	{ key: 'url', label: 'Destination' },
 	{ key: 'events', label: 'Events' },
-	{ key: 'status', label: 'Status', neverDash: true }
+	{ key: 'status', label: 'Status', neverDash: true },
+	{ key: 'actions', label: <span className="ds-sr-only">Actions</span>, actions: true }
 ] as const;
 
 export default function Webhooks({ loaderData }: Route.ComponentProps) {
@@ -90,20 +91,17 @@ export default function Webhooks({ loaderData }: Route.ComponentProps) {
 				rows={destinations.map((destination) => ({
 					id: destination.id,
 					cells: {
-						url: (
-							<>
-								<UrlText>{destination.url}</UrlText>
-								<Link
-									className="adm-cell__under"
-									to={href('/admin/integrations/webhooks/:id', { id: destination.id })}
-									aria-label={`View ${destination.url}`}
-								>
-									View
-								</Link>
-							</>
-						),
+						url: <UrlText>{destination.url}</UrlText>,
 						events: destination.events,
-						status: destination.paused ? <StatusWord tone="attention">Paused</StatusWord> : null
+						status: destination.paused ? <StatusWord tone="attention">Paused</StatusWord> : null,
+						actions: (
+							<Link
+								to={href('/admin/integrations/webhooks/:id', { id: destination.id })}
+								aria-label={`View ${destination.url}`}
+							>
+								View
+							</Link>
+						)
 					}
 				}))}
 				empty="No destinations yet"

@@ -24,42 +24,35 @@ export function DonorAddressCard({
 	const describedBy = showRefusal ? `${id}-hint ${id}-refusal` : `${id}-hint`;
 
 	return (
-		<section className="ds-card" aria-labelledby={`${id}-title`}>
-			<div className="ds-card-body adm-stack">
-				<h2 className="adm-cardtitle" id={`${id}-title`}>
-					Donations
-				</h2>
-				<div>
-					<label className="ds-switch-field ds-switch-field-inline">
-						<span className="ds-switch-label" id={`${id}-label`}>
-							Require a postal address
-						</span>
-						<input
-							type="checkbox"
-							// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its own checked state (switch-css.usage.md).
-							role="switch"
-							className="ds-switch"
-							aria-labelledby={`${id}-label`}
-							aria-describedby={describedBy}
-							aria-busy={saving || undefined}
-							aria-disabled={saving || undefined}
-							checked={pendingEnabled ?? enabled}
-							onChange={(event) => {
-								if (!saving) onChange(event.currentTarget.checked);
-							}}
-						/>
-						<span className="ds-switch-hint" id={`${id}-hint`}>
-							Applies to every donation form.
-						</span>
-					</label>
-					<span role="status" className="ds-sr-only">
-						{saving ? 'Saving…' : ''}
-					</span>
-					<Refusal className="adm-under" id={`${id}-refusal`}>
-						{saving ? null : refusal}
-					</Refusal>
-				</div>
-			</div>
-		</section>
+		<div>
+			<label className="ds-switch-field ds-switch-field-inline">
+				<span className="ds-switch-label" id={`${id}-label`}>
+					Require a postal address
+				</span>
+				<input
+					type="checkbox"
+					// biome-ignore lint/a11y/useAriaPropsForRole: a native checkbox carries its own checked state (switch-css.usage.md).
+					role="switch"
+					className="ds-switch"
+					aria-labelledby={`${id}-label`}
+					aria-describedby={describedBy}
+					aria-busy={saving || undefined}
+					aria-disabled={saving || undefined}
+					checked={pendingEnabled ?? enabled}
+					onChange={(event) => {
+						if (!saving) onChange(event.currentTarget.checked);
+					}}
+				/>
+				<span className="ds-switch-hint" id={`${id}-hint`}>
+					Applies to every donation form.
+				</span>
+			</label>
+			<span role="status" className="ds-sr-only">
+				{saving ? 'Saving…' : ''}
+			</span>
+			<Refusal className="adm-under" id={`${id}-refusal`}>
+				{saving ? null : refusal}
+			</Refusal>
+		</div>
 	);
 }

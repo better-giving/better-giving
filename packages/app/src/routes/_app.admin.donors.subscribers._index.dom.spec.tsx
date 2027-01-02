@@ -126,20 +126,36 @@ it('says which donors have a payment that failed', () => {
 		subscriber({ failed: true }),
 		subscriber({ id: '019fb300-0000-7000-8000-000000000002' })
 	]);
-	const names = [...root.querySelectorAll('tbody th a')].map(
-		(link) => link.getAttribute('aria-label') ?? link.textContent
-	);
+	const names = [...root.querySelectorAll('tbody th')].map((cell) => cell.textContent ?? '');
 	expect(names).toHaveLength(2);
 	expect(names[0]).toContain('Payment failed');
 	expect(names[1]).not.toContain('Payment failed');
 });
 
-it('opens the donor from every cell, with one stop for the keyboard', () => {
-	const links = [...screen([subscriber()]).querySelectorAll<HTMLElement>('tbody a')];
-	expect(links.map((link) => link.getAttribute('href'))).toEqual(
-		Array(4).fill('/admin/donors/019fb300-0000-7000-8000-000000000001')
-	);
-	expect(links.filter((link) => link.tabIndex === 0)).toEqual([links[0]]);
+it('opens each subscriber from the actions column with a row-specific label', () => {
+	const root = screen([
+		subscriber(),
+		subscriber({
+			id: '019fb300-0000-7000-8000-000000000002',
+			displayName: 'Ben Cruz',
+			email: null
+		})
+	]);
+	const links = [...root.querySelectorAll<HTMLElement>('tbody a')];
+	expect(
+		links.map((link) => [
+			link.textContent,
+			link.getAttribute('aria-label'),
+			link.getAttribute('href')
+		])
+	).toEqual([
+		[
+			'View',
+			'View Ada Okafor at ada@example.org',
+			'/admin/donors/019fb300-0000-7000-8000-000000000001'
+		],
+		['View', 'View Ben Cruz', '/admin/donors/019fb300-0000-7000-8000-000000000002']
+	]);
 });
 
 it('names Subscribers in the trail of a donor opened from here', async () => {
@@ -169,8 +185,8 @@ it('distinguishes billed amounts from months with no pending gifts', () => {
 		})
 	]);
 	const [standing, stopped] = root.querySelectorAll('tbody tr');
-	expect(cellsOf(standing).slice(1)).toEqual(['$50', '—', '$75']);
-	expect(cellsOf(stopped).slice(1)).toEqual(['$50', '—', '—']);
+	expect(cellsOf(standing).slice(1)).toEqual(['$50', '—', '$75', 'View']);
+	expect(cellsOf(stopped).slice(1)).toEqual(['$50', '—', '—', 'View']);
 });
 
 it('foots the columns with a total over every subscriber', () => {
@@ -178,7 +194,8 @@ it('foots the columns with a total over every subscriber', () => {
 		'Total',
 		'$500',
 		'$400',
-		'$2,100'
+		'$2,100',
+		''
 	]);
 });
 
@@ -233,6 +250,6 @@ it('brings the next subscribers in the order the list stands in, over the same t
 	);
 	expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
 	expect([...root.querySelectorAll('tfoot tr')].map(cellsOf)).toEqual([
-		['Total', '$500', '$400', '$2,100']
+		['Total', '$500', '$400', '$2,100', '']
 	]);
 });
