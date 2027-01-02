@@ -397,6 +397,7 @@ it('restores None after saving the name and lets Enter on Fixed focus the amount
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = screen({ confirmArchive: true });
+	expect(root.querySelector('dialog')?.textContent).toContain('Archive Winter Shelter?');
 	const archive = buttonReading(root, 'Archive program');
 
 	await press(archive);

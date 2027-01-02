@@ -1,7 +1,7 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { Column, Section } from '@better-giving/operator/components/shell/Layout';
+import { Column, Section, Stack } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { StatusWord } from '@better-giving/operator/components/status/StatusWord';
 import { PressAnswer } from '$lib/admin/refusal';
@@ -447,36 +447,38 @@ export default function Program({ loaderData, actionData }: Route.ComponentProps
 				<PublicPageCard url={loaderData.publicUrl} archived={archived} labelledBy={publicHeading} />
 			</Section>
 
-			{archived ? null : (
-				<ProgramAction
-					intent="archive"
-					id={id}
-					name={name}
-					confirming={loaderData.confirmArchive}
-					refusal={notArchived}
-				/>
-			)}
-			{loaderData.kept ? (
-				<div>
+			<Stack tight>
+				{loaderData.kept ? (
 					<p className="adm-hint adm-held" id={keptId}>
 						A gift, pledge, form or campaign uses this program.
 					</p>
-					<div className="adm-actions">
+				) : null}
+				<div className="adm-actions">
+					{archived ? null : (
+						<ProgramAction
+							intent="archive"
+							id={id}
+							name={name}
+							confirming={loaderData.confirmArchive}
+							refusal={notArchived}
+						/>
+					)}
+					{loaderData.kept ? (
 						<Button type="button" {...heldFor(keptId)}>
 							Delete this program
 						</Button>
-					</div>
+					) : (
+						<ProgramAction
+							intent="delete"
+							id={id}
+							name={name}
+							archived={archived}
+							confirming={loaderData.confirmDelete}
+							refusal={notDeleted}
+						/>
+					)}
 				</div>
-			) : (
-				<ProgramAction
-					intent="delete"
-					id={id}
-					name={name}
-					archived={archived}
-					confirming={loaderData.confirmDelete}
-					refusal={notDeleted}
-				/>
-			)}
+			</Stack>
 		</Column>
 	);
 }
@@ -709,7 +711,6 @@ function ProgramAction({
 	const navigate = useNavigate();
 	const deleting = intent === 'delete';
 	const form = deleting ? PROGRAM_DELETE : PROGRAM_ARCHIVE;
-	const verb = deleting ? 'Delete' : 'Archive';
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
 	// phase would re-submit against a row already archived or deleted, and a refused archive is not
@@ -744,69 +745,63 @@ function ProgramAction({
 		if (!confirming) ask.current?.focus();
 	}, [confirming]);
 
-	return (
-		<div className="adm-actions">
-			{confirming ? (
-				<Form method="post" replace>
-					<input {...whichForm(form.id)} />
-					<Modal
-						title={`${verb} ${name}?`}
-						busy={posting}
-						danger={`${verb} program`}
-						dangerProps={{
-							'aria-disabled': posting,
-							'aria-busy': posting,
-							onClick: (event) => {
-								if (posting) event.preventDefault();
-							}
-						}}
-						// taken down while a retry is out, so the same refusal twice is announced twice.
-						refusal={posting ? null : refusal}
-						// a `Link` rather than an anchor, so leaving the dialog is a navigation the router
-						// handles rather than a full document load.
-						cancel="Cancel"
-						cancelProps={{
-							as: Link,
-							to: screen(id),
-							replace: true,
-							preventScrollReset: true,
-							// held with the rest of the dialog: leaving would not stop the request.
-							'aria-disabled': posting || undefined,
-							onClick: (event) => {
-								if (posting) event.preventDefault();
-							}
-						}}
-						// Escape and a press on the ground mean what the way out means, and the state
-						// they are dismissing is on the address rather than in this component.
-						onDismiss={() => navigate(screen(id), { replace: true, preventScrollReset: true })}
-					>
-						{deleting ? (
-							<p className="adm-prose">
-								This can’t be undone.
-								{archived
-									? null
-									: ' If a gift, pledge, form or campaign uses this program, it’s archived instead.'}
-							</p>
-						) : (
-							<p className="adm-prose">
-								Donors can no longer choose this program or give on its public page. Forms dedicated
-								to it and past gifts stay linked to it. You can’t undo this.
-							</p>
-						)}
-					</Modal>
-				</Form>
-			) : (
-				// a link dressed as a button, because it writes nothing: it asks.
-				<Button
-					as={Link}
-					replace
-					preventScrollReset
-					ref={ask}
-					to={`${screen(id)}?confirm=${intent}`}
+	if (confirming) {
+		return (
+			<Form method="post" replace>
+				<input {...whichForm(form.id)} />
+				<Modal
+					title={deleting ? `Delete ${name}?` : `Archive ${name}?`}
+					busy={posting}
+					danger={deleting ? 'Delete program' : 'Archive program'}
+					dangerProps={{
+						'aria-disabled': posting,
+						'aria-busy': posting,
+						onClick: (event) => {
+							if (posting) event.preventDefault();
+						}
+					}}
+					// taken down while a retry is out, so the same refusal twice is announced twice.
+					refusal={posting ? null : refusal}
+					// a `Link` rather than an anchor, so leaving the dialog is a navigation the router
+					// handles rather than a full document load.
+					cancel="Cancel"
+					cancelProps={{
+						as: Link,
+						to: screen(id),
+						replace: true,
+						preventScrollReset: true,
+						// held with the rest of the dialog: leaving would not stop the request.
+						'aria-disabled': posting || undefined,
+						onClick: (event) => {
+							if (posting) event.preventDefault();
+						}
+					}}
+					// Escape and a press on the ground mean what the way out means, and the state
+					// they are dismissing is on the address rather than in this component.
+					onDismiss={() => navigate(screen(id), { replace: true, preventScrollReset: true })}
 				>
-					{verb} this program
-				</Button>
-			)}
-		</div>
+					{deleting ? (
+						<p className="adm-prose">
+							This can’t be undone.
+							{archived
+								? null
+								: ' If a gift, pledge, form or campaign uses this program, it’s archived instead.'}
+						</p>
+					) : (
+						<p className="adm-prose">
+							Donors can no longer choose this program or give on its public page. Forms dedicated
+							to it and past gifts stay linked to it. You can’t undo this.
+						</p>
+					)}
+				</Modal>
+			</Form>
+		);
+	}
+
+	// a link dressed as a button, because it writes nothing: it asks.
+	return (
+		<Button as={Link} replace preventScrollReset ref={ask} to={`${screen(id)}?confirm=${intent}`}>
+			{deleting ? 'Delete this program' : 'Archive this program'}
+		</Button>
 	);
 }

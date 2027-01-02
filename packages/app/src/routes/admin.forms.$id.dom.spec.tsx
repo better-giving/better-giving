@@ -367,6 +367,7 @@ it.each([
 
 it('holds the archive through the redirect’s loading, and a second press posts nothing', async () => {
 	const { root, posted } = screen({ confirmArchive: true });
+	expect(root.querySelector('dialog')?.textContent).toContain('Archive Spring appeal?');
 	const archive = buttonReading(root, 'Archive form');
 
 	await press(archive);
@@ -709,8 +710,8 @@ it('names the organization, the figure and the way back, with the tag as the hea
 	expect(root.textContent).toContain('$1,250 raised');
 });
 
-it('opens Disable on the active record and keeps the saved status when editing the tag', async () => {
-	const { root, bodies } = screen({ status: 'live' });
+it('holds Disable while settings or sites have unsaved edits, releases it on revert, and keeps the saved status on save', async () => {
+	const { root, bodies, posted } = screen({ status: 'live' });
 	expect(root.querySelector('a[href$="?confirm=disable"]')?.getAttribute('href')).toBe(
 		`${RECORD}?confirm=disable`
 	);
@@ -721,6 +722,20 @@ it('opens Disable on the active record and keeps the saved status when editing t
 	expect(document.getElementById(heldId)?.textContent).toBe(
 		'Save or discard your changes before disabling this form.'
 	);
+	await press(disable);
+	expect(posted).toEqual([]);
+	expect(root.querySelector('a[href$="?confirm=archive"]')?.textContent).toBe('Archive this form');
+
+	type(root, 'name', 'Spring appeal');
+	expect(document.getElementById(heldId)).toBeNull();
+	expect(root.querySelector('a[href$="?confirm=disable"]')?.textContent).toBe('Disable this form');
+
+	type(root, 'new_site', 'blog.example.org');
+	expect(buttonReading(root, 'Disable this form').getAttribute('aria-disabled')).toBe('true');
+	type(root, 'new_site', '');
+	expect(root.querySelector('a[href$="?confirm=disable"]')?.textContent).toBe('Disable this form');
+
+	type(root, 'name', 'Fall appeal');
 	await press(saveIn(root, 'settings'));
 	expect(bodies[0]?.get('status')).toBe('live');
 });
@@ -754,6 +769,7 @@ it('states where gifts will stop and sends only the disable request once', async
 		fragment: '?status=active&confirm=disable',
 		over: { under: 'status=active', confirmDisable: true }
 	});
+	expect(root.querySelector('dialog')?.textContent).toContain('Disable Spring appeal?');
 	expect(root.querySelector('dialog')?.textContent).toContain('every site');
 	expect(root.querySelector('dialog a')?.getAttribute('href')).toBe(`${RECORD}?status=active`);
 	const disable = buttonReading(root, 'Disable form');
