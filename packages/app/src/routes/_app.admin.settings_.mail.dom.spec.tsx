@@ -23,7 +23,8 @@ type Drawn = {
 function mailScreen(
 	drawn: Drawn,
 	sent: unknown[] = [],
-	addressActions: { readonly posted: unknown[]; readonly refusal?: string } = { posted: [] }
+	addressActions: { readonly posted: unknown[]; readonly refusal?: string } = { posted: [] },
+	testSendAnswer: unknown = null
 ): HTMLElement {
 	const data = { askDonorAddress: false, ...drawn };
 	const Stub = createRoutesStub([
@@ -46,7 +47,7 @@ function mailScreen(
 					return { donorAddress: { enabled: form.get('enabled') === 'true' } };
 				}
 				sent.push(form.get('to'));
-				return null;
+				return testSendAnswer;
 			},
 			Component: () =>
 				createElement(Mail as never, {
@@ -132,6 +133,34 @@ describe('the Mail screen', () => {
 		expect(mail.textContent).not.toContain('Receipts and member alerts aren’t being sent');
 		expect(mail.querySelector('input[name="to"]')).not.toBeNull();
 		expect(mail.querySelector('button[type="submit"]')?.textContent).toBe('Send test email');
+	});
+
+	it('shows plain failure details and a clickable mail setup guide link when a test send fails', async () => {
+		const mail = mailScreen(
+			{ mail: SET },
+			[],
+			{ posted: [] },
+			{
+				testSend: {
+					outcome: 'failed',
+					to: 'staff@riverbanktrust.org',
+					detail: 'The mail host refused the credentials: 535 Invalid login.',
+					docSection: 'mail'
+				}
+			}
+		);
+
+		await pressSend(mail);
+
+		await vi.waitFor(() => {
+			expect(mail.textContent).toContain('Nothing was sent');
+			expect(mail.textContent).toContain(
+				'The mail host refused the credentials: 535 Invalid login.'
+			);
+			const link = mail.querySelector<HTMLAnchorElement>('a[href]');
+			expect(link?.getAttribute('href')).toBe(configurationDocUrl('mail'));
+			expect(link?.textContent).toContain('mail setup guide');
+		});
 	});
 
 	it('toggles the donor address switch and displays a refusal when saving fails', async () => {

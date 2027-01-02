@@ -210,7 +210,11 @@ describe('readWalletDomains', () => {
 			[HOST]
 		);
 
-		expect(reading).toEqual({ state: 'unreadable', detail: 'Stripe rejected the key.' });
+		expect(reading).toEqual({
+			state: 'unreadable',
+			detail: 'Stripe rejected the key.',
+			docSection: 'stripe'
+		});
 	});
 });
 
@@ -349,7 +353,29 @@ describe('levelWalletDomains', () => {
 			[HOST]
 		);
 
-		expect(levelling).toEqual({ state: 'unreadable', detail: 'Stripe rejected the key.' });
+		expect(levelling).toEqual({
+			state: 'unreadable',
+			detail: 'Stripe rejected the key.',
+			docSection: 'stripe'
+		});
+	});
+
+	it('propagates docSection when registering a host fails as not_configured', async () => {
+		const levelling = await levelWalletDomains(
+			port(holding(), async () => ({
+				ok: false,
+				reason: 'not_configured',
+				detail: 'Stripe rejected this site’s credentials.'
+			})),
+			[HOST]
+		);
+
+		expect(levelling.state === 'levelled' && levelling.hosts[0]).toEqual({
+			standing: { host: HOST, state: 'unregistered' },
+			changed: false,
+			detail: 'Stripe rejected this site’s credentials.',
+			docSection: 'stripe'
+		});
 	});
 });
 

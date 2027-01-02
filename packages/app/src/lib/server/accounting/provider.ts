@@ -155,6 +155,8 @@ export type RefusalWords = {
 	 * a refused payload that came back with neither code nor message holds the HTTP status instead.
 	 */
 	readonly code: string | null;
+	/** configuration-guide section to link beside the refusal when the fix lives on the server. */
+	readonly docSection?: 'quickbooks';
 };
 
 /**
@@ -182,13 +184,24 @@ export type AccountingFailure = {
 export function failed(
 	reason: AccountingFailureReason,
 	problem: string,
-	{ fix = null, message = null, code = null }: Partial<Omit<RefusalWords, 'problem'>> = {}
+	{
+		fix = null,
+		message = null,
+		code = null,
+		docSection
+	}: Partial<Omit<RefusalWords, 'problem'>> = {}
 ): AccountingFailure {
 	// one order of keys whatever a caller passed: rows are grouped by these words as stored.
 	return {
 		ok: false,
 		reason,
-		detail: { problem, fix, message, code },
+		detail: {
+			problem,
+			fix,
+			message,
+			code,
+			...(docSection === undefined ? {} : { docSection })
+		},
 		retryable: isRetryable(reason)
 	};
 }

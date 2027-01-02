@@ -137,7 +137,7 @@ describe('createSmtpProvider — nothing escapes as an exception', () => {
 		expect(result.addressRefused).toBe(true);
 	});
 
-	it('reports a refused sender as rejected, naming MAIL_FROM', async () => {
+	it('reports a refused sender as rejected and points to the mail setup guide', async () => {
 		const result = await send(
 			stubTransport(() =>
 				Promise.reject(
@@ -152,7 +152,9 @@ describe('createSmtpProvider — nothing escapes as an exception', () => {
 		);
 		if (result.ok) throw new Error('a refused sender reported a send');
 		expect(result.reason).toBe('rejected');
-		expect(result.detail).toContain('MAIL_FROM');
+		expect(result.detail).toContain('sender address');
+		expect(result.detail).not.toContain('MAIL_FROM');
+		expect(result.docSection).toBe('mail');
 	});
 
 	it('reports a refused body as rejected, with nothing delivered', async () => {
@@ -207,6 +209,7 @@ describe('createSmtpProvider — what it refuses before dialling', () => {
 		if (result.ok) throw new Error('a bad configuration reported a send');
 		expect(result.reason).toBe('not_configured');
 		expect(result.indeterminate).toBe(false);
+		expect(result.docSection).toBe('mail');
 	});
 
 	/**

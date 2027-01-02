@@ -13,8 +13,8 @@ import { Form, Link, redirect, useFormAction, useNavigation } from 'react-router
 import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { operatorLinks } from '$lib/admin/operator-links';
-import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { boxProps, useAdminForm } from '$lib/admin/use-admin-form';
+import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { defineForm } from '$lib/forms/definition';
 import { cookiesSecure } from '$lib/server/runtime/cookie-scheme';
 import { staffMarkerCookie } from '$lib/staff-marker';
@@ -142,8 +142,8 @@ const ALREADY_A_MEMBER = 'This address is already a member here. Sign in instead
  * is the pointer rather than the answer.
  */
 const UNAVAILABLE =
-	'Your password could not be set: something is wrong with this deployment rather than with ' +
-	`what you typed. Tell whoever invited you. ${LOGS_SAY_WHY}`;
+	'Your password could not be set: something is wrong with this site rather than with ' +
+	`what you typed. Tell whoever invited you to look into it. ${LOGS_SAY_WHY}`;
 
 export const links = operatorLinks;
 

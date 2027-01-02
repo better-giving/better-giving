@@ -151,11 +151,23 @@ export async function action(args: Route.ActionArgs) {
 		const levelled = await levelWalletDomains(stripe, asked.hosts);
 		if (levelled.state === 'unreadable') {
 			return invalid(500, submission.reject(), {
-				wallets: { state: 'unreadable' as const, detail: levelled.detail }
+				wallets: {
+					state: 'unreadable' as const,
+					detail: levelled.detail,
+					...(levelled.docSection === undefined ? {} : { docSection: levelled.docSection })
+				}
 			});
 		}
 		const failed = levelled.hosts.flatMap((host) =>
-			host.detail === null ? [] : [{ host: host.standing.host, detail: host.detail }]
+			host.detail === null
+				? []
+				: [
+						{
+							host: host.standing.host,
+							detail: host.detail,
+							...(host.docSection === undefined ? {} : { docSection: host.docSection })
+						}
+					]
 		);
 		return { wallets: { state: 'levelled' as const, failed } };
 	}
@@ -277,9 +289,32 @@ function NoticesGuide({ card }: { readonly card: Card }) {
 
 const orList = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 
+function sentenceEnd(text: string): string {
+	const trimmed = text.trimEnd();
+	return trimmed.length === 0 || /[.!?…]$/.test(trimmed) ? '' : '.';
+}
+
+function SetupGuideNote({
+	section,
+	label,
+	afterText
+}: {
+	readonly section: ProcessorName;
+	readonly label: string;
+	readonly afterText?: string | null;
+}) {
+	const hasText = afterText !== undefined && afterText !== null && afterText.trim().length > 0;
+	return (
+		<>
+			{hasText ? `${sentenceEnd(afterText)} ` : null}
+			See the <ExtLink href={configurationDocUrl(section)}>{`${label} setup guide`}</ExtLink>.
+		</>
+	);
+}
+
 /**
  * the reads the page lost, said once rather than as a row in each: they go through one port with
- * one set of keys, so several failing is one fact. the port's sentence names the value to fix.
+ * one set of keys, so several failing is one fact.
  */
 function Unreadable({
 	label,
@@ -296,6 +331,13 @@ function Unreadable({
 			</FieldMessage>
 			<p className="adm-prose adm-prose--full">
 				<MarkedText text={unreadable.detail} />
+				{unreadable.docSection ? (
+					<SetupGuideNote
+						section={unreadable.docSection}
+						label={label}
+						afterText={unreadable.detail}
+					/>
+				) : null}
 			</p>
 		</div>
 	);
@@ -305,8 +347,19 @@ function Unreadable({
 type WalletsAnswer = {
 	readonly form?: FormRejection;
 	readonly wallets?:
-		| { readonly state: 'levelled'; readonly failed: readonly { host: string; detail: string }[] }
-		| { readonly state: 'unreadable'; readonly detail: string };
+		| {
+				readonly state: 'levelled';
+				readonly failed: readonly {
+					host: string;
+					detail: string;
+					docSection?: ProcessorName;
+				}[];
+		  }
+		| {
+				readonly state: 'unreadable';
+				readonly detail: string;
+				readonly docSection?: ProcessorName;
+		  };
 };
 
 /**
@@ -382,6 +435,13 @@ function WalletsOutcome({ answer }: { readonly answer: WalletsAnswer | undefined
 				</FieldMessage>
 				<p className="adm-prose adm-prose--full">
 					<MarkedText text={wallets.detail} />
+					{wallets.docSection ? (
+						<SetupGuideNote
+							section={wallets.docSection}
+							label="Stripe"
+							afterText={wallets.detail}
+						/>
+					) : null}
 				</p>
 			</>
 		);
@@ -390,6 +450,9 @@ function WalletsOutcome({ answer }: { readonly answer: WalletsAnswer | undefined
 	return wallets.failed.map((one) => (
 		<FieldMessage key={one.host}>
 			<CodeChip>{one.host}</CodeChip> <MarkedText text={one.detail} />
+			{one.docSection ? (
+				<SetupGuideNote section={one.docSection} label="Stripe" afterText={one.detail} />
+			) : null}
 		</FieldMessage>
 	));
 }
@@ -453,6 +516,7 @@ type RecurringAnswer = {
 		readonly label: string;
 		readonly outcome: 'set_up' | 'already_set_up' | 'failed';
 		readonly detail: string | null;
+		readonly docSection?: ProcessorName;
 	};
 };
 
@@ -524,9 +588,16 @@ function RecurringDonations({ card }: { readonly card: Card }) {
 						This site couldn’t set up recurring gifts on your {report.label} account, and nothing
 						was changed.
 					</FieldMessage>
-					{report.detail === null ? null : (
+					{report.detail === null && report.docSection === undefined ? null : (
 						<p className="adm-prose adm-prose--full">
-							<MarkedText text={report.detail} />
+							{report.detail === null ? null : <MarkedText text={report.detail} />}
+							{report.docSection ? (
+								<SetupGuideNote
+									section={report.docSection}
+									label={report.label}
+									afterText={report.detail}
+								/>
+							) : null}
 						</p>
 					)}
 				</>

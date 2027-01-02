@@ -95,7 +95,11 @@ export type RailStanding = (typeof RAIL_STANDINGS)[number];
  *                two kinds of problem it is looking at.
  */
 export type RailChargeability =
-	| { readonly state: 'unreadable'; readonly detail: string }
+	| {
+			readonly state: 'unreadable';
+			readonly detail: string;
+			readonly docSection?: ProcessorName;
+	  }
 	| {
 			readonly state: 'read';
 			/** whether the account may process a charge at all. */
@@ -149,13 +153,15 @@ export async function readRailChargeability(provider: PaymentProvider): Promise<
 	if (!chargeability.ok) {
 		return {
 			state: 'unreadable',
-			detail: `The account’s own approvals could not be read. ${chargeability.detail}`
+			detail: `The account’s own approvals could not be read. ${chargeability.detail}`,
+			...(chargeability.reason === 'not_configured' ? { docSection: provider.processor } : {})
 		};
 	}
 	if (!switchboard.ok) {
 		return {
 			state: 'unreadable',
-			detail: `The rails switched on with the processor could not be read. ${switchboard.detail}`
+			detail: `The rails switched on with the processor could not be read. ${switchboard.detail}`,
+			...(switchboard.reason === 'not_configured' ? { docSection: provider.processor } : {})
 		};
 	}
 

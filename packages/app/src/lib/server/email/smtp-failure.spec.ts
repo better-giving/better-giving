@@ -22,6 +22,7 @@ describe('classifySmtpFailure', () => {
 			new Error('Failed to connect to SMTP server: Connections to port 25 are prohibited')
 		);
 		expect(failure.reason).toBe('not_configured');
+		expect(failure.docSection).toBe('mail');
 		// 465 and nothing else — 587 is refused by `parseSmtpEndpoint` too, so pointing an operator
 		// at it here would send them from one refusal to another.
 		expect(failure.detail).toContain('465');
@@ -56,7 +57,9 @@ describe('classifySmtpFailure', () => {
 		'535 5.7.3 Authentication unsuccessful',
 		'534-5.7.9 Username and Password not accepted'
 	])('reads %j as auth_failed', (message) => {
-		expect(classifySmtpFailure(new Error(message)).reason).toBe('auth_failed');
+		const failure = classifySmtpFailure(new Error(message));
+		expect(failure.reason).toBe('auth_failed');
+		expect(failure.docSection).toBe('mail');
 	});
 
 	/**
@@ -83,7 +86,28 @@ describe('classifySmtpFailure', () => {
 		"550 5.7.1 Unauthenticated email from example.org is not accepted due to domain's DMARC policy",
 		'550-5.7.26 This message does not pass authentication checks (DMARC authentication failure)'
 	])('reads %j as rejected, not as a refused credential', (message) => {
-		expect(classifySmtpFailure(new Error(message)).reason).toBe('rejected');
+		const failure = classifySmtpFailure(new Error(message));
+		expect(failure.reason).toBe('rejected');
+		expect(failure.docSection).toBe('mail');
+	});
+
+	it('points to the mail setup guide when the connection never opened, and omits it on mid-session timeouts', () => {
+		const neverOpened = classifySmtpFailure(
+			new Error('Failed to connect to SMTP server: getaddrinfo ENOTFOUND smtp.wrong.example')
+		);
+		expect(neverOpened.reason).toBe('connect_failed');
+		expect(neverOpened.indeterminate).toBe(false);
+		expect(neverOpened.docSection).toBe('mail');
+
+		const timedOut = classifySmtpFailure(new Error('Socket timeout!'));
+		expect(timedOut.reason).toBe('connect_failed');
+		expect(timedOut.indeterminate).toBe(true);
+		expect(timedOut.docSection).toBeUndefined();
+
+		const tls = classifySmtpFailure(new Error('self-signed certificate in certificate chain'));
+		expect(tls.reason).toBe('connect_failed');
+		expect(tls.indeterminate).toBe(false);
+		expect(tls.docSection).toBe('mail');
 	});
 
 	// nothing to talk to, or the conversation never started: DNS, socket, TLS upgrade,
@@ -151,11 +175,13 @@ describe('classifySmtpFailure', () => {
 	it.each([
 		'Invalid MAIL FROM: <gifts@dns-example.org> 550 5.7.1 Sender address not authorised\r\n',
 		'Invalid MAIL FROM: <gifts@example.org> RET=HDRS 553 5.7.1 Sender address rejected: not owned by user\r\n'
-	])('blames MAIL_FROM for %j', (message) => {
+	])('blames the sender address and links to mail docs for %j', (message) => {
 		const failure = classifySmtpFailure(new Error(message));
 		expect(failure.reason).toBe('rejected');
 		expect(failure.indeterminate).toBe(false);
-		expect(failure.detail).toContain('`MAIL_FROM`');
+		expect(failure.detail).toContain('sender address');
+		expect(failure.detail).not.toContain('MAIL_FROM');
+		expect(failure.docSection).toBe('mail');
 	});
 
 	/**
@@ -193,15 +219,19 @@ describe('classifySmtpFailure', () => {
 	it.each([
 		'Invalid RCPT TO: <donor@example.org> 554 5.7.1 <donor@example.org>: Relay access denied\r\n',
 		'Invalid RCPT TO: <donor@example.org> NOTIFY=FAILURE 530 5.7.0 Authentication required\r\n'
-	])('sends a policy refusal of the recipient %j to the settings', (message) => {
+	])('sends a policy refusal of the recipient %j to the mail settings', (message) => {
 		const failure = classifySmtpFailure(new Error(message));
 		expect(failure.reason).toBe('rejected');
 		expect(failure.indeterminate).toBe(false);
 		expect(failure.detail).toContain(message.trimEnd());
-		expect(failure.detail).toContain('`SMTP_USERNAME`');
-		expect(failure.detail).toContain('`MAIL_FROM`');
+		expect(failure.detail).toContain('SMTP credentials');
+		expect(failure.detail).toContain('sender address');
+		expect(failure.detail).not.toContain('SMTP_USERNAME');
+		expect(failure.detail).not.toContain('MAIL_FROM');
+		expect(failure.detail).not.toContain('.env');
 		expect(failure.detail).not.toContain('Nothing in the mail settings needs changing');
 		expect(failure.detail).not.toContain('spelled right');
+		expect(failure.docSection).toBe('mail');
 		expect(failure.addressRefused).toBeUndefined();
 	});
 
@@ -214,7 +244,8 @@ describe('classifySmtpFailure', () => {
 		expect(failure.detail).toContain(`The mail host refused the recipient donor@example.org`);
 		expect(failure.detail).toContain(message.trimEnd());
 		expect(failure.detail).not.toContain('spelled right');
-		expect(failure.detail).not.toContain('`SMTP_USERNAME`');
+		expect(failure.detail).not.toContain('SMTP credentials');
+		expect(failure.docSection).toBeUndefined();
 		expect(failure.addressRefused).toBeUndefined();
 	});
 

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DeployValueName } from '@better-giving/operator/deploy-split';
 import { createEmailProvider } from './factory';
 import type { EmailMessage } from './provider';
 import type { SMTPTransportOptions } from 'nodemailer';
@@ -62,29 +61,19 @@ describe('createEmailProvider', () => {
 	it.each([
 		{ label: 'unset entirely', env: {} },
 		{ label: 'blank', env: { SMTP_HOST: '  ', SMTP_USERNAME: '', SMTP_PASSWORD: '' } },
-		{ label: 'bindings rather than strings', env: { SMTP_HOST: {}, SMTP_PASSWORD: 42 } }
-	])('refuses to send when the mail variables are $label', async ({ env }) => {
-		expect((await send(env)).reason).toBe('not_configured');
-	});
-
-	// every absent one, named together, because they are one setup step: the From address is
-	// authorised by the same provider that issued the credential.
-	it.each([
-		{
-			absent: ['SMTP_HOST', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'MAIL_FROM'] as DeployValueName[],
-			env: {}
-		},
-		{ absent: ['MAIL_FROM'] as DeployValueName[], env: { ...MAIL, MAIL_FROM: '' } },
-		{ absent: ['SMTP_PASSWORD'] as DeployValueName[], env: { ...MAIL, SMTP_PASSWORD: '  ' } }
+		{ label: 'bindings rather than strings', env: { SMTP_HOST: {}, SMTP_PASSWORD: 42 } },
+		{ label: 'missing MAIL_FROM', env: { ...MAIL, MAIL_FROM: '' } },
+		{ label: 'missing SMTP_PASSWORD', env: { ...MAIL, SMTP_PASSWORD: '  ' } }
 	])(
-		'refuses with $absent missing, naming it and the `.env` line that sets it',
-		async ({ absent, env }) => {
+		'refuses to send when the mail variables are $label, pointing to the mail setup guide without raw env var instructions',
+		async ({ env }) => {
 			const result = await send(env);
 			expect(result.reason).toBe('not_configured');
-			for (const name of absent) {
-				expect(result.detail).toContain(name);
-				expect(result.detail).toContain(`\`${name}=<value>\``);
-			}
+			expect(result.docSection).toBe('mail');
+			expect(result.detail).toContain('Mail isn’t fully configured on the server');
+			expect(result.detail).not.toContain('SMTP_');
+			expect(result.detail).not.toContain('MAIL_FROM');
+			expect(result.detail).not.toContain('.env');
 		}
 	);
 
@@ -119,10 +108,11 @@ describe('createEmailProvider', () => {
 	 * refusal a real operator hits. the sentence has to carry the reason, because "use 465" on
 	 * its own reads as an arbitrary rule.
 	 */
-	it('refuses port 587 with the reason, not just the rule', async () => {
+	it('refuses port 587 with the reason and mail doc link, without raw env vars', async () => {
 		const result = await send({ ...MAIL, SMTP_PORT: '587' });
 		expect(result.reason).toBe('not_configured');
-		expect(result.detail).toContain('SMTP_PORT');
+		expect(result.docSection).toBe('mail');
+		expect(result.detail).not.toContain('SMTP_PORT');
 		expect(result.detail).toContain('465');
 		expect(result.detail).toContain('in the clear');
 	});

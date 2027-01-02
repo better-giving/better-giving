@@ -1000,6 +1000,104 @@ it('previews a move earlier, asks before sending past gifts, and moves once answ
 	]);
 });
 
+it('renders a clickable QuickBooks setup guide link when saving accounts fails on missing server config', async () => {
+	const { root } = screen(
+		{
+			...SYNCING,
+			company: {
+				name: 'Riverbank Trust',
+				awaitingAccounts: false,
+				startOn: '2026-01-01',
+				picks: NOTHING_PICKED
+			}
+		},
+		() => ({
+			form: {
+				id: 'quickbooks-accounts',
+				result: {
+					status: 'error',
+					error: {
+						'': [
+							'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server. Finish QuickBooks setup on the server and try again.'
+						]
+					}
+				}
+			},
+			refusalDocSection: 'quickbooks' as const
+		})
+	);
+	await chooseAccount(root, 'Income', 'Contributions');
+	await press(button(step(root, 'Accounts'), 'Save accounts'));
+
+	const accounts = step(root, 'Accounts');
+	expect(accounts.textContent).toContain('Intuit app settings aren’t configured on the server');
+	const guide = accounts.querySelector<HTMLAnchorElement>('a[href]');
+	expect(guide?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+	expect(guide?.textContent).toContain('QuickBooks setup guide');
+});
+
+it('renders a clickable QuickBooks setup guide link in the stopped banner when docSection is present', () => {
+	const { root } = screen({
+		...SYNCING,
+		stopped: {
+			problem:
+				'This site can’t reach QuickBooks because the Intuit app settings aren’t configured on the server.',
+			fix: 'Finish QuickBooks setup on the server and try again.',
+			message: null,
+			code: null,
+			docSection: 'quickbooks'
+		}
+	});
+
+	const banner = root.querySelector('.adm-banner');
+	expect(banner?.textContent).toContain('Finish QuickBooks setup on the server and try again.');
+	expect(banner?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
+});
+
+it('renders a clickable QuickBooks setup guide link on turned-down Connect and backlog Remedy refusals', () => {
+	const { root: lapsedRoot } = screen({
+		...SYNCING,
+		chart: {
+			state: 'unreadable',
+			recourse: 'reconnect',
+			why: {
+				problem: 'The Intuit app settings aren’t accepted by QuickBooks.',
+				fix: null,
+				message: null,
+				code: null,
+				docSection: 'quickbooks'
+			}
+		}
+	});
+	const connectStep = step(lapsedRoot, 'Connect');
+	expect(connectStep.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks')
+	);
+
+	const { root: backlogRoot } = screen({
+		...SYNCING,
+		backlog: {
+			failed: 1,
+			reasons: [
+				{
+					reason: {
+						problem: 'Intuit app settings aren’t configured on the server.',
+						fix: 'Finish QuickBooks setup on the server and try again.',
+						docSection: 'quickbooks',
+						said: []
+					},
+					entries: 1,
+					held: null
+				}
+			]
+		}
+	});
+	const syncStep = step(backlogRoot, 'Sync');
+	expect(syncStep.querySelector<HTMLAnchorElement>('a[href]')?.getAttribute('href')).toBe(
+		configurationDocUrl('quickbooks')
+	);
+});
+
 it('can change the sync date with no failed gifts and no confirmation needed', async () => {
 	const { root, posted } = screen({ ...SYNCING, backlog: null }, (body) =>
 		body.get('__form_id__') === 'quickbooks-start-date-preview'

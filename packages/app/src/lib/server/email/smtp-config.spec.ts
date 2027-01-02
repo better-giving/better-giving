@@ -49,12 +49,13 @@ describe('parseSmtpEndpoint', () => {
 	 * reason rather than a rule — and silently dialling 465 instead would hand them a connection
 	 * failure against a host that does answer on the port they were told to use.
 	 */
-	it('refuses SMTP_PORT=587 by name, with the reason rather than the rule', () => {
+	it('refuses port 587 with the reason rather than only the rule', () => {
 		const detail = refusal({ port: '587' });
-		expect(detail).toContain('SMTP_PORT');
 		expect(detail).toContain('587');
 		expect(detail).toContain('465');
 		expect(detail).toContain('in the clear');
+		expect(detail).not.toContain('SMTP_PORT');
+		expect(detail).not.toContain('.env');
 	});
 
 	/**
@@ -78,9 +79,11 @@ describe('parseSmtpEndpoint', () => {
 	// `Number('')` is 0 and `Number('465 ')` is 465, so an unguarded parse turns a typo into a
 	// port nobody set.
 	it.each(['', 'four sixty five', '465abc', '0x1d1'])(
-		'refuses the unreadable SMTP_PORT %j rather than coercing it',
+		'refuses the unreadable port %j rather than coercing it',
 		(port) => {
-			expect(refusal({ port })).toContain('SMTP_PORT');
+			const detail = refusal({ port });
+			expect(detail).toContain('not a port number');
+			expect(detail).not.toContain('SMTP_PORT');
 		}
 	);
 
@@ -100,6 +103,8 @@ describe('parseSmtpEndpoint', () => {
 		expect(detail).toContain('25');
 		expect(detail).toContain('relay');
 		expect(detail).toContain('465');
+		expect(detail).not.toContain('SMTP_');
+		expect(detail).not.toContain('.env');
 	});
 
 	/**
@@ -150,11 +155,12 @@ describe('parseSmtpEndpoint', () => {
 		{ form: 'a tab', host: 'mail\t.example.org' }
 	])('refuses $form, which is not a hostname', ({ host }) => {
 		const detail = refusal({ host });
-		expect(detail).toContain('SMTP_HOST');
 		// the sentence has to say what to type instead, because the value the operator has in
 		// front of them is the one their provider printed.
 		expect(detail).toContain('hostname');
-		expect(detail).toContain('SMTP_PORT');
+		expect(detail).toContain('465');
+		expect(detail).not.toContain('SMTP_HOST');
+		expect(detail).not.toContain('SMTP_PORT');
 	});
 
 	// and an ordinary hostname is still ordinary. a rule written to catch a pasted URL must not
@@ -216,7 +222,10 @@ describe('parseSmtpEndpoint', () => {
 		{ form: 'bracketed unique-local', host: '[fd00::1]' },
 		{ form: 'bracketed link-local', host: '[fe80::1]' }
 	])('refuses $form ($host), which this app does not dial', ({ host }) => {
-		expect(refusal({ host })).toContain('does not send mail to');
+		const detail = refusal({ host });
+		expect(detail).toContain('does not send mail to');
+		expect(detail).not.toContain('SMTP_');
+		expect(detail).not.toContain('.env');
 	});
 
 	// and a routable IPv6 address is still routable, bracketed or not — the blocklist is the
@@ -256,57 +265,14 @@ describe('parseSmtpEndpoint', () => {
 	 * being the only thing that does.
 	 */
 	it.each([
-		{ label: 'SMTP_HOST', fields: { host: undefined } },
-		{ label: 'SMTP_USERNAME', fields: { username: undefined } },
-		{ label: 'SMTP_PASSWORD', fields: { password: undefined } }
-	])('refuses an absent $label by name', ({ label, fields }) => {
-		expect(refusal(fields)).toContain(label);
-	});
-
-	// every refusal names the variable and where it is put right: its line in `.env`, and for the
-	// port, removing that line (`PORT_FIX` in ./smtp-config.ts).
-	it.each([
-		{
-			label: 'port 25',
-			fields: { port: '25' },
-			names: 'SMTP_PORT',
-			where: 'Remove its line from `.env`'
-		},
-		{
-			label: 'port 587',
-			fields: { port: '587' },
-			names: 'SMTP_PORT',
-			where: 'Remove its line from `.env`'
-		},
-		{
-			label: 'an unreachable host',
-			fields: { host: 'localhost' },
-			names: 'SMTP_HOST',
-			where: 'Add `SMTP_HOST=<value>` to `.env`'
-		},
-		{
-			label: 'no password',
-			fields: { password: undefined },
-			names: 'SMTP_PASSWORD',
-			where: 'Add `SMTP_PASSWORD=<value>` to `.env`'
-		}
-	])('names $names and where it is put right when refusing $label', ({ fields, names, where }) => {
+		{ label: 'mail host', fields: { host: undefined } },
+		{ label: 'username', fields: { username: undefined } },
+		{ label: 'password', fields: { password: undefined } }
+	])('refuses an absent $label in plain language', ({ label, fields }) => {
 		const detail = refusal(fields);
-		expect(detail).toContain(names);
-		expect(detail).toContain(where);
-	});
-
-	/**
-	 * a mail value is a line in `.env` and nothing else sets one, so a refusal names that line and
-	 * no `pnpm` script. the case above is the one proving each names the line.
-	 */
-	it.each([
-		{ label: 'an unreachable host', fields: { host: 'localhost' } },
-		{ label: 'a host that is not a hostname', fields: { host: 'smtp://user:pw@a.example:465' } },
-		{ label: 'no password', fields: { password: undefined } },
-		{ label: 'no username', fields: { username: undefined } }
-	])('names no pnpm script, refusing $label', ({ fields }) => {
-		expect(refusal(fields)).not.toContain('pnpm');
+		expect(detail).toContain(label);
+		expect(detail).not.toContain('SMTP_');
+		expect(detail).not.toContain('.env');
 	});
 });
 
@@ -324,8 +290,9 @@ describe('parseMailFrom', () => {
 	it('refuses the `Name <addr>` form and says what to type instead', () => {
 		const result = parseMailFrom('Hope Foundation <donations@example.org>');
 		if (result.ok) throw new Error('the display-name form was accepted');
-		expect(result.detail).toContain('bare address');
-		expect(result.detail).toContain('MAIL_FROM');
+		expect(result.detail).toContain('bare email address');
+		expect(result.detail).not.toContain('MAIL_FROM');
+		expect(result.detail).not.toContain('.env');
 	});
 
 	it.each(['', 'donations', 'donations at example.org'])('refuses %j', (address) => {

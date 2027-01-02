@@ -176,8 +176,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 	const authEnv = readAuthEnv(env);
 
 	// a pin that names no address is the gate's 500 here too, because no page under the login
-	// signs anybody in until it is fixed; its sentence names the variable and the fix
-	// ($lib/server/auth/gate.ts).
+	// signs anybody in until it is fixed ($lib/server/auth/pin.ts).
 	requirePin(authEnv);
 
 	// already signed in: there is nothing to do on this page. it honours the destination for the

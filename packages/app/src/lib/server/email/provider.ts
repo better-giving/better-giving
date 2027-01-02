@@ -107,8 +107,10 @@ export type SendResult =
 	| {
 			readonly ok: false;
 			readonly reason: SendFailureReason;
-			/** what went wrong, naming the value to fix. read by an operator and by an agent. */
+			/** what went wrong. read by an operator and by an agent. */
 			readonly detail: string;
+			/** configuration-guide section to link beside the failure when the fix lives on the server. */
+			readonly docSection?: 'mail';
 			/**
 			 * whether the message may have gone out anyway. `false` means nothing was handed to a
 			 * host — a refused config, a refused message, a connection that never opened.
@@ -230,10 +232,20 @@ export function logProviderFault(context: string, error: unknown): void {
  * `indeterminate` is `false` and is not a parameter: nothing here opens a socket, so there is
  * never a message that might have gone out.
  */
-export function refusing(reason: SendFailureReason, detail: string): EmailProvider {
+export function refusing(
+	reason: SendFailureReason,
+	detail: string,
+	docSection?: 'mail'
+): EmailProvider {
 	return {
 		async send(): Promise<SendResult> {
-			return { ok: false, reason, detail, indeterminate: false };
+			return {
+				ok: false,
+				reason,
+				detail,
+				indeterminate: false,
+				...(docSection === undefined ? {} : { docSection })
+			};
 		}
 	};
 }
