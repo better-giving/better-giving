@@ -983,7 +983,7 @@ function formRefusal(
 	return resultFor(form, actionData)?.error?.['']?.at(-1);
 }
 
-/** the statuses the box offers. the picker appears only when both are available. */
+/** the statuses the box offers. the picker appears on an inactive form when both are available, or to keep a status refusal visible. */
 const statusOptions = EDITABLE_FORM_STATUSES.map((status) => ({
 	value: status,
 	label: FORM_STATUS_LABELS[status]
@@ -1094,6 +1094,8 @@ function Editor({
 		submitting === FORM_EDIT_SETTINGS.id ||
 		submitting === FORM_EDIT_ORIGINS.id;
 	const statusError = settings.status.errors?.[0];
+	const disableHeldId = `${FORM_DISABLE.id}-held`;
+	const disableHeld = status === 'live' && unresolved && !data.confirmDisable;
 
 	return (
 		<>
@@ -1260,26 +1262,33 @@ function Editor({
 				</div>
 			)}
 
-			<div className="adm-actions">
-				{status === 'live' ? (
+			<div className="adm-formedit__archive">
+				{disableHeld ? (
+					<p className="adm-hint adm-held" id={disableHeldId}>
+						Save or discard your changes before disabling this form.
+					</p>
+				) : null}
+				<div className="adm-actions">
+					{status === 'live' ? (
+						<FormAction
+							intent="disable"
+							id={id}
+							name={name}
+							under={under}
+							confirming={data.confirmDisable}
+							refusal={disableRefusal}
+							heldBy={disableHeld ? disableHeldId : undefined}
+						/>
+					) : null}
 					<FormAction
-						intent="disable"
+						intent="archive"
 						id={id}
 						name={name}
 						under={under}
-						confirming={data.confirmDisable}
-						refusal={disableRefusal}
-						held={unresolved}
+						confirming={data.confirmArchive}
+						refusal={archiveRefusal}
 					/>
-				) : null}
-				<FormAction
-					intent="archive"
-					id={id}
-					name={name}
-					under={under}
-					confirming={data.confirmArchive}
-					refusal={archiveRefusal}
-				/>
+				</div>
 			</div>
 		</>
 	);
@@ -1547,7 +1556,7 @@ function StoredRecord({ data }: { readonly data: Route.ComponentProps['loaderDat
 function FormAction({
 	intent,
 	under,
-	held = false,
+	heldBy,
 	id,
 	name,
 	confirming,
@@ -1557,7 +1566,8 @@ function FormAction({
 	readonly name: string;
 	readonly intent: 'archive' | 'disable';
 	readonly under: string;
-	readonly held?: boolean;
+	/** the id of the note over the row explaining why this press is held, or undefined when ready. */
+	readonly heldBy?: string | undefined;
 	readonly confirming: boolean;
 	/** what the last press was refused with, or nothing where there was no press. */
 	readonly refusal: ReactNode;
@@ -1565,9 +1575,7 @@ function FormAction({
 	const navigate = useNavigate();
 	const record = screen(id, under);
 	const disabling = intent === 'disable';
-	const verb = disabling ? 'Disable' : 'Archive';
 	const form = disabling ? FORM_DISABLE : FORM_ARCHIVE;
-	const heldId = `${form.id}-held`;
 
 	// held for the whole navigation the press started: a second press during the redirect's loading
 	// phase would re-submit against a form already archived or disabled, and that refusal is not
@@ -1602,79 +1610,78 @@ function FormAction({
 		if (!confirming) ask.current?.focus();
 	}, [confirming]);
 
-	return (
-		<div className="adm-formedit__archive">
-			{confirming ? (
-				<Form method="post" replace>
-					<input {...whichForm(form.id)} />
-					<Modal
-						title={`${verb} ${name}?`}
-						busy={posting}
-						danger={`${verb} form`}
-						dangerProps={{
-							'aria-disabled': posting,
-							'aria-busy': posting,
-							onClick: (event) => {
-								if (posting) event.preventDefault();
-							}
-						}}
-						// taken down while a retry is out, so the same refusal twice is announced twice.
-						refusal={posting ? null : refusal}
-						// a `Link` rather than an anchor, so leaving the card is a navigation the router
-						// handles rather than a full document load. it takes the secondary rank the
-						// library pairs a danger control with, and states no `variant` of its own to get
-						// it.
-						cancel="Cancel"
-						cancelProps={{
-							as: Link,
-							to: record,
-							replace: true,
-							preventScrollReset: true,
-							// held with the rest of the dialog: leaving would not stop the request.
-							'aria-disabled': posting || undefined,
-							onClick: (event) => {
-								if (posting) event.preventDefault();
-							}
-						}}
-						// Escape and a press on the ground mean what the way out means, and the state
-						// they are dismissing is on the address rather than in this component.
-						onDismiss={() => navigate(record, { replace: true, preventScrollReset: true })}
-					>
-						{disabling ? (
-							<p className="adm-prose">
-								This form will stop accepting gifts on every site that uses it. You can make it
-								active again.
-							</p>
-						) : (
-							<p className="adm-prose">
-								This form leaves the list and stops accepting gifts on every site that uses it. Past
-								gifts stay in the books. You can’t undo this.
-							</p>
-						)}
-					</Modal>
-				</Form>
-			) : held ? (
-				<>
-					<p className="adm-hint" id={heldId}>
-						Save or discard your changes before disabling this form.
-					</p>
-					<Button type="button" variant="quiet" {...heldFor(heldId)}>
-						Disable this form
-					</Button>
-				</>
-			) : (
-				// a link dressed as a button, because it writes nothing: it asks.
-				<Button
-					as={Link}
-					variant="quiet"
-					preventScrollReset
-					ref={ask}
-					replace
-					to={screen(id, under, intent)}
+	if (confirming) {
+		return (
+			<Form method="post" replace>
+				<input {...whichForm(form.id)} />
+				<Modal
+					title={disabling ? `Disable ${name}?` : `Archive ${name}?`}
+					busy={posting}
+					danger={disabling ? 'Disable form' : 'Archive form'}
+					dangerProps={{
+						'aria-disabled': posting,
+						'aria-busy': posting,
+						onClick: (event) => {
+							if (posting) event.preventDefault();
+						}
+					}}
+					// taken down while a retry is out, so the same refusal twice is announced twice.
+					refusal={posting ? null : refusal}
+					// a `Link` rather than an anchor, so leaving the card is a navigation the router
+					// handles rather than a full document load. it takes the secondary rank the
+					// library pairs a danger control with, and states no `variant` of its own to get
+					// it.
+					cancel="Cancel"
+					cancelProps={{
+						as: Link,
+						to: record,
+						replace: true,
+						preventScrollReset: true,
+						// held with the rest of the dialog: leaving would not stop the request.
+						'aria-disabled': posting || undefined,
+						onClick: (event) => {
+							if (posting) event.preventDefault();
+						}
+					}}
+					// Escape and a press on the ground mean what the way out means, and the state
+					// they are dismissing is on the address rather than in this component.
+					onDismiss={() => navigate(record, { replace: true, preventScrollReset: true })}
 				>
-					{verb} this form
-				</Button>
-			)}
-		</div>
+					{disabling ? (
+						<p className="adm-prose">
+							This form will stop accepting gifts on every site that uses it. You can make it active
+							again.
+						</p>
+					) : (
+						<p className="adm-prose">
+							This form leaves the list and stops accepting gifts on every site that uses it. Past
+							gifts stay in the books. You can’t undo this.
+						</p>
+					)}
+				</Modal>
+			</Form>
+		);
+	}
+
+	if (heldBy !== undefined) {
+		return (
+			<Button type="button" variant="quiet" {...heldFor(heldBy)}>
+				{disabling ? 'Disable this form' : 'Archive this form'}
+			</Button>
+		);
+	}
+
+	// a link dressed as a button, because it writes nothing: it asks.
+	return (
+		<Button
+			as={Link}
+			variant="quiet"
+			preventScrollReset
+			ref={ask}
+			replace
+			to={screen(id, under, intent)}
+		>
+			{disabling ? 'Disable this form' : 'Archive this form'}
+		</Button>
 	);
 }
