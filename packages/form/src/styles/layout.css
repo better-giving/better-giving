@@ -47,9 +47,9 @@
 	display: block;
 	/*
 	 * keep internal non-top-layer layers (`.ds-bottom-sheet-layer` at z-index 50,
-	 * `.summary > .entry.network`/`.attention` at 1 and 2) inside the host's own stacking context so
-	 * they slide under a page's sticky header instead of painting over it. top-layer popovers
-	 * (`popover="manual"`) escape `isolation: isolate` by design.
+	 * `.summary > .entry.network` and `.summary > .entry > .attention` at 1 and 2) inside the host's
+	 * own stacking context so they slide under a page's sticky header instead of painting over it.
+	 * top-layer popovers (`popover="manual"`) escape `isolation: isolate` by design.
 	 */
 	isolation: isolate;
 }

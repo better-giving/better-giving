@@ -59,9 +59,8 @@ export const ALERT_LOG_FOLLOWUP =
  * on a 500 is told which screen failed rather than that "a page" did.
  *
  * the fix is on the server, so the sentence names whoever runs the server and gives them the
- * command (AGENTS.md → Boundaries): the compose form migrates the `data` volume's file, and a
- * checkout's dev server reads `packages/app/.env`'s `DATABASE_URL`, which only `pnpm db:migrate`
- * reaches.
+ * command: the compose form migrates the `data` volume's file, and a checkout's dev server reads
+ * `packages/app/.env`'s `DATABASE_URL`, which only `pnpm db:migrate` reaches.
  */
 export function loadFailureMessage(subject: string): string {
 	return (
