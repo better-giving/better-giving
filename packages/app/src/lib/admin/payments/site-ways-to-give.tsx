@@ -113,7 +113,7 @@ function Choice({ offer, forms, plain = false }: SiteWaysToGiveProps) {
 		if (!choiceTakes(drawn, method, frequency)) return null;
 		const without = ticked(drawn, method, frequency, false);
 		const stopped = formStopped(drawn, without, { forms, shown: available });
-		return stopped === null ? null : { why: allFormTakes(stopped) };
+		return stopped === null ? null : { why: allFormTakes(stopped, method, frequency) };
 	};
 
 	const errorId = `${id}-refusal`;

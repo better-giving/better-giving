@@ -37,7 +37,7 @@ export type ReceiptField = (typeof RECEIPT_FIELDS)[number];
 
 /** what to call each of those in a sentence a fundraiser reads. */
 export const RECEIPT_FIELD_WORDS: Record<ReceiptField, string> = {
-	legal_name: 'registered name',
+	legal_name: 'name',
 	tax_id: 'EIN',
 	address_line1: 'street address',
 	city: 'city',

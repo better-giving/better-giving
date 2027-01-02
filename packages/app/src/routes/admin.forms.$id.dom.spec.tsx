@@ -1,6 +1,12 @@
 import { act, createElement, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createRoutesStub, redirect, useLoaderData, useNavigate } from 'react-router';
+import {
+	createRoutesStub,
+	redirect,
+	useActionData,
+	useLoaderData,
+	useNavigate
+} from 'react-router';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { colourShown, openPicker, pickColour } from '$lib/admin/colour-picker.testing';
 import { toasts } from '$lib/admin/toasts.testing';
@@ -9,7 +15,7 @@ import { WHICH_FORM } from '$lib/forms/definition';
 import type { ChoosableMethod, GivingChoice } from '$lib/forms/giving-choice';
 import { chosen } from '$lib/forms/giving-choice.testing';
 import { type FormReadinessLine, liveOffered } from '$lib/forms/readiness';
-import DonationForm from './admin.forms.$id';
+import DonationForm, { clientAction } from './admin.forms.$id';
 
 // a donation form's record, pressed through the redirect every write on it answers with.
 //
@@ -370,6 +376,186 @@ it('holds the archive through the redirect’s loading, and a second press posts
 	// a second archive is refused as already archived, over a form still drawn as editable.
 	await press(archive);
 	expect(posted).toEqual(['form-archive']);
+});
+
+it.each([
+	['archive', 'Archive this form', 'Archive form'],
+	['disable', 'Disable this form', 'Disable form']
+] as const)(
+	'holds Cancel and Escape while %s is in flight, leaving the dialog open',
+	async (intent, openLabel, label) => {
+		const Stub = createRoutesStub([
+			{
+				id: 'record',
+				path: '/admin/forms/:id',
+				loader: ({ request }) => {
+					const confirm = new URL(request.url).searchParams.get('confirm');
+					return {
+						...record(confirm === 'archive', 'live'),
+						confirmDisable: confirm === 'disable'
+					};
+				},
+				action: () => new Promise<never>(() => {}),
+				Component: () =>
+					createElement(DonationForm as never, {
+						loaderData: useLoaderData(),
+						actionData: undefined,
+						params: { id: FORM_ID },
+						matches: []
+					})
+			}
+		]);
+		const root = mount(
+			createElement(Stub, {
+				initialEntries: [`${RECORD}?confirm=${intent}`],
+				hydrationData: {
+					loaderData: {
+						record: {
+							...record(intent === 'archive', 'live'),
+							confirmDisable: intent === 'disable'
+						}
+					}
+				}
+			})
+		);
+
+		// idle: Escape dismisses the dialog.
+		await act(async () => {
+			root.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		expect(root.querySelector('dialog')).toBeNull();
+
+		const reopen = [...root.querySelectorAll('a')].find((a) => a.textContent === openLabel);
+		if (reopen === undefined) throw new Error(`the screen drew no ${openLabel} link`);
+		await press(reopen);
+
+		await press(buttonReading(root, label));
+		const dialog = root.querySelector('dialog');
+		expect(dialog?.hasAttribute('data-busy')).toBe(true);
+
+		const cancel = [...root.querySelectorAll('a')].find((a) => a.textContent === 'Cancel');
+		if (cancel === undefined) throw new Error('the question drew no Cancel link');
+		expect(cancel.getAttribute('aria-disabled')).toBe('true');
+
+		await press(cancel);
+		expect(root.querySelector('dialog')).toBe(dialog);
+
+		await act(async () => {
+			dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		expect(root.querySelector('dialog')).toBe(dialog);
+	}
+);
+
+it.each([
+	['archive', 'Archive form'],
+	['disable', 'Disable form']
+] as const)(
+	'shows Not confirmed when %s loses the connection, and clears the refusal while retrying',
+	async (intent, label) => {
+		let attempt = 0;
+		const Stub = createRoutesStub([
+			{
+				id: 'record',
+				path: '/admin/forms/:id',
+				loader: () => {
+					throw new TypeError('Failed to fetch');
+				},
+				action: (args) =>
+					clientAction({
+						...args,
+						serverAction: async () => {
+							attempt += 1;
+							if (attempt === 1) throw new TypeError('Failed to fetch');
+							return new Promise<never>(() => {});
+						}
+					} as never),
+				Component: () =>
+					createElement(DonationForm as never, {
+						loaderData: useLoaderData(),
+						actionData: useActionData(),
+						params: { id: FORM_ID },
+						matches: []
+					})
+			}
+		]);
+		const root = mount(
+			createElement(Stub, {
+				initialEntries: [`${RECORD}?confirm=${intent}`],
+				hydrationData: {
+					loaderData: {
+						record: {
+							...record(intent === 'archive', 'live'),
+							confirmDisable: intent === 'disable'
+						}
+					}
+				}
+			})
+		);
+
+		const submit = buttonReading(root, label);
+		await press(submit);
+		const dialog = root.querySelector('dialog');
+		expect(dialog?.textContent).toContain('Not confirmed');
+		expect(dialog?.textContent).toContain(
+			'That may not have saved: the server couldn’t be reached. Check your connection and press again.'
+		);
+
+		await press(submit);
+		expect(dialog?.querySelector('[role="alert"]')).toBeNull();
+	}
+);
+
+it('keeps the editor and typed edits when Save loses the connection', async () => {
+	const Stub = createRoutesStub([
+		{
+			id: 'record',
+			path: '/admin/forms/:id',
+			loader: () => {
+				throw new TypeError('Failed to fetch');
+			},
+			action: (args) =>
+				clientAction({
+					...args,
+					serverAction: async () => {
+						throw new TypeError('Failed to fetch');
+					}
+				} as never),
+			Component: () =>
+				createElement(DonationForm as never, {
+					loaderData: useLoaderData(),
+					actionData: useActionData(),
+					params: { id: FORM_ID },
+					matches: []
+				})
+		}
+	]);
+	const root = mount(
+		createElement(Stub, {
+			initialEntries: [RECORD],
+			hydrationData: { loaderData: { record: record(false) } }
+		})
+	);
+
+	type(root, 'name', 'Spring appeal 2026');
+	const save = saveIn(root, 'settings');
+	await press(save);
+
+	expect(root.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe(
+		'Spring appeal 2026'
+	);
+	const said = document.getElementById(save.getAttribute('aria-describedby') ?? '');
+	expect(said?.textContent).toContain('Not confirmed');
+	expect(said?.textContent).toContain(
+		'That may not have saved: the server couldn’t be reached. Check your connection and press again.'
+	);
+	expect(save.getAttribute('aria-disabled')).toBeNull();
 });
 
 it('hands focus back to the link that asked when the question is cancelled', async () => {
@@ -1096,6 +1282,7 @@ it.each(['form-edit-settings', 'form-edit-origins'])(
 		expect(described).toEqual([
 			[form, expect.stringContaining('This form has changed. Reload the page.')]
 		]);
+		expect(described[0]?.[1]).toContain('Not saved');
 	}
 );
 
@@ -1120,6 +1307,9 @@ it.each(['archive', 'disable'] as const)(
 		expect(asked).toBeDefined();
 		expect(more).toEqual([]);
 		expect(asked?.closest('dialog')).not.toBeNull();
+		expect(asked?.closest('dialog')?.textContent).toContain(
+			intent === 'archive' ? 'Not archived' : 'Not disabled'
+		);
 
 		const [standing, ...others] = said(screen({ actionData }).root);
 		expect(others).toEqual([]);

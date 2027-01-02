@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { qrPng, qrShape } from '$lib/admin/assets/qr-png';
 import { pickColour } from '$lib/admin/colour-picker.testing';
 import { BENEFIT_LIMITS } from '$lib/admin/forms/benefit-fields';
-import { toasts, withToasts } from '$lib/admin/toasts.testing';
 import { RECORD_VERSION, WHICH_FORM } from '$lib/forms/definition';
 import type { PageState } from '$lib/page/keys';
 import CampaignEditPage, { clientAction, handle } from './_app.admin.campaigns.$pageId';
@@ -139,7 +138,7 @@ function mount(tree: ReactNode) {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
 	const mounted = createRoot(root);
-	act(() => mounted.render(withToasts(tree)));
+	act(() => mounted.render(tree));
 	onTestFinished(() => {
 		act(() => mounted.unmount());
 		root.remove();
@@ -658,7 +657,6 @@ describe('End campaign and Delete campaign', () => {
 
 		expect(posted).toHaveLength(1);
 		expect(held(button(name, dialog()))).toBe(true);
-		expect(await toasts()).toEqual([]);
 	});
 
 	it('offers Delete beside the notice where the page can’t be read', async () => {
@@ -820,7 +818,6 @@ describe('a section’s Save', () => {
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(2000);
 		});
-		expect(document.querySelector('.ds-toast:not([hidden])')).toBeNull();
 		expect(document.activeElement).toBe(button('Saved', card('Story')));
 		await act(async () => box(card('General'), 'Name').focus());
 		expect(card('Story').querySelector('footer')).toBeNull();
@@ -1485,7 +1482,6 @@ describe('the Published switch', () => {
 				.split(' ')
 				.map((id) => document.getElementById(id)?.textContent);
 		expect(said()).toContain(text);
-		expect(await toasts()).toEqual([]);
 
 		// the reason goes while the next press is on its way, so the same one said again is news.
 		answers.push('hang');

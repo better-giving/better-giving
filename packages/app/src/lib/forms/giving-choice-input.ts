@@ -221,12 +221,16 @@ const takes = ({ name, campaignId, givingChoice }: FormOnSite) => {
 };
 
 /**
- * what a press on a tick is told where the tick is all `form` takes: the box says which it is. here
+ * what a press on a tick is told where the tick is all `form` takes, naming the gift in full. here
  * and in what `siteChoiceProblem` and `ownChoiceProblem` refuse with, what to do about it stands on
  * a line of its own.
  */
-export function allFormTakes(form: FormOnSite): string {
-	return `This is ${takes(form)}`;
+export function allFormTakes(
+	form: FormOnSite,
+	method: ChoosableMethod,
+	frequency: Frequency
+): string {
+	return `${giftsBy([{ method, frequencies: [frequency] }])} are ${takes(form)}`;
 }
 
 /** what a change to the site's choice is refused with, or null. */
