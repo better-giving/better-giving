@@ -153,7 +153,7 @@ const heldPlan = (
 	],
 	payment_preferences: {
 		auto_bill_outstanding: false,
-		payment_failure_threshold: over.threshold ?? 3
+		payment_failure_threshold: over.threshold ?? 1
 	}
 });
 
@@ -3017,7 +3017,7 @@ describe('the billing plan one amount and interval is charged on', () => {
 					pricing_scheme: { fixed_price: { currency_code: 'USD', value: '25.00' } }
 				}
 			],
-			payment_preferences: { auto_bill_outstanding: false, payment_failure_threshold: 3 }
+			payment_preferences: { auto_bill_outstanding: false, payment_failure_threshold: 1 }
 		});
 	});
 
@@ -3107,8 +3107,10 @@ describe('the billing plan one amount and interval is charged on', () => {
 	 * the same derived key on every attempt, which is what makes two of them one plan.
 	 *
 	 * PayPal honours it for 72 hours on this API, so two donors giving the same amount at the same
-	 * cadence at the same moment resolve to one plan rather than racing to make two. a key that
-	 * changed per attempt would make each of them a first attempt, which is not an idempotency key.
+	 * cadence at the same moment resolve to one plan rather than racing to make two. the key pins
+	 * `failures-1` so a threshold change never replays a plan made on an earlier one inside that
+	 * window; a key that changed per attempt would make each of them a first attempt, which is not
+	 * an idempotency key.
 	 */
 	it('derives the create’s idempotency key from what the plan charges', async () => {
 		const { calls } = recording([
@@ -3119,7 +3121,7 @@ describe('the billing plan one amount and interval is charged on', () => {
 		await findOrCreateBillingPlan(paypalSubscriptions(CREDENTIALS), MONTHLY);
 
 		expect(apiCall(calls, 1)?.headers['paypal-request-id']).toBe(
-			'better-giving:plan:monthly:USD:2500:failures-3'
+			'better-giving:plan:monthly:USD:2500:failures-1'
 		);
 	});
 
@@ -3130,7 +3132,8 @@ describe('the billing plan one amount and interval is charged on', () => {
 	 * (https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/billing_subscriptions_v1.json).
 	 */
 	it.each([
-		['suspends on another count of failed payments', heldPlan({ threshold: 0 })],
+		['holds PayPal’s default threshold of zero', heldPlan({ threshold: 0 })],
+		['holds a higher failure threshold', heldPlan({ threshold: 3 })],
 		['states no failure threshold', { ...heldPlan(), payment_preferences: undefined }]
 	])('patches a held plan that %s rather than creating one', async (_why, held) => {
 		const { calls } = recording([
@@ -3144,7 +3147,7 @@ describe('the billing plan one amount and interval is charged on', () => {
 		expect(apiCall(calls, 1)?.method).toBe('PATCH');
 		expect(path(apiCall(calls, 1))).toBe('/v1/billing/plans/P-5ML4271244454362WXNWU5NQ');
 		expect(JSON.parse(apiCall(calls, 1)?.body ?? '')).toEqual([
-			{ op: 'replace', path: '/payment_preferences/payment_failure_threshold', value: 3 }
+			{ op: 'replace', path: '/payment_preferences/payment_failure_threshold', value: 1 }
 		]);
 		expect(apiCall(calls, 2)).toBeUndefined();
 	});
