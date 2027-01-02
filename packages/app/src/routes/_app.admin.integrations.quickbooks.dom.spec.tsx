@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createRoutesStub, ScrollRestoration } from 'react-router';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import type { HeldReason } from '$lib/server/accounting/backlog';
 import type { RefusalWords } from '$lib/server/accounting/provider';
 import type { QuickbooksScreen } from '$lib/server/accounting/quickbooks-screen';
@@ -281,7 +282,7 @@ it('says so when the connection cannot be read', () => {
 	expect(root.textContent).toContain('Couldn’t load QuickBooks settings. Reload the page.');
 });
 
-it('gives a deployment without Intuit’s keys the server steps and the address to register', () => {
+it('gives a deployment without Intuit’s keys the setup guide link and the address to register', () => {
 	const { root } = screen({
 		...UNCONNECTED,
 		unsetKeys: ['QUICKBOOKS_CLIENT_ID', 'QUICKBOOKS_CLIENT_SECRET', 'QUICKBOOKS_API_URL'],
@@ -291,7 +292,11 @@ it('gives a deployment without Intuit’s keys the server steps and the address 
 
 	expect(root.querySelector('h1')?.textContent).toBe('QuickBooks');
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
-	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
+	expect(
+		[...setup.querySelectorAll('a')].some(
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+		)
+	).toBe(true);
 	expect(setup.textContent).toContain('Add this to your Intuit app’s redirect URIs');
 	expect(setup.textContent).toContain(CALLBACK);
 	expect(root.textContent).toContain('Not connected');
@@ -308,10 +313,9 @@ it('asks for the shared app’s keys behind a shared return address, and names n
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
-	expect(setup.textContent).toContain('Use the shared Intuit app’s keys, from whoever runs it');
-	expect(setup.textContent).toContain('Set this line in .env');
+	expect(setup.textContent).toContain('Use the shared Intuit app’s keys from whoever runs it');
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
 	expect(setup.textContent).not.toContain('redirect URIs');
 });
 
@@ -324,9 +328,7 @@ it('tells a server holding every Intuit key to fix its shared return values, not
 	const setup = step(root, 'Setup');
 
 	expect(setup.textContent).toContain('Check the shared Intuit settings on the server');
-	expect(setup.textContent).toContain('Set these lines in .env');
-	expect(setup.textContent).toContain('QUICKBOOKS_REDIRECT_URI=<value>');
-	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
@@ -336,10 +338,7 @@ it('asks for the missing API address without sending the deployer to create an I
 
 	expect(setup.textContent).toContain('QuickBooks API address');
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.textContent).toContain('QUICKBOOKS_API_URL=<value>');
-	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
-	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_SECRET');
-	expect(setup.textContent).toContain('docker compose up -d --force-recreate app');
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
 });
 
 it('points to the shared app’s operator when only its API address is missing', () => {
@@ -354,6 +353,7 @@ it('points to the shared app’s operator when only its API address is missing',
 
 	expect(setup.textContent).toContain('whoever runs the shared Intuit app');
 	expect(setup.textContent).toContain('QuickBooks API address');
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
 	expect(setup.textContent).not.toContain('Intuit Developer');
 });
 
@@ -371,7 +371,6 @@ it('says the keys are on the server, and stands nothing else in Setup’s place'
 	const { root } = screen(UNCONNECTED);
 
 	expect(step(root, 'Setup').textContent).toContain('Your Intuit app’s keys are on the server.');
-	expect(step(root, 'Setup').textContent).not.toContain('.env');
 	expect(step(root, 'Setup').matches('details')).toBe(true);
 });
 
@@ -399,8 +398,7 @@ it('asks for the shared app’s keys behind a usable shared address whose label 
 
 	expect(setup.textContent).toContain('Needs the shared Intuit app’s keys on the server');
 	expect(setup.textContent).not.toContain('Intuit Developer');
-	expect(setup.textContent).toContain('Set these lines in .env');
-	expect(setup.textContent).toContain('QUICKBOOKS_SITE_LABEL=<value>');
+	expect(setup.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('quickbooks'));
 });
 
 it('points to Intuit Developer without a redirect URI when the shared address is unusable', () => {
@@ -414,7 +412,11 @@ it('points to Intuit Developer without a redirect URI when the shared address is
 
 	expect(setup.textContent).toContain('Needs an Intuit app’s keys on the server');
 	expect(setup.textContent).toContain('Intuit Developer');
-	expect(setup.textContent).toContain('Set these lines in .env');
+	expect(
+		[...setup.querySelectorAll('a')].some(
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+		)
+	).toBe(true);
 	expect(setup.textContent).not.toContain('redirect URIs');
 });
 
@@ -463,10 +465,12 @@ it('shows how to restore a missing key before a connected company can sync', () 
 
 	const setup = step(root, 'Setup');
 	expect(setup.textContent).toContain('Open your existing app at Intuit Developer');
-	expect(setup.textContent).toContain('Create one only if you don’t have one');
-	expect(setup.textContent).toContain('matching client ID and secret');
-	expect(setup.textContent).toContain('QUICKBOOKS_CLIENT_SECRET=<value>');
-	expect(setup.textContent).not.toContain('QUICKBOOKS_CLIENT_ID');
+	expect(setup.textContent).toContain('create one if you don’t have one');
+	expect(
+		[...setup.querySelectorAll('a')].some(
+			(link) => link.getAttribute('href') === configurationDocUrl('quickbooks')
+		)
+	).toBe(true);
 	// a reload can't bring the accounts back before the key is set.
 	expect(root.textContent).not.toContain('Reload the page');
 	expect(root.textContent).not.toContain('Connected to');

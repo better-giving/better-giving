@@ -4672,3 +4672,54 @@ describe('the donor postal address on the details step', () => {
 		});
 	}
 });
+
+describe('host stacking isolation', () => {
+	it('keeps the open payment drawer under a sticky host header when the form scrolls beneath it', async () => {
+		const [beforeWidth, beforeHeight] = [window.innerWidth, window.innerHeight];
+		await browser.viewport(375, 640);
+		const header = document.createElement('header');
+		header.style.cssText = 'position: sticky; top: 0; z-index: 30; height: 64px; background: #fff;';
+		const spacer = document.createElement('div');
+		spacer.style.cssText = 'height: 900px;';
+		document.body.prepend(header);
+		const { host, shadow } = await mount();
+		// prove `:host { isolation: isolate }` itself holds the stacking context even if a host page
+		// resets `isolation` on `::part(card)`.
+		const resetCard = document.createElement('style');
+		resetCard.textContent = `${host.tagName.toLowerCase()}::part(card) { isolation: auto; }`;
+		document.head.appendChild(resetCard);
+		document.body.appendChild(spacer);
+
+		try {
+			await userEvent.click(shadow.querySelector('.ds-avatar-trigger') as HTMLElement);
+			await settle();
+			const layer = shadow.querySelector('.ds-bottom-sheet-layer') as HTMLElement;
+			await Promise.all(
+				layer
+					.getAnimations({ subtree: true })
+					.map((motion) => motion.finished.catch(() => undefined))
+			);
+			expect(layer.hidden).toBe(false);
+			expect(layer.getBoundingClientRect().height).toBeGreaterThan(0);
+
+			// scroll until the form's top sits behind the sticky header.
+			window.scrollTo(0, host.offsetTop - 20);
+			await settle();
+
+			const headerRect = header.getBoundingClientRect();
+			const hostRect = host.getBoundingClientRect();
+			expect(hostRect.top).toBeLessThan(headerRect.bottom);
+			expect(hostRect.bottom).toBeGreaterThan(headerRect.bottom);
+
+			const hitX = Math.round(hostRect.left + hostRect.width / 2);
+			const hitY = Math.round(headerRect.top + headerRect.height / 2);
+			expect(document.elementFromPoint(hitX, hitY)).toBe(header);
+		} finally {
+			window.scrollTo(0, 0);
+			header.remove();
+			spacer.remove();
+			resetCard.remove();
+			await browser.viewport(beforeWidth, beforeHeight);
+		}
+	});
+});

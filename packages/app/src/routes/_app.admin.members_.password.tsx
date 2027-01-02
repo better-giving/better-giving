@@ -150,11 +150,9 @@ const WRONG_CURRENT = 'does not match your password';
  * this screen is not served to them at all, so a body that arrives is one this app's markup could
  * not have sent and no box on it is what went wrong. it comes back as a form-level refusal all the
  * same, because every rejection in /admin does — a hand-built failure response from a module that
- * holds a form is what `packages/app/form-rules.spec.ts` refuses. a 4xx body in this app is read by
- * an agent (CLAUDE.md), so the sentence names where the value is set instead.
+ * holds a form is what `packages/app/form-rules.spec.ts` refuses.
  */
-const NOT_A_MEMBER =
-	'To change the admin password, set `ADMIN_PASSWORD` in `.env` and recreate the app.';
+const NOT_A_MEMBER = 'The admin password is set on the server and can’t be changed here.';
 
 /** what a POST from a Google-only member with no password credential is answered with. */
 const NO_PASSWORD =

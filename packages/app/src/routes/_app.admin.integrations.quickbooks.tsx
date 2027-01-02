@@ -1,9 +1,8 @@
 import { Modal } from '@better-giving/operator/behaviour/Dialog';
-import { envLine, RECREATE_APP } from '@better-giving/operator/deploy-split';
 import { ActionMenu } from '@better-giving/operator/components/controls/ActionMenu';
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { SaveButton } from '@better-giving/operator/components/controls/SaveButton';
-import { CodeSlab, InlineCode } from '@better-giving/operator/components/data/CodeSlab';
+import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Disclosure } from '@better-giving/operator/components/data/Disclosure';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { FieldMessage } from '@better-giving/operator/components/forms/FieldMessage';
@@ -34,10 +33,12 @@ import { z } from 'zod';
 import { PressAnswer } from '$lib/admin/refusal';
 import { PICKER_LABELS } from '$lib/accounting/picker-labels';
 import { ScreenHeading } from '$lib/admin/crumbs';
+import { ExtLink } from '$lib/admin/ext-link';
 import { screenTitle } from '$lib/admin/screen-title';
 import { buttonState } from '$lib/admin/save-button-state';
 import { formPress } from '$lib/admin/unreached';
 import { resultFor, whichForm } from '$lib/admin/use-admin-form';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { readAccountingDate } from '$lib/ledger/input-schema';
 import { forgetWaitingReasons, retryFailedEntries } from '$lib/server/accounting/backlog';
@@ -508,9 +509,7 @@ export default function QuickBooks({ loaderData: { quickbooks: screen } }: Route
 							    here would draw a caret that opens onto nothing. */}
 							{configured && screen.callback === null ? null : (
 								<Stack>
-									{configured ? null : (
-										<ServerSteps unset={screen.unsetKeys} fault={setupFault(screen)} />
-									)}
+									{configured ? null : <SetupGuide fault={setupFault(screen)} />}
 									{screen.callback === null ? null : <RedirectAddress address={screen.callback} />}
 								</Stack>
 							)}
@@ -619,39 +618,39 @@ const SETUP_NOTE: Record<SetupFault, string> = {
 };
 
 /**
- * "set" covers both missing and malformed values. the client ID and secret must come from
- * the same pair even when only one needs restoring (docs/configuration.md).
+ * plain-language setup pointer with a link to this deployment's QuickBooks configuration guide.
+ * the redirect URI copy control stays beside it when this deployment registers its own Intuit app.
  */
-function ServerSteps({
-	unset,
-	fault
-}: {
-	readonly unset: QuickbooksRead['unsetKeys'];
-	readonly fault: SetupFault;
-}) {
-	const lines = unset.length === 1 ? 'this line' : 'these lines';
-	const setLines = (
-		<>
-			Set {lines} in <InlineCode>.env</InlineCode> (docs/configuration.md, QuickBooks), then
-			recreate the app:
-		</>
-	);
+function SetupGuide({ fault }: { readonly fault: SetupFault }) {
+	const docs = configurationDocUrl('quickbooks');
 	return (
-		<>
-			<p className="adm-prose">
-				{fault === 'app' ? (
-					<>
-						Open your existing app at <a href={INTUIT_DEVELOPER}>Intuit Developer</a>. Create one
-						only if you don’t have one. Use a matching client ID and secret.{' '}
-					</>
-				) : fault === 'shared' ? (
-					'Use the shared Intuit app’s keys, from whoever runs it, not a new app’s. '
-				) : null}
-				{setLines}
-			</p>
-			<CodeSlab label=".env" content={unset.map(envLine).join('\n')} copyable />
-			<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
-		</>
+		<p className="adm-prose adm-prose--full">
+			{fault === 'app' ? (
+				<>
+					Open your existing app at <ExtLink href={INTUIT_DEVELOPER}>Intuit Developer</ExtLink>, or
+					create one if you don’t have one, then follow the{' '}
+					<ExtLink href={docs}>QuickBooks setup guide</ExtLink> to finish setup on the server.
+				</>
+			) : fault === 'shared' ? (
+				<>
+					Use the shared Intuit app’s keys from whoever runs it, not a new app’s. See the{' '}
+					<ExtLink href={docs}>QuickBooks setup guide</ExtLink>.
+				</>
+			) : fault === 'api' ? (
+				<>
+					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it.
+				</>
+			) : fault === 'sharedApi' ? (
+				<>
+					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to set it on the server.
+				</>
+			) : (
+				<>
+					Follow the <ExtLink href={docs}>QuickBooks setup guide</ExtLink> to fix the shared return
+					settings.
+				</>
+			)}
+		</p>
 	);
 }
 

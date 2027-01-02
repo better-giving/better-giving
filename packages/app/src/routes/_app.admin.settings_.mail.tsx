@@ -1,5 +1,4 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
-import { CodeSlab } from '@better-giving/operator/components/data/CodeSlab';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
 import { Column } from '@better-giving/operator/components/shell/Layout';
@@ -7,15 +6,15 @@ import { SettingsLayout } from '@better-giving/operator/components/shell/Setting
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
-import { RECREATE_APP } from '@better-giving/operator/deploy-split';
 import { MarkedText } from '@better-giving/operator/marked-text.react';
 import { getFormProps } from '@conform-to/react';
 import { useFetcher } from 'react-router';
 import { z } from 'zod';
+import { ScreenHeading } from '$lib/admin/crumbs';
+import { ExtLink } from '$lib/admin/ext-link';
 import { screenTitle } from '$lib/admin/screen-title';
 import { DonorAddressCard } from '$lib/admin/settings/donor-address-card';
 import { marked } from '$lib/admin/settings/settings-card';
-import { ScreenHeading } from '$lib/admin/crumbs';
 import { formPress } from '$lib/admin/unreached';
 import {
 	type AdminActionData,
@@ -23,6 +22,7 @@ import {
 	useAdminForm,
 	whichForm
 } from '$lib/admin/use-admin-form';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import { defineForm, type FormRejection, WHICH_FORM } from '$lib/forms/definition';
 import { STAFF_USER_ID } from '$lib/server/auth';
 import { readConfigEnv } from '$lib/server/config/env';
@@ -213,25 +213,21 @@ function DonorAddressSetting({ enabled }: { readonly enabled: boolean }) {
 }
 
 function MailSetup({ placeholders }: { readonly placeholders: boolean }) {
+	const docs = configurationDocUrl('mail');
 	return (
-		<Banner
-			tone="attention"
-			word="Receipts and member alerts aren’t being sent"
-			body={
+		<Banner tone="attention" word="Receipts and member alerts aren’t being sent">
+			{placeholders ? (
 				<>
-					<p>
-						<MarkedText
-							text={
-								placeholders
-									? 'Replace the placeholders from `.env.example` in `.env`, then recreate the app.'
-									: 'Add the mail settings to `.env` using the Mail section of `docs/configuration.md`, then recreate the app.'
-							}
-						/>
-					</p>
-					<CodeSlab oneline content={RECREATE_APP} copyable copyLabel="Copy the command" />
+					This site is still using placeholder mail settings. Follow the{' '}
+					<ExtLink href={docs}>mail setup guide</ExtLink> to replace them.
 				</>
-			}
-		/>
+			) : (
+				<>
+					Mail isn’t set up on the server yet. Follow the{' '}
+					<ExtLink href={docs}>mail setup guide</ExtLink> to configure it.
+				</>
+			)}
+		</Banner>
 	);
 }
 
@@ -293,13 +289,11 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				id={noteId}
 				role="status"
 			>
-				{mail.delivers ? (
-					report?.outcome === 'sent' ? (
-						'Test email sent.'
-					) : null
-				) : (
-					<MarkedText text="Replace the placeholders in `.env` first." />
-				)}
+				{mail.delivers
+					? report?.outcome === 'sent'
+						? 'Test email sent.'
+						: null
+					: 'Finish mail setup before sending a test email.'}
 			</p>
 			{report?.outcome === 'failed' ? (
 				<>

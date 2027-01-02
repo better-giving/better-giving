@@ -1,9 +1,9 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createRoutesStub } from 'react-router';
-import { envLine, RECREATE_APP, setupWebhookCommand } from '@better-giving/operator/deploy-split';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { withToasts } from '$lib/admin/toasts.testing';
+import { configurationDocUrl } from '$lib/deployment-wording';
 import Processor, { handle } from './_app.admin.payments.$processor';
 
 // what one processor's page says, mounted in a stub with the loader's answer handed in. what is
@@ -75,40 +75,29 @@ function page(drawn: Drawn, answer: unknown = null) {
 }
 
 describe('a processor that is not set up', () => {
-	const slabs = (root: HTMLElement) =>
-		[...root.querySelectorAll('pre')].map((slab) => slab.textContent);
-
-	it('says so beside its name, with the values and the commands that set it up', () => {
-		const { root } = page({ processor: 'stripe', label: 'Stripe', card: null });
-
-		expect(root.querySelector('.ds-badge')?.textContent).toBe('Not set up');
-		expect(root.querySelector('h2')?.textContent).toBe('For whoever runs the server');
-		expect(slabs(root)).toEqual([
-			'STRIPE_SECRET_KEY=',
-			'STRIPE_PUBLISHABLE_KEY=',
-			setupWebhookCommand('stripe'),
-			RECREATE_APP
-		]);
-	});
-
 	it.each([
-		['paypal', 'PayPal', ['PAYPAL_CLIENT_ID=', 'PAYPAL_CLIENT_SECRET=']],
-		['chariot', 'Chariot', ['CHARIOT_API_KEY=']]
-	] as const)('gives %s its values and the commands that set it up', (processor, label, values) => {
+		['stripe', 'Stripe'],
+		['paypal', 'PayPal'],
+		['chariot', 'Chariot'],
+		['nowpayments', 'NOWPayments']
+	] as const)('marks %s not set up and links to its setup guide', (processor, label) => {
 		const { root } = page({ processor, label, card: null });
 
-		expect(slabs(root)).toEqual([...values, setupWebhookCommand(processor), RECREATE_APP]);
+		expect(root.querySelector('.ds-badge')?.textContent).toBe('Not set up');
+		const external = [...root.querySelectorAll('a')].find(
+			(link) => link.getAttribute('href') === configurationDocUrl(processor)
+		);
+		expect(external).toBeDefined();
 	});
 
-	it('gives NOWPayments no notices command, its IPN secret being one of the values', () => {
-		const { root } = page({ processor: 'nowpayments', label: 'NOWPayments', card: null });
+	it('links Chariot setup to Organization for the EIN', () => {
+		const { root } = page({ processor: 'chariot', label: 'Chariot', card: null });
 
-		expect(slabs(root)).toEqual([
-			'NOWPAYMENTS_API_KEY=',
-			'NOWPAYMENTS_IPN_SECRET=',
-			'NOWPAYMENTS_OUTCOME_CURRENCY=',
-			RECREATE_APP
-		]);
+		expect(
+			[...root.querySelectorAll('a')].some(
+				(link) => link.getAttribute('href') === '/admin/settings/organisation'
+			)
+		).toBe(true);
 	});
 });
 
@@ -227,11 +216,7 @@ async function press(within: HTMLElement | undefined, name: string): Promise<voi
 }
 
 describe('payment notices', () => {
-	/** the commands a banner under Payment notices hands whoever runs the server. */
-	const commands = (notices: HTMLElement | null | undefined) =>
-		[...(notices?.querySelectorAll('pre') ?? [])].map((slab) => slab.textContent);
-
-	it('says notices aren’t set up where the value is not in .env, with the setup script', () => {
+	it('says notices aren’t set up and links to the Stripe setup guide', () => {
 		const stripe = screen({ ...STRIPE, notices: 'unset', endpointListed: false }).root;
 		const notices = block(stripe, 'Payment notices');
 		const banner = notices?.querySelector<HTMLElement>('.adm-banner');
@@ -242,37 +227,35 @@ describe('payment notices', () => {
 			'Donation forms leave Stripe out until it can tell this site about payments.'
 		);
 		expect(banner?.textContent).not.toContain('Donors are being charged');
-		expect(commands(banner)).toEqual([setupWebhookCommand('stripe'), RECREATE_APP]);
+		expect(banner?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('stripe'));
 	});
 
-	it('keeps an endpoint Stripe already lists, sending the deployer to its secret and not the script', () => {
+	it('tells the deployer to keep an existing Stripe endpoint and links to the setup guide', () => {
 		const notices = block(
 			screen({ ...STRIPE, notices: 'unset', endpointListed: true }).root,
 			'Payment notices'
 		);
 
 		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
-			`Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench. Keep it: switch it on there if it is off, reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, then recreate the app:`
+			'Stripe already lists an endpoint for this address under Webhooks in Workbench. Keep it'
 		);
-		expect(commands(notices)).toEqual([RECREATE_APP]);
+		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe')
+		);
 	});
 
-	it('offers the script only where Stripe lists no endpoint, where the account could not say', () => {
+	it('warns to keep any listed Stripe endpoint when Stripe could not say whether one exists', () => {
 		const notices = block(
 			screen({ ...STRIPE, notices: 'unset', endpointListed: null }).root,
 			'Payment notices'
 		);
 
-		const ways = [
-			...(notices?.querySelectorAll('.adm-banner__body p, .adm-banner__body pre') ?? [])
-		].map((one) => one.textContent);
-		expect(ways).toEqual([
-			`If Stripe’s dashboard lists an endpoint for this address under Webhooks in Workbench, keep it. Reveal its signing secret, put it in .env as ${envLine('STRIPE_WEBHOOK_SECRET')}, and recreate the app:`,
-			RECREATE_APP,
-			'Only if none is listed, run this, put the line it prints in .env, and recreate the app:',
-			setupWebhookCommand('stripe'),
-			RECREATE_APP
-		]);
+		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
+			'If Stripe already lists an endpoint for this address under Webhooks in Workbench, keep it rather than replacing it.'
+		);
+		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe')
+		);
 	});
 
 	it('says notices are not arriving where they fail at the processor', () => {
@@ -285,8 +268,11 @@ describe('payment notices', () => {
 		expect(notices?.textContent).toContain(
 			'Donors are being charged, but their gifts stay pending here until Stripe confirms them.'
 		);
-		expect(notices?.querySelector('.adm-banner__body h3')?.textContent).toBe(
-			'For whoever runs the server'
+		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
+			'repair payment notices'
+		);
+		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
+			configurationDocUrl('stripe')
 		);
 	});
 
@@ -300,16 +286,15 @@ describe('payment notices', () => {
 		endpointListed: null
 	};
 
-	it('says what an unset IPN secret costs crypto gifts, and sends the deployer to generate one', () => {
+	it('says what an unset IPN secret costs crypto gifts and links to the NOWPayments setup guide', () => {
 		const nowpayments = screen({ ...NOWPAYMENTS, notices: 'unset' }).root;
 		const notices = block(nowpayments, 'Payment notices');
 		expect(notices?.querySelector('.adm-banner')?.textContent).toContain(
 			'Donation forms leave NOWPayments out until it can tell this site about payments.'
 		);
-		expect(notices?.querySelector('.adm-banner__body')?.textContent).toContain(
-			`Generate an IPN secret under Instant Payment Notifications in your NOWPayments dashboard and put it in .env as ${envLine('NOWPAYMENTS_IPN_SECRET')}. NOWPayments shows it once, and generating a new one replaces the old. Then recreate the app:`
+		expect(notices?.querySelector('.adm-banner__body a')?.getAttribute('href')).toBe(
+			configurationDocUrl('nowpayments')
 		);
-		expect(commands(notices)).toEqual([RECREATE_APP]);
 	});
 
 	it('draws a set IPN secret no notice has confirmed as a note, not a warning', () => {
@@ -337,9 +322,11 @@ it.each([
 		notices: 'unset'
 	});
 
-	expect(block(root, 'Payment notices')?.querySelector('.adm-banner')?.textContent).toContain(
+	const notices = block(root, 'Payment notices')?.querySelector('.adm-banner');
+	expect(notices?.textContent).toContain(
 		`Donation forms leave ${label} out until it can tell this site about payments.`
 	);
+	expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(processor));
 });
 
 // PayPal captures a one-time gift only when its notice arrives, and marking a fund gift received
@@ -355,8 +342,10 @@ it.each([
 	]
 ] as const)('says what notices not arriving from %s costs', (processor, cost) => {
 	const { root } = screen({ ...STRIPE, processor, wallets: null, notices: 'failing' });
+	const notices = block(root, 'Payment notices')?.querySelector('.adm-banner');
 
-	expect(block(root, 'Payment notices')?.querySelector('.adm-banner')?.textContent).toContain(cost);
+	expect(notices?.textContent).toContain(cost);
+	expect(notices?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl(processor));
 });
 
 describe('Set up recurring gifts', () => {
@@ -424,13 +413,14 @@ describe('PayPal’s page', () => {
 		expect(block(paypal, 'Webhooks')).toBeUndefined();
 	});
 
-	it('states the charity rate as .env sets it', () => {
+	it('states the charity rate and links to the PayPal setup guide when standard rate applies', () => {
 		const approved = screen(PAYPAL).root;
 		expect(lines(approved, 'Charity rate')).toEqual([['Approved by PayPal', '']]);
 
 		const standard = screen({ ...PAYPAL, charityRate: false }).root;
 		expect(lines(standard, 'Charity rate')).toEqual([['Standard rate', '']]);
-		expect(block(standard, 'Charity rate')?.textContent).toContain('PAYPAL_CHARITY_RATE_APPROVED');
+		const charity = block(standard, 'Charity rate');
+		expect(charity?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('paypal'));
 	});
 
 	it('draws no charity rate on a processor that has none', () => {

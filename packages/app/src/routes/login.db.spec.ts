@@ -554,16 +554,16 @@ describe('POST /login — what the browser gets back', () => {
 	 * every other status is about the deployment, and the unconfigured credential is the one that
 	 * matters: its message states the configured `ADMIN_PASSWORD`'s length, which is written for an
 	 * agent reading a status body on a surface an operator controls. an anonymous POST to this form
-	 * must not read it back, so it gets the pointer at `.env` instead.
+	 * must not read it back, so it gets the generic unavailable message instead.
 	 */
-	it('points an unconfigured deployment at `.env` rather than reading its credential back', async () => {
+	it('reports sign-in unavailable without leaking credential length or env details', async () => {
 		const answer = await refused(typed(PASSWORD), {
 			deployed: { ...DEPLOYED, ADMIN_PASSWORD: 'short' }
 		});
 
 		expect(answer.init?.status).toBe(500);
-		expect(banner(answer)).toContain('check `ADMIN_PASSWORD` in `.env`');
-		expect(JSON.stringify(answer.data)).not.toContain('ADMIN_PASSWORD is shorter');
+		expect(banner(answer)).toContain('Sign-in is unavailable.');
+		expect(JSON.stringify(answer.data)).not.toContain('ADMIN_PASSWORD');
 		expect(JSON.stringify(answer.data)).not.toContain('(it is 5)');
 	});
 
