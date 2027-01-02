@@ -78,7 +78,7 @@ function mailScreen(
 }
 
 /** types an address and presses Send test email, then lets the press settle. */
-async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
+async function pressSend(mail: HTMLElement): Promise<void> {
 	const box = mail.querySelector<HTMLInputElement>('input[name="to"]');
 	const send = mail.querySelector<HTMLButtonElement>('button[type="submit"]');
 	if (box === null || send === null) throw new Error('no test send');
@@ -90,11 +90,9 @@ async function pressSend(mail: HTMLElement): Promise<HTMLButtonElement> {
 		box.dispatchEvent(new Event('input', { bubbles: true }));
 	});
 	await act(async () => {
-		send.focus();
 		send.click();
 		await new Promise((settled) => setTimeout(settled, 20));
 	});
-	return send;
 }
 
 const SET = {

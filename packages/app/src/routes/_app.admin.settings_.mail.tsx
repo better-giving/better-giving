@@ -228,7 +228,6 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 		defaultValue: { to: '' }
 	});
 	const sending = fetcher.state !== 'idle';
-	const noteId = `${TEST_EMAIL_FORM.id}-note`;
 	// the answer to the last press, and nothing while the next one is away: the outcome of the send,
 	// or, for a press that never reached the server, the form's refusal saying so.
 	const report = sending ? undefined : fetcher.data?.testSend;
@@ -266,7 +265,7 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 				/>
 			</fetcher.Form>
 			{/* mounted in every state, so the sentence arriving in it is a change a reader is told. */}
-			<p className="adm-hint adm-sendnote" id={noteId} role="status">
+			<p className="adm-hint adm-sendnote" role="status">
 				{report?.outcome === 'sent' ? 'Test email sent.' : null}
 			</p>
 			{report?.outcome === 'failed' ? (
