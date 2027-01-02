@@ -1026,15 +1026,6 @@
 		padding-inline-start: var(--admin-space-7);
 	}
 
-	/* the name of the body's second part, a label rather than a heading rank: it is a line inside
-	   the band, and the band's word above it outranks it. */
-	.adm-banner__head {
-		font-family: var(--admin-font-sans);
-		font-size: var(--admin-label-size);
-		font-weight: var(--admin-label-weight-strong);
-		color: var(--admin-ink);
-	}
-
 	.adm-banner--blocker {
 		background: var(--admin-tone-blocker-tint);
 	}
