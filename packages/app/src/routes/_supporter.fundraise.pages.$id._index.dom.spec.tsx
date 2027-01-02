@@ -1,7 +1,7 @@
 import { act, createElement, useState } from 'react';
 import { useActionData } from 'react-router';
 import { expect, it } from 'vitest';
-import { button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
+import { boxLabelled, button, mountScreen, ORG, one } from '$lib/supporter/area/area.testing';
 import { INTENTS } from '$lib/supporter/area/forms';
 import EditRoute from './_supporter.fundraise.pages.$id._index';
 
@@ -105,6 +105,11 @@ it('shows Saved, moves focus off Reset changes, and takes a repeat live save', a
 			return { savedAt: saves * 1_000 };
 		}
 	);
+	const title = boxLabelled(root, 'Campaign name');
+	act(() => {
+		title.value = 'Keep both pantry trucks running';
+		title.dispatchEvent(new Event('input', { bubbles: true }));
+	});
 	const reset = button(root, 'Reset changes');
 	reset.focus();
 	await act(async () => button(root, 'Save changes').click());

@@ -5,18 +5,21 @@ import { SETTLE_MS } from '$lib/donate/sections/share';
 import type { Refusal } from '../area/copy';
 import { INTENT, INTENTS } from '../area/forms';
 
-// a form's last row (form-section-css's `ds-form-section-actions`): Reset changes, which puts every
-// box back to what was saved last, then the press that sends it. a save that
-// landed reads Saved in its press for `SETTLE_MS`, with Reset changes out of the row, and one that
-// did not says so over the row. a form states one save, so Enter in a box presses it.
+// a form's last row (form-section-css's `ds-form-section-actions`): the primary press on the start
+// edge, with Reset changes beside it only while the form holds unsaved edits. a save that landed
+// reads Saved in its press for `SETTLE_MS`, with Reset changes out of the row, and one that did not
+// says so over the row. a form states one save, so Enter in a box presses it.
 
 export function SaveRow({
+	dirty,
 	savedAt,
 	saving,
 	held = null,
 	refused,
 	refusedId
 }: {
+	/** whether any box differs from what was saved last; controls Reset changes. */
+	readonly dirty: boolean;
 	/** when the last save landed, in ms since the epoch, or null. each new value reads as Saved. */
 	readonly savedAt: number | null;
 	/** the save is out, or waits for a photo on its way. */
@@ -30,17 +33,30 @@ export function SaveRow({
 }) {
 	const reset = useRef<HTMLButtonElement>(null);
 	const save = useRef<HTMLButtonElement>(null);
+	const lastFocused = useRef<'reset' | 'save' | null>(null);
 	const heldId = useId();
 	const [shownFor, setShownFor] = useState<number | null>(null);
 	useEffect(() => {
 		if (savedAt === null) return;
 		// Reset changes leaves the row, and focus on it would fall to the page.
-		if (document.activeElement === reset.current) save.current?.focus();
+		if (document.activeElement === reset.current) {
+			lastFocused.current = 'save';
+			save.current?.focus();
+		}
 		setShownFor(savedAt);
 		const gone = setTimeout(() => setShownFor(null), SETTLE_MS);
 		return () => clearTimeout(gone);
 	}, [savedAt]);
 	const saved = shownFor !== null && shownFor === savedAt && !saving;
+	const showReset = dirty && !saved;
+	useEffect(() => {
+		if (showReset) return;
+		const lost = document.activeElement === null || document.activeElement === document.body;
+		if (lost && lastFocused.current === 'reset') {
+			lastFocused.current = 'save';
+			save.current?.focus();
+		}
+	}, [showReset]);
 	const describedBy = [held ? heldId : null, refused === undefined ? null : refusedId]
 		.filter(Boolean)
 		.join(' ');
@@ -60,16 +76,6 @@ export function SaveRow({
 				)}
 			</div>
 			<div className="ds-form-section-actions">
-				{saved ? null : (
-					<button
-						ref={reset}
-						type="reset"
-						className="ds-btn ds-btn-secondary adm-btn"
-						disabled={saving}
-					>
-						Reset changes
-					</button>
-				)}
 				<button
 					ref={save}
 					type={held ? 'button' : 'submit'}
@@ -80,18 +86,41 @@ export function SaveRow({
 					{...(held ? heldFor(heldId) : {})}
 					aria-describedby={describedBy || undefined}
 					data-done={saved}
+					onFocus={() => {
+						lastFocused.current = 'save';
+					}}
 				>
-					{saving ? (
-						'Saving…'
-					) : saved ? (
-						<>
-							<Mark name="check" />
-							Saved
-						</>
-					) : (
-						'Save changes'
-					)}
+					<span className="adm-ownsave__face" data-measure="Save changes">
+						<span className="adm-ownsave__label">
+							{saving ? (
+								'Saving…'
+							) : saved ? (
+								<>
+									<Mark name="check" />
+									Saved
+								</>
+							) : (
+								'Save changes'
+							)}
+						</span>
+					</span>
 				</button>
+				{showReset ? (
+					<button
+						ref={reset}
+						type="reset"
+						className="ds-btn ds-btn-secondary adm-btn"
+						disabled={saving}
+						onFocus={() => {
+							lastFocused.current = 'reset';
+						}}
+						onBlur={(event) => {
+							if (event.relatedTarget !== null) lastFocused.current = null;
+						}}
+					>
+						Reset changes
+					</button>
+				) : null}
 			</div>
 			<p className="ds-sr-only" role="status">
 				{saving ? 'Saving…' : saved ? 'Saved.' : null}

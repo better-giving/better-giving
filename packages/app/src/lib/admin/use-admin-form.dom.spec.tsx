@@ -220,4 +220,48 @@ describe('whether a group holds anything to save', () => {
 		expect(armed).toBe(false);
 		expect(group.held('tiles[0]')).toBe('50');
 	});
+
+	it('ignores browser-filled fields listed in ignoreDirty', () => {
+		let dirty = false;
+		const WITH_META = defineForm({
+			id: 'with-meta',
+			schema: z.object({
+				name: z.string().prefault(''),
+				time_zone: z.string().prefault('')
+			})
+		});
+		function MetaForm() {
+			const [form, fields] = useAdminForm(WITH_META, undefined, {
+				defaultValue: { name: 'Winter appeal', time_zone: '' },
+				ignoreDirty: ['time_zone']
+			});
+			dirty = form.dirty;
+			return (
+				<form {...getFormProps(form)}>
+					<input id="meta-name" name={fields.name.name} defaultValue={fields.name.initialValue} />
+					<input id="meta-tz" type="hidden" name={fields.time_zone.name} defaultValue="" />
+				</form>
+			);
+		}
+		const { root } = mount(<MetaForm />);
+		expect(dirty).toBe(false);
+		act(() => {
+			const tz = root.querySelector('#meta-tz') as HTMLInputElement;
+			tz.value = 'Asia/Manila';
+			tz.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(dirty).toBe(false);
+		act(() => {
+			const name = root.querySelector('#meta-name') as HTMLInputElement;
+			name.value = 'Spring appeal';
+			name.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(dirty).toBe(true);
+		act(() => {
+			const name = root.querySelector('#meta-name') as HTMLInputElement;
+			name.value = 'Winter appeal';
+			name.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(dirty).toBe(false);
+	});
 });

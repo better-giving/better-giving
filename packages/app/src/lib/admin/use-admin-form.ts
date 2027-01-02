@@ -160,6 +160,11 @@ type Options<S extends z.ZodObject> = {
 	 * a group of empty boxes wants.
 	 */
 	readonly defaultValue?: DefaultValue<z.input<S>>;
+	/**
+	 * field names excluded from `form.dirty`, such as browser-filled metadata (`time_zone`) that
+	 * updates after hydration without a user edit.
+	 */
+	readonly ignoreDirty?: readonly string[];
 };
 
 /**
@@ -189,7 +194,8 @@ export function useAdminForm<S extends z.ZodObject>(
 		   a screen carrying more than one group gives each of them `whichForm`'s box and no seed has
 		   a key for it — counted, every group on that screen reads as changed forever and no save
 		   button on it ever rests. */
-		shouldDirtyConsider: (name) => Object.hasOwn(form.schema.shape, name),
+		shouldDirtyConsider: (name) =>
+			Object.hasOwn(form.schema.shape, name) && !options.ignoreDirty?.includes(name),
 		onValidate: ({ formData }) => parseWithZod(formData, { schema: form.schema })
 	});
 

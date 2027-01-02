@@ -539,10 +539,41 @@ describe('a live page', () => {
 		expect(one(root, '.adm-ownaddress').textContent).toBe(BASE.page.url);
 		expect(root.querySelector('.ds-notice-card')).toBeNull();
 		expect(one(root, '.ds-page-header .ds-badge').textContent).toBe('Live');
-		expect(presses(root)).toEqual(['Reset changes', 'Save changes']);
+		expect(presses(root)).toEqual(['Save changes']);
 		expect(root.textContent).not.toContain('submissions used');
 		const all = [...root.querySelectorAll(':is(a, button, input, textarea)')];
 		expect(all.at(-1)?.textContent).toBe('End campaign');
+	});
+
+	it('shows Reset changes beside Save changes only while dirty, and moves focus to Save changes on reset', async () => {
+		const { root } = edit();
+		expect(presses(root)).toEqual(['Save changes']);
+
+		const title = boxLabelled(root, 'Campaign name');
+		act(() => {
+			title.value = 'Updated pantry title';
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(presses(root)).toEqual(['Save changes', 'Reset changes']);
+
+		act(() => {
+			title.value = BASE.page.title;
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(presses(root)).toEqual(['Save changes']);
+
+		act(() => {
+			title.value = 'Updated pantry title';
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		const reset = button(root, 'Reset changes');
+		await act(async () => {
+			reset.focus();
+			reset.click();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(presses(root)).toEqual(['Save changes']);
+		expect(document.activeElement).toBe(button(root, 'Save changes'));
 	});
 
 	it('says visitors can’t open it while the organisation can take no gift, and offers no View page', () => {
@@ -691,6 +722,26 @@ describe('approval requests', () => {
 		expect(one(root, '.adm-ownsave').textContent).toContain(
 			'We’ll delete this draft after Nov 18, 2026 if you don’t send it.'
 		);
+	});
+	it('shows Reset changes beside Send for approval only while a draft has unsaved edits', async () => {
+		const { root } = edit({ review: null }, DRAFT_PAGE);
+		expect(presses(root)).toEqual(['Send for approval']);
+
+		const title = boxLabelled(root, 'Campaign name');
+		act(() => {
+			title.value = 'Draft update';
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(presses(root)).toEqual(['Send for approval', 'Reset changes']);
+
+		const reset = button(root, 'Reset changes');
+		await act(async () => {
+			reset.focus();
+			reset.click();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(presses(root)).toEqual(['Send for approval']);
+		expect(document.activeElement).toBe(button(root, 'Send for approval'));
 	});
 	it('holds an ineligible submission even on Enter', async () => {
 		const held = 'You’ve used all 3 submissions for this campaign.';

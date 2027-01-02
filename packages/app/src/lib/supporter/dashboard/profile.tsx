@@ -59,6 +59,7 @@ export function EditProfile({
 	const [form, fields] = useAdminForm(PROFILE, answered(PROFILE, lastResult), {
 		defaultValue: { name: profile.name, photo_id: profile.photoId ?? '' }
 	});
+	const dirty = form.dirty;
 	const post = useFormPost(saving, lastResult ?? savedAt ?? saveRefused);
 	const formProps = getFormProps(form);
 	const refusedId = useId();
@@ -90,6 +91,7 @@ export function EditProfile({
 					</dl>
 				</div>
 				<SaveRow
+					dirty={dirty}
 					savedAt={savedAt}
 					saving={saving || post.waiting !== null}
 					refused={saveRefused && !saving ? NOT_SAVED : undefined}

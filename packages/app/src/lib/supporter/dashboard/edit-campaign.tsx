@@ -1,7 +1,7 @@
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
 import { getFormProps } from '@conform-to/react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Form } from 'react-router';
 import { heldFor } from '$lib/admin/held-press';
 import { RouterLink } from '$lib/admin/router-link';
@@ -173,11 +173,11 @@ export function EditCampaign(props: EditCampaignProps) {
 			)}
 			{waiting ? <Submitted {...props} review={review} /> : <Editor {...props} />}
 			{live && (
-				<>
+				<div className="adm-ownend">
 					<button
 						ref={endPress}
 						type="button"
-						className="ds-btn ds-btn-destructive-outline adm-btn adm-ownend"
+						className="ds-btn ds-btn-destructive-outline adm-btn"
 						disabled={sending !== null && sending !== INTENTS.end}
 						onClick={() => setEnding(true)}
 					>
@@ -194,7 +194,7 @@ export function EditCampaign(props: EditCampaignProps) {
 							fallbackFocus={endPress}
 						/>
 					)}
-				</>
+				</div>
 			)}
 		</div>
 	);
@@ -336,12 +336,14 @@ function Editor({
 				defaultMode === 'fixed' && page.goalMinor !== null
 					? groupedEntry(page.goalMinor, FORM_CURRENCY)
 					: '',
-			story: page.story,
+			story: JSON.stringify(storyDocument(page.story)),
 			photo_id: page.photoId ?? '',
 			end_date: page.endDate,
 			time_zone: ''
-		}
+		},
+		ignoreDirty: ['time_zone']
 	});
+	const dirty = form.dirty;
 	const [goalMode, setGoalMode] = useGoalMode(form.id, fields.goal_mode, defaultMode);
 	const intent = live ? INTENTS.save : INTENTS.submitReview;
 	const post = useFormPost(sending === intent, lastResult ?? savedAt ?? refused);
@@ -349,6 +351,16 @@ function Editor({
 	const version = review?.version ?? 0;
 	const why = useId();
 	const failed = refused === intent && !busy;
+	const sendPress = useRef<HTMLButtonElement>(null);
+	const lastDraftFocus = useRef<'reset' | 'send' | null>(null);
+	useEffect(() => {
+		if (live || dirty) return;
+		const lost = document.activeElement === null || document.activeElement === document.body;
+		if (lost && lastDraftFocus.current === 'reset') {
+			lastDraftFocus.current = 'send';
+			sendPress.current?.focus();
+		}
+	}, [live, dirty]);
 	const formProps = getFormProps(form);
 	return (
 		<Form
@@ -392,6 +404,7 @@ function Editor({
 			</div>
 			{live ? (
 				<SaveRow
+					dirty={dirty}
 					savedAt={savedAt}
 					saving={busy}
 					held={held}
@@ -429,18 +442,34 @@ function Editor({
 						</p>
 					)}
 					<div className="ds-form-section-actions">
-						<button type="reset" className="ds-btn ds-btn-secondary adm-btn" disabled={busy}>
-							Reset changes
-						</button>
 						<button
+							ref={sendPress}
 							type={held ? 'button' : 'submit'}
 							className="ds-btn ds-btn-primary adm-btn"
 							aria-busy={busy || undefined}
 							{...(held ? heldFor(why) : {})}
 							aria-describedby={failed ? `${why} ${why}-error` : why}
+							onFocus={() => {
+								lastDraftFocus.current = 'send';
+							}}
 						>
 							{REVIEW_PRESS}
 						</button>
+						{dirty ? (
+							<button
+								type="reset"
+								className="ds-btn ds-btn-secondary adm-btn"
+								disabled={busy}
+								onFocus={() => {
+									lastDraftFocus.current = 'reset';
+								}}
+								onBlur={(event) => {
+									if (event.relatedTarget !== null) lastDraftFocus.current = null;
+								}}
+							>
+								Reset changes
+							</button>
+						) : null}
 					</div>
 					<p className="ds-sr-only" role="status">
 						{busy ? 'Sending for approval…' : null}

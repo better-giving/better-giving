@@ -164,6 +164,16 @@ export function PhotoField({
 	// a preview's address lives as long as the cut it draws.
 	useEffect(() => (held === null ? undefined : () => URL.revokeObjectURL(held)), [held]);
 
+	// an uploaded or removed photo writes a hidden input; notify conform after commit so form.dirty follows.
+	const lastStored = useRef(stored);
+	useEffect(() => {
+		if (lastStored.current === stored) return;
+		lastStored.current = stored;
+		if (uploadUrl !== undefined) {
+			posted.current?.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+	}, [stored, uploadUrl]);
+
 	/* the cut goes into the posted file box's `files`, which a script can set only as a whole
 	   `FileList` and only one a `DataTransfer` made: so the box holds exactly the cut, or nothing. */
 	const hold = (file: File | null) => {
