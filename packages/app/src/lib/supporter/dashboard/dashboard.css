@@ -234,6 +234,7 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 		padding-inline-start: 0;
+		border-inline-end: 0;
 	}
 	.adm-ownlist--campaigns .ds-table tr > :last-child {
 		padding-inline-end: 0;
