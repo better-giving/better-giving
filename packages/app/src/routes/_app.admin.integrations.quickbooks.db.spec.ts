@@ -583,7 +583,7 @@ describe('a connected company', () => {
 		expect(deferred.pending()).toBe(0);
 	});
 
-	it('reports missing server keys with quickbooks docSection and no `.env` wording', async () => {
+	it('reports missing server keys with quickbooks-app-credentials docSection and no `.env` wording', async () => {
 		await connect();
 		stub.accounts = null;
 

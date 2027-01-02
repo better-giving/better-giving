@@ -831,7 +831,7 @@ describe('createIntent — a payment minted to an address', () => {
 	});
 
 	// a mistyped payout coin makes every minimum refuse, which would read as every donor's coin refused.
-	it('refuses as unconfigured where the payout coin is no code NOWPayments knows, naming the variable', async () => {
+	it('refuses as unconfigured where the payout coin is no code NOWPayments knows, without naming the env var', async () => {
 		const calls = serving(minting());
 
 		const result = await createNowpaymentsProvider({

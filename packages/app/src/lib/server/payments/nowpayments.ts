@@ -768,10 +768,8 @@ function outcomeUnknown(outcome: string): PaymentFailure {
 		ok: false,
 		reason: 'not_configured',
 		detail:
-			`The configured payout currency (\`${outcome}\`) is not a coin code NOWPayments knows, so ` +
-			'no crypto gift can be checked against its minimum and none is taken. Update it on the ' +
-			'server to the lowercase code of the payout wallet under Payment Settings in the ' +
-			'NOWPayments dashboard, such as `usdttrc20`.'
+			`The configured payout currency (\`${outcome}\`) isn’t a coin code NOWPayments knows, so ` +
+			'no crypto gift can be checked against its minimum and none is taken.'
 	};
 }
 

@@ -112,7 +112,7 @@ On Fly.io the same command runs over SSH and the printed line is imported as a s
 
 #### Stripe keys
 
-Use `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from the same Stripe account and mode. In Stripe, open **API keys** under **Developers**. Check that the publishable key starts with `pk_`. The form sends this key to the browser. Stripe rejects mismatched keys on the first charge. If you use a restricted key (`rk_`) instead of a standard secret key (`sk_`), grant read and write permissions for payment intents, customers, products, prices, subscriptions, payment method domains, and webhook endpoints, plus read permissions for account settings, invoices, refunds, disputes, and balance transactions.
+Use `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from the same Stripe account and mode. In Stripe, open **API keys** under **Developers**. Check that the publishable key starts with `pk_`. The form sends this key to the browser. Stripe rejects mismatched keys on the first charge. If you use a restricted key (`rk_`) instead of a standard secret key (`sk_`), grant read and write permissions for payment intents, customers, products, prices, subscriptions, payment method domains, and webhook endpoints, plus read permissions for account settings, payment method configurations, charges, invoices, refunds, disputes, and balance transactions.
 
 #### Stripe payment notices
 
