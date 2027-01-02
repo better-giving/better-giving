@@ -32,8 +32,9 @@ const MORE = href('/admin/donations/more');
 export const GIFTS_FRAME_ID = 'gifts-frame';
 
 /**
- * the columns, in order. the first is the row's own header and what the frame pins to the leading edge: `DataTable`
- * decides both from position. a `kind` is the reading a cell takes
+ * the columns, in order. the first is the row's own header and what the frame pins to the leading edge,
+ * and the last is the row's View action, pinned at the trailing edge from md up: `DataTable`
+ * decides both from position and `actions`. a `kind` is the reading a cell takes
  * (packages/operator/src/components/data/DataTable.jsx): money is end-aligned tabular figures. the
  * registry's table keeps every cell past the first on one line, the message included, and scrolls
  * sideways.
@@ -48,7 +49,8 @@ const COLUMNS = [
 	{ key: 'match', label: 'Match' },
 	{ key: 'status', label: 'Status' },
 	{ key: 'dedication', label: 'Dedication' },
-	{ key: 'message', label: 'Message', kind: 'whole' }
+	{ key: 'message', label: 'Message', kind: 'whole' },
+	{ key: 'actions', label: <span className="ds-sr-only">Actions</span>, actions: true }
 ] as const;
 
 /**
@@ -155,24 +157,13 @@ export function GiftsTable({
 				id: d.id,
 				cells: {
 					date: (
-						<>
-							<span className="adm-gift__date">
-								{'receivedOn' in d ? (
-									<time dateTime={d.receivedOn}>
-										{formatInstant(d.receivedOn, 'UTC', 'us-day')}
-									</time>
-								) : (
-									<LocalTime at={d.receivedAt} style="us-day" />
-								)}
-							</span>
-							<Link
-								className="adm-cell__under"
-								to={href('/admin/donations/:id', { id: d.id })}
-								aria-label={`View ${d.amount.currency} ${d.amount.figure} gift from ${d.donorName} on ${'receivedOn' in d ? formatInstant(d.receivedOn, 'UTC', 'us-day') : zone ? formatInstant(d.receivedAt, zone, 'us-day') : `${formatInstant(d.receivedAt, 'UTC', 'us-day')} UTC`}`}
-							>
-								View
-							</Link>
-						</>
+						<span className="adm-gift__date">
+							{'receivedOn' in d ? (
+								<time dateTime={d.receivedOn}>{formatInstant(d.receivedOn, 'UTC', 'us-day')}</time>
+							) : (
+								<LocalTime at={d.receivedAt} style="us-day" />
+							)}
+						</span>
 					),
 					// a cell with nothing in it is dashed and set in the muted ink by the table itself,
 					// which is why no column here reaches for a fallback.
@@ -210,7 +201,15 @@ export function GiftsTable({
 					dedication: d.tribute
 						? `${TRIBUTE_KIND_LABELS[d.tribute.kind]} ${d.tribute.honoree}`
 						: null,
-					message: d.note === null ? null : <GiftNote note={d.note} standing={d.noteStanding} />
+					message: d.note === null ? null : <GiftNote note={d.note} standing={d.noteStanding} />,
+					actions: (
+						<Link
+							to={href('/admin/donations/:id', { id: d.id })}
+							aria-label={`View ${d.amount.currency} ${d.amount.figure} gift from ${d.donorName} on ${'receivedOn' in d ? formatInstant(d.receivedOn, 'UTC', 'us-day') : zone ? formatInstant(d.receivedAt, zone, 'us-day') : `${formatInstant(d.receivedAt, 'UTC', 'us-day')} UTC`}`}
+						>
+							View
+						</Link>
+					)
 				}
 			}))}
 			// a filter that matched nothing is not a deployment with no gifts, and says which it is. a

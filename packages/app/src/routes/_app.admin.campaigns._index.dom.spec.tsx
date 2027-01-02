@@ -436,6 +436,18 @@ describe('the tabs', () => {
 		expect(root.querySelector('h1')?.textContent).toBe('Campaigns');
 	});
 
+	it('places each tab’s own control inside its active tabpanel', async () => {
+		const campaignsPanel = (await screen()).querySelector('[role="tabpanel"]');
+		if (!campaignsPanel) throw new Error('no Your campaigns tabpanel');
+		expect(control('New campaign', campaignsPanel).getAttribute('href')).toBe(`${SCREEN}?new`);
+
+		const supportersPanel = (await screen(`${SCREEN}?tab=supporters`)).querySelector(
+			'[role="tabpanel"]'
+		);
+		if (!supportersPanel) throw new Error('no Supporter campaigns tabpanel');
+		expect(supportersPanel.querySelector('input[role="switch"]')).not.toBeNull();
+	});
+
 	it('keeps the Supporter campaigns filter and its chip where the address’s filter matched nothing', async () => {
 		const root = await screen(`${SCREEN}?tab=supporters&status=ended`);
 

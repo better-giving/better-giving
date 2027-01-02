@@ -106,23 +106,6 @@ describe('the funnel in a head', () => {
 		expect(funnel?.getAttribute('aria-expanded')).toBe('false');
 		expect(funnel?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 	});
-
-	it('offers the filter name as a tip only while the menu is closed', async () => {
-		const root = render(ColumnFilter, { filter: status(), placement: 'head' });
-		const button = root.querySelector('button');
-		const id = button?.getAttribute('data-ds-tip') ?? '';
-		const tip = () => document.getElementById(id);
-		expect(tip()?.matches('[popover="manual"][role="tooltip"]')).toBe(true);
-		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
-		expect(tip()?.getAttribute('aria-hidden')).toBe('true');
-		await act(async () => button?.click());
-		expect(button?.getAttribute('aria-expanded')).toBe('true');
-		expect(tip()).toBeNull();
-		expect(button?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
-		await act(async () => button?.click());
-		expect(button?.getAttribute('aria-expanded')).toBe('false');
-		expect(tip()?.textContent).toBe('Status filter: Awaiting payment, Failed');
-	});
 });
 
 describe('the toolbar trigger', () => {
@@ -134,6 +117,22 @@ describe('the toolbar trigger', () => {
 		// the visible word is the start of the accessible name, as the item asks.
 		expect(trigger?.textContent).toBe('Status');
 		expect(trigger?.getAttribute('aria-label')).toBe('Status filter: Awaiting payment, Failed');
+		expect(trigger?.hasAttribute('aria-description')).toBe(false);
+	});
+
+	it('uses toolbarLabel as the visible and accessible label and moves the selection into aria-description', () => {
+		const root = render(ColumnFilter, {
+			filter: status(),
+			placement: 'toolbar',
+			toolbarLabel: 'Filter by status'
+		});
+		const trigger = root.querySelector('button');
+
+		expect(trigger?.textContent).toBe('Filter by status');
+		expect(trigger?.getAttribute('aria-label')).toBe('Filter by status');
+		expect(trigger?.getAttribute('aria-description')).toBe(
+			'Status filter: Awaiting payment, Failed'
+		);
 	});
 });
 

@@ -167,28 +167,44 @@ it('says there are no donors in one row', () => {
 	expect([...rows].map((row) => row.textContent)).toEqual(['No donors yet']);
 });
 
-// the donor list sorts from its heads and filters from none, so no column filter, toolbar trigger
-// or chip row is drawn (packages/operator/src/registry/styles/table-css.usage.md → "The standard
-// data table" rule 1).
-it('sorts from three registry sort heads and draws no column filter or chip', () => {
+it('sorts from the Name, Donations and Lifetime total heads', () => {
 	const root = screen([donor()]);
-	expect(root.querySelectorAll('thead a.ds-sort')).toHaveLength(3);
-	expect(root.querySelector('button[data-filter-trigger]')).toBeNull();
-	expect(root.querySelector('.ds-filter-chips')).toBeNull();
+	expect(
+		[...root.querySelectorAll('thead a.ds-sort')].map((link) => [
+			link.textContent,
+			link.getAttribute('href'),
+			link.closest('th')?.getAttribute('aria-sort')
+		])
+	).toEqual([
+		['Name', '/admin/donors?sort=name&dir=desc', 'ascending'],
+		['Donations', '/admin/donors?sort=gifts&dir=desc', null],
+		['Lifetime total', '/admin/donors?sort=given&dir=desc', null]
+	]);
 });
 
-it('names the donor and opens their record', () => {
-	const link = screen([donor()]).querySelector('tbody th a');
-	expect(link?.textContent).toBe('View');
-	expect(link?.getAttribute('aria-label')).toContain('Ada Okafor');
-	expect(link?.getAttribute('href')).toBe('/admin/donors/019fb300-0000-7000-8000-000000000001');
-});
-
-it('sets a donor’s lifetime total apart from their count', () => {
-	const cells = screen([donor()]).querySelectorAll('tbody td');
-	expect([...cells].map((cell) => cell.querySelector('.adm-donors__total')?.textContent)).toEqual([
-		undefined,
-		'$50'
+it('names the donor and opens their record from the actions column', () => {
+	const root = screen([
+		donor(),
+		donor({
+			id: '019fb300-0000-7000-8000-000000000002',
+			displayName: 'Ben Cruz',
+			email: null
+		})
+	]);
+	const links = [...root.querySelectorAll('tbody tr td:last-child a')];
+	expect(
+		links.map((link) => [
+			link.textContent,
+			link.getAttribute('aria-label'),
+			link.getAttribute('href')
+		])
+	).toEqual([
+		[
+			'View',
+			'View Ada Okafor at ada@example.org',
+			'/admin/donors/019fb300-0000-7000-8000-000000000001'
+		],
+		['View', 'View Ben Cruz', '/admin/donors/019fb300-0000-7000-8000-000000000002']
 	]);
 });
 

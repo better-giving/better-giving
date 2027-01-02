@@ -1,5 +1,5 @@
 import { Column } from '@better-giving/operator/components/shell/Layout';
-import { type ReactNode, useId } from 'react';
+import { Fragment, type ReactNode, useId } from 'react';
 import { href } from 'react-router';
 import { ScreenHeading } from '$lib/admin/crumbs';
 import { RouteTabs } from '$lib/admin/route-tabs';
@@ -38,12 +38,22 @@ export function DonorsScreen({
 						label: `Subscribers ${counts.subscribers.toLocaleString('en-US')}`
 					}
 				]}
-				className={at === 'all' ? 'adm-donors adm-donors--fit' : 'adm-donors'}
+				className="adm-donors"
 			>
 				{children}
 			</RouteTabs>
 		</Column>
 	);
+}
+
+/** an email that breaks after its `@` and its dots, so a long one never breaks inside a word. */
+export function BreakingEmail({ email }: { email: string }) {
+	return email.split(/(?<=[@.])/).map((part, index) => (
+		<Fragment key={index}>
+			{index > 0 && <wbr />}
+			{part}
+		</Fragment>
+	));
 }
 
 /** what the table's last row reads. */

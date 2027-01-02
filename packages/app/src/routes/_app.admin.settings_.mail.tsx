@@ -1,8 +1,7 @@
 import { Button } from '@better-giving/operator/components/controls/Button';
 import { Field } from '@better-giving/operator/components/forms/Field';
 import { StatedValue } from '@better-giving/operator/components/forms/StatedValue';
-import { Column } from '@better-giving/operator/components/shell/Layout';
-import { SettingsLayout } from '@better-giving/operator/components/shell/SettingsLayout';
+import { Column, Groups } from '@better-giving/operator/components/shell/Layout';
 import { Banner } from '@better-giving/operator/components/status/Banner';
 import { EMAIL, MAX_EMAIL, REQUIRED } from '@better-giving/operator/console/org-rules';
 import type { TestSendReport } from '@better-giving/operator/console/test-send';
@@ -38,10 +37,10 @@ import { sendTestEmail } from '$lib/server/email/test-send';
 import { database, platform, staff } from '../context';
 import type { Route } from './+types/_app.admin.settings_.mail';
 
-// site-wide Settings cards: the Donations card toggling `donor_address_setting` on change, and
-// what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
+// site-wide Settings: the postal address switch toggling `donor_address_setting` on change, and
+// Mail stating what this deployment sends with. **mail is the deployment's `.env` and nothing here writes it.**
 // the screen states the sender and the host, never the username or the password. presence is the
-// setup reading's `smtp` line ($lib/server/config/readiness.ts). both cards answer through a
+// setup reading's `smtp` line ($lib/server/config/readiness.ts). both controls answer through a
 // fetcher (the switch saves on change, and the test send writes nothing), so the screen has no
 // save row.
 //
@@ -161,17 +160,13 @@ export default function Mail({ loaderData }: Route.ComponentProps) {
 		<>
 			<ScreenHeading title={SCREEN_TITLE} />
 			<Column wide>
-				<SettingsLayout>
+				<Groups>
 					<DonorAddressSetting enabled={askDonorAddress} />
-					<section className="ds-card" aria-labelledby="settings-mail-title">
-						<div className="ds-card-body adm-stack">
-							<h2 className="adm-cardtitle" id="settings-mail-title">
-								Mail
-							</h2>
-							{mail === null ? <MailSetup /> : <MailSet mail={mail} />}
-						</div>
+					<section className="adm-stack" aria-labelledby="settings-mail-title">
+						<h2 id="settings-mail-title">Mail</h2>
+						{mail === null ? <MailSetup /> : <MailSet mail={mail} />}
 					</section>
-				</SettingsLayout>
+				</Groups>
 			</Column>
 		</>
 	);

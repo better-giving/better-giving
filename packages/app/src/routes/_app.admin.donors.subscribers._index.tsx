@@ -1,7 +1,8 @@
 import { DataTable } from '@better-giving/operator/components/data/DataTable';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { href, Link } from 'react-router';
 import {
+	BreakingEmail,
 	DonorsScreen,
 	Figure,
 	headSort,
@@ -170,14 +171,19 @@ function SubscriberTable({ loaded }: { loaded: Loaded }) {
 						kind: 'money',
 						sort: headSort(loaded, 'pendingYear'),
 						info: 'Scheduled charges through year-end from active subscriptions, not yet collected.'
-					}
+					},
+					{ key: 'actions', label: <span className="ds-sr-only">Actions</span>, actions: true }
 				]}
 				rows={rows.map((row) => ({
 					id: row.id,
 					cells: {
 						name: (
-							<DonorLink row={row}>
-								<span>{row.displayName}</span>
+							<>
+								<span
+									className={row.active ? 'adm-donors__name' : 'adm-donors__name adm-cell__quiet'}
+								>
+									{row.displayName}
+								</span>
 								{row.email && (
 									<span className="adm-donor__note">
 										<BreakingEmail email={row.email} />
@@ -188,57 +194,43 @@ function SubscriberTable({ loaded }: { loaded: Loaded }) {
 										<span data-tone="down">{RECURRING_STATUS_LABELS.lapsed}</span>
 									</span>
 								)}
-								<span className="adm-cell__under adm-donors__label">View</span>
-							</DonorLink>
+							</>
 						),
 						billedMonth: (
-							<DonorLink row={row} figure={row.billedMonth}>
-								<span className="adm-donors__total">{row.billedMonth}</span>
-							</DonorLink>
+							<span
+								className={row.active ? 'adm-donors__total' : 'adm-donors__total adm-cell__quiet'}
+							>
+								{row.billedMonth}
+							</span>
 						),
-						pendingMonth: <DonorLink row={row} figure={row.pendingMonth} />,
-						pendingYear: <DonorLink row={row} figure={row.pendingYear} />
+						pendingMonth:
+							row.pendingMonth === null ? null : row.active ? (
+								row.pendingMonth
+							) : (
+								<span className="adm-cell__quiet">{row.pendingMonth}</span>
+							),
+						pendingYear:
+							row.pendingYear === null ? null : row.active ? (
+								row.pendingYear
+							) : (
+								<span className="adm-cell__quiet">{row.pendingYear}</span>
+							),
+						actions: (
+							<Link
+								to={href('/admin/donors/:id', { id: row.id })}
+								state={FROM_SUBSCRIBERS}
+								aria-label={
+									row.email ? `View ${row.displayName} at ${row.email}` : `View ${row.displayName}`
+								}
+							>
+								View
+							</Link>
+						)
 					}
 				}))}
-				totals={rows.length === 0 ? undefined : { name: 'Total', ...totals }}
+				totals={rows.length === 0 ? undefined : { name: 'Total', ...totals, actions: null }}
 				empty="No subscribers yet"
 			/>
 		</>
-	);
-}
-
-/** an email that breaks after its `@` and its dots, so a long one never breaks inside a word. */
-function BreakingEmail({ email }: { email: string }) {
-	return email.split(/(?<=[@.])/).map((part, index) => (
-		<Fragment key={index}>
-			{index > 0 && <wbr />}
-			{part}
-		</Fragment>
-	));
-}
-
-/**
- * a cell's way to the donor's page: every cell takes a press, and the keyboard stops once, at the
- * name. `figure` null is a figure of nothing.
- */
-function DonorLink({
-	row,
-	figure,
-	children
-}: {
-	row: Loaded['subscribers'][number];
-	figure?: string | null;
-	children?: ReactNode;
-}) {
-	return (
-		<Link
-			className="adm-donors__cell"
-			to={href('/admin/donors/:id', { id: row.id })}
-			state={FROM_SUBSCRIBERS}
-			tabIndex={figure === undefined ? undefined : -1}
-			data-muted={!row.active || figure === null ? 'true' : undefined}
-		>
-			{figure === null ? '—' : (children ?? figure)}
-		</Link>
 	);
 }

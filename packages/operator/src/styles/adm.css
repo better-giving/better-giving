@@ -1848,14 +1848,17 @@
 	}
 
 	/* a status line that is a row of a settings card's own: what a found organisation's fill says
-	   under the details boxes it filled (packages/app/src/routes/_app.admin.settings_.organisation.tsx),
-	   and what mail's test send reports (packages/app/src/routes/_app.admin.settings_.mail.tsx). each
-	   is there before it speaks, and while empty the card body's gap above it (`.adm-settings > * >
-	   .adm-stack`) is taken back, so it holds no room. ./settings-card-rows.spec.ts holds the two
-	   steps equal. */
-	.adm-findnote:empty,
-	.adm-sendnote:empty {
+	   under the details boxes it filled (packages/app/src/routes/_app.admin.settings_.organisation.tsx).
+	   it is there before it speaks, and while empty the card body's gap above it (`.adm-settings > * >
+	   .adm-stack`) is taken back, so it holds no room. */
+	.adm-findnote:empty {
 		margin-block-start: calc(-1 * var(--admin-space-7));
+	}
+
+	/* what mail's test send reports (packages/app/src/routes/_app.admin.settings_.mail.tsx), inside
+	   a plain `.adm-stack`: takes back that stack's gap while empty, so it holds no room. */
+	.adm-sendnote:empty {
+		margin-block-start: calc(-1 * var(--admin-space-6));
 	}
 
 	/* the matches. ruled as a box of its own, the height of four and a half rows at the row's floor
@@ -3151,6 +3154,7 @@
 		font-size: var(--admin-value-size);
 		font-weight: var(--admin-value-weight);
 		color: var(--admin-ink);
+		overflow-wrap: anywhere;
 	}
 
 	/* the one figure a screen is read for, at the rank kept for it — `--admin-headline-size` in
@@ -5770,7 +5774,7 @@
 	}
 
 	/* a settings card's body stacks its rows a step wider than a stack's own, as the approved
-	   Settings frames draw them. ./settings-card-rows.spec.ts pins it. */
+	   Settings frames draw them. */
 	.adm-settings > * > .adm-stack {
 		gap: var(--admin-space-7);
 	}
@@ -5894,7 +5898,12 @@
 	   are the groups with nothing to write there. */
 	.adm-groups {
 		display: grid;
+		min-inline-size: 0;
 		gap: var(--admin-gap-groups);
+	}
+
+	.adm-groups > * {
+		min-inline-size: 0;
 	}
 
 	.adm-grouped {
@@ -7268,32 +7277,6 @@
 		padding: var(--admin-space-4);
 	}
 
-	/* the donor list's three short columns fit a phone, so the table is as wide as its frame and nothing
-	   scrolls: a head wraps, and a name or an email wraps where table-css would hold it at 11rem. the
-	   subscribers' four do not, and scroll as table-css has them. */
-	.adm-donors--fit .adm-tableframe > table {
-		inline-size: 100%;
-	}
-
-	.adm-donors--fit .adm-tableframe :is(th, td):not([colspan]) {
-		min-inline-size: 0;
-	}
-
-	.adm-donors--fit .adm-tableframe thead th {
-		white-space: normal;
-	}
-
-	/* on a phone the figures keep to their own width and the name has the rest. */
-	.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
-		inline-size: var(--admin-border-width);
-	}
-
-	@media (min-width: 44rem) {
-		.adm-donors--fit .adm-tableframe :is(th, td):not(:first-child) {
-			inline-size: auto;
-		}
-	}
-
 	/* the two figures over the list: one column on a phone, abreast from the middle breakpoint. */
 	.adm-donors__cards {
 		display: grid;
@@ -7330,42 +7313,5 @@
 
 	.adm-donors__name {
 		font-weight: var(--admin-label-weight);
-	}
-
-	/* a subscriber's cell is all link, over its own padding too. the donor's name in it is drawn as
-	   ./base.css draws a link, and every figure is a second way to the same page in the figure's
-	   own ink. */
-	.adm-donors__cell {
-		display: block;
-		margin-block: calc(-1 * var(--admin-space-4));
-		padding-block: var(--admin-space-4);
-		color: var(--admin-ink);
-		text-decoration-line: none;
-	}
-
-	/* a figure of nothing, and every cell of a donor whose plans have all stopped. there
-	   the name alone keeps the link ink. */
-	.adm-donors__cell[data-muted='true'] {
-		color: var(--admin-ink-muted);
-	}
-
-	.adm-donors__cell .adm-donors__label {
-		color: var(--admin-link);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.adm-donors__cell:hover .adm-donors__label,
-		.adm-donors__cell.is-hover .adm-donors__label {
-			color: var(--admin-link-hover);
-			text-decoration-line: underline;
-			text-decoration-thickness: var(--admin-border-width-strong);
-		}
-	}
-
-	.adm-donors__cell:focus-visible .adm-donors__label,
-	.adm-donors__cell.is-focus .adm-donors__label {
-		color: var(--admin-accent-ink-hover);
-		text-decoration-line: underline;
-		text-decoration-thickness: var(--admin-border-width-strong);
 	}
 }

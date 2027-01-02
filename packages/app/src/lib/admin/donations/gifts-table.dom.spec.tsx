@@ -141,13 +141,15 @@ describe('the columns', () => {
 			'Match',
 			'Status',
 			'Dedication',
-			'Message'
+			'Message',
+			'Actions'
 		]);
 	});
 
-	it('opens the gift by date and identifies the donor', () => {
-		const dateCell = cell(screen(), 'Date');
-		const link = dateCell.querySelector('a');
+	it('opens the gift from the actions column and identifies the donor', () => {
+		const root = screen();
+		const dateCell = cell(root, 'Date');
+		const link = cell(root, 'Actions').querySelector('a');
 		const shownDate = dateCell.querySelector('time')?.textContent ?? '';
 
 		expect(link?.textContent).toBe('View');
@@ -160,7 +162,7 @@ describe('the columns', () => {
 
 		const offline = cell(
 			screen({ donations: [gift({ receivedOn: '2026-11-18' } as Partial<GiftRow>)] }),
-			'Date'
+			'Actions'
 		).querySelector('a');
 		expect(offline?.getAttribute('aria-label')).toContain('on Nov 18, 2026');
 		expect(offline?.getAttribute('aria-label')).not.toContain('UTC');
@@ -322,7 +324,7 @@ describe('the column filters', () => {
 	it('keeps the head and the chips over a filter that matched nothing, and says so', () => {
 		const none = screen({ donations: [] }, '/admin/donations?match=voided');
 
-		expect(none.querySelectorAll('thead th')).toHaveLength(10);
+		expect(none.querySelectorAll('thead th')).toHaveLength(11);
 		expect(chips(none)).toEqual(['Match: Voided']);
 		expect(none.querySelector('.adm-table__note')?.textContent).toBe(
 			'No gifts match these filters.'
