@@ -376,6 +376,7 @@ describe('a published campaign with a goal', () => {
 		});
 		await gift(db, owned, 12_500);
 		await gift(db, owned, 40_000, false);
+		clockAt(Date.parse('2026-12-01T00:00:00Z'));
 
 		const answered = await visit();
 
