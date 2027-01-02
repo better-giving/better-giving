@@ -2730,8 +2730,10 @@ describe('how PayPal’s refusals are read', () => {
 		const result = await createPaypalProvider(CREDENTIALS).createIntent(REQUEST);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('are not a pair');
-		expect(result.ok === false && result.detail).toContain('PAYPAL_API_URL');
+		expect(result.ok === false && result.detail).toContain('PayPal client ID and secret');
+		expect(result.ok === false && result.detail).toContain('PayPal API address');
+		expect(result.ok === false && result.detail).not.toContain('PAYPAL_CLIENT_ID');
+		expect(result.ok === false && result.detail).not.toContain('PAYPAL_API_URL');
 		expect(result.ok === false && result.detail).toContain('invalid_client');
 	});
 

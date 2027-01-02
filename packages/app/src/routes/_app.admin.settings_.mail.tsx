@@ -273,9 +273,18 @@ function MailSet({ mail }: { readonly mail: MailValues }) {
 					<Banner tone="blocker" word="Nothing was sent">
 						Check the mail server settings and try again.
 					</Banner>
-					{report.detail === null ? null : (
-						<p className="adm-prose">
-							<MarkedText text={report.detail} />
+					{report.detail === null && report.docSection === undefined ? null : (
+						<p className="adm-prose adm-prose--full">
+							{report.detail === null ? null : <MarkedText text={report.detail} />}
+							{report.docSection ? (
+								<>
+									{report.detail !== null && report.detail.trim().length > 0
+										? `${/[.!?…]$/.test(report.detail.trimEnd()) ? '' : '.'} `
+										: null}
+									See the{' '}
+									<ExtLink href={configurationDocUrl(report.docSection)}>mail setup guide</ExtLink>.
+								</>
+							) : null}
 						</p>
 					)}
 				</>

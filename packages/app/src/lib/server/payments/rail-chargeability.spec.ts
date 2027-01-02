@@ -387,7 +387,8 @@ describe('readRailChargeability', () => {
 			state: 'unreadable',
 			detail:
 				'The account’s own approvals could not be read. This deployment cannot take a payment: ' +
-				'`STRIPE_SECRET_KEY` is not set.'
+				'`STRIPE_SECRET_KEY` is not set.',
+			docSection: 'stripe'
 		});
 	});
 
@@ -413,6 +414,22 @@ describe('readRailChargeability', () => {
 			detail:
 				'The rails switched on with the processor could not be read. Stripe is rate limiting this ' +
 				'account.'
+		});
+	});
+
+	it('sets docSection when reading the operator’s switches fails as not_configured', async () => {
+		const report = await readRailChargeability(
+			port(
+				{ ok: true, value: chargeable() },
+				{ ok: false, reason: 'not_configured', detail: 'Stripe rejected this site’s key.' }
+			)
+		);
+
+		expect(report).toEqual({
+			state: 'unreadable',
+			detail:
+				'The rails switched on with the processor could not be read. Stripe rejected this site’s key.',
+			docSection: 'stripe'
 		});
 	});
 

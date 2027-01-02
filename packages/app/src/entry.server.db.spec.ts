@@ -401,13 +401,15 @@ describe('a dashboard document whose gate cannot sign anyone in', () => {
 	/** a deployment whose sign-in pin names no address (`requirePin` in $lib/server/auth/pin.ts). */
 	const UNPINNABLE = { ...DEPLOYED, BETTER_AUTH_URL: 'not an address' } as unknown as Env;
 
-	it('is the unframed error page, naming the variable to fix', async () => {
+	it('is the unframed error page without raw env var names', async () => {
 		const response = await send('/admin', {}, {}, UNPINNABLE);
 		const body = await response.text();
+		const text = body.replace(/<[^>]+>/g, '');
 
 		expect(response.status).toBe(500);
 		expect(response.headers.get('content-type')).toMatch(/^text\/html/);
-		expect(body.replace(/<[^>]+>/g, '')).toContain('BETTER_AUTH_URL names no http(s) origin');
+		expect(text).toContain('public address setting on the server is invalid');
+		expect(text).not.toContain('BETTER_AUTH_URL');
 		// the frame is drawn from the layout's reading, which never ran.
 		expect(body).not.toContain('ds-shell-sidebar');
 	});

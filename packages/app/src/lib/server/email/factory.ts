@@ -1,4 +1,3 @@
-import { envLine } from '@better-giving/operator/deploy-split';
 import { LOGS_SAY_WHY } from '$lib/deployment-wording';
 import { MAIL_SMTP_VARS, readConfigEnv, smtpFields } from '../config/env';
 import { logProviderFault, refusing, sealed, type EmailProvider } from './provider';
@@ -80,13 +79,6 @@ function build(
 ): EmailProvider {
 	const env = readConfigEnv(source);
 
-	// every absent one, named together, because they are one setup step: the From address is
-	// authorised by the same provider that issued the SMTP credential, so an operator who set
-	// some and not the others has done part of a single task.
-	//
-	// each `.env` line comes from `envLine` in `@better-giving/operator/deploy-split` rather than
-	// from a literal, so the spelling of a line is one module's.
-	//
 	// nothing selects a transport here and nothing may. the only question this function asks is
 	// whether the deployment can send, and these four variables are the whole answer — see the
 	// reason set in ./provider.ts for why "configured not to" is not one of them.
@@ -94,10 +86,8 @@ function build(
 	if (absent.length > 0) {
 		return refusing(
 			'not_configured',
-			`This deployment is not set up to send email: ${absent.map((name) => `\`${name}\``).join(' and ')} ` +
-				`${absent.length === 1 ? 'is' : 'are'} not set, so no message can be sent. Add ` +
-				`${absent.map((name) => `\`${envLine(name)}\``).join(' and ')} to \`.env\`, then ` +
-				'recreate the app.'
+			'Mail isn’t fully configured on the server, so no message can be sent.',
+			'mail'
 		);
 	}
 

@@ -107,7 +107,8 @@ describe('readRecurringProvision', () => {
 	it('reports a read it could not make as a state carrying the port’s own sentence', async () => {
 		expect(await readRecurringProvision(port({ read: REFUSAL }))).toEqual({
 			state: 'unreadable',
-			detail: REFUSAL.detail
+			detail: REFUSAL.detail,
+			docSection: 'stripe'
 		});
 	});
 });
@@ -153,7 +154,7 @@ describe('readRecurringProvisions', () => {
 		);
 
 		expect(await readRecurringProvisions(both)).toEqual({
-			stripe: { state: 'unreadable', detail: REFUSAL.detail },
+			stripe: { state: 'unreadable', detail: REFUSAL.detail, docSection: 'stripe' },
 			paypal: { state: 'ready' }
 		});
 	});
@@ -191,7 +192,8 @@ describe('setUpRecurringGifts', () => {
 	it('carries a refusal through as the failure it is', async () => {
 		expect(await setUpRecurringGifts(port({ prepare: REFUSAL }))).toEqual({
 			outcome: 'failed',
-			detail: REFUSAL.detail
+			detail: REFUSAL.detail,
+			docSection: 'stripe'
 		});
 	});
 });
@@ -276,7 +278,7 @@ describe('setUpRecurringGiftsOn', () => {
 		expect(run.outcome).toBe('failed');
 		expect(run.setups).toEqual({
 			stripe: { outcome: 'set_up', detail: null, reason: null },
-			paypal: { outcome: 'failed', detail: REFUSAL.detail, reason: 'failed' }
+			paypal: { outcome: 'failed', detail: REFUSAL.detail, docSection: 'paypal', reason: 'failed' }
 		});
 	});
 

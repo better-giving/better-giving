@@ -960,8 +960,8 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 			ok: false,
 			reason: 'not_configured',
 			detail:
-				'Chariot rejected this deployment’s key: `CHARIOT_API_KEY` is not one the account at ' +
-				`\`CHARIOT_API_URL\` accepts — a sandbox key against the live address is the usual cause. ${said}`
+				'Chariot rejected this site’s API key for the configured Chariot API address. A ' +
+				`sandbox key against the live address is the usual cause. ${said}`
 		};
 	}
 	if (status === 404) return { ok: false, reason: 'not_found', detail: said };

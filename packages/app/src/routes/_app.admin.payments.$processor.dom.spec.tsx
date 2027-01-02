@@ -181,23 +181,47 @@ describe('Stripe’s page', () => {
 		expect(methods?.textContent).toContain('www.hope.example Stripe refused it.');
 	});
 
-	it('says which reads it lost and the port’s sentence, and draws the rest', () => {
+	it('says which reads it lost, renders plain failure detail with a setup guide link, and draws the rest', () => {
 		const stripe = screen({
 			...STRIPE,
 			rails: null,
 			wallets: null,
 			unreadable: {
 				says: ['which ways of paying it can take', 'which sites draw wallet buttons'],
-				detail: 'Stripe refused `STRIPE_SECRET_KEY`.'
+				detail: 'Stripe rejected this site’s credentials.',
+				docSection: 'stripe'
 			}
 		}).root;
 
 		expect(stripe.textContent).toContain(
 			'This site couldn’t read your Stripe account, so it can’t say which ways of paying it can take or which sites draw wallet buttons.'
 		);
-		expect(stripe.querySelector('code')?.textContent).toBe('STRIPE_SECRET_KEY');
+		expect(stripe.textContent).toContain('Stripe rejected this site’s credentials.');
+		const guide = [...stripe.querySelectorAll('a')].find(
+			(link) => link.getAttribute('href') === configurationDocUrl('stripe')
+		);
+		expect(guide?.textContent).toContain('Stripe setup guide');
 		expect(block(stripe, 'Donation methods')).toBeUndefined();
 		expect(block(stripe, 'Recurring donations')).toBeDefined();
+	});
+
+	it('links to the Stripe setup guide when wallet registration fails on credentials', async () => {
+		const { root } = screen(
+			{ ...STRIPE, wallets: 'not_everywhere' },
+			{
+				wallets: {
+					state: 'unreadable',
+					detail: 'Stripe rejected this site’s credentials.',
+					docSection: 'stripe'
+				}
+			}
+		);
+		const methods = block(root, 'Donation methods');
+
+		await press(methods, 'Register all sites');
+
+		expect(methods?.textContent).toContain('Stripe rejected this site’s credentials.');
+		expect(methods?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('stripe'));
 	});
 });
 
@@ -371,12 +395,13 @@ describe('Set up recurring gifts', () => {
 		);
 	});
 
-	it('says it could not, with the processor’s sentence, where the press failed', async () => {
+	it('says it could not, with the processor’s sentence and setup guide link when credentials fail', async () => {
 		const { root } = screen(ABSENT, {
 			recurring: {
 				label: 'Stripe',
 				outcome: 'failed',
-				detail: 'Stripe holds an archived product.'
+				detail: 'Stripe rejected this site’s credentials. Stripe said: Invalid API Key',
+				docSection: 'stripe'
 			}
 		});
 		const recurring = block(root, 'Recurring donations');
@@ -386,7 +411,35 @@ describe('Set up recurring gifts', () => {
 		expect(recurring?.textContent).toContain(
 			'This site couldn’t set up recurring gifts on your Stripe account, and nothing was changed.'
 		);
-		expect(recurring?.textContent).toContain('Stripe holds an archived product.');
+		expect(recurring?.textContent).toContain(
+			'Stripe rejected this site’s credentials. Stripe said: Invalid API Key. See the Stripe setup guide'
+		);
+		expect(recurring?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('stripe'));
+	});
+
+	it('links to the Stripe setup guide beside a per-host wallet registration refusal', async () => {
+		const { root } = screen(
+			{ ...STRIPE, wallets: 'not_everywhere' },
+			{
+				wallets: {
+					state: 'levelled',
+					failed: [
+						{
+							host: 'give.example',
+							detail: 'Stripe rejected this site’s credentials. Stripe said: Invalid API Key',
+							docSection: 'stripe'
+						}
+					]
+				}
+			}
+		);
+		const methods = block(root, 'Donation methods');
+		await press(methods, 'Register all sites');
+
+		expect(methods?.textContent).toContain(
+			'give.example Stripe rejected this site’s credentials. Stripe said: Invalid API Key. See the Stripe setup guide'
+		);
+		expect(methods?.querySelector('a')?.getAttribute('href')).toBe(configurationDocUrl('stripe'));
 	});
 
 	it('is not offered where the account already holds it', () => {

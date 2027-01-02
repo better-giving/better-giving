@@ -478,14 +478,11 @@ describe('error mapping', () => {
 	});
 
 	/**
-	 * a refused key never quotes the key this deployment holds.
-	 *
-	 * the value in `STRIPE_SECRET_KEY` is the one credential this module carries, and a 401 is
-	 * precisely the moment somebody is tempted to echo it back so the operator can see what was
-	 * wrong with it. the finding is the slot, never the secret — the echo policy in
-	 * `$lib/redact.ts`, which has no exception for text a processor wrote.
+	 * a 401 is the moment someone is tempted to echo the rejected credential back so the operator
+	 * can see what was wrong with it; the echo policy in `$lib/redact.ts` has no exception for
+	 * text a processor wrote.
 	 */
-	it('names the variable and never the configured key when a key is rejected', async () => {
+	it('describes the Stripe secret key in plain language and never echoes the configured key when rejected', async () => {
 		const { httpClient } = recording([
 			{
 				status: 401,
@@ -499,8 +496,19 @@ describe('error mapping', () => {
 		).createIntent(REQUEST);
 
 		const detail = result.ok === false ? result.detail : '';
-		expect(detail).toContain('STRIPE_SECRET_KEY');
+		expect(detail).toContain('Stripe secret key');
+		expect(detail).not.toContain('STRIPE_SECRET_KEY');
 		expect(detail).not.toContain('supersecretvalue');
+
+		const emptyMsg = await createStripeProvider(
+			{ secretKey: 'sk_test_supersecretvalue', webhookSecret: 'whsec_x' },
+			{
+				httpClient: recording([
+					{ status: 401, json: { error: { type: 'invalid_request_error', message: '' } } }
+				]).httpClient
+			}
+		).createIntent(REQUEST);
+		expect(emptyMsg.ok === false ? emptyMsg.detail : '').not.toContain('Stripe said:');
 	});
 });
 
@@ -3529,7 +3537,8 @@ describe('replaceWebhookEndpoint', () => {
 		).listWebhookEndpoints();
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('STRIPE_SECRET_KEY');
+		expect(result.ok === false && result.detail).toContain('Stripe secret key');
+		expect(result.ok === false && result.detail).not.toContain('STRIPE_SECRET_KEY');
 		expect(result.ok === false && result.detail).not.toContain('supersecretvalue');
 	});
 });
@@ -3987,7 +3996,8 @@ describe('readRecurringGiftProvision', () => {
 		}).readRecurringGiftProvision();
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('STRIPE_SECRET_KEY');
+		expect(result.ok === false && result.detail).toContain('Stripe secret key');
+		expect(result.ok === false && result.detail).not.toContain('STRIPE_SECRET_KEY');
 	});
 });
 

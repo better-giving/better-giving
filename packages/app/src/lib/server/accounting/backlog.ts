@@ -45,7 +45,7 @@ export interface QuickbooksBacklog {
  * reason, whatever QuickBooks gave for each.
  */
 export interface HeldReason {
-	readonly reason: Pick<RefusalWords, 'problem' | 'fix'> & {
+	readonly reason: Pick<RefusalWords, 'problem' | 'fix' | 'docSection'> & {
 		/** each different code and message QuickBooks gave, the pair on the most entries first. */
 		readonly said: readonly Pick<RefusalWords, 'code' | 'message'>[];
 	};
@@ -81,15 +81,20 @@ function merged(
 	const byKey = new Map<string, HeldReason>();
 	for (const { reason: stored, entries } of lines) {
 		if (stored === null) continue;
-		const { problem, fix, code, message } = stored;
+		const { problem, fix, code, message, docSection } = stored;
 		const key = reasonKey(stored);
 		const already = byKey.get(key);
 		const said = already?.reason.said ?? [];
+		const hasSaid =
+			(code === null && message === null) ||
+			said.some((entry) => entry.code === code && entry.message === message);
+		const resolvedDocSection = already?.reason.docSection ?? docSection;
 		byKey.set(key, {
 			reason: {
 				problem,
 				fix,
-				said: code === null && message === null ? said : [...said, { code, message }]
+				...(resolvedDocSection === undefined ? {} : { docSection: resolvedDocSection }),
+				said: hasSaid ? said : [...said, { code, message }]
 			},
 			entries: (already?.entries ?? 0) + entries
 		});

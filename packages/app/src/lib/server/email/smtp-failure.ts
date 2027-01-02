@@ -26,6 +26,8 @@ export interface SmtpFailure {
 	readonly indeterminate: boolean;
 	/** see `SendResult` — the host refused the recipient's mailbox itself. */
 	readonly addressRefused?: true;
+	/** configuration-guide section to link beside the failure when the fix lives on the server. */
+	readonly docSection?: 'mail';
 }
 
 /**
@@ -175,9 +177,9 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 			reason: 'not_configured',
 			detail:
 				`The connection to the mail host was refused on port 25: ${message}. ` +
-				'This app sends on port 465 only. Remove `SMTP_PORT` from `.env`, which leaves it at ' +
-				'465, then recreate the app.',
-			indeterminate
+				'This app sends on port 465 only; update the mail port on the server.',
+			indeterminate,
+			docSection: 'mail'
 		};
 	}
 
@@ -190,8 +192,9 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 			reason: 'rejected',
 			detail:
 				`The mail host refused the sender address: ${message}. ` +
-				'The most common cause is a `MAIL_FROM` address the host is not authorised to send as.',
-			indeterminate: false
+				'The most common cause is a sender address the host is not authorised to send as.',
+			indeterminate: false,
+			docSection: 'mail'
 		};
 	}
 
@@ -211,7 +214,7 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 			detail:
 				`The mail host received the message and refused it, so nothing was delivered: ${message}. ` +
 				"The host's reply says why. A refusal over SPF, DKIM or DMARC is fixed in the DNS " +
-				'records of the domain in `MAIL_FROM`.',
+				'records of your sending domain.',
 			indeterminate: false
 		};
 	}
@@ -220,11 +223,11 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 		return {
 			reason: 'auth_failed',
 			detail:
-				`The mail host refused the credential: ${message}. ` +
-				'Check `SMTP_USERNAME` and `SMTP_PASSWORD` in `.env`. For a provider ' +
-				'whose credential is an API key, the key goes in `SMTP_PASSWORD`, and it is offered to ' +
-				'the host exactly as you typed it, so nothing in it needs escaping.',
-			indeterminate
+				`The mail host refused the credentials: ${message}. ` +
+				'Check the SMTP username and password on the server. For a provider whose credential is ' +
+				'an API key, paste it verbatim as the SMTP password without escaping.',
+			indeterminate,
+			docSection: 'mail'
 		};
 	}
 
@@ -232,11 +235,12 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 		return {
 			reason: 'connect_failed',
 			detail:
-				`Could not open a secure connection to the mail host in \`SMTP_HOST\`: ${message}. ` +
+				`Could not open a secure connection to the configured mail host: ${message}. ` +
 				'The connection never opened, so nothing was delivered. The certificate the host ' +
-				'presents must be in date, issued for the name in `SMTP_HOST` and signed by a public ' +
-				'authority; a self-signed certificate is refused.',
-			indeterminate: false
+				'presents must be in date, issued for that hostname and signed by a public authority; ' +
+				'a self-signed certificate is refused.',
+			indeterminate: false,
+			docSection: 'mail'
 		};
 	}
 
@@ -249,13 +253,14 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 		return {
 			reason: 'connect_failed',
 			detail:
-				`Could not reach the mail host in \`SMTP_HOST\`: ${message}. ` +
+				`Could not reach the configured mail host: ${message}. ` +
 				(neverOpened
 					? 'The connection never opened, so nothing was delivered.'
 					: 'The connection failed part-way through, so it is not possible to tell whether ' +
 						'the host had already accepted the message. Assume it may have gone out before ' +
 						'sending it again.'),
-			indeterminate: !neverOpened
+			indeterminate: !neverOpened,
+			...(neverOpened ? { docSection: 'mail' as const } : {})
 		};
 	}
 
@@ -263,15 +268,16 @@ export function classifySmtpFailure(error: unknown): SmtpFailure {
 		reason: 'rejected',
 		detail:
 			`The mail host accepted the connection and refused the message: ${message}. ` +
-			'The most common cause is a `MAIL_FROM` address the host is not authorised to send as.',
-		indeterminate
+			'The most common cause is a sender address the host is not authorised to send as.',
+		indeterminate,
+		docSection: 'mail'
 	};
 }
 
 function recipientRefusal(
 	recipient: string,
 	message: string
-): Pick<SmtpFailure, 'detail' | 'indeterminate' | 'addressRefused'> {
+): Pick<SmtpFailure, 'detail' | 'indeterminate' | 'addressRefused' | 'docSection'> {
 	const refused = `The mail host refused the recipient ${recipient}: ${message}. `;
 	const [, basic, enhanced] = RECIPIENT_REPLY.exec(message) ?? [];
 	if (enhanced !== undefined && POLICY_STATUS.test(enhanced)) {
@@ -279,9 +285,10 @@ function recipientRefusal(
 			detail:
 				refused +
 				'The host will not carry mail to this address for this connection, so the address is ' +
-				'not what is wrong. Check that `SMTP_USERNAME` and `SMTP_PASSWORD` are set in `.env`, ' +
-				'and that `MAIL_FROM` is an address that login may send as.',
-			indeterminate: false
+				'not what is wrong. Check that the SMTP credentials are configured on the server and ' +
+				'that the sender address is authorised for that login.',
+			indeterminate: false,
+			docSection: 'mail'
 		};
 	}
 	if ((enhanced !== undefined && MAILBOX_STATUS.test(enhanced)) || basic === '553') {

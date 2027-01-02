@@ -54,13 +54,15 @@ describe('the provider one processor resolves to', () => {
 	 * Payments screen reports each of them, and a refusal that listed the others would be this
 	 * module answering a question nobody asked it.
 	 */
-	it('refuses every arm with the secret key named when it is unset', async () => {
+	it('refuses every arm without raw env var instructions when credentials are unset', async () => {
 		const result = await anyCall({});
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
 		const detail = result.ok === false ? result.detail : '';
-		expect(detail).toContain('STRIPE_SECRET_KEY');
-		expect(detail).toContain('Add `STRIPE_SECRET_KEY=<value>` to `.env`, then recreate the app.');
+		expect(detail).toContain('Stripe');
+		expect(detail).toContain('configured on the server');
+		expect(detail).not.toContain('STRIPE_SECRET_KEY');
+		expect(detail).not.toContain('.env');
 	});
 
 	/**
@@ -111,7 +113,8 @@ describe('the provider one processor resolves to', () => {
 		const result = await anyCall({ ...CONFIGURED, STRIPE_SECRET_KEY: value });
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false && result.detail).toContain('STRIPE_SECRET_KEY');
+		expect(result.ok === false && result.detail).toContain('Stripe');
+		expect(result.ok === false && result.detail).not.toContain('STRIPE_SECRET_KEY');
 	});
 
 	/**
@@ -230,7 +233,7 @@ describe('createPaymentProviders', () => {
 	 * the arm asked is one that refuses before anything is built, so this case makes no network call
 	 * on any deployment it describes.
 	 */
-	it('refuses a processor in its own name, naming the values it is short of', async () => {
+	it('refuses a processor in its own name without raw env var names', async () => {
 		const result = await createPaymentProviders(CONFIGURED).for('paypal').createIntent({
 			amountMinor: 1000,
 			currency: 'USD',
@@ -242,7 +245,7 @@ describe('createPaymentProviders', () => {
 		expect(result.ok === false && result.reason).toBe('not_configured');
 		const detail = result.ok === false ? result.detail : '';
 		expect(detail).toContain('PayPal');
-		expect(detail).toContain('PAYPAL_CLIENT_ID');
+		expect(detail).not.toContain('PAYPAL_CLIENT_ID');
 		expect(detail).not.toContain('STRIPE_SECRET_KEY');
 	});
 
@@ -297,7 +300,7 @@ describe('createPaymentProviders', () => {
 			const result = await createPaymentProviders(short).for('stripe').readAccountChargeability();
 
 			expect(result.ok === false && result.reason).toBe('not_configured');
-			expect(result.ok === false && result.detail).toContain(variable);
+			expect(result.ok === false && result.detail).not.toContain(variable);
 			expect(createPaymentProviders(short).configured).toEqual([]);
 		}
 	);
@@ -384,7 +387,9 @@ describe('PayPal', () => {
 		const result = await processors.for('paypal').createIntent(ORDER);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('PAYPAL_API_URL');
+		expect(result.ok === false ? result.detail : '').toContain(address);
+		expect(result.ok === false ? result.detail : '').not.toContain('PAYPAL_API_URL');
+		expect(result.ok === false ? result.detail : '').not.toContain('.env');
 		expect(processors.configured).toEqual([]);
 		expect(urls).toEqual([]);
 	});
@@ -397,7 +402,7 @@ describe('PayPal', () => {
 
 		expect(served.serves).toBe(false);
 		expect(served.providers).toEqual([]);
-		expect(served.shortfall).toContain('`PAYPAL_API_URL`');
+		expect(served.shortfall).toContain('https://paypal-api.example.test/v1');
 	});
 
 	// the donor's page has to start the SDK against the address the keys belong to, so the served
@@ -481,13 +486,14 @@ describe('Chariot', () => {
 		expect(urls).toEqual(['https://sandboxapi.givechariot.com/v1/grants']);
 	});
 
-	it('refuses Chariot as unconfigured without its key, naming it', async () => {
+	it('refuses Chariot as unconfigured without its key', async () => {
 		const { CHARIOT_API_KEY: _, ...short } = CHARIOT_HELD;
 
 		const result = await createPaymentProviders(short).for('chariot').createIntent(GRANT);
 
 		expect(result.ok === false && result.reason).toBe('not_configured');
-		expect(result.ok === false ? result.detail : '').toContain('CHARIOT_API_KEY');
+		expect(result.ok === false ? result.detail : '').toContain('Chariot');
+		expect(result.ok === false ? result.detail : '').not.toContain('CHARIOT_API_KEY');
 		expect(createPaymentProviders(short).configured).toEqual([]);
 	});
 
@@ -649,7 +655,7 @@ describe('NOWPayments', () => {
 	// a minimum is only right quoted against the coin the account pays out in, and no NOWPayments
 	// call reports it — so a deployment without it can price no coin at all.
 	it.each([['NOWPAYMENTS_API_KEY'], ['NOWPAYMENTS_OUTCOME_CURRENCY']])(
-		'refuses NOWPayments as unconfigured without %s, naming it',
+		'refuses NOWPayments as unconfigured without %s',
 		async (variable) => {
 			const short: Record<string, string> = { ...NOWPAYMENTS_HELD };
 			delete short[variable];
@@ -657,7 +663,7 @@ describe('NOWPayments', () => {
 			const result = await createPaymentProviders(short).for('nowpayments').listPayableCoins();
 
 			expect(result.ok === false && result.reason).toBe('not_configured');
-			expect(result.ok === false ? result.detail : '').toContain(variable);
+			expect(result.ok === false ? result.detail : '').not.toContain(variable);
 			expect(createPaymentProviders(short).configured).toEqual([]);
 		}
 	);

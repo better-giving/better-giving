@@ -458,7 +458,7 @@ const RESOLUTION_CENTER_PATH = '/resolutioncenter';
 /** what is wrong with an address {@link paypalApiOrigin} refuses, as a clause a sentence carries. */
 export function unusablePaypalAddress(apiUrl: string): string {
 	return (
-		`\`PAYPAL_API_URL\` is \`${apiUrl}\`, which is not an https origin with nothing after the ` +
+		`the PayPal API address (\`${apiUrl}\`) is not an https origin with nothing after the ` +
 		`host, such as \`${PAYPAL_DEFAULT_API_URL}\``
 	);
 }
@@ -3632,10 +3632,9 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 			ok: false,
 			reason: 'not_configured',
 			detail:
-				'PayPal refused this deployment’s credentials at its token endpoint: ' +
-				'`PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are not a pair the account at ' +
-				'`PAYPAL_API_URL` accepts. The usual cause is keys from an app at another of PayPal’s ' +
-				`addresses. ${said}`
+				'PayPal refused this site’s credentials at its token endpoint: the PayPal client ID and ' +
+				'secret on the server aren’t accepted at the configured PayPal API address. The usual ' +
+				`cause is keys from an app at another of PayPal’s addresses. ${said}`
 		};
 	}
 
@@ -3644,9 +3643,8 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 			ok: false,
 			reason: 'not_configured',
 			detail:
-				'PayPal refused the access token it issued for `PAYPAL_CLIENT_ID` and ' +
-				'`PAYPAL_CLIENT_SECRET`: the pair was accepted, and the token it was exchanged for was ' +
-				`refused on this call. ${said}`
+				'PayPal accepted this site’s credentials, but refused the access token it issued on this ' +
+				`call. ${said}`
 		};
 	}
 
@@ -3655,10 +3653,9 @@ function classifyStatus(status: number, body: unknown, context: string): Payment
 			ok: false,
 			reason: 'not_configured',
 			detail:
-				'PayPal accepted `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` but refused this call. ' +
-				'Usually either a feature is not turned on for the app those keys belong to (on ' +
-				'PayPal’s developer dashboard), or the record was made under another account’s keys, ' +
-				`which these keys cannot reach. ${said}`
+				'PayPal accepted this site’s credentials, but refused this call. Usually either a ' +
+				'feature isn’t turned on for the app in PayPal’s developer dashboard, or the record was ' +
+				`made under another account’s keys, which these keys cannot reach. ${said}`
 		};
 	}
 
