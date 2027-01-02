@@ -1,7 +1,7 @@
 import { Mark } from '@better-giving/operator/components/status/Mark';
 import { PageHeading } from '@better-giving/operator/components/shell/PageHeading';
 import { getFormProps } from '@conform-to/react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Form } from 'react-router';
 import { heldFor } from '$lib/admin/held-press';
 import { RouterLink } from '$lib/admin/router-link';
@@ -35,7 +35,7 @@ import { useFormPost } from '../area/use-form-post';
 import { usePressOnce } from '../area/use-press-once';
 import { CopyLink } from './copy-link';
 import { CampaignDialog, WITHDRAW_FAILED } from './end-dialog';
-import { SaveRow } from './save-row';
+import { SaveRow, useResetFocus } from './save-row';
 
 const EDIT = defineForm({ id: EDIT_FORM.id, schema: EDIT_FORM.schema });
 
@@ -351,16 +351,7 @@ function Editor({
 	const version = review?.version ?? 0;
 	const why = useId();
 	const failed = refused === intent && !busy;
-	const sendPress = useRef<HTMLButtonElement>(null);
-	const lastDraftFocus = useRef<'reset' | 'send' | null>(null);
-	useEffect(() => {
-		if (live || dirty) return;
-		const lost = document.activeElement === null || document.activeElement === document.body;
-		if (lost && lastDraftFocus.current === 'reset') {
-			lastDraftFocus.current = 'send';
-			sendPress.current?.focus();
-		}
-	}, [live, dirty]);
+	const draftFocus = useResetFocus(!live && dirty);
 	const formProps = getFormProps(form);
 	return (
 		<Form
@@ -443,29 +434,23 @@ function Editor({
 					)}
 					<div className="ds-form-section-actions">
 						<button
-							ref={sendPress}
+							ref={draftFocus.primary}
 							type={held ? 'button' : 'submit'}
 							className="ds-btn ds-btn-primary adm-btn"
 							aria-busy={busy || undefined}
 							{...(held ? heldFor(why) : {})}
 							aria-describedby={failed ? `${why} ${why}-error` : why}
-							onFocus={() => {
-								lastDraftFocus.current = 'send';
-							}}
+							{...draftFocus.primaryFocus}
 						>
 							{REVIEW_PRESS}
 						</button>
 						{dirty ? (
 							<button
+								ref={draftFocus.reset}
 								type="reset"
 								className="ds-btn ds-btn-secondary adm-btn"
 								disabled={busy}
-								onFocus={() => {
-									lastDraftFocus.current = 'reset';
-								}}
-								onBlur={(event) => {
-									if (event.relatedTarget !== null) lastDraftFocus.current = null;
-								}}
+								{...draftFocus.resetFocus}
 							>
 								Reset changes
 							</button>

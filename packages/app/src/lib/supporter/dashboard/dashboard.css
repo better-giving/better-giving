@@ -172,8 +172,6 @@
 		gap: var(--admin-space-4);
 	}
 
-	/* on phones, stack full-width with the primary action on top and Reset changes below it,
-	   at the 44px touch floor. */
 	@media (width < 40rem) {
 		.adm-ownsave > .ds-form-section-actions {
 			flex-flow: column nowrap;

@@ -1,5 +1,5 @@
 import { Mark } from '@better-giving/operator/components/status/Mark';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
 import { heldFor } from '$lib/admin/held-press';
 import { SETTLE_MS } from '$lib/donate/sections/share';
 import type { Refusal } from '../area/copy';
@@ -9,6 +9,49 @@ import { INTENT, INTENTS } from '../area/forms';
 // edge, with Reset changes beside it only while the form holds unsaved edits. a save that landed
 // reads Saved in its press for `SETTLE_MS`, with Reset changes out of the row, and one that did not
 // says so over the row. a form states one save, so Enter in a box presses it.
+
+const SAVE_CHANGES = 'Save changes';
+
+/**
+ * moves focus to the primary button when a focused Reset changes leaves the row, without pulling
+ * focus away from another control the supporter moved to first.
+ */
+export function useResetFocus(showReset: boolean) {
+	const primary = useRef<HTMLButtonElement>(null);
+	const reset = useRef<HTMLButtonElement>(null);
+	const lastFocused = useRef<'reset' | 'primary' | null>(null);
+	useEffect(() => {
+		if (showReset) return;
+		const lost = document.activeElement === null || document.activeElement === document.body;
+		if (lost && lastFocused.current === 'reset') {
+			lastFocused.current = 'primary';
+			primary.current?.focus();
+		}
+	}, [showReset]);
+	return {
+		primary,
+		reset,
+		moveIfResetFocused() {
+			if (document.activeElement === reset.current) {
+				lastFocused.current = 'primary';
+				primary.current?.focus();
+			}
+		},
+		primaryFocus: {
+			onFocus() {
+				lastFocused.current = 'primary';
+			}
+		},
+		resetFocus: {
+			onFocus() {
+				lastFocused.current = 'reset';
+			},
+			onBlur(event: FocusEvent<HTMLButtonElement>) {
+				if (event.relatedTarget !== null) lastFocused.current = null;
+			}
+		}
+	};
+}
 
 export function SaveRow({
 	dirty,
@@ -31,32 +74,19 @@ export function SaveRow({
 	/** the id the refusal is said under, for a press it describes. */
 	readonly refusedId: string;
 }) {
-	const reset = useRef<HTMLButtonElement>(null);
-	const save = useRef<HTMLButtonElement>(null);
-	const lastFocused = useRef<'reset' | 'save' | null>(null);
 	const heldId = useId();
 	const [shownFor, setShownFor] = useState<number | null>(null);
+	const saved = shownFor !== null && shownFor === savedAt && !saving;
+	const showReset = dirty && !saved;
+	const focus = useResetFocus(showReset);
 	useEffect(() => {
 		if (savedAt === null) return;
 		// Reset changes leaves the row, and focus on it would fall to the page.
-		if (document.activeElement === reset.current) {
-			lastFocused.current = 'save';
-			save.current?.focus();
-		}
+		focus.moveIfResetFocused();
 		setShownFor(savedAt);
 		const gone = setTimeout(() => setShownFor(null), SETTLE_MS);
 		return () => clearTimeout(gone);
 	}, [savedAt]);
-	const saved = shownFor !== null && shownFor === savedAt && !saving;
-	const showReset = dirty && !saved;
-	useEffect(() => {
-		if (showReset) return;
-		const lost = document.activeElement === null || document.activeElement === document.body;
-		if (lost && lastFocused.current === 'reset') {
-			lastFocused.current = 'save';
-			save.current?.focus();
-		}
-	}, [showReset]);
 	const describedBy = [held ? heldId : null, refused === undefined ? null : refusedId]
 		.filter(Boolean)
 		.join(' ');
@@ -77,7 +107,7 @@ export function SaveRow({
 			</div>
 			<div className="ds-form-section-actions">
 				<button
-					ref={save}
+					ref={focus.primary}
 					type={held ? 'button' : 'submit'}
 					name={held ? undefined : INTENT}
 					value={held ? undefined : INTENTS.save}
@@ -86,11 +116,9 @@ export function SaveRow({
 					{...(held ? heldFor(heldId) : {})}
 					aria-describedby={describedBy || undefined}
 					data-done={saved}
-					onFocus={() => {
-						lastFocused.current = 'save';
-					}}
+					{...focus.primaryFocus}
 				>
-					<span className="adm-ownsave__face" data-measure="Save changes">
+					<span className="adm-ownsave__face" data-measure={SAVE_CHANGES}>
 						<span className="adm-ownsave__label">
 							{saving ? (
 								'Saving…'
@@ -100,23 +128,18 @@ export function SaveRow({
 									Saved
 								</>
 							) : (
-								'Save changes'
+								SAVE_CHANGES
 							)}
 						</span>
 					</span>
 				</button>
 				{showReset ? (
 					<button
-						ref={reset}
+						ref={focus.reset}
 						type="reset"
 						className="ds-btn ds-btn-secondary adm-btn"
 						disabled={saving}
-						onFocus={() => {
-							lastFocused.current = 'reset';
-						}}
-						onBlur={(event) => {
-							if (event.relatedTarget !== null) lastFocused.current = null;
-						}}
+						{...focus.resetFocus}
 					>
 						Reset changes
 					</button>

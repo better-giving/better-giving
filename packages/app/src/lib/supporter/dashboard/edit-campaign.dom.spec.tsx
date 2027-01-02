@@ -302,6 +302,7 @@ describe('editing a page', () => {
 		});
 		expect(storyBox(root).textContent).toBe(nextStory);
 		expect(one<HTMLInputElement>(root, 'input[name="story"]').value).toContain(nextStory);
+		expect(root.querySelector('button[type="reset"]')).toBeNull();
 		await writeStory(root, 'Temporary unsaved draft.');
 		expect(storyBox(root).textContent).toBe('Temporary unsaved draft.');
 		await act(async () => {
@@ -309,6 +310,34 @@ describe('editing a page', () => {
 			await new Promise((done) => setTimeout(done));
 		});
 		expect(storyBox(root).textContent).toBe(nextStory);
+	});
+
+	it('keeps a newly saved goal mode after revalidation without marking the form dirty', async () => {
+		let saveFixed: () => void = () => {};
+		const { root } = mountScreen(() => {
+			const [goalMinor, setGoalMinor] = useState<number | null>(null);
+			saveFixed = () => setGoalMinor(200_000);
+			return <EditCampaign {...BASE} page={{ ...BASE.page, goalMinor, goalSmart: false }} />;
+		});
+		expect(presses(root)).toEqual(['Save changes']);
+		act(() => {
+			one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').click();
+		});
+		act(() => {
+			const amount = boxLabelled(root, 'Goal amount (US dollars)');
+			amount.value = '2,000';
+			amount.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(presses(root)).toEqual(['Save changes', 'Reset changes']);
+		await act(async () => {
+			saveFixed();
+			await new Promise((done) => setTimeout(done));
+		});
+		expect(one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').checked).toBe(
+			true
+		);
+		expect(boxLabelled(root, 'Goal amount (US dollars)').value).toBe('2,000');
+		expect(presses(root)).toEqual(['Save changes']);
 	});
 
 	it('explains when a draft submit landed after the campaign was already approved', () => {
@@ -561,6 +590,31 @@ describe('a live page', () => {
 			title.dispatchEvent(new Event('input', { bubbles: true }));
 		});
 		expect(presses(root)).toEqual(['Save changes']);
+
+		// switching a stored fixed goal away and back without editing the amount clears dirty again.
+		act(() => {
+			one<HTMLInputElement>(root, 'input[name="goal_mode"][value="none"]').click();
+		});
+		expect(presses(root)).toEqual(['Save changes', 'Reset changes']);
+		act(() => {
+			one<HTMLInputElement>(root, 'input[name="goal_mode"][value="fixed"]').click();
+		});
+		expect(presses(root)).toEqual(['Save changes']);
+
+		// moving focus off Reset changes onto a field keeps focus there if edits revert.
+		act(() => {
+			title.value = 'Updated pantry title';
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		const resetBeforeMove = button(root, 'Reset changes');
+		act(() => {
+			resetBeforeMove.focus();
+			title.focus();
+			title.value = BASE.page.title;
+			title.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		expect(presses(root)).toEqual(['Save changes']);
+		expect(document.activeElement).toBe(title);
 
 		act(() => {
 			title.value = 'Updated pantry title';

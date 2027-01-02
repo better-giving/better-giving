@@ -133,6 +133,10 @@ describe('Edit profile', () => {
 	});
 
 	it('shows Reset changes beside Save changes only while dirty, including photo changes', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json({ id: 'img-2' }))
+		);
 		const { root } = profile({ profile: { ...BASE.profile, photoId: 'img-1' } });
 		const actions = () =>
 			[...root.querySelectorAll('.ds-form-section-actions .ds-btn')].map((el) => el.textContent);
@@ -150,6 +154,16 @@ describe('Edit profile', () => {
 			await new Promise((done) => setTimeout(done));
 		});
 		expect(name.value).toBe('Maya Reyes');
+		expect(actions()).toEqual(['Save changes']);
+
+		await choosePhoto(root);
+		await act(async () => button(root, 'Use this photo').click());
+		expect(actions()).toEqual(['Save changes', 'Reset changes']);
+
+		await act(async () => {
+			button(root, 'Reset changes').click();
+			await new Promise((done) => setTimeout(done));
+		});
 		expect(actions()).toEqual(['Save changes']);
 
 		act(() => button(root, 'Remove photo').click());

@@ -162,9 +162,11 @@ type Options<S extends z.ZodObject> = {
 	readonly defaultValue?: DefaultValue<z.input<S>>;
 	/**
 	 * field names excluded from `form.dirty`, such as browser-filled metadata (`time_zone`) that
-	 * updates after hydration without a user edit.
+	 * updates after hydration without a user edit. conform applies `shouldDirtyConsider` only to
+	 * current form values (`createDirtyProxy` in `@conform-to/dom`'s form.js) and never to
+	 * `defaultValue`, so any field listed here must be omitted from `defaultValue` or seeded as `''`.
 	 */
-	readonly ignoreDirty?: readonly string[];
+	readonly ignoreDirty?: readonly Extract<keyof z.input<S>, string>[];
 };
 
 /**
@@ -182,6 +184,7 @@ export function useAdminForm<S extends z.ZodObject>(
 	actionData: AdminActionData,
 	options: Options<S> = {}
 ) {
+	const ignored = options.ignoreDirty as readonly string[] | undefined;
 	const mounted = useForm<z.input<S>, z.output<S>>({
 		id: form.id,
 		lastResult: resultFor(form, actionData),
@@ -190,12 +193,12 @@ export function useAdminForm<S extends z.ZodObject>(
 		...(options.defaultValue === undefined ? {} : { defaultValue: options.defaultValue }),
 		shouldValidate: 'onSubmit',
 		shouldRevalidate: 'onInput',
-		/* the boxes this form states and no other control on it, which is what `dirty` is read over.
-		   a screen carrying more than one group gives each of them `whichForm`'s box and no seed has
-		   a key for it — counted, every group on that screen reads as changed forever and no save
-		   button on it ever rests. */
+		/* the boxes this form states (excluding `ignoreDirty`) and no other control on it, which is
+		   what `dirty` is read over. a screen carrying more than one group gives each of them
+		   `whichForm`'s box and no seed has a key for it — counted, every group on that screen reads
+		   as changed forever and no save button on it ever rests. */
 		shouldDirtyConsider: (name) =>
-			Object.hasOwn(form.schema.shape, name) && !options.ignoreDirty?.includes(name),
+			Object.hasOwn(form.schema.shape, name) && !ignored?.includes(name),
 		onValidate: ({ formData }) => parseWithZod(formData, { schema: form.schema })
 	});
 
