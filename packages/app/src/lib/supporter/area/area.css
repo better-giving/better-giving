@@ -188,13 +188,13 @@
 	background: var(--page-plane);
 	border: var(--_border) solid var(--page-plane-edge);
 	border-radius: var(--page-plane-radius);
+	padding: var(--page-card-inset);
 }
 
 .sa-form {
 	display: grid;
 	gap: var(--page-gap-item);
 	align-content: start;
-	padding: var(--page-card-inset);
 }
 
 /* Sign in stands directly on the page ground without a card, aligned to the header's leading edge. */

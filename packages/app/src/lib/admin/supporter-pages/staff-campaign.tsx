@@ -294,7 +294,11 @@ export function StaffCampaign({
 	const { pending, answer } = reviewAction;
 	// what the last press did, in words fixed as it was made: once it lands, the campaign it was made
 	// on has been read again.
-	const [did, setDid] = useState<{ words: string; blocked?: string }>({ words: '' });
+	const [did, setDid] = useState<{
+		words: string;
+		blocked?: string;
+		before?: ReviewAction['answer'];
+	}>({ words: '', before: answer });
 	const note = useId();
 	const refusalId = useId();
 	const expired = state === 'expired';
@@ -308,7 +312,7 @@ export function StaffCampaign({
 	useEffect(() => {
 		if (landed === 'approved') SCREEN_HEADING.current?.focus({ focusVisible: false });
 	}, [landed]);
-	const said = landed ? did : null;
+	const said = landed && answer !== did.before ? did : null;
 	return (
 		<Column wide>
 			<ScreenHeading
@@ -390,7 +394,10 @@ export function StaffCampaign({
 									aria-describedby={`${note} ${refusalId}`}
 									onClick={() => {
 										if (pending || held) return;
-										setDid({ words: live ? 'Changes approved.' : 'Campaign approved.' });
+										setDid({
+											words: live ? 'Changes approved.' : 'Campaign approved.',
+											before: answer
+										});
 										reviewAction.submit(reviewBody(APPROVE, { review_id: reviewId }));
 									}}
 								>
@@ -443,7 +450,8 @@ export function StaffCampaign({
 						submit: (body) => {
 							setDid({
 								words: 'Request declined.',
-								...(body.has('block') && { blocked: supporterEmail })
+								...(body.has('block') && { blocked: supporterEmail }),
+								before: answer
 							});
 							reviewAction.submit(body);
 						}
@@ -476,7 +484,7 @@ export function StaffCampaign({
 					reviewAction={{
 						...reviewAction,
 						submit: (body) => {
-							setDid({ words: 'Campaign ended.' });
+							setDid({ words: 'Campaign ended.', before: answer });
 							reviewAction.submit(body);
 						}
 					}}
